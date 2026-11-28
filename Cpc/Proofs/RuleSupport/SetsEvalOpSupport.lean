@@ -1018,12 +1018,19 @@ theorem concat_parts {a b : Term}
       __eo_requires (__eo_is_list (Term.UOp UserOp._at__at_TypedList_cons) a)
         (Term.Boolean true)
         (__eo_requires (__eo_is_list (Term.UOp UserOp._at__at_TypedList_cons) b)
-          (Term.Boolean true) (__eo_list_concat_rec a b)) := rfl
+          (Term.Boolean true)
+          (__eo_requires
+            (__eo_eq (__eo_get_nil_rec (Term.UOp UserOp._at__at_TypedList_cons) a)
+              (__eo_get_nil_rec (Term.UOp UserOp._at__at_TypedList_cons) b))
+            (Term.Boolean true) (__eo_list_concat_rec a b))) := rfl
   rw [hOuter] at h ⊢
   have hListA := req_arg_eq h
   have hInner := req_result h
   rw [hInner] at h ⊢
-  exact ⟨hListA, req_arg_eq h, req_result h⟩
+  have hListB := req_arg_eq h
+  have hInner2 := req_result h
+  rw [hInner2] at h ⊢
+  exact ⟨hListA, hListB, req_result h⟩
 
 theorem setof_parts {L : Term}
     (h : __eo_list_setof (Term.UOp UserOp._at__at_TypedList_cons) L ≠ Term.Stuck) :
