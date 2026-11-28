@@ -476,7 +476,7 @@ def __eo_list_concat_rec : Term -> Term -> Term
 
 
 def __eo_list_concat : Term -> Term -> Term -> Term
-  | f, a, b => (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_list_concat_rec a b)))
+  | f, a, b => (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_requires (__eo_eq (__eo_get_nil_rec f a) (__eo_get_nil_rec f b)) (Term.Boolean true) (__eo_list_concat_rec a b))))
 
 
 def __eo_list_nth_rec : Term -> Term -> Term
