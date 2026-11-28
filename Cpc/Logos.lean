@@ -8569,17 +8569,17 @@ def __eo_is_list_nil_bvand : Term -> Term
 
 def __eo_is_list_nil_bvor : Term -> Term
   | Term.Stuck  => Term.Stuck
-  | x1 => (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0))
+  | x1 => (__eo_and (__eo_is_bin x1) (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0)))
 
 
 def __eo_is_list_nil_bvxor : Term -> Term
   | Term.Stuck  => Term.Stuck
-  | x1 => (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0))
+  | x1 => (__eo_and (__eo_is_bin x1) (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0)))
 
 
 def __eo_is_list_nil_bvadd : Term -> Term
   | Term.Stuck  => Term.Stuck
-  | x1 => (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0))
+  | x1 => (__eo_and (__eo_is_bin x1) (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0)))
 
 
 def __eo_is_list_nil_bvmul : Term -> Term
