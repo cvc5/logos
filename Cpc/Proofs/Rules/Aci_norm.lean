@@ -206,6 +206,30 @@ private theorem eq_true_of_requires_true_not_stuck {x B : Term} :
       SmtEval.native_not] at hReq ⊢
   all_goals assumption
 
+/-- An `__eo_list_meq` that is `true` has its two `__eo_list_minclude_rec`
+checks `true`; what it requires besides is that the lists end in the same nil. -/
+private theorem eo_list_meq_and_of_eq_true {f a b : Term}
+    (h : __eo_list_meq f a b = Term.Boolean true) :
+    __eo_and
+        (__eo_list_minclude_rec
+          (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_get_elements_rec a))
+          (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_get_elements_rec b))
+          (Term.Boolean true))
+        (__eo_list_minclude_rec
+          (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_get_elements_rec b))
+          (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_get_elements_rec a))
+          (Term.Boolean true)) =
+      Term.Boolean true := by
+  simp only [__eo_list_meq] at h
+  revert h
+  generalize __eo_eq (__eo_get_nil_rec f a) (__eo_get_nil_rec f b) = c
+  intro h
+  by_cases hc : native_teq c (Term.Boolean true) = true
+  · have hc' : c = Term.Boolean true := by simpa [native_teq] using hc
+    subst c
+    simpa [__eo_requires, native_ite, native_teq, native_not, SmtEval.native_not] using h
+  · simp [__eo_requires, hc, native_ite] at h
+
 private theorem list_meq_left_is_list_true (f a b : Term) :
     __eo_list_meq f a b = Term.Boolean true ->
     __eo_is_list f a = Term.Boolean true := by
@@ -220,7 +244,7 @@ private theorem list_meq_left_is_list_true (f a b : Term) :
       __eo_and (__eo_list_minclude_rec xs ys (Term.Boolean true))
           (__eo_list_minclude_rec ys xs (Term.Boolean true)) =
         Term.Boolean true := by
-    simpa [__eo_list_meq, xs, ys] using hMeq
+    simpa [xs, ys] using eo_list_meq_and_of_eq_true hMeq
   have hIncl := (eo_and_eq_true_cases_local
     (__eo_list_minclude_rec xs ys (Term.Boolean true))
     (__eo_list_minclude_rec ys xs (Term.Boolean true)) hAnd).1
@@ -244,7 +268,7 @@ private theorem list_meq_right_is_list_true (f a b : Term) :
       __eo_and (__eo_list_minclude_rec xs ys (Term.Boolean true))
           (__eo_list_minclude_rec ys xs (Term.Boolean true)) =
         Term.Boolean true := by
-    simpa [__eo_list_meq, xs, ys] using hMeq
+    simpa [xs, ys] using eo_list_meq_and_of_eq_true hMeq
   have hIncl := (eo_and_eq_true_cases_local
     (__eo_list_minclude_rec xs ys (Term.Boolean true))
     (__eo_list_minclude_rec ys xs (Term.Boolean true)) hAnd).2
@@ -2359,9 +2383,9 @@ private theorem aciOr_list_meq_true_iff
           (__eo_list_minclude_rec (__eo_get_elements_rec d)
             (__eo_get_elements_rec c) (Term.Boolean true)) =
         Term.Boolean true := by
-    simpa [__eo_list_meq, aciOrClause_is_list_true hC,
+    simpa [aciOrClause_is_list_true hC,
       aciOrClause_is_list_true hD, __eo_requires, native_ite, native_teq,
-      native_not, SmtEval.native_not] using hMeq
+      native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
   have hSplit := eo_and_eq_true_cases_local
     (__eo_list_minclude_rec (__eo_get_elements_rec c)
       (__eo_get_elements_rec d) (Term.Boolean true))
@@ -3485,9 +3509,9 @@ private theorem aciAnd_list_meq_true_iff
           (__eo_list_minclude_rec (__eo_get_elements_rec d)
             (__eo_get_elements_rec c) (Term.Boolean true)) =
         Term.Boolean true := by
-    simpa [__eo_list_meq, aciAndClause_is_list_true hC,
+    simpa [aciAndClause_is_list_true hC,
       aciAndClause_is_list_true hD, __eo_requires, native_ite, native_teq,
-      native_not, SmtEval.native_not] using hMeq
+      native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
   have hSplit := eo_and_eq_true_cases_local
     (__eo_list_minclude_rec (__eo_get_elements_rec c)
       (__eo_get_elements_rec d) (Term.Boolean true))
@@ -7832,8 +7856,8 @@ private theorem bvAnd_list_meq_rel_eval
           (__eo_list_minclude_rec (__eo_get_elements_rec d)
             (__eo_get_elements_rec c) (Term.Boolean true)) =
         Term.Boolean true := by
-    simpa [__eo_list_meq, hCList, hDList, __eo_requires, native_ite,
-      native_teq, native_not, SmtEval.native_not] using hMeq
+    simpa [hCList, hDList, __eo_requires, native_ite,
+      native_teq, native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
   have hSplit := eo_and_eq_true_cases_local
     (__eo_list_minclude_rec (__eo_get_elements_rec c)
       (__eo_get_elements_rec d) (Term.Boolean true))
@@ -12344,8 +12368,8 @@ private theorem bvOr_list_meq_rel_eval
           (__eo_list_minclude_rec (__eo_get_elements_rec d)
             (__eo_get_elements_rec c) (Term.Boolean true)) =
         Term.Boolean true := by
-    simpa [__eo_list_meq, hCList, hDList, __eo_requires, native_ite,
-      native_teq, native_not, SmtEval.native_not] using hMeq
+    simpa [hCList, hDList, __eo_requires, native_ite,
+      native_teq, native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
   have hSplit := eo_and_eq_true_cases_local
     (__eo_list_minclude_rec (__eo_get_elements_rec c)
       (__eo_get_elements_rec d) (Term.Boolean true))
@@ -17509,8 +17533,8 @@ private theorem reUnion_list_meq_contains_iff
           (__eo_list_minclude_rec (__eo_get_elements_rec d)
             (__eo_get_elements_rec c) (Term.Boolean true)) =
         Term.Boolean true := by
-    simpa [__eo_list_meq, hCList, hDList, __eo_requires, native_ite,
-      native_teq, native_not, SmtEval.native_not] using hMeq
+    simpa [hCList, hDList, __eo_requires, native_ite,
+      native_teq, native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
   have hSplit := eo_and_eq_true_cases_local
     (__eo_list_minclude_rec (__eo_get_elements_rec c)
       (__eo_get_elements_rec d) (Term.Boolean true))
@@ -19238,8 +19262,8 @@ private theorem reInter_list_meq_contains_iff
           (__eo_list_minclude_rec (__eo_get_elements_rec d)
             (__eo_get_elements_rec c) (Term.Boolean true)) =
         Term.Boolean true := by
-    simpa [__eo_list_meq, hCList, hDList, __eo_requires, native_ite,
-      native_teq, native_not, SmtEval.native_not] using hMeq
+    simpa [hCList, hDList, __eo_requires, native_ite,
+      native_teq, native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
   have hSplit := eo_and_eq_true_cases_local
     (__eo_list_minclude_rec (__eo_get_elements_rec c)
       (__eo_get_elements_rec d) (Term.Boolean true))
@@ -20037,17 +20061,25 @@ private theorem smt_value_rel_of_aci_norm_eq_true_right_translation
       rw [hFalse] at hL1
       contradiction
 
-private theorem bvXor_list_meq_rel_eval
+/-- `bvXor_list_meq_rel_eval` from the two `__eo_list_minclude_rec` checks of
+`__eo_list_meq` alone, which is what the induction carries to the tails, so
+that it needs nothing about the nils they end in. -/
+private theorem bvXor_list_minclude_rel_eval
     (M : SmtModel) (w : Nat) {c d : Term} :
     __eo_is_list (Term.UOp UserOp.bvxor) c = Term.Boolean true ->
     BvXorListCanonical M w c ->
     __eo_is_list (Term.UOp UserOp.bvxor) d = Term.Boolean true ->
     BvXorListCanonical M w d ->
-    __eo_list_meq (Term.UOp UserOp.bvxor) c d = Term.Boolean true ->
+    __eo_and
+        (__eo_list_minclude_rec (__eo_get_elements_rec c)
+          (__eo_get_elements_rec d) (Term.Boolean true))
+        (__eo_list_minclude_rec (__eo_get_elements_rec d)
+          (__eo_get_elements_rec c) (Term.Boolean true)) =
+      Term.Boolean true ->
     RuleProofs.smt_value_rel
       (__smtx_model_eval M (__eo_to_smt c))
       (__smtx_model_eval M (__eo_to_smt d)) := by
-  intro hCList hCCan hDList hDCan hMeq
+  intro hCList hCCan hDList hDCan hCD
   induction d using __eo_get_elements_rec.induct generalizing c with
   | case1 =>
       simp [__eo_is_list] at hDList
@@ -20071,8 +20103,7 @@ private theorem bvXor_list_meq_rel_eval
                 (__eo_get_elements_rec (mkBvXor x xs))
                 (__eo_get_elements_rec c) (Term.Boolean true)) =
             Term.Boolean true := by
-        simpa [__eo_list_meq, hCList, hDList, __eo_requires, native_ite,
-          native_teq, native_not, SmtEval.native_not] using hMeq
+        exact hCD
       have hSplit := eo_and_eq_true_cases_local
         (__eo_list_minclude_rec (__eo_get_elements_rec c)
           (__eo_get_elements_rec (mkBvXor x xs)) (Term.Boolean true))
@@ -20139,17 +20170,11 @@ private theorem bvXor_list_meq_rel_eval
                 (__eo_get_elements_rec erased) (Term.Boolean true)) =
             Term.Boolean true := by
         simp [hTailInclCDRaw, hTailInclDCRaw, __eo_and, native_and]
-      have hTailMeq :
-          __eo_list_meq (Term.UOp UserOp.bvxor) erased xs =
-            Term.Boolean true := by
-        simpa [__eo_list_meq, hEraseList, hXsList, __eo_requires,
-          native_ite, native_teq, native_not, SmtEval.native_not]
-          using hTailAnd
       have hIH :
           RuleProofs.smt_value_rel
             (__smtx_model_eval M (__eo_to_smt erased))
             (__smtx_model_eval M (__eo_to_smt xs)) :=
-        ih hEraseList hEraseCan hXsList hXsCan hTailMeq
+        ih hEraseList hEraseCan hXsList hXsCan hTailAnd
       have hEraseRel :
           RuleProofs.smt_value_rel
             (__smtx_model_eval M (__eo_to_smt (mkBvXor x erased)))
@@ -20184,8 +20209,7 @@ private theorem bvXor_list_meq_rel_eval
               (__eo_list_minclude_rec (__eo_get_elements_rec nil)
                 (__eo_get_elements_rec c) (Term.Boolean true)) =
             Term.Boolean true := by
-        simpa [__eo_list_meq, hCList, hDList, __eo_requires, native_ite,
-          native_teq, native_not, SmtEval.native_not] using hMeq
+        exact hCD
       have hSplit := eo_and_eq_true_cases_local
         (__eo_list_minclude_rec (__eo_get_elements_rec c)
           (__eo_get_elements_rec nil) (Term.Boolean true))
@@ -20213,6 +20237,21 @@ private theorem bvXor_list_meq_rel_eval
           (Term.Boolean true) nil hReq
       exact bvXor_rel_eval_of_minclude_nil_left M w hDList hNilTrue
         hDCan hCList hCCan hInclDC
+
+private theorem bvXor_list_meq_rel_eval
+    (M : SmtModel) (w : Nat) {c d : Term} :
+    __eo_is_list (Term.UOp UserOp.bvxor) c = Term.Boolean true ->
+    BvXorListCanonical M w c ->
+    __eo_is_list (Term.UOp UserOp.bvxor) d = Term.Boolean true ->
+    BvXorListCanonical M w d ->
+    __eo_list_meq (Term.UOp UserOp.bvxor) c d = Term.Boolean true ->
+    RuleProofs.smt_value_rel
+      (__smtx_model_eval M (__eo_to_smt c))
+      (__smtx_model_eval M (__eo_to_smt d)) := by
+  intro hCList hCCan hDList hDCan hMeq
+  exact bvXor_list_minclude_rel_eval M w hCList hCCan hDList hDCan (by
+    simpa [hCList, hDList, __eo_requires, native_ite, native_teq, native_not,
+      SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq)
 
 private theorem smt_value_rel_of_bvxor_get_a_norm_meq
     (M : SmtModel) (hM : model_wf M)
