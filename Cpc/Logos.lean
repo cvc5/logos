@@ -564,7 +564,7 @@ def __eo_list_meq : Term -> Term -> Term -> Term
   | f, a, b =>
     let _v0 := (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_get_elements_rec a))
     let _v1 := (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_get_elements_rec b))
-    (__eo_and (__eo_list_minclude_rec _v0 _v1 (Term.Boolean true)) (__eo_list_minclude_rec _v1 _v0 (Term.Boolean true)))
+    (__eo_requires (__eo_eq (__eo_get_nil_rec f a) (__eo_get_nil_rec f b)) (Term.Boolean true) (__eo_and (__eo_list_minclude_rec _v0 _v1 (Term.Boolean true)) (__eo_list_minclude_rec _v1 _v0 (Term.Boolean true))))
 
 
 def __eo_list_diff_rec : Term -> Term -> Term
