@@ -21,6 +21,23 @@ set_option maxHeartbeats 10000000
 
 local notation "native_str_in_re" => RuleProofs.native_str_in_re
 
+/-! The `str.from_code`/`str.to_code` reductions build their code point bound
+with `__eo_mk_apply` and `__eo_add native_z_max_code_point 1`. These local simp
+lemmas fold both back to plain applications and the literal `196608`. -/
+
+private theorem eo_mk_apply_of_ne_stuck {f x : Term}
+    (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) :
+    __eo_mk_apply f x = Term.Apply f x := by
+  unfold __eo_mk_apply
+  split <;> simp_all
+
+private theorem eo_add_max_code_point_one :
+    __eo_add (Term.Numeral native_z_max_code_point) (Term.Numeral 1) =
+      Term.Numeral 196608 := by
+  rfl
+
+attribute [local simp] eo_mk_apply_of_ne_stuck eo_add_max_code_point_one
+
 private theorem native_unpack_string_length_eq (ss : SmtSeq) :
     (native_unpack_string ss).length = (native_unpack_seq ss).length := by
   simp [native_unpack_string]
@@ -71,10 +88,8 @@ private theorem native_str_to_code_from_code_of_valid
     {n : native_Int}
     (hn0 : 0 ≤ n) (hnHi : n < 196608) :
     native_str_to_code (native_str_from_code n) = n := by
-  have hNatLt : Int.toNat n < 196608 := by
-    exact (Int.toNat_lt hn0).mpr hnHi
   simp [native_str_from_code, native_str_to_code, native_char_valid, hn0,
-    hNatLt, Int.toNat_of_nonneg hn0]
+    hnHi, Int.toNat_of_nonneg hn0]
 
 private theorem native_str_from_code_invalid
     {n : native_Int}
@@ -82,13 +97,10 @@ private theorem native_str_from_code_invalid
     native_str_from_code n = [] := by
   unfold native_str_from_code
   by_cases hn0 : 0 ≤ n
-  · have hNatLtFalse : ¬ Int.toNat n < 196608 := by
-      intro hNatLt
-      have hnHi : n < 196608 := (Int.toNat_lt hn0).mp hNatLt
-      exact hBad ⟨hn0, hnHi⟩
-    have hGuard :
+  · have hGuard :
         (0 ≤ n && native_char_valid (Int.toNat n)) = false := by
-      simp [hn0, native_char_valid, hNatLtFalse]
+      simp [hn0, native_char_valid]
+      exact Int.not_lt.mp fun hnHi => hBad ⟨hn0, hnHi⟩
     rw [hGuard]
     rfl
   · have hGuard :
