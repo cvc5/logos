@@ -80,6 +80,7 @@ User operators with three indices.
 -/
 inductive UserOp3 : Type where
   | _at_re_unfold_pos_component : UserOp3
+  | _at_bags_map_preimage_injective : UserOp3
 
 deriving Repr, DecidableEq, Inhabited
 

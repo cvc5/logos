@@ -54,8 +54,9 @@ of a bag over a `forall` of its elements:
 `a` is bound by a let first, and the binders use the reserved names `@`,
 `@Tuple` and `@x`, so that they capture nothing. `bag.map` has a meaning for a
 lambda only; a function symbol would need a fourth reserved name, which the
-Eunoia compiler does not provide. `bag.fold` and the table operators have no
-semantics yet.
+Eunoia compiler does not provide. The preimage of `y` under an injective `f`,
+the skolem `@bags_map_preimage_injective`, is the choice of an element `x` with
+`(= (f x) y)`. `bag.fold` and the table operators have no semantics yet.
 
 ## Regenerate and build
 
@@ -66,7 +67,8 @@ lake -d verification build CpcBagsVerification    # semantics and proofs, with M
 
 `<cvc5>` is a checkout of cvc5 with the bag rules,
 `proofs/eo/cpc/expert/rules/Bags.eo`, i.e. of
-[cvc5#13224](https://github.com/cvc5/cvc5/pull/13224) until it is merged.
+[cvc5#13228](https://github.com/cvc5/cvc5/pull/13228), on top of
+[cvc5#13224](https://github.com/cvc5/cvc5/pull/13224), until they are merged.
 
 A patch that no longer applies means `install/defs` changed under it. Apply it
 by hand and write it again, e.g. for `Cpc.eos`:
@@ -94,6 +96,8 @@ to bags. For example, `bags_count_def_union_disjoint`:
 | `BAGS_FILTER_UP`     | `bags_filter_up`                                |
 | `BAGS_FILTER_DOWN`   | `bags_filter_down`                              |
 | `BAGS_MAP_UP`        | `bags_map_up`                                   |
+| `BAGS_MAP_UP_INJECTIVE` | `bags_map_up_injective`                      |
+| `BAGS_MAP_DOWN_INJECTIVE` | `bags_map_down_injective`                  |
 
 For the last three, `CpcBags/Proofs/BagFilterMap.lean` first shows that the
 `choice` of `bag.filter` and `bag.map` has a bag to pick, by building it from
@@ -107,6 +111,16 @@ substitution, so that they are first-order:
 A hypothesis of each theorem says that this substituted term evaluates to what
 the body of the function does with its variable bound to the element, which is
 what substitution preserves.
+
+The two injective rules have the injectivity of the function as a premise,
+which cvc5 proves with a subsolver:
+
+```smt2
+(forall ((x T) (y T)) (=> (= (f x) (f y)) (= x y)))
+```
+
+`injective_of_premise` derives from it that the function is injective on the
+elements, so that each element of `(bag.map f a)` has one preimage in `a`.
 
 They use only `propext`, `Classical.choice` and `Quot.sound`.
 

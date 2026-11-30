@@ -452,6 +452,33 @@ def __eo_prog_bags_map_up : Term -> Term -> Term
   | _, _ => Term.Stuck
 
 
+def __eo_l_1___bags_is_injectivity : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | f, F => (Term.Boolean false)
+
+
+def __bags_is_injectivity : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | f, (Term.Apply (Term.Apply (Term.UOp UserOp.forall) (Term.Apply (Term.Apply Term.__eo_List_cons x) (Term.Apply (Term.Apply Term.__eo_List_cons y) Term.__eo_List_nil))) (Term.Apply (Term.Apply (Term.UOp UserOp.imp) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) fx) fy)) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_x_2) __eo_lv_y_2))) => (__eo_ite (__eo_and (__eo_eq x __eo_lv_x_2) (__eo_eq y __eo_lv_y_2)) (__eo_and (__eo_not (__eo_eq x y)) (__eo_and (__eo_eq fx (__bags_apply f x)) (__eo_eq fy (__bags_apply f y)))) (__eo_l_1___bags_is_injectivity f (Term.Apply (Term.Apply (Term.UOp UserOp.forall) (Term.Apply (Term.Apply Term.__eo_List_cons x) (Term.Apply (Term.Apply Term.__eo_List_cons y) Term.__eo_List_nil))) (Term.Apply (Term.Apply (Term.UOp UserOp.imp) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) fx) fy)) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_x_2) __eo_lv_y_2)))))
+  | __eo_dv_1, __eo_dv_2 => (__eo_l_1___bags_is_injectivity __eo_dv_1 __eo_dv_2)
+
+
+def __eo_prog_bags_map_up_injective : Term -> Term -> Proof -> Term
+  | _ , Term.Stuck , _  => Term.Stuck
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) f) a), x, (Proof.pf F) => (__eo_requires (__bags_is_injectivity f F) (Term.Boolean true) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) x) a)) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bag_count) (__bags_apply f x)) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) f) a))))
+  | _, _, _ => Term.Stuck
+
+
+def __eo_prog_bags_map_down_injective : Term -> Term -> Proof -> Term
+  | _ , Term.Stuck , _  => Term.Stuck
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) f) a), y, (Proof.pf F) =>
+    let _v0 := (Term.UOp3 UserOp3._at_bags_map_preimage_injective f a y)
+    (__eo_requires (__bags_is_injectivity f F) (Term.Boolean true) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) y) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) f) a))) (__eo_mk_apply (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.ite) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) y) (__bags_apply f _v0))) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) _v0) a)) (Term.Numeral 0))))
+  | _, _, _ => Term.Stuck
+
+
 def __eo_nil_plus : Term -> Term
   | Term.Stuck  => Term.Stuck
   | T => (__arith_mk_zero T)
@@ -645,6 +672,12 @@ def __eo_typeof__at_bags_deq_diff : Term -> Term -> Term
   | _, _ => Term.Stuck
 
 
+def __eo_typeof__at_bags_map_preimage_injective : Term -> Term -> Term -> Term
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply Term.FunType T) U), (Term.Apply (Term.UOp UserOp.Bag) __eo_lv_T_2), __eo_lv_U_2 => (__eo_requires (__eo_and (__eo_eq T __eo_lv_T_2) (__eo_eq U __eo_lv_U_2)) (Term.Boolean true) T)
+  | _, _, _ => Term.Stuck
+
+
 def __eo_typeof : Term -> Term
   | (Term.Boolean b) => Term.Bool
   | (Term.Numeral n) => (__eo_lit_type_Numeral (Term.Numeral n))
@@ -699,6 +732,7 @@ def __eo_typeof : Term -> Term
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_filter) __eo_x1) __eo_x2) => (__eo_typeof_bag_filter (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) __eo_x1) __eo_x2) => (__eo_typeof_bag_map (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.UOp2 UserOp2._at_bags_deq_diff __eo_x1 __eo_x2) => (__eo_typeof__at_bags_deq_diff (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
+  | (Term.UOp3 UserOp3._at_bags_map_preimage_injective __eo_x1 __eo_x2 __eo_x3) => (__eo_typeof__at_bags_map_preimage_injective (__eo_typeof __eo_x1) (__eo_typeof __eo_x2) (__eo_typeof __eo_x3))
   | (Term.Apply __eo_f __eo_x) => (__eo_typeof_apply (__eo_typeof __eo_f) (__eo_typeof __eo_x))
   | _ => Term.Stuck
 
@@ -774,6 +808,8 @@ inductive CRule : Type where
   | bags_filter_up : CRule
   | bags_filter_down : CRule
   | bags_map_up : CRule
+  | bags_map_up_injective : CRule
+  | bags_map_down_injective : CRule
 
 deriving Repr, Inhabited
 
@@ -845,6 +881,8 @@ def __eo_cmd_step_proven (S : CState) : CRule -> CArgList -> CIndexList -> Term
   | CRule.bags_filter_up, (CArgList.cons a1 CArgList.nil), CIndexList.nil => (__eo_prog_bags_filter_up a1)
   | CRule.bags_filter_down, CArgList.nil, (CIndexList.cons n1 CIndexList.nil) => (__eo_prog_bags_filter_down (Proof.pf (__eo_state_proven_nth S n1)))
   | CRule.bags_map_up, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)), CIndexList.nil => (__eo_prog_bags_map_up a1 a2)
+  | CRule.bags_map_up_injective, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)), (CIndexList.cons n1 CIndexList.nil) => (__eo_prog_bags_map_up_injective a1 a2 (Proof.pf (__eo_state_proven_nth S n1)))
+  | CRule.bags_map_down_injective, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)), (CIndexList.cons n1 CIndexList.nil) => (__eo_prog_bags_map_down_injective a1 a2 (Proof.pf (__eo_state_proven_nth S n1)))
   | r, args, premises => Term.Stuck
 
 

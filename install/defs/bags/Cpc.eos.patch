@@ -1,12 +1,11 @@
 --- Cpc.eos
 +++ Cpc.eos
-@@ -699,7 +699,148 @@
- (define-symbol @sets_deq_diff (a b)
+@@ -700,6 +700,167 @@
    :term ($eo_to_smt_sets_deq_diff a (smt.typeof a) b (smt.typeof b)))
  
-+;-----------------------------------------------------------------------------
-+(section "Bags")
  ;-----------------------------------------------------------------------------
++(section "Bags")
++;-----------------------------------------------------------------------------
 +
 +; Bags.
 +;
@@ -121,6 +120,26 @@
 +(define-symbol bag.map (f a)
 +  :term ($eo_to_smt_bags_map ($eo_to_smt_bag_elem_type (smt.typeof a)) f a))
 +
++; The preimage of y under an injective function f, an element x of the type T
++; of the elements of a with (= (f x) y), is the skolem
++; @bags_map_preimage_injective. It is the choice of such an element, with y
++; bound by a let first, as in bag.filter.
++; -- $eo_to_smt_bags_preimage
++(program $eo_to_smt_bags_preimage ((T SmtType) (U SmtType) (f SmtTerm) (y SmtTerm))
++  :signature (SmtType SmtType SmtTerm SmtTerm) SmtTerm
++  (
++  (($eo_to_smt_bags_preimage T U f y)
++    (bind (smt.bindings_cons "str_at_sign" U y smt.bindings_nil)
++      (choice "str_vname" T
++        (= ($eo_to_smt_apply f (Var "str_vname" T)) (Var "str_at_sign" U)))))
++  )
++)
++
++; -- @bags_map_preimage_injective
++(define-symbol @bags_map_preimage_injective (f a y)
++  :term ($eo_to_smt_bags_preimage ($eo_to_smt_bag_elem_type (smt.typeof a))
++          (smt.typeof y) f y))
++
 +; The symbols below have no meaning of their own to the model: each is
 +; eliminated on the way to the SMT-LIB signature.
 +
@@ -149,11 +168,10 @@
  (section "Datatypes and tuples")
  ;-----------------------------------------------------------------------------
  
-@@ -878,7 +1019,42 @@
- 
+@@ -879,6 +1040,41 @@
  (define-symbol tuple.update (n t u)
    :term ($eo_to_smt_tuple_update (smt.typeof t) n t u))
-+
+ 
 +; -- tuple.project
 +; The tuple of the components of t at the indices, in order, and for no
 +; indices the unit tuple:
@@ -174,7 +192,7 @@
 +  (($eo_to_smt_tuple_project_rec is T t) none)
 +  )
 +)
- 
++
 +(program $eo_to_smt_tuple_project
 +  ((T SmtType) (is $eo_List) (t SmtTerm))
 +  :signature ($eo_List SmtType SmtTerm) SmtTerm
@@ -192,13 +210,13 @@
  ;-----------------------------------------------------------------------------
  (section "Quantifiers, skolems, and lambda")
  ;-----------------------------------------------------------------------------
-@@ -1059,6 +1235,9 @@
- 
+@@ -1060,6 +1256,9 @@
  (define-symbol Set (T)
    :type (guard T (Set T)))
-+
+ 
 +(define-symbol Bag (T)
 +  :type (guard T (Bag T)))
- 
++
  (define-symbol Array (I E)
    :type (guard I (guard E (Array I E))))
+ 
