@@ -257,6 +257,12 @@ private def parserOps : List (Logos.Parser.OpDecl Term) := [
     build := fun
       | [x1, x2] => some (Term.UOp2 UserOp2._at_bags_deq_diff x1 x2)
       | _ => none },
+  { name := "@bags_map_preimage_injective"
+    indexArity := 3
+    arity := .exact 0
+    build := fun
+      | [x1, x2, x3] => some (Term.UOp3 UserOp3._at_bags_map_preimage_injective x1 x2 x3)
+      | _ => none },
   { name := "@List"
     indexArity := 0
     arity := .exact 0
@@ -297,7 +303,9 @@ private def parserRules : List (String × CRule) := [
   ("bags_ext", .bags_ext),
   ("bags_filter_up", .bags_filter_up),
   ("bags_filter_down", .bags_filter_down),
-  ("bags_map_up", .bags_map_up)
+  ("bags_map_up", .bags_map_up),
+  ("bags_map_up_injective", .bags_map_up_injective),
+  ("bags_map_down_injective", .bags_map_down_injective)
 ]
 
 private def parserRuleMap : Std.HashMap String CRule := .ofList parserRules
