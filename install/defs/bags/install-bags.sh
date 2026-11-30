@@ -38,7 +38,8 @@ EOS
 
 "$logos/install/install-sig.sh" "$tmp/CpcBags.eo" --package CpcBags \
   --semantics "$tmp/Cpc.eos" --smt-semantics "$tmp/smt.eos" \
-  --rules bags_count_non_neg bags_count_def bags_make_split bags_ext
+  --rules bags_count_non_neg bags_count_def bags_make_split bags_ext \
+    bags_filter_up bags_filter_down bags_map_up
 
 # The compiler also writes one obligation per rule, with sorry for a proof, and
 # Proofs/RuleLemmas.lean, which collects them. Both build on the checker proofs

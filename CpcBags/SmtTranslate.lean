@@ -27,10 +27,48 @@ Definitions for eo_to_smt_type, eo_to_smt
 -/
 noncomputable section
 
+def __eo_to_smt_nat_is_valid : Term -> native_Bool
+  | (Term.Numeral n) => (native_zleq 0 n)
+  | t => false
+
+
+def __eo_to_smt_nat : Term -> native_Nat
+  | (Term.Numeral n) => (native_int_to_nat n)
+  | t => native_nat_zero
+
+
+def __eo_to_smt_re_unfold_pos_component (s : SmtTerm) : SmtTerm -> native_Nat -> SmtTerm
+  | (SmtTerm.re_concat r1 r2), native_nat_zero => (SmtTerm.str_substr s (SmtTerm.Numeral 0) (SmtTerm.str_indexof_re_split s r1 r2))
+  | (SmtTerm.re_concat r1 r2), (native_nat_succ n) =>
+    let _v0 := (SmtTerm.str_indexof_re_split s r1 r2)
+    (__eo_to_smt_re_unfold_pos_component (SmtTerm.str_substr s _v0 (SmtTerm.neg (SmtTerm.str_len s) _v0)) r2 n)
+  | _y2, _y3 => SmtTerm.None
+
+
 def __eo_to_smt_bag_empty : SmtType -> SmtTerm
   | (SmtType.Bag T) => (SmtTerm.bag_empty T)
   | T => SmtTerm.None
 
+
+def __eo_to_smt_bag_elem_type : SmtType -> SmtType
+  | (SmtType.Bag T) => T
+  | T => SmtType.None
+
+
+def __eo_to_smt_bindings_snoc : SmtBindings -> native_String -> SmtType -> SmtTerm -> SmtBindings
+  | SmtBindings.nil, s2, T2, t2 => (SmtBindings.cons s2 T2 t2 SmtBindings.nil)
+  | (SmtBindings.cons s T t bs), s2, T2, t2 => (SmtBindings.cons s T t (__eo_to_smt_bindings_snoc bs s2 T2 t2))
+
+
+def __eo_to_smt_apply : SmtTerm -> SmtTerm -> SmtTerm
+  | (SmtTerm.bind c (SmtTerm.lam s T F)), y => (SmtTerm.bind (__eo_to_smt_bindings_snoc c s T y) F)
+  | g, y => (SmtTerm.Apply g y)
+
+
+def __eo_to_smt_bags_filter (T : SmtType) (p : SmtTerm) (a : SmtTerm) : SmtTerm :=
+    let _v0 := (SmtType.Bag T)
+    let _v3 := (SmtTerm.Var (native_string_lit "@x") T)
+    (SmtTerm.bind (SmtBindings.cons (native_string_lit "@") _v0 a SmtBindings.nil) (SmtTerm.choice (native_string_lit "@Tuple") _v0 (SmtTerm.forall (native_string_lit "@x") T (SmtTerm.eq (SmtTerm.bag_count _v3 (SmtTerm.Var (native_string_lit "@Tuple") _v0)) (SmtTerm.ite (__eo_to_smt_apply p _v3) (SmtTerm.bag_count _v3 (SmtTerm.Var (native_string_lit "@") _v0)) (SmtTerm.Numeral 0))))))
 
 def __eo_to_smt_bags_deq_diff (a : SmtTerm) : SmtType -> SmtTerm -> SmtType -> SmtTerm
   | (SmtType.Bag aT), b, (SmtType.Bag bT) => (SmtTerm.map_diff a b)
@@ -59,6 +97,39 @@ def __eo_to_smt_datatype_decl : DatatypeDecl -> SmtDatatypeDecl
   | DatatypeDecl.nil => SmtDatatypeDecl.nil
 
 
+def __eo_to_smt_lambda_curry : Term -> SmtTerm -> SmtTerm
+  | Term.__eo_List_nil, F => F
+  | (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) T)) vs), F =>
+    let _v0 := (__eo_to_smt_type T)
+    (native_ite (__smtx_type_wf_component _v0) (SmtTerm.lam s _v0 (__eo_to_smt_lambda_curry vs F)) SmtTerm.None)
+  | vs, F => SmtTerm.None
+
+
+def __eo_to_smt_exists : Term -> SmtTerm -> SmtTerm
+  | Term.__eo_List_nil, F => F
+  | (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) T)) vs), F => (SmtTerm.exists s (__eo_to_smt_type T) (__eo_to_smt_exists vs F))
+  | vs, F => SmtTerm.None
+
+
+def __eo_to_smt_quantifiers_skolemize : Term -> SmtTerm -> native_Nat -> SmtTerm
+  | (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) T)) vs), G, native_nat_zero => (SmtTerm.choice s (__eo_to_smt_type T) (__eo_to_smt_exists vs G))
+  | (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) T)) vs), G, (native_nat_succ n) =>
+    let _v0 := (__eo_to_smt_type T)
+    (__eo_to_smt_quantifiers_skolemize vs (SmtTerm.bind (SmtBindings.cons s _v0 (SmtTerm.choice s _v0 (__eo_to_smt_exists vs G)) SmtBindings.nil) G) n)
+  | vs, G, t => SmtTerm.None
+
+
+def __eo_to_smt_bags_map (T : SmtType) : SmtTerm -> SmtTerm -> SmtTerm
+  | (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T2 F)), a =>
+    let _v0 := (SmtType.Bag T)
+    let _v2 := (SmtTerm.Var s T)
+    let _v3 := (__smtx_typeof F)
+    let _v5 := (SmtTerm.Var (native_string_lit "@x") _v3)
+    let _v7 := (SmtType.Bag _v3)
+    (native_ite (native_Teq T T2) (SmtTerm.bind (SmtBindings.cons (native_string_lit "@") _v0 a SmtBindings.nil) (SmtTerm.choice (native_string_lit "@Tuple") _v7 (SmtTerm.forall (native_string_lit "@x") _v3 (SmtTerm.eq (SmtTerm.bag_count _v5 (SmtTerm.Var (native_string_lit "@Tuple") _v7)) (SmtTerm.bag_card (SmtTerm.choice (native_string_lit "@Tuple") _v0 (SmtTerm.forall s T (SmtTerm.eq (SmtTerm.bag_count _v2 (SmtTerm.Var (native_string_lit "@Tuple") _v0)) (SmtTerm.ite (SmtTerm.eq F _v5) (SmtTerm.bag_count _v2 (SmtTerm.Var (native_string_lit "@") _v0)) (SmtTerm.Numeral 0)))))))))) SmtTerm.None)
+  | f, a => SmtTerm.None
+
+
 def __eo_to_smt_type : Term -> SmtType
   | Term.Bool => SmtType.Bool
   | (Term.DatatypeType s dd) => (native_ite (__eo_to_smt_reserved_datatype_name s) SmtType.None (SmtType.Datatype s (__eo_to_smt_datatype_decl dd)))
@@ -79,6 +150,7 @@ def __eo_to_smt_type : Term -> SmtType
   | (Term.Apply (Term.UOp UserOp.Seq) x1) =>
     let _v0 := (__eo_to_smt_type x1)
     (__smtx_typeof_guard _v0 (SmtType.Seq _v0))
+  | (Term.UOp UserOp.RegLan) => SmtType.RegLan
   | (Term.Apply (Term.UOp UserOp.Bag) x1) =>
     let _v0 := (__eo_to_smt_type x1)
     (__smtx_typeof_guard _v0 (SmtType.Bag _v0))
@@ -101,6 +173,7 @@ def __eo_to_smt : Term -> SmtTerm
   | (Term.Apply (Term.Apply (Term.UOp UserOp.and) x1) x2) => (SmtTerm.and (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.imp) x1) x2) => (SmtTerm.imp (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x1) x2) => (SmtTerm.eq (__eo_to_smt x1) (__eo_to_smt x2))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) x1) x2) => (SmtTerm.bind SmtBindings.nil (__eo_to_smt_lambda_curry x1 (__eo_to_smt x2)))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.plus) x1) x2) => (SmtTerm.plus (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.neg) x1) x2) => (SmtTerm.neg (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.lt) x1) x2) => (SmtTerm.lt (__eo_to_smt x1) (__eo_to_smt x2))
@@ -108,6 +181,10 @@ def __eo_to_smt : Term -> SmtTerm
   | (Term.Apply (Term.Apply (Term.UOp UserOp.gt) x1) x2) => (SmtTerm.gt (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.geq) x1) x2) => (SmtTerm.geq (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.UOp UserOp.__eoo_neg_2) x1) => (SmtTerm.uneg (__eo_to_smt x1))
+  | (Term.UOp3 UserOp3._at_re_unfold_pos_component x1 x2 x3) => (native_ite (__eo_to_smt_nat_is_valid x3) (__eo_to_smt_re_unfold_pos_component (__eo_to_smt x1) (__eo_to_smt x2) (__eo_to_smt_nat x3)) SmtTerm.None)
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.forall) Term.__eo_List_nil) x1) => SmtTerm.None
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.forall) x1) x2) => (SmtTerm.not (__eo_to_smt_exists x1 (SmtTerm.not (__eo_to_smt x2))))
+  | (Term.UOp2 UserOp2._at_quantifiers_skolemize (Term.Apply (Term.Apply (Term.UOp UserOp.forall) x1) x2) x3) => (native_ite (__eo_to_smt_nat_is_valid x3) (__eo_to_smt_quantifiers_skolemize x1 (SmtTerm.not (__eo_to_smt x2)) (__eo_to_smt_nat x3)) SmtTerm.None)
   | (Term.UOp1 UserOp1.bag_empty x1) => (__eo_to_smt_bag_empty (__eo_to_smt_type x1))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_union_max) x1) x2) => (SmtTerm.bag_union_max (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_union_disjoint) x1) x2) => (SmtTerm.bag_union_disjoint (__eo_to_smt x1) (__eo_to_smt x2))
@@ -117,10 +194,17 @@ def __eo_to_smt : Term -> SmtTerm
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) x1) x2) => (SmtTerm.bag_count (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag) x1) x2) => (SmtTerm.bag (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.UOp UserOp.bag_setof) x1) => (SmtTerm.bag_setof (__eo_to_smt x1))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_filter) x1) x2) =>
+    let _v0 := (__eo_to_smt x2)
+    (__eo_to_smt_bags_filter (__eo_to_smt_bag_elem_type (__smtx_typeof _v0)) (__eo_to_smt x1) _v0)
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) x1) x2) =>
+    let _v0 := (__eo_to_smt x2)
+    (__eo_to_smt_bags_map (__eo_to_smt_bag_elem_type (__smtx_typeof _v0)) (__eo_to_smt x1) _v0)
   | (Term.UOp2 UserOp2._at_bags_deq_diff x1 x2) =>
     let _v0 := (__eo_to_smt x2)
     let _v1 := (__eo_to_smt x1)
     (__eo_to_smt_bags_deq_diff _v1 (__smtx_typeof _v1) _v0 (__smtx_typeof _v0))
+  | (Term.Apply (Term.Apply f x1) y) => (__eo_to_smt_apply (__eo_to_smt (Term.Apply f x1)) (__eo_to_smt y))
   | (Term.Apply f y) => (SmtTerm.Apply (__eo_to_smt f) (__eo_to_smt y))
   | y => SmtTerm.None
 

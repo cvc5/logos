@@ -34,6 +34,7 @@ inductive UserOp : Type where
   | and : UserOp
   | imp : UserOp
   | eq : UserOp
+  | lambda : UserOp
   | plus : UserOp
   | neg : UserOp
   | lt : UserOp
@@ -41,6 +42,8 @@ inductive UserOp : Type where
   | gt : UserOp
   | geq : UserOp
   | __eoo_neg_2 : UserOp
+  | RegLan : UserOp
+  | forall : UserOp
   | Bag : UserOp
   | bag_union_max : UserOp
   | bag_union_disjoint : UserOp
@@ -50,6 +53,8 @@ inductive UserOp : Type where
   | bag_count : UserOp
   | bag : UserOp
   | bag_setof : UserOp
+  | bag_filter : UserOp
+  | bag_map : UserOp
 
 deriving Repr, DecidableEq, Inhabited
 
@@ -65,7 +70,16 @@ deriving Repr, DecidableEq, Inhabited
 User operators with two indices.
 -/
 inductive UserOp2 : Type where
+  | _at_quantifiers_skolemize : UserOp2
   | _at_bags_deq_diff : UserOp2
+
+deriving Repr, DecidableEq, Inhabited
+
+/-
+User operators with three indices.
+-/
+inductive UserOp3 : Type where
+  | _at_re_unfold_pos_component : UserOp3
 
 deriving Repr, DecidableEq, Inhabited
 
@@ -76,6 +90,7 @@ inductive Term : Type where
   | UOp : UserOp -> Term
   | UOp1 : UserOp1 -> Term -> Term
   | UOp2 : UserOp2 -> Term -> Term -> Term
+  | UOp3 : UserOp3 -> Term -> Term -> Term -> Term
   | __eo_List : Term
   | __eo_List_nil : Term
   | __eo_List_cons : Term

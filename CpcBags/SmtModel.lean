@@ -33,9 +33,6 @@ abbrev SmtUSortDom := native_Nat -> _root_.Set ModelId
 
 -- The primitive operations no module above this one uses, together with those
 -- written over the values of this embedding, which cannot stand above it.
-def native_qplus : native_Rat -> native_Rat -> native_Rat
-  | x, y => x+y
-
 def native_qmult : native_Rat -> native_Rat -> native_Rat
   | x, y => x*y
 
@@ -45,17 +42,11 @@ def native_qneg : native_Rat -> native_Rat
 def native_qleq : native_Rat -> native_Rat -> native_Bool
   | x, y => decide (x <= y)
 
-def native_qlt : native_Rat -> native_Rat -> native_Bool
-  | x, y => decide (x < y)
-
 def native_qdiv_total : native_Rat -> native_Rat -> native_Rat
   | x, y => x/y
 
 def native_to_int : native_Rat -> native_Int
   | x => (Rat.floor x)
-
-def native_to_real : native_Int -> native_Rat
-  | x => (native_mk_rational x 1)
 
 def native_nat_to_int (x : native_Nat) : native_Int :=
   (Int.ofNat x)
@@ -157,6 +148,26 @@ def native_str_in_re : List SmtValue -> SmtRegLan -> native_Bool
       else
         false
 
+/-- Searches for the smallest split point of `s` into a prefix matching `r1` and a
+suffix matching `r2`.  `pre` is the prefix consumed so far (i.e. `s` with `suf`
+dropped) and `i` its length; recursion is structural on the remaining suffix. -/
+def impl_native_str_indexof_re_split_aux (r1 r2 : SmtRegLan) :
+    List SmtValue -> List SmtValue -> native_Nat -> native_Int
+  | pre, suf, i =>
+      if native_str_in_re pre r1 && native_str_in_re suf r2 then
+        Int.ofNat i
+      else
+        match suf with
+        | [] => -1
+        | c :: cs => impl_native_str_indexof_re_split_aux r1 r2 (pre ++ [c]) cs (i + 1)
+
+def native_str_indexof_re_split : List SmtValue -> SmtRegLan -> SmtRegLan -> native_Int
+  | s, r1, r2 =>
+      if native_re_str_valid s then
+        impl_native_str_indexof_re_split_aux r1 r2 [] s 0
+      else
+        -1
+
 def native_re_none : SmtRegLan := .empty
 
 /-- The embedding of native strings as value sequences. -/
@@ -204,12 +215,104 @@ macro_rules
                   SmtValue.NotValue
             | _ => SmtValue.NotValue)
 
+macro_rules
+  | `(native_eval_exists $M $s $T $body) => do
+      let evalId := Lean.mkIdent `__smtx_model_eval
+      let pushId := Lean.mkIdent `native_model_push
+      let typeofValueId := Lean.mkIdent `__smtx_typeof_value
+      let canonId := Lean.mkIdent `__smtx_value_canonical
+      let usortDomId := Lean.mkIdent `SmtModel.usortDom
+      `(by
+          classical
+          exact
+            if h :
+                ∃ v : SmtValue,
+                  $typeofValueId v = $T ∧
+                    $canonId ($usortDomId $M) v = true ∧
+                    $evalId ($pushId $M $s $T v) $body = (SmtValue.Boolean true) then
+              SmtValue.Boolean true
+            else
+              SmtValue.Boolean false)
+
+macro_rules
+  | `(native_eval_forall $M $s $T $body) => do
+      let evalId := Lean.mkIdent `__smtx_model_eval
+      let pushId := Lean.mkIdent `native_model_push
+      let typeofValueId := Lean.mkIdent `__smtx_typeof_value
+      let canonId := Lean.mkIdent `__smtx_value_canonical
+      let usortDomId := Lean.mkIdent `SmtModel.usortDom
+      `(by
+          classical
+          exact
+            if h :
+                ∀ v : SmtValue,
+                  $typeofValueId v = $T ->
+                    $canonId ($usortDomId $M) v = true ->
+                    $evalId ($pushId $M $s $T v) $body = (SmtValue.Boolean true) then
+              SmtValue.Boolean true
+            else
+              SmtValue.Boolean false)
+
+macro_rules
+  | `(native_eval_choice $M $s $T $body) => do
+      let evalId := Lean.mkIdent `__smtx_model_eval
+      let pushId := Lean.mkIdent `native_model_push
+      let typeofValueId := Lean.mkIdent `__smtx_typeof_value
+      let canonId := Lean.mkIdent `__smtx_value_canonical
+      let usortDomId := Lean.mkIdent `SmtModel.usortDom
+      `(by
+          classical
+          exact
+            if hSat :
+                ∃ v : SmtValue,
+                  $typeofValueId v = $T ∧
+                    $canonId ($usortDomId $M) v = true ∧
+                    $evalId ($pushId $M $s $T v) $body = (SmtValue.Boolean true) then
+              Classical.choose hSat
+            else if hTy : ∃ v : SmtValue, $typeofValueId v = $T ∧ $canonId ($usortDomId $M) v then
+              Classical.choose hTy
+            else
+              SmtValue.NotValue)
+
+-- The bindings of a let are evaluated in parallel: each bound term in the model
+-- M the let is evaluated in, and a later binding of a name shadows an earlier
+-- one. The extended model is __smtx_model_eval.push_bindings M M bs.
+macro_rules
+  | `(native_eval_bind $M $bs $body) => do
+      let evalId := Lean.mkIdent `__smtx_model_eval
+      let pushId := Lean.mkIdent `native_model_push
+      let goId := Lean.mkIdent `push_bindings
+      let modelId := Lean.mkIdent `SmtModel
+      let bindingsId := Lean.mkIdent `SmtBindings
+      let nilId := Lean.mkIdent `SmtBindings.nil
+      let consId := Lean.mkIdent `SmtBindings.cons
+      `(let rec $goId:ident (N : $modelId) : $bindingsId -> $modelId
+          | $nilId => N
+          | $consId s T t bs => $goId ($pushId N s T ($evalId $M t)) bs;
+        $evalId ($goId $M $bs) $body)
+
+def native_unpack_seq : SmtSeq -> List SmtValue
+  | (SmtSeq.cons v vs) => v :: (native_unpack_seq vs)
+  | (SmtSeq.empty _) => []
+
 def native_pack_seq (T : SmtType) : List SmtValue -> SmtSeq
   | [] => (SmtSeq.empty T)
   | v :: vs => (SmtSeq.cons v (native_pack_seq T vs))
 
 def native_pack_string (s : native_String) : SmtSeq :=
   native_pack_seq SmtType.Char (s.map SmtValue.Char)
+
+def native_seq_len : List SmtValue -> native_Int
+  | x => Int.ofNat x.length
+
+def native_seq_extract (xs : List SmtValue) (i : native_Int) (n : native_Int) : List SmtValue :=
+  let len : native_Int := Int.ofNat xs.length
+  if i < 0 || n <= 0 || i >= len then
+    []
+  else
+    let start : Nat := Int.toNat i
+    let take : Nat := Int.toNat (min n (len - i))
+    (xs.drop start).take take
 
 -- The model itself, and what is asked of one: what a symbol is interpreted
 -- as, the two lookups a term is evaluated with, the push a binder makes, and
@@ -336,6 +439,31 @@ def __smtx_model_eval_uneg : SmtValue -> SmtValue
   | t1 => SmtValue.NotValue
 
 
+def __smtx_model_eval_re_concat : SmtValue -> SmtValue -> SmtValue
+  | (SmtValue.RegLan r), (SmtValue.RegLan q) => (SmtValue.RegLan (native_re_concat r q))
+  | t1, t2 => SmtValue.NotValue
+
+
+def __smtx_model_eval_str_indexof_re_split : SmtValue -> SmtValue -> SmtValue -> SmtValue
+  | (SmtValue.Seq s), (SmtValue.RegLan r), (SmtValue.RegLan q) => (SmtValue.Numeral (native_str_indexof_re_split (native_unpack_seq s) r q))
+  | t1, t2, t3 => SmtValue.NotValue
+
+
+def __smtx_model_eval_str_len : SmtValue -> SmtValue
+  | (SmtValue.Seq s) => (SmtValue.Numeral (native_seq_len (native_unpack_seq s)))
+  | t1 => SmtValue.NotValue
+
+
+def __smtx_elem_typeof_seq_value : SmtSeq -> SmtType
+  | (SmtSeq.cons v vs) => (__smtx_elem_typeof_seq_value vs)
+  | (SmtSeq.empty T) => T
+
+
+def __smtx_model_eval_str_substr : SmtValue -> SmtValue -> SmtValue -> SmtValue
+  | (SmtValue.Seq s), (SmtValue.Numeral i), (SmtValue.Numeral n) => (SmtValue.Seq (native_pack_seq (__smtx_elem_typeof_seq_value s) (native_seq_extract (native_unpack_seq s) i n)))
+  | t1, t2, t3 => SmtValue.NotValue
+
+
 def __smtx_bag_counts_pos : SmtMap -> native_Bool
   | (SmtMap.default T d) => true
   | (SmtMap.cons i (SmtValue.Numeral n) m) => (native_and (native_zlt 0 n) (__smtx_bag_counts_pos m))
@@ -425,6 +553,19 @@ def __smtx_model_eval_bag (x : SmtValue) (c : SmtValue) : SmtValue :=
 
 def __smtx_model_eval_bag_setof (a : SmtValue) : SmtValue :=
   (__smtx_bag_op 5 a a)
+
+def __smtx_map_card : SmtMap -> native_Int
+  | (SmtMap.default T d) => 0
+  | (SmtMap.cons i e m) => (native_zplus (__smtx_bag_mult e) (__smtx_map_card m))
+
+
+def __smtx_bag_card : SmtValue -> SmtValue
+  | (SmtValue.Bag m) => (SmtValue.Numeral (__smtx_map_card m))
+  | v => SmtValue.NotValue
+
+
+def __smtx_model_eval_bag_card (a : SmtValue) : SmtValue :=
+  (__smtx_bag_card a)
 
 def __smtx_map_diff (M : SmtModel) : SmtValue -> SmtValue -> SmtValue
   | (SmtValue.Map m1), (SmtValue.Map m2) => (native_eval_map_diff M m1 m2)
@@ -632,6 +773,8 @@ noncomputable def __smtx_model_eval (M : SmtModel) : SmtTerm -> SmtValue
   | (SmtTerm.and x1 x2) => (__smtx_model_eval_and (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.imp x1 x2) => (__smtx_model_eval_imp (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.eq x1 x2) => (__smtx_model_eval_eq (__smtx_model_eval M x1) (__smtx_model_eval M x2))
+  | (SmtTerm.lam s1 T2 x3) => SmtValue.NotValue
+  | (SmtTerm.bind bs1 x2) => (native_eval_bind M bs1 x2)
   | (SmtTerm.plus x1 x2) => (__smtx_model_eval_plus (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.neg x1 x2) => (__smtx_model_eval__ (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.lt x1 x2) => (__smtx_model_eval_lt (__smtx_model_eval M x1) (__smtx_model_eval M x2))
@@ -639,6 +782,13 @@ noncomputable def __smtx_model_eval (M : SmtModel) : SmtTerm -> SmtValue
   | (SmtTerm.gt x1 x2) => (__smtx_model_eval_gt (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.geq x1 x2) => (__smtx_model_eval_geq (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.uneg x1) => (__smtx_model_eval_uneg (__smtx_model_eval M x1))
+  | (SmtTerm.re_concat x1 x2) => (__smtx_model_eval_re_concat (__smtx_model_eval M x1) (__smtx_model_eval M x2))
+  | (SmtTerm.str_indexof_re_split x1 x2 x3) => (__smtx_model_eval_str_indexof_re_split (__smtx_model_eval M x1) (__smtx_model_eval M x2) (__smtx_model_eval M x3))
+  | (SmtTerm.str_len x1) => (__smtx_model_eval_str_len (__smtx_model_eval M x1))
+  | (SmtTerm.str_substr x1 x2 x3) => (__smtx_model_eval_str_substr (__smtx_model_eval M x1) (__smtx_model_eval M x2) (__smtx_model_eval M x3))
+  | (SmtTerm.forall s1 T2 x3) => (native_eval_forall M s1 T2 x3)
+  | (SmtTerm.exists s1 T2 x3) => (native_eval_exists M s1 T2 x3)
+  | (SmtTerm.choice s1 T2 x3) => (native_eval_choice M s1 T2 x3)
   | (SmtTerm.bag_empty x1) => (SmtValue.Bag (SmtMap.default x1 (SmtValue.Numeral 0)))
   | (SmtTerm.bag_union_max x1 x2) => (__smtx_model_eval_bag_union_max (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.bag_union_disjoint x1 x2) => (__smtx_model_eval_bag_union_disjoint (__smtx_model_eval M x1) (__smtx_model_eval M x2))
@@ -648,6 +798,7 @@ noncomputable def __smtx_model_eval (M : SmtModel) : SmtTerm -> SmtValue
   | (SmtTerm.bag_count x1 x2) => (__smtx_model_eval_bag_count (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.bag x1 x2) => (__smtx_model_eval_bag (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.bag_setof x1) => (__smtx_model_eval_bag_setof (__smtx_model_eval M x1))
+  | (SmtTerm.bag_card x1) => (__smtx_model_eval_bag_card (__smtx_model_eval M x1))
   | (SmtTerm.map_diff x1 x2) => (__smtx_map_diff M (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.DtCons s dd i) => (SmtValue.DtCons s dd i)
   | (SmtTerm.Apply (SmtTerm.DtSel s dd i j) x1) => (__smtx_model_eval_dt_sel M s dd i j (__smtx_model_eval M x1))

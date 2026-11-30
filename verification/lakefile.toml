@@ -45,5 +45,5 @@ moreLeanArgs = ["-DwarningAsError=true"]
 [[lean_lib]]
 name = "CpcBagsVerification"
 roots = []
-globs = ["CpcBags", "CpcBags.Spec", "CpcBags.SmtReal", "CpcBags.SmtModelDefs", "CpcBags.SmtValueOrder", "CpcBags.SmtModel", "CpcBags.Proofs.SmtValueOrder", "CpcBags.Proofs.BagMaps", "CpcBags.Proofs.BagRules", "CpcBags.Proofs.BagExt"]
+globs = ["CpcBags", "CpcBags.Spec", "CpcBags.SmtReal", "CpcBags.SmtModelDefs", "CpcBags.SmtValueOrder", "CpcBags.SmtModel", "CpcBags.Proofs.SmtValueOrder", "CpcBags.Proofs.BagMaps", "CpcBags.Proofs.BagRules", "CpcBags.Proofs.BagExt", "CpcBags.Proofs.BagFilterMap"]
 moreLeanArgs = ["-DmaxHeartbeats=10000000", "-DwarningAsError=true"]
