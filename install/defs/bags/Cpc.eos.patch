@@ -1,13 +1,12 @@
 --- Cpc.eos
 +++ Cpc.eos
-@@ -698,7 +698,85 @@
- )
+@@ -699,7 +699,148 @@
  (define-symbol @sets_deq_diff (a b)
    :term ($eo_to_smt_sets_deq_diff a (smt.typeof a) b (smt.typeof b)))
-+
+ 
 +;-----------------------------------------------------------------------------
 +(section "Bags")
-+;-----------------------------------------------------------------------------
+ ;-----------------------------------------------------------------------------
 +
 +; Bags.
 +;
@@ -19,10 +18,9 @@
 +; witness @bags_deq_diff of a disequality between two bags becomes map_diff, as
 +; @sets_deq_diff does.
 +;
-+; The other symbols of the theory (bag.card, bag.choose, bag.is_singleton,
-+; bag.filter, bag.map, bag.fold, the table operators and the remaining skolems)
-+; are not given a meaning here, so a proof that mentions them is outside the
-+; specified fragment.
++; The other symbols of the theory (bag.choose, bag.is_singleton, bag.fold, the
++; table operators and the remaining skolems) are not given a meaning here, so a
++; proof that mentions them is outside the specified fragment.
 +
 +(program $eo_to_smt_bag.empty ((T SmtType))
 +  :signature (SmtType) SmtTerm
@@ -59,13 +57,77 @@
 +
 +(define-symbol bag.setof (a))
 +
++(define-symbol bag.card (a))
++
++; bag.filter and bag.map take a function, a lambda or a function symbol, and
++; are not computed pointwise: a lambda has no value of its own (see lambda).
++; Each is instead the bag its defining property says it is, for every element:
++;
++;   (bag.filter p a)   the bag b with (= (bag.count x b) (ite (p x) (bag.count x a) 0))
++;   (bag.map f a)      the bag b with (= (bag.count y b) (bag.card (bag.filter (= (f x) y) a)))
++;
++; The bag a is bound by a let first, so that the binders do not capture its
++; variables, and the binders use the reserved names "@" for a, "@Tuple" for the
++; bag chosen and "@x" for the element, which no input names. bag.filter applies
++; p with $eo_to_smt_apply, as an application of the input is. bag.map is given
++; a meaning for a lambda (lambda ((x T)) F) only, whose own variable x is the
++; element of the filter inside it; a function symbol has no fourth name to
++; bind its element to.
++
++; -- $eo_to_smt_bags_filter
++(program $eo_to_smt_bags_filter ((T SmtType) (p SmtTerm) (a SmtTerm))
++  :signature (SmtType SmtTerm SmtTerm) SmtTerm
++  (
++  (($eo_to_smt_bags_filter T p a)
++    (bind (smt.bindings_cons "str_at_sign" (Bag T) a smt.bindings_nil)
++      (choice "str_tuple_name" (Bag T)
++        (forall "str_vname" T
++          (= (bag.count (Var "str_vname" T) (Var "str_tuple_name" (Bag T)))
++             (ite ($eo_to_smt_apply p (Var "str_vname" T))
++                  (bag.count (Var "str_vname" T) (Var "str_at_sign" (Bag T)))
++                  0))))))
++  )
++)
++
++; -- $eo_to_smt_bags_map
++(program $eo_to_smt_bags_map
++  ((T SmtType) (T2 SmtType) (s <string>) (F SmtTerm) (f SmtTerm) (a SmtTerm))
++  :signature (SmtType SmtTerm SmtTerm) SmtTerm
++  (
++  (($eo_to_smt_bags_map T (bind smt.bindings_nil (lam s T2 F)) a)
++    ("ite" ("Teq" T T2)
++    (eo::define ((U (smt.typeof F)))
++    (bind (smt.bindings_cons "str_at_sign" (Bag T) a smt.bindings_nil)
++      (choice "str_tuple_name" (Bag U)
++        (forall "str_vname" U
++          (= (bag.count (Var "str_vname" U) (Var "str_tuple_name" (Bag U)))
++             (bag.card
++               (choice "str_tuple_name" (Bag T)
++                 (forall s T
++                   (= (bag.count (Var s T) (Var "str_tuple_name" (Bag T)))
++                      (ite (= F (Var "str_vname" U))
++                           (bag.count (Var s T) (Var "str_at_sign" (Bag T)))
++                           0))))))))))
++    none))
++  (($eo_to_smt_bags_map T f a) none)
++  )
++)
++
++; -- bag.filter
++(define-symbol bag.filter (p a)
++  :term ($eo_to_smt_bags_filter ($eo_to_smt_bag_elem_type (smt.typeof a)) p a))
++
++; -- bag.map
++(define-symbol bag.map (f a)
++  :term ($eo_to_smt_bags_map ($eo_to_smt_bag_elem_type (smt.typeof a)) f a))
++
 +; The symbols below have no meaning of their own to the model: each is
 +; eliminated on the way to the SMT-LIB signature.
 +
 +; -- bag.member
 +(define-symbol bag.member (x a)
 +  :term (>= (bag.count x a) 1))
- 
++
 +; -- bag.subbag
 +(define-symbol bag.subbag (a b)
 +  :term (= (bag.difference_subtract a b)
@@ -83,13 +145,15 @@
 +(define-symbol @bags_deq_diff (a b)
 +  :term ($eo_to_smt_bags_deq_diff a (smt.typeof a) b (smt.typeof b)))
 +
- ;-----------------------------------------------------------------------------
++;-----------------------------------------------------------------------------
  (section "Datatypes and tuples")
  ;-----------------------------------------------------------------------------
-@@ -879,6 +957,41 @@
+ 
+@@ -878,7 +1019,42 @@
+ 
  (define-symbol tuple.update (n t u)
    :term ($eo_to_smt_tuple_update (smt.typeof t) n t u))
- 
++
 +; -- tuple.project
 +; The tuple of the components of t at the indices, in order, and for no
 +; indices the unit tuple:
@@ -110,7 +174,7 @@
 +  (($eo_to_smt_tuple_project_rec is T t) none)
 +  )
 +)
-+
+ 
 +(program $eo_to_smt_tuple_project
 +  ((T SmtType) (is $eo_List) (t SmtTerm))
 +  :signature ($eo_List SmtType SmtTerm) SmtTerm
@@ -128,13 +192,13 @@
  ;-----------------------------------------------------------------------------
  (section "Quantifiers, skolems, and lambda")
  ;-----------------------------------------------------------------------------
-@@ -1060,6 +1173,9 @@
+@@ -1059,6 +1235,9 @@
+ 
  (define-symbol Set (T)
    :type (guard T (Set T)))
- 
++
 +(define-symbol Bag (T)
 +  :type (guard T (Bag T)))
-+
+ 
  (define-symbol Array (I E)
    :type (guard I (guard E (Array I E))))
- 

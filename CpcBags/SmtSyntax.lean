@@ -67,6 +67,8 @@ inductive SmtTerm : Type where
   | and : SmtTerm -> SmtTerm -> SmtTerm
   | imp : SmtTerm -> SmtTerm -> SmtTerm
   | eq : SmtTerm -> SmtTerm -> SmtTerm
+  | lam : native_String -> SmtType -> SmtTerm -> SmtTerm
+  | bind : SmtBindings -> SmtTerm -> SmtTerm
   | plus : SmtTerm -> SmtTerm -> SmtTerm
   | neg : SmtTerm -> SmtTerm -> SmtTerm
   | lt : SmtTerm -> SmtTerm -> SmtTerm
@@ -74,6 +76,13 @@ inductive SmtTerm : Type where
   | gt : SmtTerm -> SmtTerm -> SmtTerm
   | geq : SmtTerm -> SmtTerm -> SmtTerm
   | uneg : SmtTerm -> SmtTerm
+  | re_concat : SmtTerm -> SmtTerm -> SmtTerm
+  | str_indexof_re_split : SmtTerm -> SmtTerm -> SmtTerm -> SmtTerm
+  | str_len : SmtTerm -> SmtTerm
+  | str_substr : SmtTerm -> SmtTerm -> SmtTerm -> SmtTerm
+  | forall : native_String -> SmtType -> SmtTerm -> SmtTerm
+  | exists : native_String -> SmtType -> SmtTerm -> SmtTerm
+  | choice : native_String -> SmtType -> SmtTerm -> SmtTerm
   | bag_empty : SmtType -> SmtTerm
   | bag_union_max : SmtTerm -> SmtTerm -> SmtTerm
   | bag_union_disjoint : SmtTerm -> SmtTerm -> SmtTerm
@@ -83,8 +92,17 @@ inductive SmtTerm : Type where
   | bag_count : SmtTerm -> SmtTerm -> SmtTerm
   | bag : SmtTerm -> SmtTerm -> SmtTerm
   | bag_setof : SmtTerm -> SmtTerm
+  | bag_card : SmtTerm -> SmtTerm
   | map_diff : SmtTerm -> SmtTerm -> SmtTerm
 
+deriving Repr, DecidableEq, Inhabited
+
+/-
+The SmtBindings of the embedding.
+-/
+inductive SmtBindings : Type where
+  | nil : SmtBindings
+  | cons : native_String -> SmtType -> SmtTerm -> SmtBindings -> SmtBindings
 deriving Repr, DecidableEq, Inhabited
 
 /-

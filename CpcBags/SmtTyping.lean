@@ -61,6 +61,23 @@ def __smtx_typeof_ite : SmtType -> SmtType -> SmtType -> SmtType
 def __smtx_typeof_eq (T : SmtType) (U : SmtType) : SmtType :=
   (__smtx_typeof_guard T (native_ite (native_Teq T U) SmtType.Bool SmtType.None))
 
+def __smtx_type_wf_component (T : SmtType) : native_Bool :=
+  (native_and (__smtx_inhabited_type T) (__smtx_type_wf_rec T))
+
+def __smtx_type_wf : SmtType -> native_Bool
+  | SmtType.RegLan => true
+  | (SmtType.FunType T U) => (native_and (__smtx_type_wf_component T) (__smtx_type_wf U))
+  | T => (__smtx_type_wf_component T)
+
+
+def __smtx_typeof_guard_wf (T : SmtType) (U : SmtType) : SmtType :=
+  (native_ite (__smtx_type_wf T) U SmtType.None)
+
+def __smtx_typeof_bindings : SmtBindings -> SmtType -> SmtType
+  | SmtBindings.nil, U => U
+  | (SmtBindings.cons s T t bs), U => (native_ite (native_Teq (__smtx_typeof t) T) (__smtx_typeof_guard_wf T (__smtx_typeof_bindings bs U)) SmtType.None)
+
+
 def __smtx_typeof_arith_overload_op_2 : SmtType -> SmtType -> SmtType
   | SmtType.Int, SmtType.Int => SmtType.Int
   | SmtType.Real, SmtType.Real => SmtType.Real
@@ -79,22 +96,20 @@ def __smtx_typeof_arith_overload_op_1 : SmtType -> SmtType
   | T => SmtType.None
 
 
+def __smtx_typeof_seq_op_1_ret : SmtType -> SmtType -> SmtType
+  | (SmtType.Seq x1), x2 => x2
+  | x1, x2 => SmtType.None
+
+
+def __smtx_typeof_str_substr : SmtType -> SmtType -> SmtType -> SmtType
+  | (SmtType.Seq x1), SmtType.Int, SmtType.Int => (SmtType.Seq x1)
+  | x2, x3, x4 => SmtType.None
+
+
 def __smtx_map_to_bag_type : SmtType -> SmtType
   | (SmtType.Map T SmtType.Int) => (SmtType.Bag T)
   | T => SmtType.None
 
-
-def __smtx_type_wf_component (T : SmtType) : native_Bool :=
-  (native_and (__smtx_inhabited_type T) (__smtx_type_wf_rec T))
-
-def __smtx_type_wf : SmtType -> native_Bool
-  | SmtType.RegLan => true
-  | (SmtType.FunType T U) => (native_and (__smtx_type_wf_component T) (__smtx_type_wf U))
-  | T => (__smtx_type_wf_component T)
-
-
-def __smtx_typeof_guard_wf (T : SmtType) (U : SmtType) : SmtType :=
-  (native_ite (__smtx_type_wf T) U SmtType.None)
 
 def __smtx_bag_combine (k : native_Int) (c1 : native_Int) (c2 : native_Int) : native_Int :=
   (native_ite (native_zeq k 0) (native_zplus c1 c2) (native_ite (native_zeq k 1) (native_ite (native_zlt c2 c1) c1 c2) (native_ite (native_zeq k 2) (native_ite (native_zlt c1 c2) c1 c2) (native_ite (native_zeq k 3) (native_ite (native_zleq c2 c1) (native_zplus c1 (native_zneg c2)) 0) (native_ite (native_zeq k 4) (native_ite (native_zleq c2 0) c1 0) (native_ite (native_zleq 1 c1) 1 0))))))
@@ -123,6 +138,11 @@ def __smtx_typeof_bag (x1 : SmtType) : SmtType -> SmtType
 
 def __smtx_typeof_bags_op_1 : SmtType -> SmtType
   | (SmtType.Bag x1) => (SmtType.Bag x1)
+  | x1 => SmtType.None
+
+
+def __smtx_typeof_bag_card : SmtType -> SmtType
+  | (SmtType.Bag x1) => SmtType.Int
   | x1 => SmtType.None
 
 
@@ -252,6 +272,7 @@ def __smtx_typeof : SmtTerm -> SmtType
   | (SmtTerm.and x1 x2) => (native_ite (native_Teq (__smtx_typeof x1) SmtType.Bool) (native_ite (native_Teq (__smtx_typeof x2) SmtType.Bool) SmtType.Bool SmtType.None) SmtType.None)
   | (SmtTerm.imp x1 x2) => (native_ite (native_Teq (__smtx_typeof x1) SmtType.Bool) (native_ite (native_Teq (__smtx_typeof x2) SmtType.Bool) SmtType.Bool SmtType.None) SmtType.None)
   | (SmtTerm.eq x1 x2) => (__smtx_typeof_eq (__smtx_typeof x1) (__smtx_typeof x2))
+  | (SmtTerm.bind bs1 x2) => (__smtx_typeof_bindings bs1 (__smtx_typeof x2))
   | (SmtTerm.plus x1 x2) => (__smtx_typeof_arith_overload_op_2 (__smtx_typeof x1) (__smtx_typeof x2))
   | (SmtTerm.neg x1 x2) => (__smtx_typeof_arith_overload_op_2 (__smtx_typeof x1) (__smtx_typeof x2))
   | (SmtTerm.lt x1 x2) => (__smtx_typeof_arith_overload_op_2_ret (__smtx_typeof x1) (__smtx_typeof x2) SmtType.Bool)
@@ -259,6 +280,13 @@ def __smtx_typeof : SmtTerm -> SmtType
   | (SmtTerm.gt x1 x2) => (__smtx_typeof_arith_overload_op_2_ret (__smtx_typeof x1) (__smtx_typeof x2) SmtType.Bool)
   | (SmtTerm.geq x1 x2) => (__smtx_typeof_arith_overload_op_2_ret (__smtx_typeof x1) (__smtx_typeof x2) SmtType.Bool)
   | (SmtTerm.uneg x1) => (__smtx_typeof_arith_overload_op_1 (__smtx_typeof x1))
+  | (SmtTerm.re_concat x1 x2) => (native_ite (native_Teq (__smtx_typeof x1) SmtType.RegLan) (native_ite (native_Teq (__smtx_typeof x2) SmtType.RegLan) SmtType.RegLan SmtType.None) SmtType.None)
+  | (SmtTerm.str_indexof_re_split x1 x2 x3) => (native_ite (native_Teq (__smtx_typeof x1) (SmtType.Seq SmtType.Char)) (native_ite (native_Teq (__smtx_typeof x2) SmtType.RegLan) (native_ite (native_Teq (__smtx_typeof x3) SmtType.RegLan) SmtType.Int SmtType.None) SmtType.None) SmtType.None)
+  | (SmtTerm.str_len x1) => (__smtx_typeof_seq_op_1_ret (__smtx_typeof x1) SmtType.Int)
+  | (SmtTerm.str_substr x1 x2 x3) => (__smtx_typeof_str_substr (__smtx_typeof x1) (__smtx_typeof x2) (__smtx_typeof x3))
+  | (SmtTerm.forall s1 T2 x3) => (native_ite (native_Teq (__smtx_typeof x3) SmtType.Bool) (__smtx_typeof_guard_wf T2 SmtType.Bool) SmtType.None)
+  | (SmtTerm.exists s1 T2 x3) => (native_ite (native_Teq (__smtx_typeof x3) SmtType.Bool) (__smtx_typeof_guard_wf T2 SmtType.Bool) SmtType.None)
+  | (SmtTerm.choice s1 T2 x3) => (native_ite (native_Teq (__smtx_typeof x3) SmtType.Bool) (__smtx_typeof_guard_wf T2 T2) SmtType.None)
   | (SmtTerm.bag_empty x1) =>
     let _v0 := (SmtType.Bag x1)
     (__smtx_typeof_guard_wf _v0 _v0)
@@ -270,6 +298,7 @@ def __smtx_typeof : SmtTerm -> SmtType
   | (SmtTerm.bag_count x1 x2) => (__smtx_typeof_bag_count (__smtx_typeof x1) (__smtx_typeof x2))
   | (SmtTerm.bag x1 x2) => (__smtx_typeof_bag (__smtx_typeof x1) (__smtx_typeof x2))
   | (SmtTerm.bag_setof x1) => (__smtx_typeof_bags_op_1 (__smtx_typeof x1))
+  | (SmtTerm.bag_card x1) => (__smtx_typeof_bag_card (__smtx_typeof x1))
   | (SmtTerm.map_diff x1 x2) => (__smtx_typeof_map_diff (__smtx_typeof x1) (__smtx_typeof x2))
   | (SmtTerm.DtCons s dd i) =>
     let _v0 := (SmtType.Datatype s dd)

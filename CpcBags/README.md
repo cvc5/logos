@@ -39,9 +39,23 @@ eliminates them:
 (bag.subbag a b)   ; becomes (= (bag.difference_subtract a b) (as bag.empty (Bag T)))
 ```
 
-`@bags_deq_diff` becomes `map_diff`, as `@sets_deq_diff` does. `bag.card`,
-`bag.filter`, `bag.map`, `bag.fold` and the table operators have no semantics
-yet.
+`@bags_deq_diff` becomes `map_diff`, as `@sets_deq_diff` does. `bag.card` is
+the sum of the multiplicities.
+
+`bag.filter` and `bag.map` take a function, and a lambda has no value in the
+SMT-LIB semantics. So each is the bag its defining property says, a `choice`
+of a bag over a `forall` of its elements:
+
+```smt2
+(bag.filter p a)   ; the bag b with (= (bag.count x b) (ite (p x) (bag.count x a) 0))
+(bag.map f a)      ; the bag b with (= (bag.count y b) (bag.card (bag.filter (= (f x) y) a)))
+```
+
+`a` is bound by a let first, and the binders use the reserved names `@`,
+`@Tuple` and `@x`, so that they capture nothing. `bag.map` has a meaning for a
+lambda only; a function symbol would need a fourth reserved name, which the
+Eunoia compiler does not provide. `bag.fold` and the table operators have no
+semantics yet.
 
 ## Regenerate and build
 
@@ -77,6 +91,22 @@ to bags. For example, `bags_count_def_union_disjoint`:
 | `BAGS_COUNT_DEF`     | `bags_count_def_{empty,bag,union_disjoint,union_max,inter_min,difference_subtract,difference_remove,setof}` |
 | `BAGS_MAKE_SPLIT`    | `bags_make_split`                               |
 | `BAGS_EXT`           | `bags_ext` (via `map_ext`, extensionality of canonical maps) |
+| `BAGS_FILTER_UP`     | `bags_filter_up`                                |
+| `BAGS_FILTER_DOWN`   | `bags_filter_down`                              |
+| `BAGS_MAP_UP`        | `bags_map_up`                                   |
+
+For the last three, `CpcBags/Proofs/BagFilterMap.lean` first shows that the
+`choice` of `bag.filter` and `bag.map` has a bag to pick, by building it from
+the map of `a` (`filterMap`, `mapMap`). The rules apply the function by
+substitution, so that they are first-order:
+
+```smt2
+(bag.filter (lambda ((y Int)) (> y 5)) a)   ; (P e) in BAGS_FILTER_UP is (> e 5)
+```
+
+A hypothesis of each theorem says that this substituted term evaluates to what
+the body of the function does with its variable bound to the element, which is
+what substitution preserves.
 
 They use only `propext`, `Classical.choice` and `Quot.sound`.
 
@@ -84,10 +114,8 @@ They use only `propext`, `Classical.choice` and `Quot.sound`.
 
 The per-rule obligations `cmd_step_<rule>_properties` of the checker are not
 discharged. The compiler writes them under `CpcBags/Proofs/Rules/` with `sorry`
-for a proof, and `install-bags.sh` drops them. Discharging them needs the infrastructure of `Cpc/Proofs` (translation,
-type preservation) extended to the bag constructors. In particular, type
-preservation must show that the bag operators return canonical bags, which is
-what the hypothesis `IsBag` assumes.
-
-`BAGS_FILTER_UP`, `BAGS_FILTER_DOWN` and `BAGS_MAP_UP` are higher-order and are
-not compiled here.
+for a proof, and `install-bags.sh` drops them. Discharging them needs the
+infrastructure of `Cpc/Proofs` (translation, type preservation, substitution)
+extended to the bag constructors. It is what would discharge the hypotheses
+above: that the bag operators return canonical bags (`IsBag`), and that a
+substituted term evaluates as the body of the function does.

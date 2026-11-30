@@ -105,6 +105,13 @@ private def parserOps : List (Logos.Parser.OpDecl Term) := [
     build := fun
       | [] => some (Term.UOp UserOp.eq)
       | _ => none },
+  { name := "lambda"
+    indexArity := 0
+    arity := .exact 2
+    build := fun
+      | [] => some (Term.UOp UserOp.lambda)
+      | _ => none
+    binder := some (fun vs => Logos.Parser.rightAssocNil Term.Apply Term.__eo_List_cons (fun _ => __eo_nil Term.__eo_List_cons Term.__eo_List) vs) },
   { name := "+"
     indexArity := 0
     arity := .rightAssocNil (parserNil (Term.UOp UserOp.plus))
@@ -146,6 +153,31 @@ private def parserOps : List (Logos.Parser.OpDecl Term) := [
     arity := .exact 1
     build := fun
       | [] => some (Term.UOp UserOp.__eoo_neg_2)
+      | _ => none },
+  { name := "RegLan"
+    indexArity := 0
+    arity := .exact 0
+    build := fun
+      | [] => some (Term.UOp UserOp.RegLan)
+      | _ => none },
+  { name := "@re_unfold_pos_component"
+    indexArity := 3
+    arity := .exact 0
+    build := fun
+      | [x1, x2, x3] => some (Term.UOp3 UserOp3._at_re_unfold_pos_component x1 x2 x3)
+      | _ => none },
+  { name := "forall"
+    indexArity := 0
+    arity := .exact 2
+    build := fun
+      | [] => some (Term.UOp UserOp.forall)
+      | _ => none
+    binder := some (fun vs => Logos.Parser.rightAssocNil Term.Apply Term.__eo_List_cons (fun _ => __eo_nil Term.__eo_List_cons Term.__eo_List) vs) },
+  { name := "@quantifiers_skolemize"
+    indexArity := 2
+    arity := .exact 0
+    build := fun
+      | [x1, x2] => some (Term.UOp2 UserOp2._at_quantifiers_skolemize x1 x2)
       | _ => none },
   { name := "Bag"
     indexArity := 0
@@ -207,11 +239,35 @@ private def parserOps : List (Logos.Parser.OpDecl Term) := [
     build := fun
       | [] => some (Term.UOp UserOp.bag_setof)
       | _ => none },
+  { name := "bag.filter"
+    indexArity := 0
+    arity := .exact 2
+    build := fun
+      | [] => some (Term.UOp UserOp.bag_filter)
+      | _ => none },
+  { name := "bag.map"
+    indexArity := 0
+    arity := .exact 2
+    build := fun
+      | [] => some (Term.UOp UserOp.bag_map)
+      | _ => none },
   { name := "@bags_deq_diff"
     indexArity := 2
     arity := .exact 0
     build := fun
       | [x1, x2] => some (Term.UOp2 UserOp2._at_bags_deq_diff x1 x2)
+      | _ => none },
+  { name := "@List"
+    indexArity := 0
+    arity := .exact 0
+    build := fun
+      | [] => some Term.__eo_List
+      | _ => none },
+  { name := "@list.nil"
+    indexArity := 0
+    arity := .exact 0
+    build := fun
+      | [] => some Term.__eo_List_nil
       | _ => none },
   { name := "String"
     indexArity := 0
@@ -238,7 +294,10 @@ private def parserRules : List (String × CRule) := [
   ("bags_count_non_neg", .bags_count_non_neg),
   ("bags_count_def", .bags_count_def),
   ("bags_make_split", .bags_make_split),
-  ("bags_ext", .bags_ext)
+  ("bags_ext", .bags_ext),
+  ("bags_filter_up", .bags_filter_up),
+  ("bags_filter_down", .bags_filter_down),
+  ("bags_map_up", .bags_map_up)
 ]
 
 private def parserRuleMap : Std.HashMap String CRule := .ofList parserRules
@@ -326,6 +385,7 @@ def parserConfig : Logos.Parser.Config Term CRule CCmd CCmdList where
       (premises.foldr (fun i rest => .cons (Int.ofNat i) rest) .nil)
   mkCheckProven := some .check_proven
   mkCmdList := (·.foldr .cons .nil)
+  mkVar := some fun name ty => Term.Var (Term.String (native_string_lit name)) ty
 
 
 def parseProof (proof : String) : Except String (List Term × CCmdList) :=

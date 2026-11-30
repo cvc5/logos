@@ -70,15 +70,15 @@
  (declare-constructor Seq ((s SmtSeq)) :builds SmtValue
    :typeof ($smtx_typeof_seq_value s)
    :canonical ($smtx_seq_canonical uc s))
-@@ -1338,6 +1380,8 @@
-   (($smtx_typeof_map_diff (Map T1 U1) (Map T2 U2))
+@@ -1339,6 +1381,8 @@
      ("ite" ("and" ("Teq" T1 T2) ("Teq" U1 U2)) T1 none))
    (($smtx_typeof_map_diff (Set T1) (Set T2))
-+    ("ite" ("Teq" T1 T2) T1 none))
-+  (($smtx_typeof_map_diff (Bag T1) (Bag T2))
      ("ite" ("Teq" T1 T2) T1 none))
++  (($smtx_typeof_map_diff (Bag T1) (Bag T2))
++    ("ite" ("Teq" T1 T2) T1 none))
    (($smtx_typeof_map_diff T1 T2) none)
    )
+ )
 @@ -1359,6 +1403,7 @@
    (
    (($smtx_map_diff M (smt.map m1) (smt.map m2)) ("eval_map_diff" M m1 m2))
@@ -87,7 +87,7 @@
    (($smtx_map_diff M v1 v2)                     smt.not_value)
    )
  )
-@@ -2296,7 +2341,176 @@
+@@ -2296,7 +2341,206 @@
  (define-symbol set.subset (a b)
    :typeof ($smtx_typeof_sets_op_2_ret a b Bool)
    :eval (a b) (= (set.inter a b) a))
@@ -155,7 +155,7 @@
 +          ($smtx_bag_mult ($smtx_map_lookup m2 e)))))))
 +  )
 +)
- 
++
 +; The operator named by k, applied to two bag values: the walk over the
 +; elements of both, starting from the empty bag.
 +(program $smtx_bag_op
@@ -169,7 +169,7 @@
 +  (($smtx_bag_op k v1 v2) smt.not_value)
 +  )
 +)
-+
+ 
 +; The bag holding x with multiplicity c, which is empty when c is not positive.
 +(program $smtx_bag_make ((x SmtValue) (n <numeral>) (v SmtValue))
 +  :signature (SmtValue SmtValue) SmtValue
@@ -260,6 +260,36 @@
 +(define-symbol bag.setof (a)
 +  :typeof ($smtx_typeof_bags_op_1 a)
 +  :eval (a) ($smtx_bag_op 5 a a))
++
++; The total multiplicity of a bag value: the sum of the multiplicities its map
++; stores, e.g. 5 for Bag {"a" ↦ 2, "b" ↦ 3}.
++(program $smtx_map_card ((T SmtType) (d SmtValue) (i SmtValue) (e SmtValue) (m SmtMap))
++  :signature (SmtMap) <numeral>
++  (
++  (($smtx_map_card ($msm_default T d)) 0)
++  (($smtx_map_card ($msm_cons i e m)) ("zplus" ($smtx_bag_mult e) ($smtx_map_card m)))
++  )
++)
++
++(program $smtx_bag_card ((m SmtMap) (v SmtValue))
++  :signature (SmtValue) SmtValue
++  (
++  (($smtx_bag_card (smt.bag m)) (smt.numeral ($smtx_map_card m)))
++  (($smtx_bag_card v) smt.not_value)
++  )
++)
++
++(program $smtx_typeof_bag.card ((x1 SmtType))
++  :signature (SmtType) SmtType
++  (
++  (($smtx_typeof_bag.card (Bag x1)) Int)
++  (($smtx_typeof_bag.card x1) none)
++  )
++)
++
++(define-symbol bag.card (a)
++  :typeof ($smtx_typeof_bag.card a)
++  :eval (a) ($smtx_bag_card a))
 +
  ;-----------------------------------------------------------------------------
  (section "The binders")

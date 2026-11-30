@@ -60,6 +60,9 @@ on reduced fractions but not the numeric one.
 @[expose] def userOp2Cmp (a b : UserOp2) : Ordering :=
   natCmp a.ctorIdx b.ctorIdx
 
+@[expose] def userOp3Cmp (a b : UserOp3) : Ordering :=
+  natCmp a.ctorIdx b.ctorIdx
+
 mutual
 
 @[expose] def termCmp : Term -> Term -> Ordering
@@ -84,6 +87,20 @@ mutual
         match termCmp x2 y2 with
         | .eq =>
           termCmp x3 y3
+        | o => o
+      | o => o
+    | _ => natCmp a.ctorIdx b.ctorIdx
+  | a@(.UOp3 x1 x2 x3 x4), b =>
+    match b with
+    | .UOp3 y1 y2 y3 y4 =>
+      match userOp3Cmp x1 y1 with
+      | .eq =>
+        match termCmp x2 y2 with
+        | .eq =>
+          match termCmp x3 y3 with
+          | .eq =>
+            termCmp x4 y4
+          | o => o
         | o => o
       | o => o
     | _ => natCmp a.ctorIdx b.ctorIdx

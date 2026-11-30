@@ -28,6 +28,9 @@ def native_piand : native_Int -> native_Int -> native_Int -> native_Int
 def native_binary_and : native_Int -> native_Int -> native_Int -> native_Int
   | w, n1, n2 => (native_ite (native_zeq w 0) 0 (native_piand w n1 n2))
 
+def native_binary_not : native_Int -> native_Int -> native_Int
+  | w, n => (native_zplus (native_int_pow2 w) (native_zneg (native_zplus n 1)))
+
 def native_str_len : native_String -> native_Int
   | x => Int.ofNat x.length
 
@@ -53,6 +56,12 @@ def __eo_mk_uop2 : UserOp2 -> Term -> Term -> Term
   | _, _, Term.Stuck => Term.Stuck
   | op, x1, x2 => Term.UOp2 op x1 x2
 
+def __eo_mk_uop3 : UserOp3 -> Term -> Term -> Term -> Term
+  | _, Term.Stuck, _, _ => Term.Stuck
+  | _, _, Term.Stuck, _ => Term.Stuck
+  | _, _, _, Term.Stuck => Term.Stuck
+  | op, x1, x2, x3 => Term.UOp3 op x1 x2 x3
+
 def __eo_mk_var : Term -> Term -> Term
   | Term.Stuck, _ => Term.Stuck
   | _, Term.Stuck => Term.Stuck
@@ -68,6 +77,16 @@ inductive Proof : Type where
 
 mutual
 
+def __eo_Numeral : Term := (Term.UOp UserOp.Int)
+def __eo_prepend_if : Term -> Term -> Term -> Term -> Term
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck  => Term.Stuck
+  | (Term.Boolean true), f, x, res => (Term.Apply (Term.Apply f x) res)
+  | (Term.Boolean false), f, x, res => res
+  | _, _, _, _ => Term.Stuck
+
+
 def __eo_mk_apply : Term -> Term -> Term
   | Term.Stuck , _  => Term.Stuck
   | _ , Term.Stuck  => Term.Stuck
@@ -77,8 +96,18 @@ def __eo_mk_apply : Term -> Term -> Term
 def __eo_binary_mod_w (w : native_Int) (n : native_Int) : Term :=
   (Term.Binary w (native_mod_total n (native_int_pow2 w)))
 
+def __eo_is_ok : Term -> Term
+  | x => (Term.Boolean (native_not (native_teq x Term.Stuck)))
+
+
 def __eo_requires : Term -> Term -> Term -> Term
   | x1, x2, x3 => (native_ite (native_teq x1 x2) (native_ite (native_not (native_teq x1 Term.Stuck)) x3 Term.Stuck) Term.Stuck)
+
+
+def __eo_not : Term -> Term
+  | (Term.Boolean b) => (Term.Boolean (native_not b))
+  | (Term.Binary w n) => (Term.Binary w (native_mod_total (native_binary_not w n) (native_int_pow2 w)))
+  | _ => Term.Stuck
 
 
 def __eo_and : Term -> Term -> Term
@@ -87,9 +116,28 @@ def __eo_and : Term -> Term -> Term
   | _, _ => Term.Stuck
 
 
+def __eo_add : Term -> Term -> Term
+  | (Term.Numeral n1), (Term.Numeral n2) => (Term.Numeral (native_zplus n1 n2))
+  | (Term.Rational r1), (Term.Rational r2) => (Term.Rational (native_qplus r1 r2))
+  | (Term.Binary w1 n1), (Term.Binary w2 n2) => (__eo_requires (Term.Numeral w1) (Term.Numeral w2) (Term.Binary w1 (native_mod_total (native_zplus n1 n2) (native_int_pow2 w1))))
+  | _, _ => Term.Stuck
+
+
+def __eo_is_neg : Term -> Term
+  | (Term.Numeral n1) => (Term.Boolean (native_zlt n1 0))
+  | (Term.Rational r1) => (Term.Boolean (native_qlt r1 (native_mk_rational 0 1)))
+  | _ => Term.Stuck
+
+
 def __eo_len : Term -> Term
   | (Term.String s1) => (Term.Numeral (native_str_len s1))
   | (Term.Binary w n1) => (Term.Numeral w)
+  | _ => Term.Stuck
+
+
+def __eo_to_q : Term -> Term
+  | (Term.Numeral n1) => (Term.Rational (native_to_real n1))
+  | (Term.Rational r1) => (Term.Rational r1)
   | _ => Term.Stuck
 
 
@@ -97,6 +145,14 @@ def __eo_eq : Term -> Term -> Term
   | Term.Stuck , _  => Term.Stuck
   | _ , Term.Stuck  => Term.Stuck
   | t, s => (Term.Boolean (native_teq s t))
+
+
+def __eo_is_eq : Term -> Term -> Term
+  | t, s => (Term.Boolean (native_and (native_not (native_teq t Term.Stuck)) (native_and (native_not (native_teq s Term.Stuck)) (native_teq s t))))
+
+
+def __eo_var : Term -> Term -> Term
+  | s, T => (Term.Var s T)
 
 
 def __eo_dtc_resolve : DatatypeCons -> DatatypeDecl -> DatatypeCons
@@ -123,6 +179,77 @@ def __eo_is_bool_type : Term -> Term
   | x => (__eo_eq (__eo_typeof x) Term.Bool)
 
 
+def __eo_get_nil_rec : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | f, (Term.Apply (Term.Apply g x) y) => (__eo_requires f g (__eo_get_nil_rec f y))
+  | f, nil => (__eo_requires (__eo_is_list_nil f nil) (Term.Boolean true) nil)
+
+
+def __eo_is_list : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | f, x => (__eo_is_ok (__eo_get_nil_rec f x))
+
+
+def __eo_list_concat_rec : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply f x) y), z => (__eo_mk_apply (Term.Apply f x) (__eo_list_concat_rec y z))
+  | nil, z => z
+
+
+def __eo_list_concat : Term -> Term -> Term -> Term
+  | f, a, b => (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_list_concat_rec a b)))
+
+
+def __eo_list_nth_rec : Term -> Term -> Term
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply f x) y), (Term.Numeral 0) => x
+  | (Term.Apply (Term.Apply f x) y), n => (__eo_list_nth_rec y (__eo_add n (Term.Numeral (-1 : native_Int))))
+  | _, _ => Term.Stuck
+
+
+def __eo_list_nth : Term -> Term -> Term -> Term
+  | f, a, n => (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_list_nth_rec a n))
+
+
+def __eo_list_find_rec : Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply f x) y), z, n => (__eo_ite (__eo_eq x z) n (__eo_list_find_rec y z (__eo_add n (Term.Numeral 1))))
+  | nil, z, n => (Term.Numeral (-1 : native_Int))
+
+
+def __eo_list_find : Term -> Term -> Term -> Term
+  | f, a, e => (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_list_find_rec a e (Term.Numeral 0)))
+
+
+def __eo_list_erase_all_rec : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply f x) y), z => (__eo_prepend_if (__eo_not (__eo_eq z x)) f x (__eo_list_erase_all_rec y z))
+  | nil, z => nil
+
+
+def __eo_list_setof_rec : Term -> Term
+  | Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply f x) y) => (__eo_mk_apply (Term.Apply f x) (__eo_list_erase_all_rec (__eo_list_setof_rec y) x))
+  | nil => nil
+
+
+def __eo_list_setof : Term -> Term -> Term
+  | f, a => (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_list_setof_rec a))
+
+
+def __get_lambda_type : Term -> Term -> Term
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var s T)) xs), B => (__eo_mk_apply (__eo_mk_apply Term.FunType T) (__get_lambda_type xs B))
+  | Term.__eo_List_nil, B => B
+  | _, _ => Term.Stuck
+
+
 def __arith_mk_zero : Term -> Term
   | (Term.UOp UserOp.Int) => (Term.Numeral 0)
   | (Term.UOp UserOp.Real) => (Term.Rational (native_mk_rational 0 1))
@@ -133,6 +260,107 @@ def __is_arith_type : Term -> Term
   | (Term.UOp UserOp.Int) => (Term.Boolean true)
   | (Term.UOp UserOp.Real) => (Term.Boolean true)
   | _ => Term.Stuck
+
+
+def __eo_l_1___assoc_nil_nth_type : Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | f, (Term.Apply (Term.Apply __eo_lv_f_2 x1) x2), n => (__eo_requires (__eo_eq f __eo_lv_f_2) (Term.Boolean true) (__assoc_nil_nth_type f x2 (__eo_add n (Term.Numeral (-1 : native_Int)))))
+  | _, _, _ => Term.Stuck
+
+
+def __assoc_nil_nth_type : Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | f, (Term.Apply (Term.Apply __eo_lv_f_2 x1) x2), (Term.Numeral 0) => (__eo_ite (__eo_eq f __eo_lv_f_2) (__eo_typeof x1) (__eo_l_1___assoc_nil_nth_type f (Term.Apply (Term.Apply __eo_lv_f_2 x1) x2) (Term.Numeral 0)))
+  | __eo_dv_1, __eo_dv_2, __eo_dv_3 => (__eo_l_1___assoc_nil_nth_type __eo_dv_1 __eo_dv_2 __eo_dv_3)
+
+
+def __eo_l_1___assoc_nil_nth : Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | f, (Term.Apply (Term.Apply __eo_lv_f_2 x1) x2), n => (__eo_requires (__eo_eq f __eo_lv_f_2) (Term.Boolean true) (__assoc_nil_nth f x2 (__eo_add n (Term.Numeral (-1 : native_Int)))))
+  | _, _, _ => Term.Stuck
+
+
+def __assoc_nil_nth : Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | f, (Term.Apply (Term.Apply __eo_lv_f_2 x1) x2), (Term.Numeral 0) => (__eo_ite (__eo_eq f __eo_lv_f_2) x1 (__eo_l_1___assoc_nil_nth f (Term.Apply (Term.Apply __eo_lv_f_2 x1) x2) (Term.Numeral 0)))
+  | __eo_dv_1, __eo_dv_2, __eo_dv_3 => (__eo_l_1___assoc_nil_nth __eo_dv_1 __eo_dv_2 __eo_dv_3)
+
+
+def __get_var_type : Term -> Term
+  | (Term.Var s T) => T
+  | _ => Term.Stuck
+
+
+def __get_nth_var_type : Term -> Term -> Term
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply Q xs) G), i => (__get_var_type (__eo_list_nth Term.__eo_List_cons xs i))
+  | _, _ => Term.Stuck
+
+
+def __is_closed_rec : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply q (Term.Apply (Term.Apply Term.__eo_List_cons v) vs)) a), xs => (__eo_and (__is_closed_rec q xs) (__is_closed_rec a (__eo_list_concat Term.__eo_List_cons (Term.Apply (Term.Apply Term.__eo_List_cons v) vs) xs)))
+  | (Term.Apply f a), xs => (__eo_and (__is_closed_rec f xs) (__is_closed_rec a xs))
+  | (Term.Var s S), xs => (__eo_not (__eo_is_neg (__eo_list_find Term.__eo_List_cons xs (Term.Var s S))))
+  | (Term.UOp2 UserOp2._at_quantifiers_skolemize F n), xs => (__is_closed_rec F xs)
+  | (Term.UOp3 UserOp3._at_re_unfold_pos_component s r n), xs => (__eo_and (__is_closed_rec s xs) (__is_closed_rec r xs))
+  | x, xs => (Term.Boolean true)
+
+
+def __contains_atomic_term_list_free_rec : Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply q (Term.Apply (Term.Apply Term.__eo_List_cons x) ys)) a), xs, bvs => (__contains_atomic_term_list_free_rec a xs (__eo_list_concat Term.__eo_List_cons (Term.Apply (Term.Apply Term.__eo_List_cons x) ys) bvs))
+  | (Term.Apply f a), xs, bvs => (__eo_ite (__contains_atomic_term_list_free_rec f xs bvs) (Term.Boolean true) (__contains_atomic_term_list_free_rec a xs bvs))
+  | (Term.Var s T), xs, bvs =>
+    let _v0 := (Term.Var s T)
+    (__eo_ite (__eo_is_neg (__eo_list_find Term.__eo_List_cons xs _v0)) (Term.Boolean false) (__eo_is_neg (__eo_list_find Term.__eo_List_cons bvs _v0)))
+  | x, xs, bvs => (__eo_requires (__is_closed_rec x Term.__eo_List_nil) (Term.Boolean true) (Term.Boolean false))
+
+
+def __substitute_simul_rec : Term -> Term -> Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , _ , _ , Term.Stuck  => Term.Stuck
+  | isr, (Term.Apply (Term.Apply q (Term.Apply (Term.Apply Term.__eo_List_cons v) vs)) a), xs, ss, bvs =>
+    let _v0 := (Term.Apply (Term.Apply Term.__eo_List_cons v) vs)
+    (__eo_requires (__contains_atomic_term_list_free_rec ss _v0 Term.__eo_List_nil) (Term.Boolean false) (__eo_ite isr (__eo_mk_apply (__eo_mk_apply q (__substitute_simul_rec isr _v0 xs ss bvs)) (__substitute_simul_rec isr a xs ss bvs)) (__eo_mk_apply (Term.Apply q _v0) (__substitute_simul_rec isr a xs ss (__eo_list_concat Term.__eo_List_cons _v0 bvs)))))
+  | isr, (Term.Apply f a), xs, ss, bvs => (__eo_mk_apply (__substitute_simul_rec isr f xs ss bvs) (__substitute_simul_rec isr a xs ss bvs))
+  | isr, (Term.Var s S), xs, ss, bvs =>
+    let _v0 := (Term.Var s S)
+    let _v1 := (__eo_list_find Term.__eo_List_cons xs _v0)
+    (__eo_ite (__eo_is_neg (__eo_list_find Term.__eo_List_cons bvs _v0)) (__eo_ite (__eo_is_neg _v1) _v0 (__assoc_nil_nth Term.__eo_List_cons ss _v1)) _v0)
+  | isr, x, xs, ss, bvs => (__eo_requires (__is_closed_rec x Term.__eo_List_nil) (Term.Boolean true) x)
+
+
+def __beta_reduce_type : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | (Term.Apply (Term.Apply Term.FunType T) U), (Term.Apply (Term.Apply Term.__eo_List_cons x) xs) => (__beta_reduce_type U xs)
+  | T, Term.__eo_List_nil => T
+  | _, _ => Term.Stuck
+
+
+def __beta_reduce : Term -> Term -> Term
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) (Term.Apply (Term.Apply Term.__eo_List_cons x) xs)) t) a), Term.__eo_List_nil =>
+    let _v0 := (Term.Apply (Term.Apply Term.__eo_List_cons a) Term.__eo_List_nil)
+    let _v1 := (Term.Apply Term.__eo_List_cons x)
+    let _v2 := (Term.Apply _v1 Term.__eo_List_nil)
+    let _v3 := (Term.Apply _v1 xs)
+    (__eo_requires (__eo_eq (__eo_list_setof Term.__eo_List_cons _v3) _v3) (Term.Boolean true) (__eo_ite (__eo_eq xs Term.__eo_List_nil) (__substitute_simul_rec (Term.Boolean false) t _v2 _v0 Term.__eo_List_nil) (__substitute_simul_rec (Term.Boolean false) (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) xs) t) _v2 _v0 Term.__eo_List_nil)))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) xs) t), ss => (__eo_requires (__eo_eq (__eo_list_setof Term.__eo_List_cons xs) xs) (Term.Boolean true) (__substitute_simul_rec (Term.Boolean false) t xs ss Term.__eo_List_nil))
+  | (Term.Apply f a), ss => (__beta_reduce f (Term.Apply (Term.Apply Term.__eo_List_cons a) ss))
+  | _, _ => Term.Stuck
 
 
 def __eo_disamb_type_bag_empty : Term -> Term
@@ -195,6 +423,35 @@ def __eo_prog_bags_ext : Proof -> Term
   | _ => Term.Stuck
 
 
+def __bags_apply : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) xs) t), x => (__beta_reduce (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) xs) t) (Term.Apply (Term.Apply Term.__eo_List_cons x) Term.__eo_List_nil))
+  | f, x => (Term.Apply f x)
+
+
+def __eo_prog_bags_filter_up : Term -> Term
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) e) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_filter) P) a)) =>
+    let _v0 := (Term.Apply (Term.UOp UserOp.bag_count) e)
+    let _v1 := (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v0 (Term.Apply (Term.Apply (Term.UOp UserOp.bag_filter) P) a)))
+    let _v2 := (__bags_apply P e)
+    (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.or) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.and) _v2) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v1 (Term.Apply _v0 a))) (Term.Boolean true)))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.or) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.and) (__eo_mk_apply (Term.UOp UserOp.not) _v2)) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply _v1 (Term.Numeral 0))) (Term.Boolean true)))) (Term.Boolean false)))
+  | _ => Term.Stuck
+
+
+def __eo_prog_bags_filter_down : Proof -> Term
+  | (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.geq) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) e) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_filter) P) a))) (Term.Numeral 1))) =>
+    let _v0 := (Term.Apply (Term.UOp UserOp.bag_count) e)
+    (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.and) (__bags_apply P e)) (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply _v0 (Term.Apply (Term.Apply (Term.UOp UserOp.bag_filter) P) a))) (Term.Apply _v0 a))) (Term.Boolean true)))
+  | _ => Term.Stuck
+
+
+def __eo_prog_bags_map_up : Term -> Term -> Term
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) f) a), x => (__eo_mk_apply (Term.Apply (Term.UOp UserOp.leq) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) x) a)) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.bag_count) (__bags_apply f x)) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) f) a)))
+  | _, _ => Term.Stuck
+
+
 def __eo_nil_plus : Term -> Term
   | Term.Stuck  => Term.Stuck
   | T => (__arith_mk_zero T)
@@ -207,6 +464,21 @@ def __eo_nil : Term -> Term -> Term
   | (Term.UOp UserOp.plus), T => (__eo_nil_plus T)
   | Term.__eo_List_cons, Term.__eo_List => Term.__eo_List_nil
   | _, _ => Term.Stuck
+
+
+def __eo_is_list_nil_plus : Term -> Term
+  | Term.Stuck  => Term.Stuck
+  | x1 => (__eo_is_eq (__eo_to_q x1) (Term.Rational (native_mk_rational 0 1)))
+
+
+def __eo_is_list_nil : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.UOp UserOp.or), (Term.Boolean false) => (Term.Boolean true)
+  | (Term.UOp UserOp.and), (Term.Boolean true) => (Term.Boolean true)
+  | (Term.UOp UserOp.plus), nil => (__eo_is_list_nil_plus nil)
+  | Term.__eo_List_cons, Term.__eo_List_nil => (Term.Boolean true)
+  | f, nil => (Term.Boolean false)
 
 
 def __eo_typeof_dt_cons_rec : Term -> Datatype -> native_Nat -> Term
@@ -289,6 +561,13 @@ def __eo_typeof_eq : Term -> Term -> Term
   | A, __eo_lv_A_2 => (__eo_requires (__eo_eq A __eo_lv_A_2) (Term.Boolean true) Term.Bool)
 
 
+def __eo_typeof_lambda : Term -> Term -> Term -> Term
+  | _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | Term.__eo_List, L, B => (__get_lambda_type L B)
+  | _, _, _ => Term.Stuck
+
+
 def __eo_typeof_plus : Term -> Term -> Term
   | Term.Stuck , _  => Term.Stuck
   | _ , Term.Stuck  => Term.Stuck
@@ -304,6 +583,23 @@ def __eo_typeof_lt : Term -> Term -> Term
 def __eo_typeof___eoo___2 : Term -> Term
   | Term.Stuck  => Term.Stuck
   | T => (__eo_requires (__is_arith_type T) (Term.Boolean true) T)
+
+
+def __eo_typeof__at_re_unfold_pos_component : Term -> Term -> Term -> Term
+  | (Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char)), (Term.UOp UserOp.RegLan), (Term.UOp UserOp.Int) => (Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char))
+  | _, _, _ => Term.Stuck
+
+
+def __eo_typeof_forall : Term -> Term -> Term
+  | Term.__eo_List, Term.Bool => Term.Bool
+  | _, _ => Term.Stuck
+
+
+def __eo_typeof__at_quantifiers_skolemize : Term -> Term -> Term -> Term -> Term
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | _ , _ , _ , Term.Stuck  => Term.Stuck
+  | Term.Bool, F, (Term.UOp UserOp.Int), i => (__get_nth_var_type F i)
+  | _, _, _, _ => Term.Stuck
 
 
 def __eo_typeof_bag_empty : Term -> Term -> Term
@@ -332,6 +628,16 @@ def __eo_typeof_bag : Term -> Term -> Term
 def __eo_typeof_bag_setof : Term -> Term
   | (Term.Apply (Term.UOp UserOp.Bag) T) => (Term.Apply (Term.UOp UserOp.Bag) T)
   | _ => Term.Stuck
+
+
+def __eo_typeof_bag_filter : Term -> Term -> Term
+  | (Term.Apply (Term.Apply Term.FunType T) Term.Bool), (Term.Apply (Term.UOp UserOp.Bag) __eo_lv_T_2) => (__eo_requires (__eo_eq T __eo_lv_T_2) (Term.Boolean true) (Term.Apply (Term.UOp UserOp.Bag) T))
+  | _, _ => Term.Stuck
+
+
+def __eo_typeof_bag_map : Term -> Term -> Term
+  | (Term.Apply (Term.Apply Term.FunType T) U), (Term.Apply (Term.UOp UserOp.Bag) __eo_lv_T_2) => (__eo_requires (__eo_eq T __eo_lv_T_2) (Term.Boolean true) (Term.Apply (Term.UOp UserOp.Bag) U))
+  | _, _ => Term.Stuck
 
 
 def __eo_typeof__at_bags_deq_diff : Term -> Term -> Term
@@ -368,6 +674,7 @@ def __eo_typeof : Term -> Term
   | (Term.Apply (Term.Apply (Term.UOp UserOp.and) __eo_x1) __eo_x2) => (__eo_typeof_or (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.imp) __eo_x1) __eo_x2) => (__eo_typeof_or (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_x1) __eo_x2) => (__eo_typeof_eq (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) __eo_x1) __eo_x2) => (__eo_typeof_lambda (__eo_typeof __eo_x1) __eo_x1 (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.plus) __eo_x1) __eo_x2) => (__eo_typeof_plus (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.neg) __eo_x1) __eo_x2) => (__eo_typeof_plus (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.lt) __eo_x1) __eo_x2) => (__eo_typeof_lt (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
@@ -375,6 +682,10 @@ def __eo_typeof : Term -> Term
   | (Term.Apply (Term.Apply (Term.UOp UserOp.gt) __eo_x1) __eo_x2) => (__eo_typeof_lt (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.geq) __eo_x1) __eo_x2) => (__eo_typeof_lt (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.UOp UserOp.__eoo_neg_2) __eo_x1) => (__eo_typeof___eoo___2 (__eo_typeof __eo_x1))
+  | (Term.UOp UserOp.RegLan) => Term.Type
+  | (Term.UOp3 UserOp3._at_re_unfold_pos_component __eo_x1 __eo_x2 __eo_x3) => (__eo_typeof__at_re_unfold_pos_component (__eo_typeof __eo_x1) (__eo_typeof __eo_x2) (__eo_typeof __eo_x3))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.forall) __eo_x1) __eo_x2) => (__eo_typeof_forall (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
+  | (Term.UOp2 UserOp2._at_quantifiers_skolemize __eo_x1 __eo_x2) => (__eo_typeof__at_quantifiers_skolemize (__eo_typeof __eo_x1) __eo_x1 (__eo_typeof __eo_x2) __eo_x2)
   | (Term.Apply (Term.UOp UserOp.Bag) __eo_x1) => (__eo_typeof_Seq (__eo_typeof __eo_x1))
   | (Term.UOp1 UserOp1.bag_empty __eo_x1) => (__eo_typeof_bag_empty (__eo_typeof __eo_x1) __eo_x1)
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_union_max) __eo_x1) __eo_x2) => (__eo_typeof_bag_union_max (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
@@ -385,6 +696,8 @@ def __eo_typeof : Term -> Term
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) __eo_x1) __eo_x2) => (__eo_typeof_bag_count (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag) __eo_x1) __eo_x2) => (__eo_typeof_bag (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.UOp UserOp.bag_setof) __eo_x1) => (__eo_typeof_bag_setof (__eo_typeof __eo_x1))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_filter) __eo_x1) __eo_x2) => (__eo_typeof_bag_filter (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) __eo_x1) __eo_x2) => (__eo_typeof_bag_map (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.UOp2 UserOp2._at_bags_deq_diff __eo_x1 __eo_x2) => (__eo_typeof__at_bags_deq_diff (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply __eo_f __eo_x) => (__eo_typeof_apply (__eo_typeof __eo_f) (__eo_typeof __eo_x))
   | _ => Term.Stuck
@@ -397,9 +710,12 @@ def __eo_is_closed_rec : Term -> Term -> Term
   | (Term.Var s T), (Term.Apply (Term.Apply Term.__eo_List_cons x) vs) =>
     let _v0 := (Term.Var s T)
     (__eo_ite (__eo_eq _v0 x) (Term.Boolean true) (__eo_is_closed_rec _v0 vs))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) vs) x), env => (__eo_is_closed_rec x (__eo_list_concat Term.__eo_List_cons vs env))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.forall) vs) x), env => (__eo_is_closed_rec x (__eo_list_concat Term.__eo_List_cons vs env))
   | (Term.Apply f x), env => (__eo_and (__eo_is_closed_rec f env) (__eo_is_closed_rec x env))
   | (Term.UOp1 u x), env => (__eo_is_closed_rec x env)
   | (Term.UOp2 u x x2), env => (__eo_and (__eo_is_closed_rec x env) (__eo_is_closed_rec x2 env))
+  | (Term.UOp3 u x x2 x3), env => (__eo_and (__eo_and (__eo_is_closed_rec x env) (__eo_is_closed_rec x2 env)) (__eo_is_closed_rec x3 env))
   | x, env => (Term.Boolean true)
 
 
@@ -455,6 +771,9 @@ inductive CRule : Type where
   | bags_count_def : CRule
   | bags_make_split : CRule
   | bags_ext : CRule
+  | bags_filter_up : CRule
+  | bags_filter_down : CRule
+  | bags_map_up : CRule
 
 deriving Repr, Inhabited
 
@@ -523,6 +842,9 @@ def __eo_cmd_step_proven (S : CState) : CRule -> CArgList -> CIndexList -> Term
   | CRule.bags_count_def, (CArgList.cons a1 CArgList.nil), CIndexList.nil => (__eo_prog_bags_count_def a1)
   | CRule.bags_make_split, (CArgList.cons a1 CArgList.nil), CIndexList.nil => (__eo_prog_bags_make_split a1)
   | CRule.bags_ext, CArgList.nil, (CIndexList.cons n1 CIndexList.nil) => (__eo_prog_bags_ext (Proof.pf (__eo_state_proven_nth S n1)))
+  | CRule.bags_filter_up, (CArgList.cons a1 CArgList.nil), CIndexList.nil => (__eo_prog_bags_filter_up a1)
+  | CRule.bags_filter_down, CArgList.nil, (CIndexList.cons n1 CIndexList.nil) => (__eo_prog_bags_filter_down (Proof.pf (__eo_state_proven_nth S n1)))
+  | CRule.bags_map_up, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)), CIndexList.nil => (__eo_prog_bags_map_up a1 a2)
   | r, args, premises => Term.Stuck
 
 

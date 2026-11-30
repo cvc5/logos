@@ -80,6 +80,15 @@ def native_int_pow2 (n : native_Int) : native_Int :=
 def native_mk_rational : native_Int -> native_Int -> native_Rat
   | x, y => x/y
 
+def native_qplus : native_Rat -> native_Rat -> native_Rat
+  | x, y => x+y
+
+def native_qlt : native_Rat -> native_Rat -> native_Bool
+  | x, y => decide (x < y)
+
+def native_to_real : native_Int -> native_Rat
+  | x => (native_mk_rational x 1)
+
 def native_streq : native_String -> native_String -> native_Bool
   | x, y => decide (x = y)
 
