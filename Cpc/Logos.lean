@@ -480,7 +480,7 @@ def __eo_list_concat_rec : Term -> Term -> Term
 
 
 def __eo_list_concat : Term -> Term -> Term -> Term
-  | f, a, b => (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_list_concat_rec a b)))
+  | f, a, b => (__eo_requires (__eo_eq (__eo_get_nil_rec f a) (__eo_get_nil_rec f b)) (Term.Boolean true) (__eo_list_concat_rec a b))
 
 
 def __eo_list_nth_rec : Term -> Term -> Term
@@ -561,14 +561,14 @@ def __eo_list_minclude_rec : Term -> Term -> Term -> Term
 
 
 def __eo_list_minclude : Term -> Term -> Term -> Term
-  | f, a, b => (__eo_list_minclude_rec (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_get_elements_rec a)) (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_get_elements_rec b)) (Term.Boolean true))
+  | f, a, b => (__eo_requires (__eo_eq (__eo_get_nil_rec f a) (__eo_get_nil_rec f b)) (Term.Boolean true) (__eo_list_minclude_rec (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_get_elements_rec a)) (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_get_elements_rec b)) (Term.Boolean true)))
 
 
 def __eo_list_meq : Term -> Term -> Term -> Term
   | f, a, b =>
     let _v0 := (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_get_elements_rec a))
     let _v1 := (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_get_elements_rec b))
-    (__eo_and (__eo_list_minclude_rec _v0 _v1 (Term.Boolean true)) (__eo_list_minclude_rec _v1 _v0 (Term.Boolean true)))
+    (__eo_requires (__eo_eq (__eo_get_nil_rec f a) (__eo_get_nil_rec f b)) (Term.Boolean true) (__eo_and (__eo_list_minclude_rec _v0 _v1 (Term.Boolean true)) (__eo_list_minclude_rec _v1 _v0 (Term.Boolean true))))
 
 
 def __eo_list_diff_rec : Term -> Term -> Term
@@ -581,7 +581,7 @@ def __eo_list_diff_rec : Term -> Term -> Term
 
 
 def __eo_list_diff : Term -> Term -> Term -> Term
-  | f, a, b => (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_list_diff_rec a b)))
+  | f, a, b => (__eo_requires (__eo_eq (__eo_get_nil_rec f a) (__eo_get_nil_rec f b)) (Term.Boolean true) (__eo_list_diff_rec a b))
 
 
 def __eo_list_inter_rec : Term -> Term -> Term
@@ -594,7 +594,7 @@ def __eo_list_inter_rec : Term -> Term -> Term
 
 
 def __eo_list_inter : Term -> Term -> Term -> Term
-  | f, a, b => (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_list_inter_rec a b)))
+  | f, a, b => (__eo_requires (__eo_eq (__eo_get_nil_rec f a) (__eo_get_nil_rec f b)) (Term.Boolean true) (__eo_list_inter_rec a b))
 
 
 def __eo_list_singleton_elim_2 : Term -> Term
@@ -3772,7 +3772,7 @@ def __seq_eval : Term -> Term
   | (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_indexof) t) s) n) =>
     let _v0 := (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) t)
     let _v1 := (__str_value_len t)
-    (__eo_requires (__is_seq_const s) (Term.Boolean true) (__eo_ite (__eo_is_neg n) (Term.Numeral (-1 : native_Int)) (__eo_ite (__eo_gt n _v1) (Term.Numeral (-1 : native_Int)) (__seq_find (__eo_ite (__eo_is_neg _v1) (__eo_mk_uop1 UserOp1.seq_empty (__eo_typeof _v0)) (__seq_subsequence_rec n _v1 _v0)) (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) s) n))))
+    (__eo_requires (__is_seq_const t) (Term.Boolean true) (__eo_requires (__is_seq_const s) (Term.Boolean true) (__eo_ite (__eo_is_neg n) (Term.Numeral (-1 : native_Int)) (__eo_ite (__eo_gt n _v1) (Term.Numeral (-1 : native_Int)) (__seq_find (__eo_ite (__eo_is_neg _v1) (__eo_mk_uop1 UserOp1.seq_empty (__eo_typeof _v0)) (__seq_subsequence_rec n _v1 _v0)) (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) s) n)))))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.str_prefixof) t) s) => (__seq_is_prefix (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) t) (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) s))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.str_suffixof) t) s) => (__eo_requires (__is_seq_const t) (Term.Boolean true) (__eo_requires (__is_seq_const s) (Term.Boolean true) (__seq_is_prefix (__eo_list_rev (Term.UOp UserOp.str_concat) (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) t)) (__eo_list_rev (Term.UOp UserOp.str_concat) (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) s)))))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.str_at) t) n) =>
@@ -8547,17 +8547,17 @@ def __eo_is_list_nil_bvand : Term -> Term
 
 def __eo_is_list_nil_bvor : Term -> Term
   | Term.Stuck  => Term.Stuck
-  | x1 => (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0))
+  | x1 => (__eo_and (__eo_is_bin x1) (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0)))
 
 
 def __eo_is_list_nil_bvxor : Term -> Term
   | Term.Stuck  => Term.Stuck
-  | x1 => (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0))
+  | x1 => (__eo_and (__eo_is_bin x1) (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0)))
 
 
 def __eo_is_list_nil_bvadd : Term -> Term
   | Term.Stuck  => Term.Stuck
-  | x1 => (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0))
+  | x1 => (__eo_and (__eo_is_bin x1) (__eo_is_eq (__eo_to_z x1) (Term.Numeral 0)))
 
 
 def __eo_is_list_nil_bvmul : Term -> Term

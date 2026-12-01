@@ -36,51 +36,14 @@ private theorem term_ne_stuck_of_eo_is_list_true (f x : Term)
 private theorem eo_list_concat_str_concat_lists_of_ne_stuck (a z : Term)
     (h : __eo_list_concat (Term.UOp UserOp.str_concat) a z ≠ Term.Stuck) :
     __eo_is_list (Term.UOp UserOp.str_concat) a = Term.Boolean true ∧
-      __eo_is_list (Term.UOp UserOp.str_concat) z = Term.Boolean true := by
-  change __eo_requires (__eo_is_list (Term.UOp UserOp.str_concat) a)
-      (Term.Boolean true)
-      (__eo_requires (__eo_is_list (Term.UOp UserOp.str_concat) z)
-        (Term.Boolean true) (__eo_list_concat_rec a z)) ≠
-    Term.Stuck at h
-  have hA := eo_requires_eq_of_ne_stuck
-    (__eo_is_list (Term.UOp UserOp.str_concat) a) (Term.Boolean true)
-    (__eo_requires (__eo_is_list (Term.UOp UserOp.str_concat) z)
-      (Term.Boolean true) (__eo_list_concat_rec a z)) h
-  have hInnerNe := eo_requires_result_ne_stuck_of_ne_stuck
-    (__eo_is_list (Term.UOp UserOp.str_concat) a) (Term.Boolean true)
-    (__eo_requires (__eo_is_list (Term.UOp UserOp.str_concat) z)
-      (Term.Boolean true) (__eo_list_concat_rec a z)) h
-  have hZ := eo_requires_eq_of_ne_stuck
-    (__eo_is_list (Term.UOp UserOp.str_concat) z) (Term.Boolean true)
-    (__eo_list_concat_rec a z) hInnerNe
-  exact ⟨hA, hZ⟩
+      __eo_is_list (Term.UOp UserOp.str_concat) z = Term.Boolean true :=
+  eo_list_concat_lists_of_ne_stuck (Term.UOp UserOp.str_concat) a z h
 
 private theorem eo_list_concat_str_concat_eq_rec_of_ne_stuck (a z : Term)
     (h : __eo_list_concat (Term.UOp UserOp.str_concat) a z ≠ Term.Stuck) :
     __eo_list_concat (Term.UOp UserOp.str_concat) a z =
-      __eo_list_concat_rec a z := by
-  change __eo_requires (__eo_is_list (Term.UOp UserOp.str_concat) a)
-      (Term.Boolean true)
-      (__eo_requires (__eo_is_list (Term.UOp UserOp.str_concat) z)
-        (Term.Boolean true) (__eo_list_concat_rec a z)) ≠
-    Term.Stuck at h
-  have hOuter := eo_requires_eq_result_of_ne_stuck
-    (__eo_is_list (Term.UOp UserOp.str_concat) a) (Term.Boolean true)
-    (__eo_requires (__eo_is_list (Term.UOp UserOp.str_concat) z)
-      (Term.Boolean true) (__eo_list_concat_rec a z)) h
-  have hInnerNe := eo_requires_result_ne_stuck_of_ne_stuck
-    (__eo_is_list (Term.UOp UserOp.str_concat) a) (Term.Boolean true)
-    (__eo_requires (__eo_is_list (Term.UOp UserOp.str_concat) z)
-      (Term.Boolean true) (__eo_list_concat_rec a z)) h
-  have hInner := eo_requires_eq_result_of_ne_stuck
-    (__eo_is_list (Term.UOp UserOp.str_concat) z) (Term.Boolean true)
-    (__eo_list_concat_rec a z) hInnerNe
-  change __eo_requires (__eo_is_list (Term.UOp UserOp.str_concat) a)
-      (Term.Boolean true)
-      (__eo_requires (__eo_is_list (Term.UOp UserOp.str_concat) z)
-        (Term.Boolean true) (__eo_list_concat_rec a z)) =
-    __eo_list_concat_rec a z
-  rw [hOuter, hInner]
+      __eo_list_concat_rec a z :=
+  eo_list_concat_eq_rec_of_ne_stuck (Term.UOp UserOp.str_concat) a z h
 
 private theorem str_value_len_numeral_of_ne_stuck (x : Term)
     (h : __str_value_len x ≠ Term.Stuck) :
@@ -7836,28 +7799,36 @@ private theorem seq_eval_smt_type_and_value_rel
         find
       let body := __eo_ite (__eo_is_neg n) (Term.Numeral (-1 : native_Int))
         inRange
+      let guardT := __is_seq_const t
       let guard := __is_seq_const s
-      let out := __eo_requires guard (Term.Boolean true) body
+      let inner := __eo_requires guard (Term.Boolean true) body
+      let out := __eo_requires guardT (Term.Boolean true) inner
       have hOutNe : out ≠ Term.Stuck := by
-        simpa [__seq_eval, a, len, substr, b, find, inRange, body, guard,
-          out] using hEvalNe
+        simpa [__seq_eval, a, len, substr, b, find, inRange, body, guardT,
+          guard, inner, out] using hEvalNe
+      have hInnerNe : inner ≠ Term.Stuck :=
+        eo_requires_result_ne_stuck_of_ne_stuck guardT (Term.Boolean true)
+          inner (by simpa [out] using hOutNe)
       have hBodyNe : body ≠ Term.Stuck :=
         eo_requires_result_ne_stuck_of_ne_stuck guard (Term.Boolean true)
-          body (by simpa [out] using hOutNe)
+          body (by simpa [inner] using hInnerNe)
       have hOutEq : out = body := by
-        have hsimpa :=
-          eo_requires_eq_result_of_ne_stuck guard (Term.Boolean true) body
+        have hOuter :=
+          eo_requires_eq_result_of_ne_stuck guardT (Term.Boolean true) inner
             (by simpa [out] using hOutNe)
-        try simp [out] at hsimpa ⊢
-        exact hsimpa
+        have hInner :=
+          eo_requires_eq_result_of_ne_stuck guard (Term.Boolean true) body
+            (by simpa [inner] using hInnerNe)
+        try simp [out, inner] at hOuter hInner ⊢
+        exact hOuter.trans hInner
       have hEvalEq :
           __seq_eval
               (Term.Apply
                 (Term.Apply
                   (Term.Apply (Term.UOp UserOp.str_indexof) t) s) n) =
             out := by
-        simp [__seq_eval, a, len, substr, b, find, inRange, body, guard,
-          out, hOutEq]
+        simp [__seq_eval, a, len, substr, b, find, inRange, body, guardT,
+          guard, inner, out]
       have hIndexNN :
           term_has_non_none_type
             (SmtTerm.str_indexof (__eo_to_smt t) (__eo_to_smt s)
@@ -7949,7 +7920,7 @@ private theorem seq_eval_smt_type_and_value_rel
       · rw [hEvalEq, hOutEq]
         have hGuard : guard = Term.Boolean true :=
           eo_requires_eq_of_ne_stuck guard (Term.Boolean true) body
-            (by simpa [out] using hOutNe)
+            (by simpa [inner] using hInnerNe)
         rcases seq_eval_of_seq_type M hM t T htTy with
           ⟨st, hTEval⟩
         rcases seq_eval_of_seq_type M hM s T hsTy with
