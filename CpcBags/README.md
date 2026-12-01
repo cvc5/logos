@@ -66,9 +66,10 @@ lake -d verification build CpcBagsVerification    # semantics and proofs, with M
 ```
 
 `<cvc5>` is a checkout of cvc5 with the bag rules,
-`proofs/eo/cpc/expert/rules/Bags.eo`, i.e. of
-[cvc5#13228](https://github.com/cvc5/cvc5/pull/13228), on top of
-[cvc5#13224](https://github.com/cvc5/cvc5/pull/13224), until they are merged.
+`proofs/eo/cpc/expert/rules/Bags.eo`. cvc5 main has seven of them
+([cvc5#13224](https://github.com/cvc5/cvc5/pull/13224)); the two injective map
+rules need [cvc5#13228](https://github.com/cvc5/cvc5/pull/13228) until it is
+merged.
 
 A patch that no longer applies means `install/defs` changed under it. Apply it
 by hand and write it again, e.g. for `Cpc.eos`:
