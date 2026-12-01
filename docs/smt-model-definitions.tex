@@ -2730,8 +2730,14 @@ where \code{[t]} is the translation of \code{t}
 or to \code{None} when one of its variables has a type that a function cannot
 take, i.e. one not satisfying \code{smt_type_wf_component}
 (Section~\ref{sec:type-wf}).
-A lambda that binds no variables translates to \code{None}.
-In each case the translation has no type.
+A lambda that binds no variables translates to \code{None}, so the
+\code{Term.__eo_List_nil} case of \code{eo_to_smt_lambda_curry} is reached
+only from its recursion, after the last variable.
+In each case the translation has no type, since \code{lam} has none.
+The guard on \code{smt_type_wf_component} therefore does not affect typing
+today, as both of its branches are untyped;
+it is kept so that the chain is well formed should \code{lam} later be given
+a type, for instance to support higher-order operators.
 An application of a lambda, such as
 \code{(_ (_ (lambda (x1 ... xn) t) a1) ... ak)}, is translated as any other
 application, to the SMT application of that translation, and so has no type

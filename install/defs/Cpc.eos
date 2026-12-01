@@ -936,10 +936,14 @@
 ; application of that chain, and has none either.
 
 ; The curried chain of the variables of vs around F, the body. A list that is
-; not one of variables is no term, and neither is one with a variable whose
-; type a function cannot take (see $smtx_type_wf): the type of a lambda over a
-; variable of a regular language or function sort is not well formed, as the
-; sort of an uninterpreted function taking one is not.
+; not one of variables is no term. Since lam has no type, neither has this
+; chain, whatever the sorts of its variables; the guard that a variable's type
+; be one a function can take (see $smtx_type_wf) changes nothing about typing
+; today, as both of its branches are untyped. It is kept so that the chain is
+; already well formed should lam later be given a type, for instance to support
+; higher-order operators. The eo.list_nil case is reached only from the
+; recursion, after the last variable, since lambda maps a lambda binding no
+; variables to no term before calling this program.
 ; -- $eo_to_smt_lambda_curry
 (program $eo_to_smt_lambda_curry
   ((s <string>) (T $eo_Term) (vs $eo_List) (F SmtTerm))
