@@ -1941,7 +1941,6 @@ inductive SmtTerm : Type where
   | DtTester : String -> SmtDatatypeDecl -> Nat -> SmtTerm
   | exists : String -> SmtType -> SmtTerm -> SmtTerm
   | forall : String -> SmtType -> SmtTerm -> SmtTerm
-  | lam : String -> SmtType -> SmtTerm -> SmtTerm
   | bind : SmtBindings -> SmtTerm -> SmtTerm
   | Var : String -> SmtType -> SmtTerm
   | UConst : String -> SmtType -> SmtTerm
@@ -2013,8 +2012,7 @@ the embedding contains a further binder-like constructor
 as well as the internal operators
 \code{map_diff} and \code{seq_diff} used to witness disequalities
 of arrays, sets and sequences.
-The binders \code{lam} and \code{bind}, which are shown in the figure,
-are discussed below.
+The binder \code{bind}, which is shown in the figure, is discussed below.
 
 The next two constructors (\code{forall} and \code{exists}) denote the SMT-LIB
 standard universal and existential binders.
@@ -2058,13 +2056,6 @@ and a later binding of an identifier shadows an earlier one.
 Besides expressing SMT-LIB's \code{let}, \code{bind} is used by the translation
 from Eunoia terms to express (skolemized) nested quantifiers,
 together with \code{choice}.
-The constructor \code{lam} is a stub for the lambdas of the CPC calculus
-(Section~\ref{sec:lambda-translation}):
-\code{(lam s T F)} binds the identifier \code{s} of type \code{T} in \code{F}.
-It is not a first-class function: it has no type and no value.
-Thus, the embedding does not consider higher-order constructs:
-there are no function values other than those denoted by uninterpreted
-functions, and a lambda, applied or not, has no meaning.
 CPC will define one further binder for a variant of Hilbert's choice operator.
 This operator however is specific to the implementation of the CPC calculus,
 so we omit it from discussion here.
@@ -2181,7 +2172,6 @@ def smt_typeof_bindings : SmtBindings -> SmtType -> SmtType
       else SmtType.None
 \end{examplecode}
 with \code{(smt_typeof (bind bs F)) = (smt_typeof_bindings bs (smt_typeof F))}.
-A lambda \code{(lam s T F)} has no type, i.e. its type is \code{None}.
 
 The type of arithmetic operators like \code{plus} handle overloading Int and Real,
 i.e. plus is well-typed if both of its arguments are Int, or if both arguments are Real.
@@ -2245,7 +2235,6 @@ noncomputable def smt_model_eval (M : SmtModel) : SmtTerm -> SmtValue
   | (SmtTerm.not x1) => (smt_model_eval_not (smt_model_eval M x1))
   | (SmtTerm.eq x1 x2) => (smt_model_eval_eq (smt_model_eval M x1) (smt_model_eval M x2))
   | (SmtTerm.exists s T x1) => (eval_texists M s T x1)
-  | (SmtTerm.lam s T x1) => SmtValue.NotValue
   | (SmtTerm.bind bs x1) => (smt_model_eval (push_bindings M M bs) x1)
   | (SmtTerm.DtCons s dd i) => (SmtValue.DtCons s dd i)
   | (SmtTerm.Apply f x1) =>
@@ -2345,9 +2334,6 @@ not in the model being extended, which makes the bindings parallel;
 and since a later push of the same identifier and type overrides an earlier
 one, a later binding shadows an earlier one.
 As for quantifiers, no substitution on terms is needed to give the semantics.
-A lambda \code{lam} evaluates to the error value \code{NotValue};
-this case is unreachable from a well-typed term, since such a term has no
-\code{lam}.
 
 The next two cases handle datatype constructors and applications
 of datatype constructors and functions.
@@ -2693,55 +2679,6 @@ Each of these cases is guarded so that datatype names beginning with the
 reserved prefix "@" fail to translate;
 such names are reserved for internal datatypes (e.g. tuples) whose
 translation is handled specially.
-
-\subsubsection{Lambdas}
-\label{sec:lambda-translation}
-
-\begin{figure}
-\begin{lstlisting}
-def eo_to_smt_lambda_curry : Term -> SmtTerm -> SmtTerm
-  | Term.__eo_List_nil, F => F
-  | (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) T)) vs), F =>
-      if smt_type_wf_component (eo_to_smt_type T) then
-        (SmtTerm.lam s (eo_to_smt_type T) (eo_to_smt_lambda_curry vs F))
-      else SmtTerm.None
-  | vs, F => SmtTerm.None
-
-def eo_to_smt : Term -> SmtTerm
-  ...
-  | (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) Term.__eo_List_nil) x2) =>
-      SmtTerm.None
-  | (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) x1) x2) =>
-      (eo_to_smt_lambda_curry x1 (eo_to_smt x2))
-  ...
-  | (Term.Apply f y) => (SmtTerm.Apply (eo_to_smt f) (eo_to_smt y))
-  ...
-\end{lstlisting}
-\caption{The translation of lambdas.}
-\label{fig:eo-to-smt-lambda}
-\end{figure}
-
-CPC has a proof-level binder \code{lambda}, which SMT-LIB does not, and no
-rule of CPC beta reduces one. A lambda is therefore a stub.
-A lambda \code{(lambda (x1 ... xn) t)} with $n > 0$ is translated to the
-curried chain of its variables, \code{(lam x1 T1 ... (lam xn Tn [t]))},
-where \code{[t]} is the translation of \code{t}
-(Figure~\ref{fig:eo-to-smt-lambda}),
-or to \code{None} when one of its variables has a type that a function cannot
-take, i.e. one not satisfying \code{smt_type_wf_component}
-(Section~\ref{sec:type-wf}).
-A lambda that binds no variables translates to \code{None}, so the
-\code{Term.__eo_List_nil} case of \code{eo_to_smt_lambda_curry} is reached
-only from its recursion, after the last variable.
-In each case the translation has no type, since \code{lam} has none.
-The guard on \code{smt_type_wf_component} therefore does not affect typing
-today, as both of its branches are untyped;
-it is kept so that the chain is well formed should \code{lam} later be given
-a type, for instance to support higher-order operators.
-An application of a lambda, such as
-\code{(_ (_ (lambda (x1 ... xn) t) a1) ... ak)}, is translated as any other
-application, to the SMT application of that translation, and so has no type
-either.
 
 \subsection{Satisfiability for Eunoia terms}
 
