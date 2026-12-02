@@ -117,10 +117,15 @@ theorem native_ite_false_eq_true (c t : native_Bool) :
   generalize __smtx_typeof (__eo_to_smt t) = T
   cases T <;> simp [__eo_translatable_smt_type]
 
+theorem eo_translatable_list_from_eq_true (b : native_Bool) (t : Term) :
+    __eo_translatable_list_from b t = true ↔
+      b = true ∧ EoListAllHaveSmtTranslation t := by
+  fun_induction __eo_translatable_list_from b t <;>
+    simp_all [EoListAllHaveSmtTranslation, native_ite_false_eq_true, and_assoc]
+
 @[simp] theorem eo_translatable_list_eq_true (t : Term) :
     __eo_translatable_list t = true ↔ EoListAllHaveSmtTranslation t := by
-  fun_induction __eo_translatable_list t <;>
-    simp_all [EoListAllHaveSmtTranslation, native_and_eq_true]
+  simp [__eo_translatable_list, eo_translatable_list_from_eq_true]
 
 @[simp] theorem eo_translatable_type_eq_true (t : Term) :
     __eo_translatable_type t = true ↔ __smtx_type_wf (__eo_to_smt_type t) = true :=
@@ -136,13 +141,18 @@ theorem native_ite_false_eq_true (c t : native_Bool) :
       __smtx_type_wf_component (__smtx_typeof (__eo_to_smt t)) = true :=
   Iff.rfl
 
+theorem eo_translatable_args_from_eq_true (b : native_Bool) (args : CArgList) :
+    __eo_translatable_args_from b args = true ↔ b = true ∧ cArgListTranslationOk args := by
+  induction args generalizing b with
+  | nil => simp [__eo_translatable_args_from, cArgListTranslationOk]
+  | cons a args ih =>
+    simp [__eo_translatable_args_from, cArgListTranslationOk, native_ite_false_eq_true,
+      ih, and_assoc]
+
 /-- `__eo_translatable_args` is `cArgListTranslationOk`. -/
 @[simp] theorem cArgListTranslationOk_iff (args : CArgList) :
     __eo_translatable_args args = true ↔ cArgListTranslationOk args := by
-  induction args with
-  | nil => simp [__eo_translatable_args, cArgListTranslationOk]
-  | cons a args ih =>
-    simp [__eo_translatable_args, cArgListTranslationOk, native_ite_false_eq_true, ih]
+  simp [__eo_translatable_args, eo_translatable_args_from_eq_true]
 
 @[simp] theorem eo_translatable_cmd_step (r : CRule) (args : CArgList) (premises : CIndexList) :
     __eo_translatable_cmd (CCmd.step r args premises) = __eo_translatable_rule_args r args :=

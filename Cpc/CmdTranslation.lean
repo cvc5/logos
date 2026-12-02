@@ -47,10 +47,14 @@ def __eo_translatable_term : Term -> native_Bool
   | t => (__eo_translatable_smt_type (__smtx_typeof (__eo_to_smt t)))
 
 
-def __eo_translatable_list : Term -> native_Bool
-  | Term.__eo_List_nil => true
-  | (Term.Apply (Term.Apply Term.__eo_List_cons x) xs) => (native_and (__eo_translatable_term x) (__eo_translatable_list xs))
+def __eo_translatable_list_from (b : native_Bool) : Term -> native_Bool
+  | Term.__eo_List_nil => b
+  | (Term.Apply (Term.Apply Term.__eo_List_cons x) xs) => (__eo_translatable_list_from (native_ite b (__eo_translatable_term x) false) xs)
   | t => false
+
+
+def __eo_translatable_list : Term -> native_Bool
+  | t => (__eo_translatable_list_from true t)
 
 
 def __eo_translatable_type : Term -> native_Bool
@@ -65,10 +69,13 @@ def __eo_translatable_wf_elem : Term -> native_Bool
   | t => (__smtx_type_wf_component (__smtx_typeof (__eo_to_smt t)))
 
 
-def __eo_translatable_args : CArgList -> native_Bool
-  | CArgList.nil => true
-  | (CArgList.cons a as) => (native_ite (__eo_translatable_term a) (__eo_translatable_args as) false)
+def __eo_translatable_args_from (b : native_Bool) : CArgList -> native_Bool
+  | CArgList.nil => b
+  | (CArgList.cons a as) => (__eo_translatable_args_from (native_ite b (__eo_translatable_term a) false) as)
 
+
+def __eo_translatable_args (as : CArgList) : native_Bool :=
+  (__eo_translatable_args_from true as)
 
 def __eo_translatable_rule_args : CRule -> CArgList -> native_Bool
   | CRule.chain_resolution, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (__eo_translatable_list a1) (__eo_translatable_list a2))
@@ -144,10 +151,13 @@ def __eo_translatable_cmd : CCmd -> native_Bool
   | c => true
 
 
-def __eo_translatable_cmd_list : CCmdList -> native_Bool
-  | CCmdList.nil => true
-  | (CCmdList.cons c cs) => (native_ite (__eo_translatable_cmd c) (__eo_translatable_cmd_list cs) false)
+def __eo_translatable_cmd_list_from (b : native_Bool) : CCmdList -> native_Bool
+  | CCmdList.nil => b
+  | (CCmdList.cons c cs) => (__eo_translatable_cmd_list_from (native_ite b (__eo_translatable_cmd c) false) cs)
 
+
+def __eo_translatable_cmd_list (cs : CCmdList) : native_Bool :=
+  (__eo_translatable_cmd_list_from true cs)
 
 def __eo_translatable_proof (as : CArgList) (cs : CCmdList) : native_Bool :=
   (native_ite (__eo_translatable_args as) (__eo_translatable_cmd_list cs) false)
