@@ -750,6 +750,19 @@ theorem EoSmtVarEnv.get_nil_ok :
         simpa [__eo_get_nil_rec, __eo_requires, __eo_is_ok,
           native_ite, native_teq, native_not] using hTail.get_nil_ok
 
+theorem EoSmtVarEnv.get_nil_eq :
+    ∀ {env : Term} {vars : List SmtVarKey},
+      EoSmtVarEnv env vars ->
+        __eo_get_nil_rec Term.__eo_List_cons env = Term.__eo_List_nil
+  | _, _, EoSmtVarEnv.nil =>
+      by
+        simp [__eo_get_nil_rec, __eo_requires, __eo_is_list_nil,
+          native_ite, native_teq, native_not]
+  | _, _, EoSmtVarEnv.cons hTail =>
+      by
+        simpa [__eo_get_nil_rec, __eo_requires,
+          native_ite, native_teq, native_not] using hTail.get_nil_eq
+
 theorem EoSmtVarEnv.is_list :
     ∀ {env : Term} {vars : List SmtVarKey},
       EoSmtVarEnv env vars ->
@@ -818,7 +831,8 @@ theorem EoSmtVarEnv.concat :
       by
         have hVsList := hVs.is_list
         have hEnvList := hEnv.is_list
-        simpa [__eo_list_concat, __eo_requires, hVsList, hEnvList,
+        simpa [eo_list_concat_eq_guarded, __eo_requires, hVsList, hEnvList,
+          hVs.get_nil_eq, hEnv.get_nil_eq, __eo_eq,
           native_ite, native_teq, native_not]
           using EoSmtVarEnv.concat_rec hVs hEnv
 
