@@ -1124,3 +1124,64 @@ decreasing_by
 decreasing_by
   all_goals simp_wf
   all_goals omega")
+
+;-----------------------------------------------------------------------------
+(section "What the proof rules ask of their arguments")
+;-----------------------------------------------------------------------------
+
+; A refutation the checker accepts says something of the SMT-LIB formula its
+; assumptions translate to only if what the proof says translates as well. By
+; default a rule asks of each of its arguments that it have a translation (the
+; kind `term`). The rules below ask something else, one kind to an argument and
+; in order; a kind `k` is the program $eo_translatable_k of
+; plugins/model_smt/translation_checks.eo in ethos:
+;
+;   term     it translates to an SMT-LIB term that has a type
+;   list     it is an EO list each of whose elements is a `term`
+;   type     it is a type, and translates to a well-formed SMT-LIB type
+;   wf_term  it is a `term` whose type is a well-formed SMT-LIB type
+;   wf_elem  its type may be the element of a set or a sequence
+;
+; A proof that gives one of these rules another number of arguments fails the
+; check. The eoc compiler turns these into the cases of
+; $eo_translatable_rule_args, which Logos checks of every step.
+
+; -- lists of terms
+(define-rule chain_resolution :args (list list))
+(define-rule chain_m_resolution :args (term list list))
+(define-rule instantiate :args (list))
+(define-rule alpha_equiv :args (term list list))
+
+; -- arguments whose type has to be well formed
+(define-rule distinct-binary-elim :args (wf_term term))
+
+; -- type arguments
+(define-rule exists_string_length :args (type term term))
+(define-rule sets-eq-singleton-emp :args (term term type))
+(define-rule sets-member-emp :args (term term type))
+(define-rule sets-inter-emp1 :args (term term type))
+(define-rule sets-inter-emp2 :args (term term type))
+(define-rule sets-minus-emp1 :args (term term type))
+(define-rule sets-minus-emp2 :args (term term type))
+(define-rule sets-union-emp1 :args (term term type))
+(define-rule sets-union-emp2 :args (term term type))
+(define-rule sets-minus-self :args (term type))
+(define-rule sets-is-empty-elim :args (term type))
+(define-rule str-substr-empty-range :args (term term term type))
+(define-rule str-substr-empty-start :args (term term term type))
+(define-rule str-substr-empty-start-neg :args (term term term type))
+(define-rule str-substr-substr-start-geq-len :args (term term term term term type))
+(define-rule str-concat-unify-base :args (term term term type))
+(define-rule str-concat-unify-base-rev :args (term term term type))
+(define-rule str-contains-char :args (term term type))
+(define-rule str-len-eq-zero-concat-rec :args (term term term type))
+(define-rule str-len-eq-zero-base :args (term type))
+(define-rule str-indexof-self :args (term term type))
+(define-rule str-substr-char-start-eq-len :args (term term type))
+
+; -- arguments placed into a container element position
+(define-rule sets-member-singleton :args (term wf_elem))
+(define-rule sets-choose-singleton :args (wf_elem))
+(define-rule seq-len-unit :args (wf_elem))
+(define-rule seq-rev-unit :args (wf_elem))
+(define-rule seq-nth-unit :args (wf_elem))
