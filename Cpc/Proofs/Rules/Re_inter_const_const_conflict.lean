@@ -83,12 +83,25 @@ private theorem prog_form (xs s ys t zs P : Term)
     exact ⟨hPremEq, hReqEq⟩
   · exact False.elim (hNe rfl)
 
+/-- The only nil of `re_inter` is `re.all`. -/
+private theorem reInter_nil_unique :
+    ∀ t, __eo_is_list_nil (Term.UOp UserOp.re_inter) t = Term.Boolean true ->
+      t = Term.UOp UserOp.re_all := by
+  intro t hNil
+  cases t <;> try cases hNil
+  case UOp op =>
+    cases op <;> try cases hNil
+    rfl
+
+/-- `__eo_list_concat` of two `re_inter` lists is the recursive concatenation:
+they end in the same nil, the only one `re_inter` has. -/
 private theorem list_concat_eq_rec (f a b : Term)
     (ha : __eo_is_list f a = Term.Boolean true)
-    (hb : __eo_is_list f b = Term.Boolean true) :
+    (hb : __eo_is_list f b = Term.Boolean true)
+    (hf : f = Term.UOp UserOp.re_inter := by rfl) :
     __eo_list_concat f a b = __eo_list_concat_rec a b := by
-  simp [__eo_list_concat, ha, hb, __eo_requires, native_ite, native_teq,
-    native_not, SmtEval.native_not]
+  subst hf
+  exact eo_list_concat_eq_rec_of_unique_nil reInter_nil_unique ha hb
 
 private theorem eo_typeof_eq_eq_bool_left (A B : Term)
     (h : __eo_typeof_eq A B = Term.Bool) : B = A := by

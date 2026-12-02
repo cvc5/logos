@@ -245,7 +245,9 @@ private theorem main_facts
       __smtx_typeof (__eo_to_smt (whole xs x n)) = SmtType.Seq SmtType.Char)
     (hXsList : __eo_is_list op xs = Term.Boolean true)
     (hWTailList : __eo_is_list op (wholeTail x n) = Term.Boolean true)
-    (hJTailList : __eo_is_list op (joinedTail x) = Term.Boolean true) :
+    (hJTailList : __eo_is_list op (joinedTail x) = Term.Boolean true)
+    (hWholeNe : whole xs x n ≠ Term.Stuck)
+    (hJoinedNe : joined xs x ≠ Term.Stuck) :
     RuleProofs.eo_has_bool_type (concl xs x n s) ∧
       (eo_interprets M (prem s) true →
         eo_interprets M (concl xs x n s) true) := by
@@ -256,10 +258,10 @@ private theorem main_facts
   have hJTailTy := smt_typeof_str_concat_of_seq x emp _ hXSmt emp_type_local
   have hWholeRed :=
     StringRewriteSupport.list_concat_reduce xs (wholeTail x n) hXsList
-      hWTailList
+      hWTailList hWholeNe
   have hJoinedRed :=
     StringRewriteSupport.list_concat_reduce xs (joinedTail x) hXsList
-      hJTailList
+      hJTailList hJoinedNe
   have hJoinedTy :
       __smtx_typeof (__eo_to_smt (joined xs x)) = SmtType.Seq SmtType.Char := by
     change __smtx_typeof (__eo_to_smt
@@ -269,7 +271,7 @@ private theorem main_facts
       (by rw [← hWholeRed]; exact hWholeTy) hJTailTy
   have hJoinedList :=
     StringRewriteSupport.list_concat_is_list xs (joinedTail x) hXsList
-      hJTailList
+      hJTailList hJoinedNe
   have hETy :=
     StringRewriteSupport.singleton_elim_has_seq_type (joined xs x) _
       hJoinedList hJoinedTy
@@ -303,10 +305,10 @@ private theorem main_facts
   rcases StrContainsConcatSupport.str_concat_unpack_eval M x emp
       _ _ hXEval (emp_eval_local M) with ⟨sJT, hJTEval, hJTUnpack⟩
   rcases StringRewriteSupport.list_concat_eval_prefix_of_translation
-      M hM xs (wholeTail x n) sWT hXsList hWTailList hXsTrans hWTEval with
+      M hM xs (wholeTail x n) sWT hXsList hWTailList hXsTrans hWTEval hWholeNe with
     ⟨sW, hWEval, hWUnpack⟩
   rcases StringRewriteSupport.list_concat_eval_prefix_of_translation
-      M hM xs (joinedTail x) sJT hXsList hJTailList hXsTrans hJTEval with
+      M hM xs (joinedTail x) sJT hXsList hJTailList hXsTrans hJTEval hJoinedNe with
     ⟨sJ, hJEval, hJUnpack⟩
   have hEEval :=
     StringRewriteSupport.singleton_elim_eval M hM (joined xs x) _ sJ
@@ -482,6 +484,7 @@ by
                 have hFacts := StrContainsStripFromIntPostProof.main_facts
                   M hM a1 a2 a3 a4 hA1Trans hA2Trans hA3Trans hA4Trans
                   hNTy hXTy hSTy hWholeTy hWLists.1 hWLists.2 hJLists.2
+                  hWNe hJNe
                 change StepRuleProperties M [P]
                   (__eo_prog_str_contains_strip_from_int_post a1 a2 a3 a4
                     (Proof.pf P))
