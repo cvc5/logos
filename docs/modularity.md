@@ -24,8 +24,8 @@ The executable imports `SmtSyntax`, `SmtTyping`, `SmtTranslate`, and
 `TranslationChecks`. These contain no `SmtValue` or model evaluation.
 `Proofs/Assumptions` re-exports `TranslationChecks` for existing proofs, so
 translatability predicates still have one definition. The per-rule side
-conditions are generated into `CmdTranslation` from the `define-rule ... :args`
-declarations of `install/defs/Cpc.eos`.
+conditions are generated into `CmdTranslation`, inferred from the rules' argument types or
+declared with `define-rule ... :args` in `install/defs/Cpc.eos`.
 
 `__smtx_inhabited_type` is a Boolean predicate over types: base types are
 inhabited, a map type when its range is, and a datatype when one of its
@@ -232,8 +232,9 @@ and share the SMT-LIB half properly, since `SmtModel.lean` is a formalization of
 The rest, roughly in order of value:
 
 - **`cmdTranslationOk` is generated.** What each rule asks of its arguments is
-  declared once, with `define-rule <rule> :args (<kind> ...)` in
-  `install/defs/Cpc.eos`, and `ethos-eoc` compiles it into
+  inferred by `ethos-eoc` from the rule's argument types (`list`, `type`,
+  `term`), or declared with `define-rule <rule> :args (<kind> ...)` in
+  `install/defs/Cpc.eos` where no type says it, and `ethos-eoc` compiles it into
   `__eo_translatable_rule_args` of `Cpc/CmdTranslation.lean`;
   `Cpc/TranslationChecks.lean` only reads those checks as propositions. The
   kinds cannot be inferred from the signature: the kind is discovered while

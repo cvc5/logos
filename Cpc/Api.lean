@@ -53,8 +53,8 @@ component it stands for, and `Cpc/ApiCorrect.lean` assembles those into
 
 The two translation side conditions are not re-implemented here.  They are the
 predicates of `Cpc/TranslationChecks.lean`, which read the checks generated into
-`Cpc/CmdTranslation.lean` (from the `define-rule ... :args` of
-`install/defs/Cpc.eos`) as propositions, so that the executable checks the same
+`Cpc/CmdTranslation.lean` (inferred from the rules' argument types, and from
+the `define-rule ... :args` of `install/defs/Cpc.eos`) as propositions, so that the executable checks the same
 per-rule side conditions the rule proofs assume, with no second copy to keep in
 sync.
 

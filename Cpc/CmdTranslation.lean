@@ -75,16 +75,16 @@ def __eo_translatable_rule_args : CRule -> CArgList -> native_Bool
   | CRule.chain_resolution, args => false
   | CRule.chain_m_resolution, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (__eo_translatable_term a1) (native_and (__eo_translatable_list a2) (__eo_translatable_list a3)))
   | CRule.chain_m_resolution, args => false
+  | CRule.exists_string_length, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (__eo_translatable_type a1) (native_and (__eo_translatable_term a2) (__eo_translatable_term a3)))
+  | CRule.exists_string_length, args => false
   | CRule.instantiate, (CArgList.cons a1 CArgList.nil) => (__eo_translatable_list a1)
   | CRule.instantiate, args => false
   | CRule.alpha_equiv, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (__eo_translatable_term a1) (native_and (__eo_translatable_list a2) (__eo_translatable_list a3)))
   | CRule.alpha_equiv, args => false
-  | CRule.distinct_binary_elim, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (__eo_translatable_wf_term a1) (__eo_translatable_term a2))
-  | CRule.distinct_binary_elim, args => false
-  | CRule.exists_string_length, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (__eo_translatable_type a1) (native_and (__eo_translatable_term a2) (__eo_translatable_term a3)))
-  | CRule.exists_string_length, args => false
   | CRule.sets_eq_singleton_emp, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (__eo_translatable_term a1) (native_and (__eo_translatable_term a2) (__eo_translatable_type a3)))
   | CRule.sets_eq_singleton_emp, args => false
+  | CRule.sets_member_singleton, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (__eo_translatable_term a1) (__eo_translatable_wf_elem a2))
+  | CRule.sets_member_singleton, args => false
   | CRule.sets_member_emp, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (__eo_translatable_term a1) (native_and (__eo_translatable_term a2) (__eo_translatable_type a3)))
   | CRule.sets_member_emp, args => false
   | CRule.sets_inter_emp1, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (__eo_translatable_term a1) (native_and (__eo_translatable_term a2) (__eo_translatable_type a3)))
@@ -99,6 +99,8 @@ def __eo_translatable_rule_args : CRule -> CArgList -> native_Bool
   | CRule.sets_union_emp1, args => false
   | CRule.sets_union_emp2, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (__eo_translatable_term a1) (native_and (__eo_translatable_term a2) (__eo_translatable_type a3)))
   | CRule.sets_union_emp2, args => false
+  | CRule.sets_choose_singleton, (CArgList.cons a1 CArgList.nil) => (__eo_translatable_wf_elem a1)
+  | CRule.sets_choose_singleton, args => false
   | CRule.sets_minus_self, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (__eo_translatable_term a1) (__eo_translatable_type a2))
   | CRule.sets_minus_self, args => false
   | CRule.sets_is_empty_elim, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (__eo_translatable_term a1) (__eo_translatable_type a2))
@@ -125,16 +127,14 @@ def __eo_translatable_rule_args : CRule -> CArgList -> native_Bool
   | CRule.str_indexof_self, args => false
   | CRule.str_substr_char_start_eq_len, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))) => (native_and (__eo_translatable_term a1) (native_and (__eo_translatable_term a2) (__eo_translatable_type a3)))
   | CRule.str_substr_char_start_eq_len, args => false
-  | CRule.sets_member_singleton, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (__eo_translatable_term a1) (__eo_translatable_wf_elem a2))
-  | CRule.sets_member_singleton, args => false
-  | CRule.sets_choose_singleton, (CArgList.cons a1 CArgList.nil) => (__eo_translatable_wf_elem a1)
-  | CRule.sets_choose_singleton, args => false
   | CRule.seq_len_unit, (CArgList.cons a1 CArgList.nil) => (__eo_translatable_wf_elem a1)
   | CRule.seq_len_unit, args => false
-  | CRule.seq_rev_unit, (CArgList.cons a1 CArgList.nil) => (__eo_translatable_wf_elem a1)
-  | CRule.seq_rev_unit, args => false
   | CRule.seq_nth_unit, (CArgList.cons a1 CArgList.nil) => (__eo_translatable_wf_elem a1)
   | CRule.seq_nth_unit, args => false
+  | CRule.seq_rev_unit, (CArgList.cons a1 CArgList.nil) => (__eo_translatable_wf_elem a1)
+  | CRule.seq_rev_unit, args => false
+  | CRule.distinct_binary_elim, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)) => (native_and (__eo_translatable_wf_term a1) (__eo_translatable_term a2))
+  | CRule.distinct_binary_elim, args => false
   | r, args => (__eo_translatable_args args)
 
 

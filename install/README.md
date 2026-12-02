@@ -148,9 +148,10 @@ The compiler's target layout separates a static interface from model semantics.
 static typing, well-formedness, and the structural inhabitation check;
 `SmtTranslate` contains EO-to-SMT translation. `CmdTranslation` contains the
 translation side conditions of a proof (`__eo_translatable_proof` and the
-programs it calls), including what each rule asks of its arguments, which
-`Cpc.eos` says with `define-rule <rule> :args (<kind> ...)`; a rule that says
-nothing asks that each argument have a translation. A run trimmed to some
+programs it calls), including what each rule asks of its arguments. The
+compiler infers that from the types the rule declares (`list` for an `@List`,
+`type` for a `Type`, `term` otherwise), and `Cpc.eos` says what no type says
+with `define-rule <rule> :args (<kind> ...)`. A run trimmed to some
 rules, such as `CpcMini`, leaves them out, so `CpcMini/CmdTranslation.lean` is
 empty. `Spec` connects translation to
 model satisfiability. `Proofs/StaticTyping.lean` connects the inhabitation check

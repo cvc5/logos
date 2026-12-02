@@ -44,9 +44,11 @@ def EoListAllHaveSmtTranslation : Term -> Prop
 
 /-! ## The side conditions, as the generated checks
 
-What each rule asks of its arguments is no longer written here. It is said by
-the semantics of the calculus, `install/defs/Cpc.eos`, with
-`define-rule <rule> :args (<kind> ...)`, and compiled by `ethos-eoc` into
+What each rule asks of its arguments is no longer written here. `ethos-eoc`
+infers it from the types the rule declares its arguments at (`list` for an
+`@List`, `type` for a `Type`, `term` otherwise), the semantics of the calculus,
+`install/defs/Cpc.eos`, says what no type says with
+`define-rule <rule> :args (<kind> ...)`, and both are compiled into
 `__eo_translatable_rule_args` of the generated `Cpc/CmdTranslation.lean`, beside
 the other translation checks (`__eo_translatable_term`, `__eo_translatable_list`,
 `__eo_translatable_args`, `__eo_translatable_cmd`, ...).  The predicates below
