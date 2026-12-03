@@ -268,7 +268,8 @@ main (the `cpc-proofs` jobs of `.github/workflows/ci.yml`,
   main and each open pull request keep one build each, and a pull request's is
   removed when it is closed (`.github/workflows/cpc-proofs-cleanup.yml`).
 - On main, once the whole proof is built, the `publish` job makes the build
-  (`.lake/build` and `verification/.lake/build`) the pre-release
+  (`.lake/build` and `verification/.lake/build`, with CpcMini's proof
+  added) the pre-release
   `build-<commit>` of this repository, for the projects that import the proof
   (pathos, kairos), so that they download it instead of building it again
   (`scripts/cpc-proofs-publish.sh`, whose header says how to use one). It is a

@@ -2,8 +2,8 @@
 #
 # Publish the whole proof build (.lake/build and verification/.lake/build) as a
 # pre-release of this repository, tagged build-<commit>, for the projects that
-# import logos's proofs (Cpc.Proofs.Checker) and would otherwise build them
-# again: hours of Lean. CI's `publish` job runs it on main, once the build is
+# import logos's proofs (Cpc.Proofs.Checker, CpcMini.Proofs.Checker) and would
+# otherwise build them again: hours of Lean. CI's `publish` job runs it on main, once the build is
 # complete (.github/workflows/cpc-proofs.yml).
 #
 #   scripts/cpc-proofs-publish.sh pack DIR
@@ -85,8 +85,8 @@ notes() {
   cat <<EOF
 A CI build artifact, not a release of Logos: Lake's build of the whole proof
 of CPC (every rule, \`Cpc.Proofs.Checker\`, \`Cpc.ApiCorrect\` and the rest of
-the verification library), that is \`.lake/build\` and
-\`verification/.lake/build\`, at commit ${commit}.
+the verification library) and of CpcMini's (\`CpcMini.Proofs.Checker\`), that
+is \`.lake/build\` and \`verification/.lake/build\`, at commit ${commit}.
 
 - Logos commit: ${commit}
 - Lean: ${lean} (\`lean-toolchain\`)

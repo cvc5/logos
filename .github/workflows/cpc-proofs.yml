@@ -59,8 +59,9 @@
 # build (`final`, or `base`), because it is the only one that may write to
 # the repository: GitHub's permissions of a job are fixed, not decided as the
 # run goes, and a pull request's jobs get no more than read. It restores the
-# build that job saved (or found complete), checks it again, packs it and
-# publishes it, and deletes the build releases no longer kept. About 2 GB a
+# build that job saved (or found complete), checks it again, adds CpcMini's
+# proof (CpcMini.Proofs.Checker, minutes), packs it and publishes it, and
+# deletes the build releases no longer kept. About 2 GB a
 # commit; the most recent ten and those of the last 30 days are kept, and
 # any marked pinned.
 
@@ -499,6 +500,13 @@ jobs:
 
       - name: Is the whole proof built?
         run: bash scripts/build-all-cpc-rules.sh --with-checker --check
+
+      # CpcMini's proof too, which the projects that import the proof use as
+      # well, and which the build above leaves out (the `cpcmini` group of
+      # ci.yml builds it, in a cache of its own): a few minutes, on top of
+      # Mathlib and what the CPC proof built.
+      - name: Build CpcMini's proof
+        run: lake -d verification build CpcMini.Proofs.Checker
 
       - name: Pack it
         run: bash scripts/cpc-proofs-publish.sh pack "${RUNNER_TEMP}/release"
