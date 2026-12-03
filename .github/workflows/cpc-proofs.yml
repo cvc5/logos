@@ -178,11 +178,16 @@ jobs:
       # Main saves whatever it built. Another ref saves only a build that did
       # not finish -- out of time, failed or cancelled -- for the next job or a
       # rerun to resume from; a finished one would only be removed again.
+      # The step's outcome tells a failure or a cancellation, and `rc` (3) the
+      # end of the budget, where the step succeeds. Not `rc != '0'`: a
+      # cancelled step sets no `rc`, and GitHub's expressions compare that
+      # null with '0' as numbers, equal, so a cancelled build was not saved.
       - name: Save the proof build
         id: save
         if: >-
           always() && steps.warm.outputs.built == 'false'
-          && (github.ref == 'refs/heads/main' || steps.build.outputs.rc != '0')
+          && (github.ref == 'refs/heads/main' || steps.build.outcome != 'success'
+              || steps.build.outputs.rc == '3')
         uses: actions/cache/save@v5
         with:
           path: |
