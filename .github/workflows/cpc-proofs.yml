@@ -7,24 +7,28 @@
 #
 # Why several jobs: cold, the build is about five hours on a standard runner
 # (4 h 59 min on 2026-12-02, at f27ef6c1), close to GitHub's 6 hours a job,
-# and a pull request that changes a definition the proofs share rebuilds
-# nearly all of it. Lake keeps what it finished when a job runs out of time,
-# and the next job continues from there. A pull request that changes one rule
-# rebuilds that rule and the checker, in the first job, in minutes.
+# and a pull request that adds a rule or changes a definition the proofs
+# share rebuilds nearly all of it: every proof imports the generated
+# Cpc/Logos.lean, which lists the rules. Lake keeps what it finished when a
+# job runs out of time, and the next job continues from there. A pull request
+# that changes proofs only rebuilds those and the checker, in minutes.
 #
 # The cache, 10 GB for the repository, least recently used entries evicted
-# beyond that. The build is about 2 GB compressed; it is kept once, by main:
+# beyond that. The build is about 2 GB compressed; it is kept once a ref,
+# for main and each open pull request:
 #
-# - Only main saves the dependencies (Mathlib) and a finished build. A pull
-#   request restores main's, and Lake rebuilds what the pull request changed:
-#   it decides by the hashes of the sources and of what they import, not by
-#   file times.
-# - A job that did not finish (out of time, failed, or cancelled) saves what
-#   it built, on any ref, so that the next job, or a rerun, resumes from it.
-#   Each save removes the entries of its ref that it supersedes.
-# - ci.yml's `cpc_proofs_cleanup` removes a pull request's entries when its
-#   build is complete. A pull request from a fork has a read-only token and
-#   cannot remove them; GitHub evicts them after a week without use.
+# - Only main saves the dependencies (Mathlib). Every ref saves what its job
+#   built (finished or not: out of time, failed or cancelled), and each save
+#   removes the entries of its ref that it supersedes, so a ref keeps one.
+# - A pull request's first run restores main's build, and Lake rebuilds what
+#   the pull request changed: it decides by the hashes of the sources and of
+#   what they import, not by file times. Its later runs (the next job, a
+#   rerun, the next push) restore its own, and rebuild only what changed
+#   since: a pull request that adds a rule pays the hours once, not on every
+#   push.
+# - cpc-proofs-cleanup.yml removes a pull request's entries when it is closed
+#   (merged or not), leaving the repository's 10 GB to main's and the open
+#   pull requests'.
 
 name: cpc-proofs
 
@@ -175,19 +179,14 @@ jobs:
         if: always()
         run: df -h /
 
-      # Main saves whatever it built. Another ref saves only a build that did
-      # not finish -- out of time, failed or cancelled -- for the next job or a
-      # rerun to resume from; a finished one would only be removed again.
-      # The step's outcome tells a failure or a cancellation, and `rc` (3) the
-      # end of the budget, where the step succeeds. Not `rc != '0'`: a
-      # cancelled step sets no `rc`, and GitHub's expressions compare that
-      # null with '0' as numbers, equal, so a cancelled build was not saved.
+      # Whatever was built, finished or not (out of time, failed or
+      # cancelled), on any ref: the next job, a rerun or the next push of a
+      # pull request resumes from it. Not on the outcome or `rc` of the build
+      # step: a cancelled step sets no `rc`, and GitHub's expressions compare
+      # that null with '0' as numbers, equal.
       - name: Save the proof build
         id: save
-        if: >-
-          always() && steps.warm.outputs.built == 'false'
-          && (github.ref == 'refs/heads/main' || steps.build.outcome != 'success'
-              || steps.build.outputs.rc == '3')
+        if: always() && steps.warm.outputs.built == 'false'
         uses: actions/cache/save@v5
         with:
           path: |

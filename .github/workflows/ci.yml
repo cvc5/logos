@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+    # The default types, and a draft marked ready for review: the cpc-proofs
+    # jobs skip drafts (below), so that is when they first run.
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
       - main
@@ -197,6 +200,12 @@ jobs:
   # may be a string.
   cpc_proofs_1:
     name: cpc-proofs
+    # Not on a draft pull request: a pull request that adds a rule or changes a
+    # definition many proofs share rebuilds most of the proof, hours, which is
+    # paid once the pull request is ready for review, not on every push while
+    # it is written. The quick checks above run on drafts too. (The later jobs
+    # are skipped with this one.)
+    if: ${{ !github.event.pull_request.draft }}
     uses: ./.github/workflows/cpc-proofs.yml
     permissions:
       contents: read
@@ -250,6 +259,7 @@ jobs:
           CHECKS_RESULT: ${{ needs.checks.result }}
           CPC_PROOFS_RESULTS: ${{ needs.cpc_proofs_1.result }} ${{ needs.cpc_proofs_2.result }} ${{ needs.cpc_proofs_3.result }}
           CPC_PROOFS_DONE: ${{ needs.cpc_proofs_1.outputs.done }} ${{ needs.cpc_proofs_2.outputs.done }} ${{ needs.cpc_proofs_3.outputs.done }}
+          DRAFT: ${{ github.event.pull_request.draft || false }}
           PROOF_HYGIENE_RESULT: ${{ needs.proof_hygiene.result }}
           PROOF_MODULARITY_RESULT: ${{ needs.proof_modularity.result }}
           REGENERATION_RESULT: ${{ needs.regeneration.result }}
@@ -269,7 +279,12 @@ jobs:
                 ;;
             esac
           done
-          case " ${CPC_PROOFS_DONE} " in
+          # A draft does not build the proof (and cannot be merged); it is
+          # built once the pull request is ready for review.
+          case "${DRAFT} ${CPC_PROOFS_DONE} " in
+            "true "*)
+              echo "A draft: the full proof is built once it is ready for review."
+              ;;
             *" true "*) ;;
             *)
               echo "The CPC proofs were not built: ${CPC_PROOFS_RESULTS}" >&2
@@ -288,29 +303,3 @@ jobs:
             echo "The regeneration check did not pass: ${REGENERATION_RESULT}" >&2
             exit 1
           fi
-
-  # Not a check, so not one of verify's needs: housekeeping of the cache. Once a
-  # pull request's proofs are built, the partial builds its cpc-proofs jobs
-  # saved for each other are of no more use (its next run restores main's
-  # build, or these again if they failed), and are removed, leaving the
-  # repository's 10 GB of cache to main's. For a pull request from a fork the
-  # token cannot remove them, which only warns.
-  cpc_proofs_cleanup:
-    name: cpc-proofs cleanup
-    needs:
-      - cpc_proofs_1
-      - cpc_proofs_2
-      - cpc_proofs_3
-    if: ${{ !cancelled() && !failure() && github.ref != 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v6
-
-      - name: Remove this ref's proof builds
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash scripts/ci-cache-prune.sh "cpc-proofs-${{ runner.os }}-"

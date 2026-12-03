@@ -243,21 +243,26 @@ rules, with the per-rule proofs stubbed out, run
 `scripts/check-checker-soundness.sh` (about a second, once `Cpc.Proofs.CheckerCore`
 is built).
 
-CI checks the full proof on every pull request and on main (the `cpc-proofs`
-jobs of `.github/workflows/ci.yml`, `scripts/run-ci.sh cpc-proofs`):
+CI checks the full proof on every pull request that is not a draft, and on
+main (the `cpc-proofs` jobs of `.github/workflows/ci.yml`,
+`scripts/run-ci.sh cpc-proofs`):
 
 - Every rule, `Cpc.Proofs.Checker`, `Cpc.ApiCorrect` and the rest of the
   `CpcVerification` library are built. From scratch this is about five hours on
   a CI runner, close to GitHub's limit of six hours a job, so the build is split
   into up to three jobs of at most 150 minutes of building each: a job that runs
   out of time saves what it built to the cache, and the next one continues.
-- Each run starts from main's cached build, and Lake rebuilds only what changed.
-  A pull request that changes one rule takes minutes; one that changes a
-  definition many proofs share rebuilds most of the proof, and takes hours.
-- Only main saves its builds to the cache. A pull request's jobs save their
-  partial builds only for each other, or for a rerun after a failure, and the
-  entries are removed once the pull request's proofs are built: the
-  repository's cache is limited to 10 GB.
+- A pull request's first run starts from main's cached build, and Lake rebuilds
+  only what changed. One that changes proofs only takes minutes. One that adds
+  a rule or changes a definition many proofs share rebuilds most of the proof,
+  and takes hours: every proof imports the generated `Cpc/Logos.lean`, which
+  lists the rules. Its later pushes start from its own last build, and rebuild
+  only what changed since.
+- Drafts get the quick checks only; the full proof is built when the pull
+  request is marked ready for review, and on every push after that.
+- The repository's cache is limited to 10 GB. Only main saves the dependencies;
+  main and each open pull request keep one build each, and a pull request's is
+  removed when it is closed (`.github/workflows/cpc-proofs-cleanup.yml`).
 - A failed proof's Lean errors are printed in the job's log (after the
   collapsed output of the Lake invocation that failed) and shown as annotations
   on the run's summary page.

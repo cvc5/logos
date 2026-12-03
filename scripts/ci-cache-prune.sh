@@ -15,7 +15,8 @@
 # Only the entries of this ref (GITHUB_REF) are touched: a pull request's run
 # never removes main's entries, nor another pull request's. Needs gh, and
 # GH_TOKEN with `actions: write`, GITHUB_REPOSITORY and GITHUB_REF, as a
-# workflow has them.
+# workflow has them (cpc-proofs-cleanup.yml sets GITHUB_REF to the closed pull
+# request's ref).
 #
 # A failure to list or remove an entry is reported and is not an error. The
 # cache is only fuller for it, and GitHub evicts what is left. That is the
