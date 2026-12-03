@@ -88,6 +88,8 @@ jobs:
     timeout-minutes: ${{ matrix.group == 'cpc-proofs' && 45 || 30 }}
     permissions:
       contents: read
+      # To remove the cache entries that main's saves supersede.
+      actions: write
     strategy:
       fail-fast: false
       matrix:
@@ -110,8 +112,10 @@ jobs:
           # Each matrix group manages its own build cache below.
           use-github-cache: false
 
-      # Dependencies are shared by the two verification groups. Save them before
-      # proof checks, so a failed or timed-out proof job can still warm this cache.
+      # Dependencies are shared by the two verification groups. Only main saves
+      # them, and before the proof checks, so that a failed or timed-out proof
+      # job can still warm this cache; a pull request restores main's, and on a
+      # miss (it changes the dependencies) fetches them again in each job.
       - name: Restore verification dependencies
         if: matrix.group == 'cpc-proofs' || matrix.group == 'cpcmini'
         id: verification-deps
@@ -125,17 +129,29 @@ jobs:
         run: bash scripts/cache-mathlib.sh
 
       - name: Save verification dependencies
-        if: (matrix.group == 'cpc-proofs' || matrix.group == 'cpcmini') && steps.verification-deps.outputs.cache-hit != 'true'
+        id: save-verification-deps
+        if: (matrix.group == 'cpc-proofs' || matrix.group == 'cpcmini') && steps.verification-deps.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5
         with:
           path: verification/.lake/packages
           key: ${{ steps.verification-deps.outputs.cache-primary-key }}
 
-      # Save each successful commit's build so the cache follows source changes.
-      # Restore the latest cache for this group and build configuration, then
-      # let Lake rebuild changed targets.
+      - name: Remove superseded verification dependencies
+        if: steps.save-verification-deps.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-cache-prune.sh "verification-deps-${{ runner.os }}-${{ runner.arch }}-" "${{ steps.verification-deps.outputs.cache-primary-key }}"
+
+      # Restore the most recent build for this group and build configuration,
+      # and let Lake rebuild what changed. A pull request restores main's.
+      #
+      # Only main saves, after a successful run, and then removes the entry the
+      # save supersedes. Builds saved by every commit of every pull request,
+      # under a key of their own each, were once what filled the repository's
+      # 10 GB of cache and evicted main's entries.
       - name: Restore Lake build cache
-        uses: actions/cache@v5
+        id: lake-build
+        uses: actions/cache/restore@v5
         with:
           path: |
             .lake/build
@@ -148,6 +164,22 @@ jobs:
         run: bash scripts/run-ci.sh "${CI_GROUP}"
         env:
           CI_GROUP: ${{ matrix.group }}
+
+      - name: Save Lake build cache
+        id: save-lake-build
+        if: github.ref == 'refs/heads/main' && steps.lake-build.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            .lake/build
+            verification/.lake/build
+          key: ${{ steps.lake-build.outputs.cache-primary-key }}
+
+      - name: Remove superseded Lake build caches
+        if: steps.save-lake-build.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-cache-prune.sh "lake-build-${{ runner.os }}-${{ matrix.group }}-" "${{ steps.lake-build.outputs.cache-primary-key }}"
 
   verify:
     if: ${{ always() }}
