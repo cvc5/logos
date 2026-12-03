@@ -144,15 +144,23 @@ def plan(args):
     batch_of = {r: k for k, b in enumerate(batches, 1) for r in b}
     base = set()
     support = {k: set() for k in range(1, len(batches) + 1)}
+    # A few support modules import a rule (BvMultSltMultSupport imports
+    # Rules.Evaluate): such a rule is needed by its own batch and by the
+    # batches of those support modules' rules, and is in the base if those
+    # differ, like any module needed by several batches.
     for m, us in users.items():
         ks = {batch_of[u] for u in us}
+        if m in batch_of:
+            ks.add(batch_of[m])
         if len(ks) > 1:
             base.add(m)
     for m in list(base):
         base |= ancestors[m]
     for m, us in users.items():
-        if m not in base:
+        if m not in base and m not in batch_of:
             support[batch_of[us[0]]].add(m)
+    batches = [[r for r in b if r not in base] for b in batches]
+    batch_of = {r: k for k, b in enumerate(batches, 1) for r in b}
 
     os.makedirs(args.out, exist_ok=True)
 
@@ -174,7 +182,7 @@ def plan(args):
                 "base": sorted(base),
                 "batch_of": owner,
                 "dependents": {
-                    m: sorted(set(us)) for m, us in users.items() if m not in base
+                    m: sorted(set(us)) for m, us in users.items() if m not in base and m not in batch_of
                 },
             },
             f,
