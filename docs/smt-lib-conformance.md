@@ -11,7 +11,8 @@ SMT-LIB in five ways, and they are different kinds of thing:
   the auxiliary operators the semantics adds. Conformance is not defined for
   them, so nothing here is measured against the standard.
 - **Refusals.** Parametric datatypes needing infinitely many instances are
-  rejected rather than interpreted, which costs coverage and nothing else.
+  rejected rather than interpreted, and so is a `let` whose value would be
+  captured by a binder in its body. This costs coverage and nothing else.
 - **Higher-order input is out of scope.** Function values are names, and
   equality on them is intensional, deliberately. On a formula that compares
   functions or quantifies over them, the semantics and SMT-LIB 2.7 can disagree
@@ -139,6 +140,26 @@ literal of one character. The parser rejects such an escape, since Lean has no
 `Char` for it (see [`parser.md`](parser.md)). This costs coverage and nothing
 else. The semantics itself has these characters, and `(str.from_code 55296)`
 denotes one.
+
+## A coverage limit: a `let` value substituted under a binder that rebinds its variable
+
+A `let` value, like the argument of a parameterised `define`, is substituted
+into the body as a term, and a variable is the same term wherever its name and
+type are, as in Eunoia. When the value mentions a bound variable and the body
+uses it under a binder of that same name, as in
+
+```smt2
+(exists ((x Int)) (let ((y x)) (exists ((x Int)) (not (= y x)))))
+```
+
+then substituting the term would capture `x`, and the formula would mean
+`∃x.∃x. x ≠ x` instead of the satisfiable `∃x.∃x'. x ≠ x'`. SMT-LIB renames the inner
+variable. Logos refuses the input during parsing, in `Logos/Parser/Core.lean`
+(`noteUse`), and the run exits 1 without a verdict. This costs coverage and
+nothing else. The check compares variables by name only, so an inner binder of
+the same name and a different type is refused as well. A value that is used
+only outside the inner binder, or that mentions no bound variable, is accepted.
+cvc5 does not print this shape.
 
 ## Uninterpreted sort constructors
 
