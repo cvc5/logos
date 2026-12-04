@@ -73,10 +73,11 @@ case "${1:-}" in
       list_build | LC_ALL=C comm -13 "${before}" - > "${files}"
       # Files of the unpacked build that this job built again (removed ones
       # are left out: Lake does not remove a module's outputs).
+      [ -f "${before}.sums" ] || { echo "error: ${before}.sums is missing (written by \`list\`)." >&2; exit 1; }
       rebuilt="$(mktemp)"
       (sha1sum -c --quiet "${before}.sums" 2>/dev/null || true) \
-        | sed -n 's/: FAILED$//p' | while read -r f; do
-            [ -f "${f}" ] && echo "${f}"
+        | sed -n 's/: FAILED$//p' | while IFS= read -r f; do
+            if [ -f "${f}" ]; then echo "${f}"; fi
           done > "${rebuilt}"
       if [ -s "${rebuilt}" ]; then
         echo "$(wc -l < "${rebuilt}") files of the unpacked build were built again here."
