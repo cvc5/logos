@@ -498,8 +498,27 @@ structure State (T : Type) where
   terms : Std.HashMap String (List T) := {}
   /-- Macros introduced by a `define` with parameters, by name. -/
   macros : Std.HashMap String Macro := {}
-  /-- The macros currently being expanded, used to reject recursive `define`s. -/
-  expanding : List String := []
+  /--
+  The scope each macro of the proof was defined in: the symbols and the macros
+  then visible.  Its body is read in that scope, as SMT-LIB's `define-fun` and
+  Ethos read it, and not in the scope of the use site.  A macro of the signature
+  has no entry and is read in the signature's own scope.
+  -/
+  macroScopes : Std.HashMap String (Std.HashMap String (List T) × Std.HashMap String Macro) := {}
+  /--
+  The names of the variables bound by the enclosing binders, innermost first
+  (`parseBinderApp`).
+  -/
+  binders : List String := []
+  /--
+  For each name bound by a binder, a `let` or a macro parameter: the names of
+  the bound variables its term may mention, and the length of `binders` when the
+  name was bound.  A binder that comes later and rebinds one of those variables
+  would capture it wherever the name is used beneath it (`noteUse`).
+  -/
+  carries : Std.HashMap String (List String × Nat) := {}
+  /-- The bound variables mentioned by the term being read (`trackUses`). -/
+  used : List String := []
   /-- The operators of the signature, indexed by name. -/
   ops : Std.HashMap String (List (OpDecl T)) := {}
   /--
@@ -518,6 +537,104 @@ def runElaboration {A : Type} (action : ElaborationM T A) : ParserM T A := do
 
 def State.ofOps (ops : List (OpDecl T)) : State T :=
   { ops := ops.foldl (fun m d => m.insert d.name (m.getD d.name [] ++ [d])) {} }
+
+/--
+The words SMT-LIB reserves, together with the commands of a proof.  A quoted
+symbol spelling one of them keeps its bars (`canonicalAtom`), so that `|let|`
+does not become the `let` the parser treats as syntax.
+-/
+def reservedWords : List String :=
+  ["!", "_", "as", "BINARY", "DECIMAL", "exists", "forall", "HEXADECIMAL", "lambda",
+   "let", "match", "NUMERAL", "par", "STRING",
+   "declare-const", "declare-fun", "declare-sort", "declare-datatype",
+   "declare-datatypes", "define", "include", "reference", "assume", "assume-push",
+   "step", "step-pop"]
+
+/-- Whether `c` may occur in an SMT-LIB simple symbol. -/
+def isSimpleSymbolChar (c : Char) : Bool :=
+  c.isAlphanum || "~!@$%^&*_-+=<>.?/".contains c
+
+/--
+The canonical spelling of an atom.  In SMT-LIB `|x|` and `x` are the same symbol,
+so a quoted symbol whose text could be written without bars -- a simple symbol
+that is neither a literal nor a reserved word -- loses them.  Any other quoted
+symbol, such as `|a b|` or `|5|`, keeps its bars: written without them it would
+not be a symbol, or would be a different one.  Every name is looked up and bound
+in this spelling, so the two ways of writing a symbol cannot mean different
+things.
+-/
+def canonicalAtom (a : String) : String :=
+  if a.length ≥ 2 && a.startsWith "|" && a.endsWith "|" then
+    let inner := String.ofList (a.toList.drop 1).dropLast
+    let simple := !inner.isEmpty && inner.all isSimpleSymbolChar &&
+      !(inner.front.isDigit) && (Literal.ofString inner).isNone &&
+      !reservedWords.contains inner
+    if simple then inner else a
+  else a
+
+/-- Put every atom of an s-expression in its canonical spelling (`canonicalAtom`). -/
+partial def canonicalSexp : Sexp → Sexp
+  | .atom a => .atom (canonicalAtom a)
+  | .expr ss => .expr (ss.map canonicalSexp)
+
+/--
+The part of the parser state a binder, a `let` or a macro expansion changes for
+the extent of its scope, and puts back after it.
+-/
+structure Scope (T : Type) where
+  terms : Std.HashMap String (List T)
+  macros : Std.HashMap String Macro
+  binders : List String
+  carries : Std.HashMap String (List String × Nat)
+
+def saveScope : ParserM T (Scope T) := do
+  let s ← get
+  return { terms := s.terms, macros := s.macros, binders := s.binders, carries := s.carries }
+
+def restoreScope (sc : Scope T) : ParserM T Unit :=
+  modify fun s =>
+    { s with terms := sc.terms, macros := sc.macros, binders := sc.binders,
+             carries := sc.carries }
+
+/-- Run `action` and put the scope back afterwards, whether or not it fails. -/
+def withScope {A : Type} (action : ParserM T A) : ParserM T A := do
+  let sc ← saveScope
+  try
+    let a ← action
+    restoreScope sc
+    return a
+  catch e =>
+    restoreScope sc
+    throw e
+
+/--
+Record a use of `name`.  If it was bound by a `let` or as a macro parameter to a
+term mentioning a bound variable `x`, and a binder entered since then rebinds
+`x`, reading the name here would put that term under the binder and capture
+`x`: variables are identified by name and type, so the term would refer to the
+inner variable instead.  Such an input is refused.  Otherwise the variables the
+name carries are added to `used`, so a `let` value built from it carries them
+too.  Variables are compared by name only, which may refuse an input whose inner
+binder has a different type, but never accepts a capture.
+-/
+def noteUse (name : String) : ParserM T Unit := do
+  let s ← get
+  let some (vars, depth) := s.carries[name]? | return
+  let newer := s.binders.take (s.binders.length - depth)
+  if let some x := vars.find? newer.contains then
+    throw s!"Error: {name} stands for a term mentioning the bound variable {x}, \
+              which a binder between its definition and this use rebinds; \
+              substituting it here would capture {x}"
+  modify fun s => { s with used := s.used ++ vars }
+
+/-- Run `action`, also returning the bound variables the term it reads mentions. -/
+def trackUses {A : Type} (action : ParserM T A) : ParserM T (A × List String) := do
+  let saved := (← get).used
+  modify fun s => { s with used := [] }
+  let a ← action
+  let vars := (← get).used.eraseDups
+  modify fun s => { s with used := saved ++ vars }
+  return (a, vars)
 
 /--
 Parse a name that a declaration, a datatype, a `define` or a binder introduces.
@@ -639,6 +756,7 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
       let d ← decls.find? isNullary <|> decls.head?
       d.build []
     let bound := (← get).terms.getD a []
+    if !bound.isEmpty then noteUse a
     if opCand.isNone && !decls.isEmpty && bound.isEmpty then
       throw s!"Error: could not build operator {a}"
     if let some t := resolve cfg (bound ++ opCand.toList) then
@@ -664,6 +782,15 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
     if let (.atom name, .expr vars@(.expr _ :: _) :: rest) := (f, args) then
       if let some mk ← binderOf name then
         return ← parseBinderApp cfg name mk vars rest
+    if let .atom name := f then
+      if let some m := (← get).macros[name]? then
+        -- The arguments of a macro are read noting the bound variables each
+        -- mentions, which its parameter then carries into the body.
+        if args.length < m.params.length then
+          throw s!"Error: {name} takes {m.params.length} arguments but is applied to {args.length}"
+        let tracked ← args.mapM fun a => trackUses (parseTerm cfg a)
+        let (margs, extra) := tracked.splitAt m.params.length
+        return ← applyArgs cfg (← expandMacro cfg name m margs) (extra.map (·.1))
     let args ← args.mapM (parseTerm cfg)
     match f with
     | .expr (.atom "_" :: rest) =>
@@ -692,6 +819,7 @@ operator's Eunoia index.
 -/
 partial def parseAs (cfg : Config T R C CL) (name : String) (ty : Sexp) : ParserM T T := do
   let bound := (← get).terms.getD name []
+  if !bound.isEmpty then noteUse name
   if let some d := cfg.datatypes then
     if !bound.isEmpty then
       let sort ← parseTerm cfg ty
@@ -725,25 +853,29 @@ partial def parseBinderApp (cfg : Config T R C CL) (name : String) (mk : List T 
     (vars rest : List Sexp) : ParserM T T := do
   let some mkVar := cfg.mkVar
     | throw s!"Error: this calculus has no variables for the binder {name}"
-  let saved := (← get).terms
-  let restore : ParserM T Unit := modify fun s => { s with terms := saved }
-  try
+  let (vs, args) ← withScope do
     let vs ← vars.mapM fun
       | .expr [v, ty] => do
+        -- `v` is in its canonical spelling (`canonicalAtom`), which has bars only
+        -- if the symbol cannot be written without them.  A quoted symbol names the
+        -- variable its bars enclose, as in Ethos; the canonical spelling is what
+        -- the body looks it up by, and two spellings name one variable exactly
+        -- when they denote one symbol.
         let v ← parseSymbol v
-        -- A quoted symbol names the variable its bars enclose, as in Ethos.
         let vName := if v.length ≥ 2 && v.startsWith "|" && v.endsWith "|" then
           String.ofList (v.toList.drop 1).dropLast else v
         let x := mkVar vName (← parseTerm cfg ty)
-        modify fun s => { s with terms := s.terms.insert v [x] }
+        modify fun s =>
+          let binders := vName :: s.binders
+          { s with
+            terms := s.terms.insert v [x],
+            binders,
+            carries := s.carries.insert v ([vName], binders.length) }
         return x
       | s => throw s!"Error: expected a variable and its type, got {s}"
     let args ← rest.mapM (parseTerm cfg)
-    restore
-    parseApp cfg name [] (mk vs :: args)
-  catch e =>
-    restore
-    throw e
+    return (vs, args)
+  parseApp cfg name [] (mk vs :: args)
 
 /--
 Parse an expression headed by `_`, applied to `args`.  Eunoia writes both an
@@ -790,9 +922,13 @@ partial def parseApp (cfg : Config T R C CL) (name : String) (idxs : List Sexp)
       throw s!"Error: {name} takes {m.params.length} arguments but is applied to {args.length}"
     -- A macro whose body denotes a function may be applied to further arguments.
     let (args, extra) := args.splitAt m.params.length
-    return ← applyArgs cfg (← expandMacro cfg name m args) extra
+    -- The arguments were read without tracking which bound variables they
+    -- mention, so each is taken to mention every variable in scope.
+    let vars := (← get).binders
+    return ← applyArgs cfg (← expandMacro cfg name m (args.map (·, vars))) extra
   let decls := (← get).ops.getD name []
   let bound := (← get).terms.getD name []
+  if !bound.isEmpty then noteUse name
   -- A symbol a proof declares takes no indices, so indexed syntax is an
   -- operator and nothing else.
   let boundCands ← if idxs.isEmpty then bound.mapM (applyArgs cfg · args) else pure []
@@ -843,43 +979,38 @@ partial def parseLet (cfg : Config T R C CL) (bindings : List Sexp)
     | .expr [name, value] => return (← parseSymbol name, value)
     | binding => throw s!"Error: expected a let binding, got {binding}"
   let values ← bindings.mapM fun (name, value) => do
-    return (name, ← parseTerm cfg value)
-  let saved := (← get).terms
-  modify fun s =>
-    { s with terms := values.foldl (fun terms (name, value) =>
-        terms.insert name [value]) s.terms }
-  let restore : ParserM T Unit := modify fun s => { s with terms := saved }
-  try
-    let result ← parseTerm cfg body
-    restore
-    return result
-  catch e =>
-    restore
-    throw e
+    let (t, vars) ← trackUses (parseTerm cfg value)
+    return (name, t, vars)
+  withScope do
+    modify fun s =>
+      { s with
+        terms := values.foldl (fun terms (name, value, _) => terms.insert name [value]) s.terms,
+        carries := values.foldl (fun cs (name, _, vars) =>
+          cs.insert name (vars, s.binders.length)) s.carries }
+    parseTerm cfg body
 
 /--
-Expand the macro `name` at a use site: read its body with the parameters bound to
-`args`.  The bindings are undone afterwards, so a parameter shadows any symbol of
-the same name only within the body.
+Expand the macro `name` at a use site: read its body in the scope it was defined
+in (`State.macroScopes`), with the parameters bound to `args`, each given with
+the bound variables it mentions.  A free name of the body therefore means what
+it meant where the macro was defined, whatever binds that name at the use site.
+The body is read with no enclosing binders, so a binder of the body that
+rebinds a variable an argument mentions is refused where the parameter is used
+beneath it (`noteUse`).  The scope of the use site is restored afterwards.
+
+A macro can only refer to macros defined before it, so expansion terminates.
 -/
 partial def expandMacro (cfg : Config T R C CL) (name : String) (m : Macro)
-    (args : List T) : ParserM T T := do
-  if (← get).expanding.contains name then
-    throw s!"Error: recursive define {name}"
-  let saved := (← get).terms
-  modify fun s =>
-    { s with
-      terms := (m.params.zip args).foldl (fun ts (p, t) => ts.insert p [t]) s.terms,
-      expanding := name :: s.expanding }
-  let restore : ParserM T Unit :=
-    modify fun s => { s with terms := saved, expanding := s.expanding.tail }
-  try
-    let t ← parseTerm cfg m.body
-    restore
-    return t
-  catch e =>
-    restore
-    throw e
+    (args : List (T × List String)) : ParserM T T := do
+  let (terms, macros) := (← get).macroScopes.getD name ({}, .ofList cfg.macros)
+  withScope do
+    modify fun s =>
+      { s with
+        terms := (m.params.zip args).foldl (fun ts (p, t, _) => ts.insert p [t]) terms,
+        macros,
+        binders := [],
+        carries := (m.params.zip args).foldl (fun cs (p, _, vars) => cs.insert p (vars, 0)) {} }
+    parseTerm cfg m.body
 
 end
 
@@ -1338,7 +1469,10 @@ where
     | .expr [.atom "define", name, .expr params, body] => do
       let name ← parseSymbol name
       let params ← parseMacroParams params
-      modify fun s => { s with macros := s.macros.insert name { params, body } }
+      modify fun s =>
+        { s with
+          macros := s.macros.insert name { params, body },
+          macroScopes := s.macroScopes.insert name (s.terms, s.macros) }
       return .decl
     | .expr (.atom "include" :: _) =>
       -- Logos has the whole signature built in, so included files are ignored.
@@ -1389,7 +1523,7 @@ def parseCommands (cfg : Config T R C CL) (ss : List Sexp) : ParserM T (List T �
            `get-proof`, so strip them along with the leading `unsat` line"
   let mut assums := #[]
   let mut cmds := #[]
-  for s in ss do
+  for s in ss.map canonicalSexp do
     match ← parseCommand cfg s with
     | .assumption t =>
       if !cmds.isEmpty then
