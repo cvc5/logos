@@ -12,6 +12,7 @@ including its datatype representation and predefined macros.
 -/
 
 public import Std.Data.HashMap
+public import Std.Data.HashSet
 public import Logos.Sexp
 import all Logos.Sexp
 
@@ -411,6 +412,12 @@ structure Macro where
   /-- The names of the parameters, in order; their declared types are unused. -/
   params : List String
   body : Sexp
+  /--
+  Which definition this is, as the key of its scope in `State.macroScopes`.
+  The parser numbers every macro, the signature's included (`State.initial`),
+  so a configuration leaves this at its default.
+  -/
+  id : Nat := 0
 
 /--
 Everything the parser needs to know about a particular calculus.
@@ -499,12 +506,17 @@ structure State (T : Type) where
   /-- Macros introduced by a `define` with parameters, by name. -/
   macros : Std.HashMap String Macro := {}
   /--
-  The scope each macro of the proof was defined in: the symbols and the macros
-  then visible.  Its body is read in that scope, as SMT-LIB's `define-fun` and
-  Ethos read it, and not in the scope of the use site.  A macro of the signature
-  has no entry and is read in the signature's own scope.
+  The scope each macro was defined in, by its `Macro.id`: the symbols and the
+  macros then visible.  Its body is read in that scope, as SMT-LIB's `define-fun`
+  and Ethos read it, and not in the scope of the use site.  The key is the
+  definition and not its name, since a name may be defined more than once, by
+  the signature and the proof or twice by the proof, and each definition keeps
+  its own scope.  A macro of the signature sees the signature's macros before
+  it, and no symbol of the proof.
   -/
-  macroScopes : Std.HashMap String (Std.HashMap String (List T) × Std.HashMap String Macro) := {}
+  macroScopes : Std.HashMap Nat (Std.HashMap String (List T) × Std.HashMap String Macro) := {}
+  /-- The number of macros defined so far, the signature's included. -/
+  macroCount : Nat := 0
   /--
   The names of the variables bound by the enclosing binders, innermost first
   (`parseBinderApp`).
@@ -517,8 +529,13 @@ structure State (T : Type) where
   would capture it wherever the name is used beneath it (`noteUse`).
   -/
   carries : Std.HashMap String (List String × Nat) := {}
-  /-- The bound variables mentioned by the term being read (`trackUses`). -/
-  used : List String := []
+  /--
+  The bound variables mentioned by the term being read, while a `trackUses` is
+  reading one, and `none` otherwise, so that uses are recorded only where they
+  are needed.  A variable is removed again when the binder binding it ends
+  (`parseBinderApp`): it is not free in the term read.
+  -/
+  used : Option (Std.HashSet String) := none
   /-- The operators of the signature, indexed by name. -/
   ops : Std.HashMap String (List (OpDecl T)) := {}
   /--
@@ -537,6 +554,19 @@ def runElaboration {A : Type} (action : ElaborationM T A) : ParserM T A := do
 
 def State.ofOps (ops : List (OpDecl T)) : State T :=
   { ops := ops.foldl (fun m d => m.insert d.name (m.getD d.name [] ++ [d])) {} }
+
+/--
+The state a proof is read from: the signature's operators and macros.  Each
+macro of the signature is numbered, and its scope is the signature's macros
+before it, so a signature macro cannot refer to itself or to a later one, and
+expansion terminates as it does for the proof's own `define`s.
+-/
+def State.initial (ops : List (OpDecl T)) (macros : List (String × Macro)) : State T :=
+  let (macros, scopes, count) := macros.foldl
+    (fun (ms, scopes, n) (name, m) =>
+      (ms.insert name { m with id := n + 1 }, scopes.insert (n + 1) ({}, ms), n + 1))
+    (({} : Std.HashMap String Macro), ({} : Std.HashMap Nat _), 0)
+  { State.ofOps ops with macros, macroScopes := scopes, macroCount := count }
 
 /--
 The words SMT-LIB reserves, together with the commands of a proof.  A quoted
@@ -625,16 +655,35 @@ def noteUse (name : String) : ParserM T Unit := do
     throw s!"Error: {name} stands for a term mentioning the bound variable {x}, \
               which a binder between its definition and this use rebinds; \
               substituting it here would capture {x}"
-  modify fun s => { s with used := s.used ++ vars }
+  if s.used.isSome then
+    modify fun s => { s with used := s.used.map (vars.foldl (·.insert ·)) }
 
-/-- Run `action`, also returning the bound variables the term it reads mentions. -/
+/--
+Run `action`, also returning the bound variables the term it reads mentions
+freely.  The variables are recorded in the enclosing `trackUses` as well, if
+there is one.
+-/
 def trackUses {A : Type} (action : ParserM T A) : ParserM T (A × List String) := do
   let saved := (← get).used
-  modify fun s => { s with used := [] }
-  let a ← action
-  let vars := (← get).used.eraseDups
-  modify fun s => { s with used := saved ++ vars }
+  modify fun s => { s with used := some {} }
+  let a ← try action catch e => do modify (fun s => { s with used := saved }); throw e
+  let vars := ((← get).used.getD {}).toList
+  modify fun s => { s with used := saved.map (vars.foldl (·.insert ·)) }
   return (a, vars)
+
+/--
+Run `action`, which reads the scope of a binder and returns the names of the
+variables it binds, and forget the uses of those variables it records: they are
+not free in the term the binder belongs to.
+-/
+def forgetBound {A : Type} (action : ParserM T (A × List String)) : ParserM T A := do
+  let saved := (← get).used
+  let some outer := saved | return (← action).1
+  modify fun s => { s with used := some {} }
+  let (a, bound) ← try action catch e => do modify (fun s => { s with used := saved }); throw e
+  let inner := ((← get).used.getD {}).toList.filter (!bound.contains ·)
+  modify fun s => { s with used := some (inner.foldl (·.insert ·) outer) }
+  return a
 
 /--
 Parse a name that a declaration, a datatype, a `define` or a binder introduces.
@@ -853,7 +902,9 @@ partial def parseBinderApp (cfg : Config T R C CL) (name : String) (mk : List T 
     (vars rest : List Sexp) : ParserM T T := do
   let some mkVar := cfg.mkVar
     | throw s!"Error: this calculus has no variables for the binder {name}"
-  let (vs, args) ← withScope do
+  -- The variables are free in the body but not in the application, so a `let`
+  -- value or macro argument containing the binder does not carry them.
+  let (vs, args) ← forgetBound <| withScope do
     let vs ← vars.mapM fun
       | .expr [v, ty] => do
         -- `v` is in its canonical spelling (`canonicalAtom`), which has bars only
@@ -871,10 +922,10 @@ partial def parseBinderApp (cfg : Config T R C CL) (name : String) (mk : List T 
             terms := s.terms.insert v [x],
             binders,
             carries := s.carries.insert v ([vName], binders.length) }
-        return x
+        return (x, vName)
       | s => throw s!"Error: expected a variable and its type, got {s}"
     let args ← rest.mapM (parseTerm cfg)
-    return (vs, args)
+    return ((vs.map (·.1), args), vs.map (·.2))
   parseApp cfg name [] (mk vs :: args)
 
 /--
@@ -998,11 +1049,13 @@ The body is read with no enclosing binders, so a binder of the body that
 rebinds a variable an argument mentions is refused where the parameter is used
 beneath it (`noteUse`).  The scope of the use site is restored afterwards.
 
-A macro can only refer to macros defined before it, so expansion terminates.
+A macro can only refer to macros defined before it, the signature's included
+(`State.initial`), so expansion terminates.
 -/
 partial def expandMacro (cfg : Config T R C CL) (name : String) (m : Macro)
     (args : List (T × List String)) : ParserM T T := do
-  let (terms, macros) := (← get).macroScopes.getD name ({}, .ofList cfg.macros)
+  let some (terms, macros) := (← get).macroScopes[m.id]?
+    | throw s!"Error: no scope is recorded for the macro {name}"
   withScope do
     modify fun s =>
       { s with
@@ -1470,9 +1523,11 @@ where
       let name ← parseSymbol name
       let params ← parseMacroParams params
       modify fun s =>
+        let id := s.macroCount + 1
         { s with
-          macros := s.macros.insert name { params, body },
-          macroScopes := s.macroScopes.insert name (s.terms, s.macros) }
+          macros := s.macros.insert name { params, body, id },
+          macroScopes := s.macroScopes.insert id (s.terms, s.macros),
+          macroCount := id }
       return .decl
     | .expr (.atom "include" :: _) =>
       -- Logos has the whole signature built in, so included files are ignored.

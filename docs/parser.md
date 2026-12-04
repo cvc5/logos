@@ -70,7 +70,10 @@ site's: a free name in it means what it meant where the macro was defined, whate
 a binder or a later declaration binds that name to at the use site, as with SMT-LIB's
 `define-fun`.  Consequently a parameter's declared type is not used, an error in the body is
 reported at the use site, and a macro sees only the macros defined before it, so a recursive
-`define` is rejected.  A `define` without parameters is read where it is given, as before.
+`define` is rejected.  Each definition keeps its own scope, so a name defined twice, or defined
+by a proof as well as by the signature, does not lend one definition's scope to the other.  The
+signature's macros are read in the signature's scope, each seeing only the signature's macros
+before it.  A `define` without parameters is read where it is given, as before.
 Datatypes may be mutually recursive.  The generic parser reads parametric datatypes (a
 non-zero arity with `par` bodies) for a calculus that supplies the hooks of `DatatypeOps`:
 the parameters are read as `mkParam`, and each use of a generic sort, constructor or selector
@@ -144,8 +147,10 @@ by name and type, so substituting a value that mentions a bound variable `x` und
 that rebinds `x` would capture it, as in
 `(exists ((x Int)) (let ((y x)) (exists ((x Int)) (not (= y x)))))`, which would denote
 `∃x.∃x. x ≠ x`.  SMT-LIB renames the inner variable instead; Logos refuses such a use with a
-parse error (`Logos.Parser.noteUse`).  Variables are compared by name only here, so an inner
-binder of the same name but another type is refused too.  cvc5 does not print this shape.
+parse error (`Logos.Parser.noteUse`).  Only the variables free in the value count: a closed
+value such as `(forall ((x Int)) (P x))` may be used under any binder.  Variables are compared
+by name only here, so an inner binder of the same name but another type is refused too.  cvc5
+does not print this shape.
 An operator with Eunoia's `:binder` attribute (`forall` and `exists` in CPC) may be
 applied to a sorted variable list, as in `(forall ((x Int) (y Int)) F)`.  As in Ethos,
 that denotes `(forall (@list x y) F)`, where each variable is `(@var "x" Int)`, the same
