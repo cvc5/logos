@@ -43,9 +43,10 @@
 #   what they import, not by file times. Its later runs (a rerun, the next
 #   push) restore its own, and rebuild only what changed since: a pull request
 #   that adds a rule pays the hours once, not on every push.
-# - cpc-proofs-cleanup.yml removes a pull request's entries when it is closed
-#   (merged or not), leaving the repository's 10 GB to main's and the open
-#   pull requests'.
+# - ci.yml's `cpc_proofs_cleanup` removes a pull request's entries once it is
+#   merged, on the run of the merge commit on main, leaving the repository's
+#   10 GB to main's and the open pull requests'. (A pull request closed
+#   without merging keeps them until GitHub evicts them, after 7 days unused.)
 #
 # When something fails: a batch whose proofs fail prints their errors (and
 # makes them annotations), the other batches go on, and `final` saves what

@@ -230,6 +230,42 @@ jobs:
       batches: ${{ fromJSON(inputs.cpc_proofs_batches || '6') }}
       publish: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.publish_test == true) }}
 
+  # Not a check, so not one of verify's needs: housekeeping of the cache. On
+  # main's run of a merge commit, the merged pull request's proof builds are of
+  # no more use, and are removed, whether this run's build passes or not.
+  # (Not on `pull_request_target` when the pull request closes: GitHub
+  # restricts that trigger on public repositories by default, and a workflow
+  # on it does not start.) GitHub lists the pull requests a commit belongs
+  # to; only those merged into main count. A pull request closed without
+  # merging keeps its entries until GitHub evicts them, after 7 days unused.
+  cpc_proofs_cleanup:
+    name: cpc-proofs cleanup
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Remove the merged pull request's proof builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prs="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
+            --jq '.[] | select(.merged_at != null and .base.ref == "main") | .number')" || {
+            echo "::warning::Could not list the pull requests of ${GITHUB_SHA}; nothing removed."
+            exit 0
+          }
+          if [ -z "${prs}" ]; then
+            echo "${GITHUB_SHA} is not the merge of a pull request; nothing to remove."
+          fi
+          for pr in ${prs}; do
+            CACHE_REF="refs/pull/${pr}/merge" bash scripts/ci-cache-prune.sh "cpc-proofs-${{ runner.os }}-"
+          done
+
   verify:
     if: ${{ always() }}
     # Every job above belongs here. A job left out of `needs` is a check whose

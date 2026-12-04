@@ -266,7 +266,9 @@ main (the `cpc-proofs` jobs of `.github/workflows/ci.yml`,
   request is marked ready for review, and on every push after that.
 - The repository's cache is limited to 10 GB. Only main saves the dependencies;
   main and each open pull request keep one build each, and a pull request's is
-  removed when it is closed (`.github/workflows/cpc-proofs-cleanup.yml`).
+  removed when it is merged (the `cpc_proofs_cleanup` job of main's run of the
+  merge commit); a pull request closed without merging keeps it until GitHub
+  evicts it, after 7 days unused.
 - On main, once the whole proof is built, the `publish` job makes the build
   (`.lake/build` and `verification/.lake/build`, with CpcMini's proof
   added) the pre-release
