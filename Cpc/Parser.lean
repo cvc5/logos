@@ -26,7 +26,7 @@ private def parserNil (op : Term) : Option Term → Term
 private def parserLiteral : Logos.Parser.Literal → Option Term
   | .numeral n => some (.Numeral n)
   | .rational num den => some (.Rational (native_mk_rational num den))
-  | .string s => some (.String (native_string_lit s))
+  | .string codes => some (.String codes)
   | .binary width value => some (.Binary width value)
 
 private def parserOps : List (Logos.Parser.OpDecl Term) := [

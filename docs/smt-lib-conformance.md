@@ -132,14 +132,6 @@ checked against the wrong meaning. Every other parametric datatype SMT-LIB
 allows is accepted, including blocks mixing arities and datatypes whose own
 datatypes appear in their fields at permuted or ground arguments.
 
-## A coverage limit: string escapes naming a surrogate
-
-SMT-LIB's alphabet includes the surrogate code points, so `"\u{d800}"` is a string
-literal of one character. The parser rejects such an escape, since Lean has no
-`Char` for it (see [`parser.md`](parser.md)). This costs coverage and nothing
-else. The semantics itself has these characters, and `(str.from_code 55296)`
-denotes one.
-
 ## Uninterpreted sort constructors
 
 The parser supports declarations such as `(declare-sort Box 1)` by mapping each
