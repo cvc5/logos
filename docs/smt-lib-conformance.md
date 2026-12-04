@@ -1,23 +1,17 @@
 # Conformance to SMT-LIB
 
 Logos's soundness theorem is stated against `Cpc/SmtModel.lean`, a formalization
-of SMT-LIB semantics written independently of the checker. It parts company with
-SMT-LIB in five ways, and they are different kinds of thing:
+of SMT-LIB semantics written independently of the checker. It differs from
+SMT-LIB in four ways:
 
 - **Narrowings.** The semantics admits fewer models than SMT-LIB does for arrays,
   and caps uninterpreted sorts at the size of the reals. These change what
   `correct` claims.
 - **Extensions.** Sets and sequences are not in SMT-LIB at all, and neither are
   the auxiliary operators the semantics adds. Conformance is not defined for
-  them, so nothing here is measured against the standard.
-- **Refusals.** Parametric datatypes needing infinitely many instances are
-  rejected rather than interpreted, and so is a `let` whose value would be
-  captured by a binder in its body. This costs coverage and nothing else.
-- **Higher-order input is out of scope.** Function values are names, and
-  equality on them is intensional, deliberately. On a formula that compares
-  functions or quantifies over them, the semantics and SMT-LIB 2.7 can disagree
-  in either direction. CPC's `lambda` is not affected: a lambda, applied or
-  not, has no translation.
+  them.
+- **Unsupported features.** Some SMT-LIB input is not supported, most notably
+  higher-order input. See [Not supported](#not-supported).
 - **Lenient typing.** A few terms SMT-LIB rejects as ill-sorted are given a
   meaning here. No term SMT-LIB accepts changes meaning.
 
@@ -26,8 +20,7 @@ it says about the semantics it is stated against. What the narrowings record is
 that the model class is slightly smaller than SMT-LIB's, so `correct` claims
 slightly less than the words *these assumptions are unsatisfiable* are normally
 taken to mean. Each takes quantifiers to reach; on quantifier-free input the two
-agree. The higher-order difference is confined to input that is not first-order,
-which SMT-LIB 2.6 does not have.
+agree.
 
 ## What `correct` means, exactly
 
@@ -114,161 +107,28 @@ the available set operators preserve; and out-of-bounds `seq.nth` is
 underspecified through a model-dependent function, `@oob_seq_nth`, in the same
 way SMT-LIB underspecifies partial standard operators.
 
-## A coverage limit, not a semantic one: non-regular parametric datatypes
+## Not supported
 
-The parser instantiates parametric datatypes as it reads them, building each
-instance a proof uses together with every instance that one needs (see
-[`parser.md`](parser.md)). SMT-LIB also allows a datatype whose instances need
-infinitely many others, such as
+Logos is meant for first-order SMT-LIB input. The following are not supported:
 
-```smt2
-(declare-datatype N (par (X) ((nil) (cons (hd X) (tl (N (Option X)))))))
-```
+- **Higher-order input**: comparing functions, quantifying over function sorts,
+  partial application, and `lambda`.
+- **Sorts with function or `RegLan` arguments or elements**, and quantification
+  over `RegLan`.
+- **Parametric datatypes needing infinitely many instances**, such as
+  `(declare-datatype N (par (X) ((nil) (cons (hd X) (tl (N (Option X)))))))`.
+- **A `let` value captured by a binder in its body**, such as
+  `(exists ((x Int)) (let ((y x)) (exists ((x Int)) (not (= y x)))))`. A `let`
+  value, like the argument of a parameterised `define`, is substituted as a
+  term, and SMT-LIB would rename the inner `x` where Logos cannot. The check
+  compares variables by name only, so an inner binder of the same name and a
+  different type is refused as well.
 
-where `(N Int)` needs `(N (Option Int))`, which needs `(N (Option (Option Int)))`,
-and so on. Such a block is refused during parsing, in `Logos/Parser/Core.lean`
-(`checkRegular`), and the run exits 1 without a verdict. This costs coverage
-and nothing else: a proof over such a datatype is not checked, rather than
-checked against the wrong meaning. Every other parametric datatype SMT-LIB
-allows is accepted, including blocks mixing arities and datatypes whose own
-datatypes appear in their fields at permuted or ground arguments.
-
-## A coverage limit: a `let` value substituted under a binder that rebinds its variable
-
-A `let` value, like the argument of a parameterised `define`, is substituted
-into the body as a term, and a variable is the same term wherever its name and
-type are, as in Eunoia. When the value mentions a bound variable and the body
-uses it under a binder of that same name, as in
-
-```smt2
-(exists ((x Int)) (let ((y x)) (exists ((x Int)) (not (= y x)))))
-```
-
-then substituting the term would capture `x`, and the formula would mean
-`∃x.∃x. x ≠ x` instead of the satisfiable `∃x.∃x'. x ≠ x'`. SMT-LIB renames the inner
-variable. Logos refuses the input during parsing, in `Logos/Parser/Core.lean`
-(`noteUse`), and the run exits 1 without a verdict. This costs coverage and
-nothing else. The check compares variables by name only, so an inner binder of
-the same name and a different type is refused as well. A value that is used
-only outside the inner binder, or that mentions no bound variable, is accepted.
-
-cvc5's parser has the same complication, for the same reason. By default
-(`--fresh-binders=false`) it gives a bound variable one term per name and sort,
-as Eunoia's `(@var "x" Int)` is, so that the proofs it prints refer to
-variables by name. When a binder would bind a variable that occurs in the value
-of a `let` enclosing it, cvc5 makes a fresh variable for that binder instead,
-which gives the SMT-LIB meaning, and warns `Constructing a fresh variable for x
-since this symbol occurs in a let term …`
-(`ParserState::bindBoundVars`, `src/parser/parser_state.cpp`). The two differ
-as follows:
-
-- **Outcome.** cvc5 renames and goes on. Logos cannot rename: a step's stated
-  conclusions and arguments have to match the assumptions syntactically, and they
-  name variables the same way. So Logos refuses.
-- **When it triggers.** cvc5 checks at the binder: a variable of the same name
-  and sort occurring in any enclosing `let` value triggers it, whether or not
-  that `let` name is used under the binder. Logos checks at the use: only a `let`
-  name or macro parameter actually read under the rebinding binder triggers it.
-  So `(exists ((x Int)) (let ((y x)) (and (P y) (exists ((x Int)) (P x)))))` makes
-  cvc5 rename and is accepted by Logos unchanged.
-- **Precision.** cvc5 tests occurrence on the parsed term, with name and sort.
-  Logos tracks the variables a value's names refer to, compared by name only. It
-  may refuse more than cvc5 renames, never less.
-- **Macros.** cvc5 reads `define-fun` as a function and applies it, so this
-  check does not concern it. Logos expands a parameterised `define` by
-  substitution, so its arguments are checked like `let` values.
-
-Once cvc5 has renamed, it cannot print what it did. The fresh variable is
-printed like the original, as `(@var "x" Int)`, so the assumption in its proof
-reads as the captured formula. cvc5's warning says so: proof reference checking
-is not accurate in that case. A proof cvc5 prints for such an input is
-therefore about a different formula from the one written. Logos reads that
-printed formula faithfully, and on
-
-```smt2
-(assert (exists ((x Int)) (let ((y x)) (forall ((x Int)) (= y x)))))
-```
-
-(unsat in SMT-LIB, while the captured reading `∃x.∀x. x = x` is valid) it
-reports the proof `incorrect`.
-
-## Uninterpreted sort constructors
-
-The parser supports declarations such as `(declare-sort Box 1)` by mapping each
-ground application, such as `(Box Int)`, to an ordinary uninterpreted sort.
-Repeated uses of the same constructor and arguments share a sort; different
-instances get distinct sort IDs. The specification uses its existing `USort`
-representation. `test/regress/sexp/test-declare-sort.cpc` exercises this path.
-
-## Higher-order input is out of scope
-
-Logos is meant for first-order input. The semantics can express function-sorted
-terms, because CPC uses them internally, but it does not give them their
-SMT-LIB 2.7 meaning, and that is deliberate.
-
-A function value is `SmtValue.Fun id T U` (`Cpc/SmtModelDefs.lean`): an
-identifier, a real number of type `ModelId`, whose behaviour the model supplies (`native_eval_fun_apply` in
-`Cpc/SmtModel.lean`). Two consequences follow.
-
-- **Equality on functions is intensional.** `=` compares values structurally
-  (`__smtx_model_eval_eq`), so two identifiers with the same behaviour are unequal.
-  SMT-LIB 2.7 interprets `(-> A B)` as the total functions from `A` to `B`,
-  where `=` is extensional.
-- **Function sorts range over identified functions.** A variable of sort
-  `(-> A B)` ranges over `Fun r A B` for every real `r` (the quantifier domain is
-  the well-typed canonical values, and every `Fun` is canonical). That is as many
-  values as there are reals, possibly with repetitions, and which behaviours they
-  have is up to the model, rather than the full function space.
-
-Unlike the narrowings, this cuts both ways. It admits models SMT-LIB does not
-have:
-
-```smt2
-(declare-const f (-> Int Int))
-(declare-const g (-> Int Int))
-(assert (forall ((x Int)) (= (f x) (g x))))
-(assert (not (= f g)))
-```
-
-is unsatisfiable in SMT-LIB 2.7 and satisfiable here. And it rules out ones
-SMT-LIB has:
-
-```smt2
-(assert (forall ((f (-> Bool Bool)) (g (-> Bool Bool)))
-          (=> (forall ((x Bool)) (= (f x) (g x))) (= f g))))
-```
-
-is valid in SMT-LIB 2.7 and false under every model here: of any five identifiers, two
-behave the same as `Bool -> Bool` functions, and `=` still calls them distinct.
-That second direction is the one that matters for `correct`.
-
-None of this is reachable from first-order input. A first-order formula applies
-declared functions but never uses one as an argument: it does not compare
-functions, quantify over them or partially apply them. On such a formula a
-function value is only ever applied, and evaluation sees only its behaviour.
-That includes the partial applications evaluation makes internally for a function
-of several arguments: `(declare-fun lt (Real Real) Bool)` can be `<`, with a
-different identifier for each `(lt x)`. A function has at most as many partial
-applications as it has first arguments, and every sort here has at most as many
-values as there are reals, so there are always enough identifiers.
-
-### Lambdas
-
-CPC has a proof-level binder `lambda`, which SMT-LIB does not, and no rule that
-beta reduces one. A lambda is a stub: `(lambda ((x1 T1) ... (xn Tn)) t)`
-translates to the curried chain `lam x1 T1 ... (lam xn Tn t)`
-(`$eo_to_smt_lambda_curry` in `install/defs/Cpc.eos`; `SmtTerm.lam` in
-`Cpc/SmtSyntax.lean`), which has no type, and a lambda binding no variables
-translates to nothing. An application of a lambda, such as
-
-```smt2
-(_ (_ (lambda ((x Int) (y Int)) (+ x y)) 1) 2)
-```
-
-is translated as any other application, of that chain, and has no type either.
-So a lambda, applied or not, has no translation: as for any other term without
-one, a proof whose assumptions contain one is reported `incomplete`, and no step
-can conclude a formula that contains one.
+The last two are refused by the parser, and the run exits 1 without a verdict.
+A proof whose assumptions contain a `lambda` or a term of a refused sort is
+reported `incomplete`. Function-sorted terms otherwise translate, but function
+equality is intensional, so on higher-order input `correct` is a statement about
+this semantics and not about SMT-LIB 2.7.
 
 ## Lenient typing
 
@@ -282,21 +142,6 @@ this matters only for input that is not well-sorted SMT-LIB to begin with.
 | `(/ x y)` with `x`, `y` of sort `Int` | `/` is `Real Real Real` only | both arguments converted to `Real` |
 | `(abs r)` with `r` of sort `Real` | `abs` is `Int Int` only | the absolute value of `r` |
 | `((_ divisible n) t)` | `n` a numeral, `n > 0` | `n` any `Int` term; `0` means `t = 0`, and negative `n` acts as `abs n` |
-
-## Quantifying over `RegLan`
-
-A variable of sort `RegLan` ranges over the values `SmtValue.RegLan`, which are
-regular expressions, compared by the language they denote. So quantification
-over `RegLan` ranges over the regular languages only. No SMT-LIB logic
-quantifies over `RegLan`, so this is outside the standard's logics either way.
-
-## Sorts that are refused
-
-`__smtx_type_wf` (`Cpc/SmtModel.lean`) rejects a function sort whose argument is
-a function or `RegLan`, and arrays, sequences, sets and datatype fields whose
-element is a function or `RegLan`. A term of such a sort has no translation, so a
-proof whose assumptions mention one is reported `incomplete`. This costs
-coverage and nothing else.
 
 ## What is faithful, and is easy to assume otherwise
 
@@ -314,12 +159,11 @@ coverage and nothing else.
 - **Uninterpreted functions** are not subject to the almost-constant restriction
   arrays carry. One of any number of arguments may be any type-respecting
   function.
-  Quantifying over a function sort is the higher-order case above.
 
 ## Where this is written down elsewhere
 
 The write-up, [`smt-model-definitions.pdf`](smt-model-definitions.pdf), states the
-same three kinds in its introduction and then each narrowing again at the
+same kinds of difference in its introduction and then each narrowing again at the
 definition that introduces it — arrays under the type constructors and again
 where maps are defined, and the cardinality of a sort where uninterpreted sort
 values are. The parser's refusals
