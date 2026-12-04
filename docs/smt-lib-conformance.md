@@ -159,7 +159,46 @@ variable. Logos refuses the input during parsing, in `Logos/Parser/Core.lean`
 nothing else. The check compares variables by name only, so an inner binder of
 the same name and a different type is refused as well. A value that is used
 only outside the inner binder, or that mentions no bound variable, is accepted.
-cvc5 does not print this shape.
+
+cvc5's parser has the same complication, for the same reason. By default
+(`--fresh-binders=false`) it gives a bound variable one term per name and sort,
+as Eunoia's `(@var "x" Int)` is, so that the proofs it prints refer to
+variables by name. When a binder would bind a variable that occurs in the value
+of a `let` enclosing it, cvc5 makes a fresh variable for that binder instead,
+which gives the SMT-LIB meaning, and warns `Constructing a fresh variable for x
+since this symbol occurs in a let term …`
+(`ParserState::bindBoundVars`, `src/parser/parser_state.cpp`). The two differ
+as follows:
+
+- **Outcome.** cvc5 renames and goes on. Logos cannot rename: a step's stated
+  conclusions and arguments have to match the assumptions syntactically, and they
+  name variables the same way. So Logos refuses.
+- **When it triggers.** cvc5 checks at the binder: a variable of the same name
+  and sort occurring in any enclosing `let` value triggers it, whether or not
+  that `let` name is used under the binder. Logos checks at the use: only a `let`
+  name or macro parameter actually read under the rebinding binder triggers it.
+  So `(exists ((x Int)) (let ((y x)) (and (P y) (exists ((x Int)) (P x)))))` makes
+  cvc5 rename and is accepted by Logos unchanged.
+- **Precision.** cvc5 tests occurrence on the parsed term, with name and sort.
+  Logos tracks the variables a value's names refer to, compared by name only. It
+  may refuse more than cvc5 renames, never less.
+- **Macros.** cvc5 reads `define-fun` as a function and applies it, so this
+  check does not concern it. Logos expands a parameterised `define` by
+  substitution, so its arguments are checked like `let` values.
+
+Once cvc5 has renamed, it cannot print what it did. The fresh variable is
+printed like the original, as `(@var "x" Int)`, so the assumption in its proof
+reads as the captured formula. cvc5's warning says so: proof reference checking
+is not accurate in that case. A proof cvc5 prints for such an input is
+therefore about a different formula from the one written. Logos reads that
+printed formula faithfully, and on
+
+```smt2
+(assert (exists ((x Int)) (let ((y x)) (forall ((x Int)) (= y x)))))
+```
+
+(unsat in SMT-LIB, while the captured reading `∃x.∀x. x = x` is valid) it
+reports the proof `incorrect`.
 
 ## Uninterpreted sort constructors
 
