@@ -26,6 +26,7 @@ private def parserNil (op : Term) : Option Term → Term
 private def parserLiteral : Logos.Parser.Literal → Option Term
   | .numeral n => some (.Numeral n)
   | .rational num den => some (.Rational (native_mk_rational num den))
+  -- A string literal is its code points, surrogates included, as SMT-LIB's alphabet is.
   | .string codes => some (.String codes)
   | .binary width value => some (.Binary width value)
 
