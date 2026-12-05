@@ -153,6 +153,12 @@ ascriptions such as `(as set.empty (Set Int))` supply the ascribed sort as the o
 As in Ethos, a proof has no `let`: `let` is an ordinary symbol, so `(let ((y t)) b)` is
 refused, even if the proof declares a `let`.  Ethos's `eo::define` is refused as well.  Shared
 subterms are written with `define`.
+A reference input is the exception, as in Ethos, which lexes `let` in a reference file:
+`Logos.Parser.parseProofWithReference` reads the commands a reference translates to with
+SMT-LIB's `let` (parallel bindings, scoped to the body, substituted as terms), and then the
+proof, in the state they leave, without it.  There `|let|` keeps its bars, as `|par|` does.
+A reference has declarations and `assume`s only: `define` and proof commands are refused, and the
+proof cannot cite the reference's assumptions as premises.
 A macro argument is substituted as a term.  Variables are identified by name and type, so
 an argument mentioning a bound variable `x`, substituted under a binder of the macro body
 that rebinds `x`, is captured by it: after `(define f ((y Int)) (exists ((x Int)) (P y x)))`,
@@ -191,3 +197,6 @@ Logos does not implement reference checking, intentionally, as it is not intende
 feature complete proof checker. Reference checking is left to Pathos and Kairos.  Questions
 about how an SMT-LIB input is read therefore fall to them and not to Logos, for instance
 whether an input whose `let` values would be captured by a binder was read correctly.
+`parseProofWithReference` substitutes a `let` value as a term, so a value mentioning a bound
+variable `x`, used under a binder that rebinds `x`, is captured, as in Ethos; a reference
+checker that needs SMT-LIB's reading refuses such an input itself.

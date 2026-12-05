@@ -521,6 +521,12 @@ structure State (T : Type) where
   refuse a block that nests one of its own datatypes inside one of them.
   -/
   parametricSorts : Std.HashMap String Nat := {}
+  /--
+  Whether `let` is syntax, as in SMT-LIB, rather than an ordinary symbol.  It is
+  set only while a reference input is read (`parseReferenceCommands`), as Ethos
+  lexes `let` in a reference file and not in a proof.
+  -/
+  lexLet : Bool := false
 
 abbrev ParserM (T : Type) := StateT (State T) (Except String)
 
@@ -552,8 +558,15 @@ quoted symbol spelling one of them keeps its bars (`canonicalAtom`), so `|Bool|`
 is a symbol of its own and not the sort `Bool`.  Every other word is an ordinary
 symbol to the lexer, so `|forall|` and `forall` are the same symbol, as are
 `|as|` and `as`, or `|let|` and `let`: Ethos does not read `let` in a proof.
+In a reference input, where Ethos reads `let`, it is a keyword as well
+(`keywords`).
 -/
 def proofKeywords : List String := ["!", "Bool", "eo::define", "par"]
+
+/-- The words Ethos's lexer reads as syntax: `proofKeywords`, and `let` if
+`lexLet`. -/
+def keywords (lexLet : Bool) : List String :=
+  if lexLet then "let" :: proofKeywords else proofKeywords
 
 /-- Whether `c` may occur in an SMT-LIB simple symbol. -/
 def isSimpleSymbolChar (c : Char) : Bool :=
@@ -579,18 +592,18 @@ them it would not be a symbol, or would be a different one.  Every name is looke
 up and bound in this spelling, so the two ways of writing a symbol cannot mean
 different things.
 -/
-def canonicalAtom (a : String) : String :=
+def canonicalAtom (a : String) (lexLet : Bool := false) : String :=
   if a.length ≥ 2 && a.startsWith "|" && a.endsWith "|" then
     let inner := String.ofList (a.toList.drop 1).dropLast
     let simple := isSymbolText inner && (Literal.ofString inner).isNone &&
-      !proofKeywords.contains inner
+      !(keywords lexLet).contains inner
     if simple then inner else a
   else a
 
 /-- Put every atom of an s-expression in its canonical spelling (`canonicalAtom`). -/
-partial def canonicalSexp : Sexp → Sexp
-  | .atom a => .atom (canonicalAtom a)
-  | .expr ss => .expr (ss.map canonicalSexp)
+partial def canonicalSexp (lexLet : Bool := false) : Sexp → Sexp
+  | .atom a => .atom (canonicalAtom a lexLet)
+  | .expr ss => .expr (ss.map (canonicalSexp lexLet))
 
 /--
 Refuse an atom that Ethos refuses, so that a proof Ethos cannot read is not read
@@ -669,13 +682,13 @@ Parse a name that a declaration, a datatype, a `define` or a binder introduces.
 As in Ethos it has to be a symbol: a literal, a keyword or a string literal is
 refused.  A bound name is looked up before a literal is (`parseTermCore`), so
 declaring `5` or `#b1` would otherwise silently change what that literal means.
-A keyword of Ethos's lexer (`proofKeywords`), such as `par`, is not a symbol
+A keyword of Ethos's lexer (`keywords`), such as `par`, is not a symbol
 either, unless it is quoted.
 -/
 def parseSymbol : Sexp → ParserM T String
-  | .atom a =>
+  | .atom a => do
     if (Literal.ofString a).isSome || a.startsWith ":" || a.startsWith "\"" ||
-        proofKeywords.contains a then
+        (keywords (← get).lexLet).contains a then
       throw s!"Error: expected a symbol, got {a}"
     else return a
   | s => throw s!"Error: expected a symbol, got {s}"
@@ -795,6 +808,9 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
       return t
     if let some m := (← get).macros[a]? then
       throw s!"Error: {a} takes {m.params.length} arguments and cannot be used unapplied"
+    if a == "let" && (← get).lexLet then
+      throw "Error: let is applied to a list of bindings and a body, as in \
+             (let ((x t)) body)"
     if a == "let" then
       throw "Error: unknown identifier let; as in Ethos, let is not supported in \
              proofs, which share subterms with define instead"
@@ -814,7 +830,14 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
     if f == .atom "eo::define" then
       throw "Error: eo::define is not supported in proofs; share subterms with \
              define instead"
-    -- `let` is an ordinary symbol, so its binding list would be read as a term
+    if (← get).lexLet then
+      match f, args with
+      | .atom "let", [.expr bindings, body] => return ← parseLet cfg bindings body
+      | .atom "let", _ =>
+        throw "Error: let is applied to a list of bindings and a body, as in \
+               (let ((x t)) body)"
+      | _, _ => pure ()
+    -- In a proof `let` is an ordinary symbol, so its binding list would be read as a term
     -- with a parenthesized head and refused with a confusing message.  A `let`
     -- the proof declares cannot be applied to a list of that shape either.
     if let (.atom "let", .expr (.expr _ :: _) :: _) := (f, args) then
@@ -987,6 +1010,31 @@ partial def buildOpApp (cfg : Config T R C CL) (name : String) (d : OpDecl T)
   match cfg.datatypes with
   | some dt => runElaboration (dt.elaborate t)
   | none => return t
+
+/--
+Parse an SMT-LIB `let`, which is syntax only in a reference input
+(`State.lexLet`).  The values are read in the surrounding scope (parallel
+binding), and the names are in scope for the body only, where each shadows.
+
+A value is substituted as a term, as in Ethos.  Variables are identified by name
+and type, so a value mentioning a bound variable `x`, used in the body under a
+binder that rebinds `x`, is captured by that binder, where SMT-LIB would rename
+it.  Whether a reference is read faithfully in that case is left to the
+reference checker (see "Reference checking" in docs/parser.md).
+-/
+partial def parseLet (cfg : Config T R C CL) (bindings : List Sexp)
+    (body : Sexp) : ParserM T T := do
+  let bindings : List (String × Sexp) ← bindings.mapM fun
+    | .expr [name, value] => return (← parseSymbol name, value)
+    | binding => throw s!"Error: expected a let binding, got {binding}"
+  let names := bindings.map (·.1)
+  if let some name := names.find? fun n => names.count n > 1 then
+    throw s!"Error: {name} is bound more than once in a let"
+  let values ← bindings.mapM fun (name, value) => return (name, ← parseTerm cfg value)
+  withScope do
+    modify fun s =>
+      { s with terms := values.foldl (fun ts (name, v) => ts.insert name [v]) s.terms }
+    parseTerm cfg body
 
 /--
 Expand the macro `name` at a use site: read its body in the scope it was defined
@@ -1538,5 +1586,37 @@ def parseCommands (cfg : Config T R C CL) (ss : List Sexp) : ParserM T (List T �
     | .cmds cs => cmds := cmds ++ cs
     | .decl => pure ()
   return (assums.toList, cfg.mkCmdList cmds.toList)
+
+/--
+Read the commands of a reference input: declarations and `assume`s, with `let`
+read as in SMT-LIB (`State.lexLet`), as Ethos reads a reference file.  Returns
+the assumptions, the reference's assertions.  A reference has no `define`, and
+no proof commands.  A proof is then read in the state this leaves
+(`parseCommands`), with `let` an ordinary symbol again.  The names of the
+reference's assertions are not premises the proof can cite: they are not on its
+proof stack.
+-/
+def parseReferenceCommands (cfg : Config T R C CL) (ss : List Sexp) : ParserM T (List T) := do
+  for s in ss do
+    if let .error e := checkSexp s then
+      throw s!"{e}\nError: failed to parse command {s}"
+  let saved ← get
+  modify fun s => { s with lexLet := true }
+  let restore : ParserM T Unit := modify fun s =>
+    { s with lexLet := false, idToPos := saved.idToPos, stackHeight := saved.stackHeight }
+  try
+    let mut assums := #[]
+    for s in ss.map (canonicalSexp (lexLet := true)) do
+      if let .expr (.atom "define" :: _) := s then
+        throw s!"Error: a reference input has no define: {s}"
+      match ← parseCommand cfg s with
+      | .assumption t => assums := assums.push t
+      | .decl => pure ()
+      | .cmds _ => throw s!"Error: a reference input has no proof commands: {s}"
+    restore
+    return assums.toList
+  catch e =>
+    restore
+    throw e
 
 end Logos.Parser

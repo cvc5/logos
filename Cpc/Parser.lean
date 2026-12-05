@@ -2120,4 +2120,10 @@ def parserConfig : Logos.Parser.Config Term CRule CCmd CCmdList where
 def parseProof (proof : String) : Except String (List Term × CCmdList) :=
   Logos.Parser.parseProof parserConfig proof
 
+/-- `Logos.Parser.parseProofWithReference` for CPC: the reference's assertions,
+the proof's assumptions and its commands. -/
+def parseProofWithReference (reference : List Logos.Sexp) (proof : String) :
+    Except String (List Term × List Term × CCmdList) :=
+  Logos.Parser.parseProofWithReference parserConfig reference proof
+
 end Eo
