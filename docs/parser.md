@@ -151,7 +151,7 @@ Parameterized operators also accept Eunoia's flat application syntax, which is w
 for example, `(extract 1 0 x)` is equivalent to `((_ extract 1 0) x)`.  SMT-LIB type
 ascriptions such as `(as set.empty (Set Int))` supply the ascribed sort as the operator index.
 As in Ethos, a proof has no `let`: `let` is an ordinary symbol, so `(let ((y t)) b)` is
-refused unless the proof declares a `let`.  Ethos's `eo::define` is refused as well.  Shared
+refused, even if the proof declares a `let`.  Ethos's `eo::define` is refused as well.  Shared
 subterms are written with `define`.
 A macro argument is substituted as a term.  Variables are identified by name and type, so
 an argument mentioning a bound variable `x`, substituted under a binder of the macro body

@@ -809,6 +809,12 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
     if f == .atom "eo::define" then
       throw "Error: eo::define is not supported in proofs; share subterms with \
              define instead"
+    -- `let` is an ordinary symbol, so its binding list would be read as a term
+    -- with a parenthesized head and refused with a confusing message.  A `let`
+    -- the proof declares cannot be applied to a list of that shape either.
+    if let (.atom "let", .expr (.expr _ :: _) :: _) := (f, args) then
+      throw "Error: let is not supported in proofs, as in Ethos; share subterms \
+             with define instead"
     let args ← args.mapM (parseTerm cfg)
     match f with
     | .expr (.atom "_" :: rest) =>
