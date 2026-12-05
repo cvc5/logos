@@ -187,11 +187,7 @@ to `0xdfff`, which a Lean `Char` cannot be: `"\u{d800}"` is the one character 55
 
 ## Reference checking
 
-Logos does not implement reference checking, intentionally, to keep it simple.  A proof's
-`reference` command, which names the SMT-LIB input it is a proof for, is ignored, and the
-input is never read.  Logos checks that the assumptions the proof states are unsatisfiable;
-it does not check that they are a faithful reading of that input.
-
-Reference checking is left to Pathos and Kairos.  Questions about how an SMT-LIB input is
-read therefore fall to them and not to Logos, for instance whether an input whose `let`
-values would be captured by a binder was read correctly.
+Logos does not implement reference checking, intentionally, as it is not intended to be a
+feature complete proof checker. Reference checking is left to Pathos and Kairos.  Questions
+about how an SMT-LIB input is read therefore fall to them and not to Logos, for instance
+whether an input whose `let` values would be captured by a binder was read correctly.
