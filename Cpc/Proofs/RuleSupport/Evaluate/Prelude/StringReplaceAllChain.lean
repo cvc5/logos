@@ -383,18 +383,19 @@ theorem EvaluateProofInternal.str_replace_all_body_non_strings
       __eo_mk_apply
         (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.str_replace_all) b) y)
         x := by
-  have hIsStr : ∀ t : Term,
-      __eo_is_str t =
-        Term.Boolean (decide (∃ s : native_String, t = Term.String s)) := by
-    intro t
-    cases t <;> simp [__eo_is_str, __eo_is_str_internal, native_teq,
+  have hFalse : ∀ t : Term, (¬ ∃ s : native_String, t = Term.String s) ->
+      __eo_is_str t = Term.Boolean false := by
+    intro t ht
+    cases t <;> simp_all [__eo_is_str, __eo_is_str_internal, native_teq,
       native_and, native_not]
+  have hBool : ∀ t : Term, ∃ bv, __eo_is_str t = Term.Boolean bv :=
+    fun t => ⟨_, rfl⟩
   have hGuard :
       __eo_and (__eo_and (__eo_is_str b) (__eo_is_str y)) (__eo_is_str x) =
         Term.Boolean false := by
-    rw [hIsStr b, hIsStr y, hIsStr x]
-    simp only [__eo_and, native_and]
-    congr 1
+    rcases hBool b with ⟨bb, hbb⟩
+    rcases hBool y with ⟨by', hby⟩
+    rcases hBool x with ⟨bx, hbx⟩
     by_cases hb : ∃ s : native_String, b = Term.String s
     · by_cases hy : ∃ s : native_String, y = Term.String s
       · have hx : ¬ ∃ s : native_String, x = Term.String s := by
@@ -402,9 +403,12 @@ theorem EvaluateProofInternal.str_replace_all_body_non_strings
           rcases hb with ⟨sb, hb⟩
           rcases hy with ⟨sy, hy⟩
           exact hNot ⟨sb, sy, sx, hb, hy, hx⟩
-        simp [hx]
-      · simp [hy]
-    · simp [hb]
+        rw [hbb, hby, hFalse x hx]
+        simp [__eo_and, native_and]
+      · rw [hbb, hFalse y hy, hbx]
+        simp [__eo_and, native_and]
+    · rw [hFalse b hb, hby, hbx]
+      simp [__eo_and, native_and]
   rw [hGuard]
   rfl
 
@@ -427,10 +431,16 @@ theorem EvaluateProofInternal.str_replace_all_body_args_ne_stuck
       ∃ sb sy sx : native_String,
         b = Term.String sb ∧ y = Term.String sy ∧ x = Term.String sx
   · rcases hS with ⟨sb, sy, sx, rfl, rfl, rfl⟩
-    exact ⟨by intro h; cases h, by intro h; cases h, by intro h; cases h⟩
+    exact ⟨(by intro h; cases h), (by intro h; cases h), (by intro h; cases h)⟩
   · rw [EvaluateProofInternal.str_replace_all_body_non_strings hS] at hNe
-    refine ⟨?_, ?_, ?_⟩ <;> intro h <;> subst h <;> apply hNe <;>
-      simp [__eo_mk_apply]
+    have hR : ∀ f : Term, __eo_mk_apply f Term.Stuck = Term.Stuck := by
+      intro f; cases f <;> rfl
+    have hL : ∀ a : Term, __eo_mk_apply Term.Stuck a = Term.Stuck := by
+      intro a; rfl
+    refine ⟨?_, ?_, ?_⟩ <;> intro h <;> apply hNe <;> rw [h]
+    · rw [hR, hL, hL]
+    · rw [hR, hL]
+    · rw [hR]
 
 theorem EvaluateProofInternal.str_replace_all_body_typeof_eq
     (b y x : Term)
