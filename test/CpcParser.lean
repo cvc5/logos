@@ -91,6 +91,13 @@ private def datatypePrelude : String :=
 #guard assumptions
     "(declare-const x Bool)
      (assume @p0 (eo::define ((_let_1 x)) _let_1))" == none
+-- Following SMT-LIB, `:` is not a symbol character (cvc5/ethos#315): no `eo::`
+-- builtin is read in a proof, and a symbol with `:` has to be quoted.
+#guard assumptions "(declare-const P Bool) (assume @p0 (eo::not P))" == none
+#guard assumptions "(declare-const a:b Bool) (assume @p0 a:b)" == none
+#guard assumptions "(declare-const |a:b| Bool) (assume @p0 |a:b|)" ==
+  assumptions "(declare-const b Bool) (assume @p0 b)"
+#guard (assumptions "(declare-const |eo::define| Bool) (assume @p0 |eo::define|)").isSome
 #guard assumptions "(declare-const let Bool) (assume @p0 let) (assume @p1 |let|)" ==
   assumptions "(declare-const b Bool) (assume @p0 b) (assume @p1 b)"
 
@@ -617,5 +624,56 @@ every `assume` stands before the first proof step.  Ethos accepts one anywhere;
     "(declare-const x Bool)
      (step @p1 :rule evaluate :args ((not true)))
      (assume @p0 x)" == none
+
+-- A reference input is read with SMT-LIB's `let` (`parseProofWithReference`);
+-- a proof is not.
+private def withReference (reference proof : String) : Option (List Term × List Term) :=
+  match Logos.Sexp.Parser.manySexps!.run reference with
+  | .error _ => none
+  | .ok ref =>
+    match Logos.Parser.parseProofWithReference Eo.parserConfig ref proof with
+    | .ok (refs, assums, _) => some (refs, assums)
+    | .error _ => none
+
+private def letsMatch (reference proof : String) : Bool :=
+  match withReference reference proof with
+  | some (refs, assums) => refs == assums
+  | none => false
+
+-- A `let` is substituted, and the proof uses the reference's symbols.
+#guard letsMatch "(declare-const p Bool) (assume r (let ((y p)) (and y y)))"
+  "(assume a (and p p))"
+-- Parallel binding: `y` is bound to the outer `x`.
+#guard letsMatch
+  "(declare-const x Int) (declare-const z Int) (assume r (let ((x z) (y x)) (= x y)))"
+  "(assume a (= z x))"
+-- Nested lets, and a let under a binder whose value mentions its variable.
+#guard letsMatch
+  "(declare-fun P (Int) Bool) (assume r (forall ((x Int)) (let ((y x)) (let ((z (P y))) (and z z)))))"
+  "(assume a (forall ((x Int)) (and (P x) (P x))))"
+-- The names of a `let` are in scope for its body only.
+#guard (withReference "(declare-const p Bool) (assume r (and (let ((y p)) y) y))" "").isNone
+-- A malformed `let`, and `let` used as a symbol, are refused in a reference.
+#guard (withReference "(declare-const p Bool) (assume r (let ((y p))))" "").isNone
+#guard (withReference "(declare-const let Bool)" "").isNone
+-- A proof read after a reference still has no `let`.
+#guard (withReference "(declare-const p Bool) (assume r p)"
+  "(assume a (let ((y p)) y))").isNone
+-- A reference has no proof commands.
+#guard (withReference "(declare-const p Bool) (assume-push r p)" "").isNone
+-- A reference has no `define`, with or without parameters.
+#guard (withReference "(declare-const p Bool) (define q () p) (assume r q)" "").isNone
+#guard (withReference "(declare-const p Bool) (define f ((x Bool)) (let ((y x)) y)) (assume r (f p))" "").isNone
+-- The names of a `let` are bound once each.
+#guard (withReference "(declare-const p Bool) (assume r (let ((y p) (y p)) y))" "").isNone
+-- The proof cannot cite a reference's assumption as a premise.
+#guard (withReference "(declare-const p Bool) (assume r p)"
+  "(assume a p) (step t p :rule refl :premises (r))").isNone
+#guard (withReference "(declare-const p Bool) (assume r p)" "(assume r p)").isSome
+-- `:` is not a symbol character, so no `eo::` builtin is read in a reference.
+#guard (withReference "(declare-fun P (Int) Bool)
+  (assume r (forall ((x Int)) (eo::define ((y (P x))) y)))" "").isNone
+-- Without a reference, as before.
+#guard (assumptions "(declare-const p Bool) (assume a (let ((y p)) y))").isNone
 
 end Cpc.Parser.Tests
