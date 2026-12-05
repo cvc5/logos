@@ -593,12 +593,17 @@ partial def canonicalSexp : Sexp → Sexp
   | .expr ss => .expr (ss.map canonicalSexp)
 
 /--
-Refuse an atom that Ethos's lexer refuses, so that a proof Ethos cannot read is
-not read here either.
+Refuse an atom that Ethos refuses, so that a proof Ethos cannot read is not read
+here either.
 
 - A string literal may contain only printable ASCII characters, codes 32 to 126:
   a tab, a newline, any other control character or a non-ASCII character has to
-  be written as an escape sequence such as `\u{9}`.
+  be written as an escape sequence such as `\u{9}`.  Ethos's lexer accepts more
+  (codes 32 to 255 except 127, and tab, carriage return and newline), but its
+  term parser then refuses the rest: a code below 32 in `ExprParser::parseExpr`
+  (since cvc5/ethos#309; before it, such a character was silently dropped) and
+  a byte above 127, as every byte of a non-ASCII character is, in
+  `ExprParser::unescapeString`.
 - A quoted symbol may contain any character except a backslash, `DEL` and the
   control characters other than tab, carriage return and newline.  Non-ASCII
   characters are allowed.
