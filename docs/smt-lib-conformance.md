@@ -132,34 +132,13 @@ checked against the wrong meaning. Every other parametric datatype SMT-LIB
 allows is accepted, including blocks mixing arities and datatypes whose own
 datatypes appear in their fields at permuted or ground arguments.
 
-## Variable capture in cvc5's proofs, and in `define`
+## Input problems are not checked
 
-A variable is the same term wherever its name and type are, as in Eunoia: cvc5
-prints a bound variable as `(@var "x" Int)`. This has two consequences.
-
-**A proof's assumption may state a captured formula.** By default
-(`--fresh-binders=false`), when a binder in cvc5's input would bind a variable
-that occurs in the value of an enclosing `let`, cvc5 makes a fresh variable for
-that binder, which gives the SMT-LIB meaning, and warns `Constructing a fresh
-variable for x since this symbol occurs in a let term …`
-(`ParserState::bindBoundVars` in the cvc5 tree). The fresh variable is printed
-like the original, though, so the assumption in the proof states the captured
-formula. On
-
-```smt2
-(assert (exists ((x Int)) (let ((y x)) (forall ((x Int)) (= y x)))))
-```
-
-which is unsat in SMT-LIB, the printed proof is about the valid `∃x.∀x. x = x`,
-and Logos reports it `incorrect`. Logos checks the formula the proof states; it
-does not see the input, so it cannot tell that cvc5 meant another.
-
-**A macro argument is captured.** A proof has no `let`, but a parameterised
-`define` is a macro, and its arguments are substituted into its body as terms.
-A binder of the body therefore captures a variable of an argument that it
-rebinds, as in Ethos: after `(define f ((y Int)) (exists ((x Int)) (P y x)))`,
-`(exists ((x Int)) (f x))` is `∃x.∃x. P x x`, not what SMT-LIB's `define-fun`
-would give after renaming.
+Logos checks the assumptions a proof states and does not read the input
+problem: it does not implement reference checking, which is left to Pathos and
+Kairos. Whether a proof's assumptions are a faithful reading of an SMT-LIB
+input, for instance one whose `let` values would be captured by a binder, is
+therefore outside what Logos checks.
 
 ## Uninterpreted sort constructors
 
