@@ -5720,7 +5720,70 @@ theorem EvaluateProofInternal.run_evaluate_typeof_apply_ternary_uop
     simp [__eo_typeof_str_update, __eo_requires, hUEq,
       native_ite, native_teq, native_not]
   | str_replace_all =>
-    exact EvaluateProofInternal.run_evaluate_typeof_eq_str_replace_all b y x hRunNe
+    have hReplaceNN :
+        term_has_non_none_type
+          (SmtTerm.str_replace_all (__eo_to_smt b)
+            (__eo_to_smt y) (__eo_to_smt x)) := by
+      unfold term_has_non_none_type
+      have hsimpa := hTrans
+      try simp [RuleProofs.eo_has_smt_translation] at hsimpa ⊢
+      exact hsimpa
+    rcases seq_triop_args_of_non_none
+        (op := SmtTerm.str_replace_all)
+        (typeof_str_replace_all_eq (__eo_to_smt b)
+          (__eo_to_smt y) (__eo_to_smt x)) hReplaceNN with
+      ⟨T, hBTySeq, hYTySeq, hXTySeq⟩
+    have hBTrans : RuleProofs.eo_has_smt_translation b := by
+      unfold RuleProofs.eo_has_smt_translation
+      rw [hBTySeq]
+      simp
+    have hYTrans : RuleProofs.eo_has_smt_translation y := by
+      unfold RuleProofs.eo_has_smt_translation
+      rw [hYTySeq]
+      simp
+    have hXTrans : RuleProofs.eo_has_smt_translation x := by
+      unfold RuleProofs.eo_has_smt_translation
+      rw [hXTySeq]
+      simp
+    -- The case evaluates its arguments first, and works on what they
+    -- evaluate to.
+    rcases EvaluateProofInternal.str_replace_all_body_args_ne_stuck
+        (b := __run_evaluate b) (y := __run_evaluate y)
+        (x := __run_evaluate x) hRunNe with
+      ⟨hRunBNe, hRunYNe, hRunXNe⟩
+    have hBPres := recB hBTrans hRunBNe
+    have hYPres := recY hYTrans hRunYNe
+    have hXPres := recX hXTrans hRunXNe
+    rw [show
+        __run_evaluate
+            (Term.Apply
+              (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) b) y)
+              x) =
+          __eo_ite
+            (__eo_and
+              (__eo_and (__eo_is_str (__run_evaluate b))
+                (__eo_is_str (__run_evaluate y)))
+              (__eo_is_str (__run_evaluate x)))
+            (__eo_ite (__eo_eq (__run_evaluate y) (Term.String []))
+              (__run_evaluate b)
+              (__str_eval_replace_all_rec
+                (__str_flatten (__str_nary_intro (__run_evaluate b)))
+                (__str_flatten (__str_nary_intro (__run_evaluate y)))
+                (__run_evaluate x) (Term.Numeral 0)
+                (__eo_len (__run_evaluate y))))
+            (__eo_mk_apply
+              (__eo_mk_apply
+                (__eo_mk_apply (Term.UOp UserOp.str_replace_all)
+                  (__run_evaluate b))
+                (__run_evaluate y))
+              (__run_evaluate x)) by rfl] at hRunNe ⊢
+    rw [EvaluateProofInternal.str_replace_all_body_typeof_eq _ _ _ hRunNe]
+    change
+      __eo_typeof_str_replace (__eo_typeof (__run_evaluate b))
+          (__eo_typeof (__run_evaluate y)) (__eo_typeof (__run_evaluate x)) =
+        __eo_typeof_str_replace (__eo_typeof b) (__eo_typeof y)
+          (__eo_typeof x)
+    rw [hBPres, hYPres, hXPres]
   | _ =>
     exact False.elim (hRun rfl)
 
