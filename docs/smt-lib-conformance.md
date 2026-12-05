@@ -132,14 +132,6 @@ checked against the wrong meaning. Every other parametric datatype SMT-LIB
 allows is accepted, including blocks mixing arities and datatypes whose own
 datatypes appear in their fields at permuted or ground arguments.
 
-## Input problems are not checked
-
-Logos checks the assumptions a proof states and does not read the input
-problem: it does not implement reference checking, which is left to Pathos and
-Kairos. Whether a proof's assumptions are a faithful reading of an SMT-LIB
-input, for instance one whose `let` values would be captured by a binder, is
-therefore outside what Logos checks.
-
 ## Uninterpreted sort constructors
 
 The parser supports declarations such as `(declare-sort Box 1)` by mapping each

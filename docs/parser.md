@@ -63,7 +63,10 @@ Every `assume` must stand before the first proof step, since a proof is read as 
 assumption set together with the steps that refute it; an `assume` after a `step`,
 `assume-push` or `step-pop` is refused, where Ethos accepts one anywhere.
 `include` and `reference` commands are ignored: Logos has the signature built in and does not
-check the proof against the original input problem.
+check the proof against the original input problem.  It does not implement reference checking,
+which is left to Pathos and Kairos: whether a proof's assumptions are a faithful reading of an
+SMT-LIB input, for instance one whose `let` values would be captured by a binder, is outside
+what Logos checks.
 A `declare-sort` of arity `0` declares an uninterpreted sort; a positive arity declares
 a sort constructor. The parser stores each constructor's identity and arity and maps
 its ground applications to ordinary uninterpreted sorts. Repeated applications share
