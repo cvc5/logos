@@ -318,6 +318,12 @@ unwrapped, as Ethos refuses it.
 #guard assumptions "(declare-sort U 0)" == some []
 #guard assumptions "((declare-sort U 0))" == none
 
+-- An unbalanced parenthesis is an error wherever it is, as in Ethos.
+#guard assumptions "(declare-sort U 0) (define x () )) (declare-const a U) (assume @p0 a)"
+  == none
+#guard assumptions "(declare-sort U 0) (declare-const a U) (assume @p0 a))" == none
+#guard assumptions "(declare-sort U 0) (declare-const a U) (assume @p0 a" == none
+
 /-!
 ### Parametric datatypes
 
