@@ -561,7 +561,7 @@ symbol to the lexer, so `|forall|` and `forall` are the same symbol, as are
 In a reference input, where Ethos reads `let`, it is a keyword as well
 (`keywords`).
 -/
-def proofKeywords : List String := ["!", "Bool", "eo::define", "par"]
+def proofKeywords : List String := ["!", "Bool", "par"]
 
 /-- The words Ethos's lexer reads as syntax: `proofKeywords`, and `let` if
 `lexLet`. -/
@@ -574,13 +574,14 @@ def isSimpleSymbolChar (c : Char) : Bool :=
 
 /--
 Whether `a` is lexed by Ethos as one symbol: a simple symbol, which does not
-start with a digit, where `:` may also occur after the first character, as in
-`eo::define`.  Literals such as `-5` are symbols by this definition, and are
-told apart by `Literal.ofString`.
+start with a digit.  Following SMT-LIB, `:` is not a symbol character in a proof
+or a reference input (since cvc5/ethos#315; only a signature has the Eunoia
+builtins such as `eo::define`).  Literals such as `-5` are symbols by this
+definition, and are told apart by `Literal.ofString`.
 -/
 def isSymbolText (a : String) : Bool :=
   match a.toList with
-  | c :: cs => isSimpleSymbolChar c && !c.isDigit && cs.all (fun c => isSimpleSymbolChar c || c == ':')
+  | c :: cs => isSimpleSymbolChar c && !c.isDigit && cs.all isSimpleSymbolChar
   | [] => false
 
 /--
@@ -624,7 +625,8 @@ here either.
 - `#b` and `#x` are followed by at least one binary or hexadecimal digit.
 - An atom starting with a digit is a numeral, a decimal or a rational.
 - Any other atom is a symbol (`isSymbolText`).  A backslash or a non-ASCII
-  character, say, may occur only in a quoted symbol.
+  character, say, may occur only in a quoted symbol, as may `:`, so a Eunoia
+  builtin such as `eo::add` is refused, as in Ethos.
 -/
 def checkAtom (a : String) : Except String Unit := do
   let cs := a.toList
@@ -651,6 +653,9 @@ def checkAtom (a : String) : Except String Unit := do
     if c.isDigit then
       if (Literal.ofString a).isNone || !cs.all (fun c => c.isDigit || c == '.' || c == '/') then
         throw s!"Error: {a} is not a numeral, a decimal or a rational"
+    else if a.startsWith "eo::" then
+      throw s!"Error: {a} is not a symbol; as in Ethos, the Eunoia builtin symbols \
+                (eo::) are not supported in proofs or reference files"
     else if !isSymbolText a then
       throw s!"Error: {a} is not a symbol; a symbol with other characters has to \
                 be quoted, as in |{a}|"
@@ -814,9 +819,6 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
     if a == "let" then
       throw "Error: unknown identifier let; as in Ethos, let is not supported in \
              proofs, which share subterms with define instead"
-    if a == "eo::define" then
-      throw "Error: eo::define is not supported in proofs; share subterms with \
-             define instead"
     throw s!"Error: unknown identifier {a}"
   | .expr [] => throw "Error: empty s-expression"
   | .expr [.atom "as", .atom name, ty] =>
@@ -827,9 +829,6 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
     if let (.atom name, .expr vars@(.expr _ :: _) :: rest) := (f, args) then
       if let some mk ← binderOf name then
         return ← parseBinderApp cfg name mk vars rest
-    if f == .atom "eo::define" then
-      throw "Error: eo::define is not supported in proofs; share subterms with \
-             define instead"
     if (← get).lexLet then
       match f, args with
       | .atom "let", [.expr bindings, body] => return ← parseLet cfg bindings body

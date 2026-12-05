@@ -91,6 +91,13 @@ private def datatypePrelude : String :=
 #guard assumptions
     "(declare-const x Bool)
      (assume @p0 (eo::define ((_let_1 x)) _let_1))" == none
+-- Following SMT-LIB, `:` is not a symbol character (cvc5/ethos#315): no `eo::`
+-- builtin is read in a proof, and a symbol with `:` has to be quoted.
+#guard assumptions "(declare-const P Bool) (assume @p0 (eo::not P))" == none
+#guard assumptions "(declare-const a:b Bool) (assume @p0 a:b)" == none
+#guard assumptions "(declare-const |a:b| Bool) (assume @p0 |a:b|)" ==
+  assumptions "(declare-const b Bool) (assume @p0 b)"
+#guard (assumptions "(declare-const |eo::define| Bool) (assume @p0 |eo::define|)").isSome
 #guard assumptions "(declare-const let Bool) (assume @p0 let) (assume @p1 |let|)" ==
   assumptions "(declare-const b Bool) (assume @p0 b) (assume @p1 b)"
 
@@ -663,6 +670,9 @@ private def letsMatch (reference proof : String) : Bool :=
 #guard (withReference "(declare-const p Bool) (assume r p)"
   "(assume a p) (step t p :rule refl :premises (r))").isNone
 #guard (withReference "(declare-const p Bool) (assume r p)" "(assume r p)").isSome
+-- `:` is not a symbol character, so no `eo::` builtin is read in a reference.
+#guard (withReference "(declare-fun P (Int) Bool)
+  (assume r (forall ((x Int)) (eo::define ((y (P x))) y)))" "").isNone
 -- Without a reference, as before.
 #guard (assumptions "(declare-const p Bool) (assume a (let ((y p)) y))").isNone
 
