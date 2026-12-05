@@ -132,32 +132,6 @@ checked against the wrong meaning. Every other parametric datatype SMT-LIB
 allows is accepted, including blocks mixing arities and datatypes whose own
 datatypes appear in their fields at permuted or ground arguments.
 
-## Shared subterms: no `let`, and `define` captures
-
-A proof is Eunoia, not SMT-LIB, and as in Ethos it has no `let`: `let` is an
-ordinary symbol there, and a proof that uses it as SMT-LIB's binder is refused
-during parsing. Ethos's `eo::define` is refused too. Shared subterms are written
-with `define`.
-
-A parameterised `define` is a macro, as in Eunoia: its arguments are
-substituted into its body as terms, and a variable is the same term wherever its
-name and type are. A binder of the body therefore captures a variable of an
-argument that it rebinds:
-
-```smt2
-(define f ((y Int)) (exists ((x Int)) (P y x)))
-(assume @p0 (exists ((x Int)) (f x)))   ; the assumption is ∃x.∃x. P x x
-```
-
-This is the meaning Ethos gives the same proof, so it is the formula Logos
-checks; it is not SMT-LIB's `define-fun`, which would rename. A proof that means
-the other formula has to name the inner variable differently.
-
-cvc5 shares subterms with `define`s that have no parameters
-(`EoPrinter::printLetList` in the cvc5 tree), which are read once, where they
-are given, so capture does not arise for them. A parameterised `define` in a
-cvc5 proof comes from a `define-fun` of the input, printed as written.
-
 ## Uninterpreted sort constructors
 
 The parser supports declarations such as `(declare-sort Box 1)` by mapping each
