@@ -99,8 +99,8 @@ The module paths are under `Cpc/Proofs/`, or `Cpc/Proofs/RuleSupport/` for the s
   failing.
   - Both lakefiles pass `-DmaxHeartbeats=10000000` (50x) for `Cpc` and `CpcVerification`.
     `time_file.py` and `scripts/check-checker-soundness.sh` copy it.
-  - 904 files set it themselves, which overrides the lakefiles: 897 at file level to
-    10,000,000, including 625 of the 626 rule files (`Uf_sbv_to_int_elim` sets 4,000,000). A
+  - 909 files set it themselves, which overrides the lakefiles: 902 at file level to
+    10,000,000, including 629 of the 630 rule files (`Uf_sbv_to_int_elim` sets 4,000,000). A
     few go higher: no limit (`0`) in `CheckerCore`,
     both `CheckerState`s and `Invariants/Stability`, 1,000,000,000 in `QdsCtor`, 40,000,000 in
     the two `StrReplaceReAll` supports, and 18 declarations with `100000000 in`.
