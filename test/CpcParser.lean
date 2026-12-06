@@ -83,15 +83,16 @@ private def datatypePrelude : String :=
 #guard assumptions "(assume @p0 (as set.empty (Set Int)))" ==
   assumptions "(assume @p0 (_ set.empty (Set Int)))"
 
--- Let-bound names are substituted only in the body.
+-- As in Ethos, `let` is not syntax in a proof, nor is `eo::define` supported:
+-- shared subterms are written with `define`.  `let` is an ordinary symbol.
 #guard assumptions
     "(declare-const x Bool)
-     (assume @p0 (let ((_let_1 x)) _let_1))
-     (assume @p1 x)" ==
-  assumptions
+     (assume @p0 (let ((_let_1 x)) _let_1))" == none
+#guard assumptions
     "(declare-const x Bool)
-     (assume @p0 x)
-     (assume @p1 x)"
+     (assume @p0 (eo::define ((_let_1 x)) _let_1))" == none
+#guard assumptions "(declare-const let Bool) (assume @p0 let) (assume @p1 |let|)" ==
+  assumptions "(declare-const b Bool) (assume @p0 b) (assume @p1 b)"
 
 -- `declare-datatype` is SMT-LIB's form of a block declaring one datatype.
 #guard assumptions
@@ -390,6 +391,106 @@ private def quantPrelude : String := "(declare-const P (-> Int Int Bool))"
 
 -- A variable is named by a symbol.
 #guard assumptions (quantPrelude ++ "(assume @p0 (forall ((7 Int)) (P 7 7)))") == none
+
+/-!
+### Quoted symbols
+
+In SMT-LIB `|x|` and `x` are one symbol, so either spelling binds and finds the
+same thing (`Logos.Parser.canonicalAtom`).  A quoted symbol that cannot be
+written without its bars, such as `|5|`, keeps them and is not the literal.
+-/
+
+-- A quoted binder binds the plain name in its body, not an outer `x`.
+#guard assumptions (quantPrelude ++
+    "(declare-const x Int) (assume @p0 (exists ((|x| Int)) (P x x)))") ==
+  assumptions (quantPrelude ++
+    "(declare-const x Int) (assume @p0 (exists ((x Int)) (P x x)))")
+#guard assumptions (quantPrelude ++
+    "(declare-const x Int) (assume @p0 (exists ((x Int)) (P |x| |x|)))") ==
+  assumptions (quantPrelude ++
+    "(declare-const x Int) (assume @p0 (exists ((x Int)) (P x x)))")
+
+-- So does a quoted macro parameter, and a quoted declaration.
+#guard assumptions (quantPrelude ++
+    "(declare-const y Int) (define f ((|y| Int)) (P y y)) (assume @p0 (f 6))") ==
+  assumptions (quantPrelude ++ "(declare-const y Int) (assume @p0 (P 6 6))")
+#guard assumptions (quantPrelude ++ "(declare-const |y| Int) (assume @p0 (P y |y|))") ==
+  assumptions (quantPrelude ++ "(declare-const y Int) (assume @p0 (P y y))")
+
+-- `|5|` is a symbol, not the numeral: declared, it is a constant; undeclared, an error.
+#guard assumptions (quantPrelude ++ "(declare-const |5| Int) (assume @p0 (P |5| 5))") !=
+  assumptions (quantPrelude ++ "(assume @p0 (P 5 5))")
+#guard assumptions (quantPrelude ++ "(assume @p0 (P |5| 5))") == none
+
+-- Only the keywords of Ethos's lexer keep their bars: `|forall|` is `forall`,
+-- `|as|` is `as`, but `|Bool|` is not the sort `Bool`, and `par` is not a symbol.
+#guard assumptions (quantPrelude ++ "(assume @p0 (|forall| ((x Int)) (P x x)))") ==
+  assumptions (quantPrelude ++ "(assume @p0 (forall ((x Int)) (P x x)))")
+#guard assumptions "(assume @p0 (|as| set.empty (Set Int)))" ==
+  assumptions "(assume @p0 (as set.empty (Set Int)))"
+#guard (assumptions "(declare-const assume Bool) (assume @p0 |assume|)").isSome
+#guard assumptions "(declare-const b |Bool|) (assume @p0 b)" == none
+#guard assumptions "(declare-const par Bool) (assume @p0 par)" == none
+#guard (assumptions "(declare-const |par| Bool) (assume @p0 |par|)").isSome
+
+/-!
+### Characters
+
+Atoms Ethos's lexer refuses are refused (`Logos.Parser.checkAtom`): a string
+literal holds printable ASCII only, a quoted symbol no backslash or control
+character other than whitespace, and a plain symbol only SMT-LIB's characters.
+-/
+
+#guard (assumptions "(assume @p0 (= \"a b\" \"a\\u{9}b\"))").isSome
+#guard assumptions "(assume @p0 (= \"a\tb\" \"ab\"))" == none
+#guard assumptions "(assume @p0 (= \"a\nb\" \"ab\"))" == none
+#guard assumptions "(assume @p0 (= \"a\x7fb\" \"ab\"))" == none
+#guard assumptions "(assume @p0 (= \"é\" \"ab\"))" == none
+#guard assumptions "(declare-const |a\\b| Bool) (assume @p0 |a\\b|)" == none
+#guard assumptions "(declare-const a\\b Bool) (assume @p0 a\\b)" == none
+#guard assumptions "(declare-const é Bool) (assume @p0 é)" == none
+-- Whitespace and non-ASCII characters may be quoted, and `|a\tb|` is not `|ab|`.
+#guard (assumptions "(declare-const |é| Bool) (assume @p0 |é|)").isSome
+#guard assumptions "(declare-const |a\tb| Bool) (declare-const |ab| Bool) (assume @p0 |a\tb|)" !=
+  assumptions "(declare-const |a\tb| Bool) (declare-const |ab| Bool) (assume @p0 |ab|)"
+
+/-!
+### Definitions and substitution
+
+A `define` with parameters is read in the scope it is given in, and its
+arguments are substituted as terms.  Variables are identified by name and type,
+so an argument mentioning `x`, substituted under a binder of the body that binds
+`x`, is captured by it: as in Ethos, `define` is a macro.
+-/
+
+-- A free name of a macro body means what it meant at the `define`, not what a
+-- macro parameter at the use site binds it to.
+#guard assumptions (quantPrelude ++
+    "(declare-const x Int) (define f ((y Int)) (P x y))
+     (define h ((x Int)) (f x)) (assume @p0 (h 3))") ==
+  assumptions (quantPrelude ++ "(declare-const x Int) (assume @p0 (P x 3))")
+-- Nor what a binder at the use site binds it to (`xg` names the declared `x`).
+#guard assumptions (quantPrelude ++
+    "(declare-const x Int) (define f ((y Int)) (P x y))
+     (assume @p0 (forall ((x Int)) (f x)))") ==
+  assumptions (quantPrelude ++
+    "(declare-const x Int) (define xg () x) (assume @p0 (forall ((x Int)) (P xg x)))")
+-- A macro sees only the macros defined before it.
+#guard assumptions (quantPrelude ++
+    "(define f ((y Int)) (g y)) (define g ((y Int)) (P y y)) (assume @p0 (f 1))") == none
+
+-- A macro argument mentioning `x`, substituted under a binder of `x`, is captured.
+#guard assumptions (quantPrelude ++
+    "(define f ((y Int)) (exists ((x Int)) (P y x)))
+     (assume @p0 (exists ((x Int)) (f x)))") ==
+  assumptions (quantPrelude ++
+    "(assume @p0 (exists ((x Int)) (exists ((x Int)) (P x x))))")
+-- An inner binder of another name captures nothing.
+#guard assumptions (quantPrelude ++
+    "(define f ((y Int)) (exists ((z Int)) (P y z)))
+     (assume @p0 (exists ((x Int)) (f x)))") ==
+  assumptions (quantPrelude ++
+    "(assume @p0 (exists ((x Int)) (exists ((z Int)) (P x z))))")
 
 /-!
 ## Datatype block order

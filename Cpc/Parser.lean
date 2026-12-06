@@ -26,7 +26,8 @@ private def parserNil (op : Term) : Option Term → Term
 private def parserLiteral : Logos.Parser.Literal → Option Term
   | .numeral n => some (.Numeral n)
   | .rational num den => some (.Rational (native_mk_rational num den))
-  | .string s => some (.String (native_string_lit s))
+  -- A string literal is its code points, surrogates included, as SMT-LIB's alphabet is.
+  | .string codes => some (.String codes)
   | .binary width value => some (.Binary width value)
 
 private def parserOps : List (Logos.Parser.OpDecl Term) := [
@@ -1871,6 +1872,8 @@ private def parserRules : List (String × CRule) := [
   ("str-replace-find-base", .str_replace_find_base),
   ("str-replace-find-first-concat", .str_replace_find_first_concat),
   ("str-replace-empty", .str_replace_empty),
+  ("str-replace-substr-idx", .str_replace_substr_idx),
+  ("str-replace-substr-idx-single", .str_replace_substr_idx_single),
   ("str-replace-one-pre", .str_replace_one_pre),
   ("str-replace-find-pre", .str_replace_find_pre),
   ("str-replace-all-no-contains", .str_replace_all_no_contains),
@@ -1899,6 +1902,8 @@ private def parserRules : List (String × CRule) := [
   ("str-indexof-len-oob2", .str_indexof_len_oob2),
   ("str-indexof-find-emp", .str_indexof_find_emp),
   ("str-indexof-eq-irr", .str_indexof_eq_irr),
+  ("str-indexof-re-oob", .str_indexof_re_oob),
+  ("str-indexof-re-oob2", .str_indexof_re_oob2),
   ("str-indexof-re-none", .str_indexof_re_none),
   ("str-indexof-re-emp-re", .str_indexof_re_emp_re),
   ("str-to-lower-concat", .str_to_lower_concat),

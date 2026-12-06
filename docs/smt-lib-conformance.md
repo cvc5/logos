@@ -11,7 +11,7 @@ SMT-LIB in five ways, and they are different kinds of thing:
   the auxiliary operators the semantics adds. Conformance is not defined for
   them, so nothing here is measured against the standard.
 - **Refusals.** Parametric datatypes needing infinitely many instances are
-  rejected rather than interpreted, which costs coverage and nothing else.
+  rejected rather than interpreted. This costs coverage and nothing else.
 - **Higher-order input is out of scope.** Function values are names, and
   equality on them is intensional, deliberately. On a formula that compares
   functions or quantifies over them, the semantics and SMT-LIB 2.7 can disagree
@@ -131,14 +131,6 @@ and nothing else: a proof over such a datatype is not checked, rather than
 checked against the wrong meaning. Every other parametric datatype SMT-LIB
 allows is accepted, including blocks mixing arities and datatypes whose own
 datatypes appear in their fields at permuted or ground arguments.
-
-## A coverage limit: string escapes naming a surrogate
-
-SMT-LIB's alphabet includes the surrogate code points, so `"\u{d800}"` is a string
-literal of one character. The parser rejects such an escape, since Lean has no
-`Char` for it (see [`parser.md`](parser.md)). This costs coverage and nothing
-else. The semantics itself has these characters, and `(str.from_code 55296)`
-denotes one.
 
 ## Uninterpreted sort constructors
 

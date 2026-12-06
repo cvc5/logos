@@ -152,10 +152,13 @@ inductive Literal where
   /-- A rational literal, e.g. `1/2` or `0.5`.  The denominator is positive. -/
   | rational (num den : Int)
   /--
-  A string literal; the enclosing quotes are removed, `""` unescaped to `"`, and
-  the `\u` escapes of the SMT-LIB theory of strings decoded (`decodeEscapes`).
+  A string literal, as the code points of its characters: the enclosing quotes
+  are removed, `""` unescaped to `"`, and the `\u` escapes of the SMT-LIB theory
+  of strings decoded (`decodeEscapes`).  A character is a code point rather than
+  a Lean `Char`, because SMT-LIB's alphabet includes the surrogates `0xd800` to
+  `0xdfff`, which a `Char` cannot be.
   -/
-  | string (s : String)
+  | string (codes : List Nat)
   /-- A bit-vector literal, e.g. `#b0110` or `#x1f`, of the given width and value. -/
   | binary (width : Nat) (value : Nat)
 deriving Repr, BEq, Inhabited
@@ -229,22 +232,18 @@ the proof is about.
 
 A sequence that is not a well-formed escape, or that names a code point at or
 above `numCodePoints`, is not an escape and stands for the characters it is
-written with, as in Ethos.  A well-formed escape naming a code point Lean cannot
-represent as a `Char` -- a surrogate, `0xd800` to `0xdfff` -- gives `none`, since
-reading the literal at all would mean reading it as a string it does not denote.
+written with, as in Ethos.  The result is a list of code points, so every escape
+below `numCodePoints` is decoded, the surrogates `0xd800` to `0xdfff` included.
 -/
-private def decodeEscapes : List Char → Option (List Char)
-  | [] => some []
+private def decodeEscapes : List Char → List Nat
+  | [] => []
   | '\\' :: 'u' :: cs =>
-    let literal := (fun ds => '\\' :: 'u' :: ds) <$> decodeEscapes cs
     match readEscape cs with
-    | none => literal
     | some (v, used) =>
-      if v ≥ numCodePoints then literal
-      else
-        let c := Char.ofNat v
-        if c.toNat == v then (c :: ·) <$> decodeEscapes (cs.drop used) else none
-  | c :: cs => (c :: ·) <$> decodeEscapes cs
+      if v < numCodePoints then v :: decodeEscapes (cs.drop used)
+      else '\\'.toNat :: 'u'.toNat :: decodeEscapes cs
+    | none => '\\'.toNat :: 'u'.toNat :: decodeEscapes cs
+  | c :: cs => c.toNat :: decodeEscapes cs
 termination_by cs => cs.length
 decreasing_by
   all_goals (try simp +arith [List.length_drop])
@@ -270,8 +269,7 @@ private def ofDecimal (s : String) : Option Literal := do
 /-- Lex an atom as a literal, if it is one. -/
 def ofString (value : String) : Option Literal :=
   if value.startsWith "\"" && value.endsWith "\"" && value.length ≥ 2 then
-    (decodeEscapes (unescape (value.drop 1).toString.toList.dropLast)).map
-      fun cs => .string (String.ofList cs)
+    some (.string (decodeEscapes (unescape (value.drop 1).toString.toList.dropLast)))
   else if value.startsWith "#b" then
     let digits := (value.drop 2).toString.toList
     (digitsToNat 2 binDigit digits).map (.binary digits.length)
@@ -411,6 +409,12 @@ structure Macro where
   /-- The names of the parameters, in order; their declared types are unused. -/
   params : List String
   body : Sexp
+  /--
+  Which definition this is, as the key of its scope in `State.macroScopes`.
+  The parser numbers every macro, the signature's included (`State.initial`),
+  so a configuration leaves this at its default.
+  -/
+  id : Nat := 0
 
 /--
 Everything the parser needs to know about a particular calculus.
@@ -492,14 +496,24 @@ structure State (T : Type) where
   /--
   Terms bound by `declare-const`/`define`, by name, most recently bound first.
   A name may be bound more than once: SMT-LIB allows a symbol to be declared at
-  several types, and `resolve` picks between them.  A `let` binding or a macro
+  several types, and `resolve` picks between them.  A bound variable or a macro
   parameter instead *shadows*, so it is bound as the only term of its name.
   -/
   terms : Std.HashMap String (List T) := {}
   /-- Macros introduced by a `define` with parameters, by name. -/
   macros : Std.HashMap String Macro := {}
-  /-- The macros currently being expanded, used to reject recursive `define`s. -/
-  expanding : List String := []
+  /--
+  The scope each macro was defined in, by its `Macro.id`: the symbols and the
+  macros then visible.  Its body is read in that scope, as SMT-LIB's `define-fun`
+  and Ethos read it, and not in the scope of the use site.  The key is the
+  definition and not its name, since a name may be defined more than once, by
+  the signature and the proof or twice by the proof, and each definition keeps
+  its own scope.  A macro of the signature sees the signature's macros before
+  it, and no symbol of the proof.
+  -/
+  macroScopes : Std.HashMap Nat (Std.HashMap String (List T) × Std.HashMap String Macro) := {}
+  /-- The number of macros defined so far, the signature's included. -/
+  macroCount : Nat := 0
   /-- The operators of the signature, indexed by name. -/
   ops : Std.HashMap String (List (OpDecl T)) := {}
   /--
@@ -520,14 +534,148 @@ def State.ofOps (ops : List (OpDecl T)) : State T :=
   { ops := ops.foldl (fun m d => m.insert d.name (m.getD d.name [] ++ [d])) {} }
 
 /--
+The state a proof is read from: the signature's operators and macros.  Each
+macro of the signature is numbered, and its scope is the signature's macros
+before it, so a signature macro cannot refer to itself or to a later one, and
+expansion terminates as it does for the proof's own `define`s.
+-/
+def State.initial (ops : List (OpDecl T)) (macros : List (String × Macro)) : State T :=
+  let (macros, scopes, count) := macros.foldl
+    (fun (ms, scopes, n) (name, m) =>
+      (ms.insert name { m with id := n + 1 }, scopes.insert (n + 1) ({}, ms), n + 1))
+    (({} : Std.HashMap String Macro), ({} : Std.HashMap Nat _), 0)
+  { State.ofOps ops with macros, macroScopes := scopes, macroCount := count }
+
+/--
+The words Ethos's lexer reads as syntax in a proof rather than as symbols.  A
+quoted symbol spelling one of them keeps its bars (`canonicalAtom`), so `|Bool|`
+is a symbol of its own and not the sort `Bool`.  Every other word is an ordinary
+symbol to the lexer, so `|forall|` and `forall` are the same symbol, as are
+`|as|` and `as`, or `|let|` and `let`: Ethos does not read `let` in a proof.
+-/
+def proofKeywords : List String := ["!", "Bool", "eo::define", "par"]
+
+/-- Whether `c` may occur in an SMT-LIB simple symbol. -/
+def isSimpleSymbolChar (c : Char) : Bool :=
+  c.isAlphanum || "~!@$%^&*_-+=<>.?/".contains c
+
+/--
+Whether `a` is lexed by Ethos as one symbol: a simple symbol, which does not
+start with a digit, where `:` may also occur after the first character, as in
+`eo::define`.  Literals such as `-5` are symbols by this definition, and are
+told apart by `Literal.ofString`.
+-/
+def isSymbolText (a : String) : Bool :=
+  match a.toList with
+  | c :: cs => isSimpleSymbolChar c && !c.isDigit && cs.all (fun c => isSimpleSymbolChar c || c == ':')
+  | [] => false
+
+/--
+The canonical spelling of an atom.  In SMT-LIB `|x|` and `x` are the same symbol,
+so a quoted symbol whose text could be written without bars -- a symbol that is
+neither a literal nor a keyword (`proofKeywords`) -- loses them.  Any other
+quoted symbol, such as `|a b|`, `|5|` or `|par|`, keeps its bars: written without
+them it would not be a symbol, or would be a different one.  Every name is looked
+up and bound in this spelling, so the two ways of writing a symbol cannot mean
+different things.
+-/
+def canonicalAtom (a : String) : String :=
+  if a.length ≥ 2 && a.startsWith "|" && a.endsWith "|" then
+    let inner := String.ofList (a.toList.drop 1).dropLast
+    let simple := isSymbolText inner && (Literal.ofString inner).isNone &&
+      !proofKeywords.contains inner
+    if simple then inner else a
+  else a
+
+/-- Put every atom of an s-expression in its canonical spelling (`canonicalAtom`). -/
+partial def canonicalSexp : Sexp → Sexp
+  | .atom a => .atom (canonicalAtom a)
+  | .expr ss => .expr (ss.map canonicalSexp)
+
+/--
+Refuse an atom that Ethos refuses, so that a proof Ethos cannot read is not read
+here either.
+
+- A string literal may contain only printable ASCII characters, codes 32 to 126:
+  a tab, a newline, any other control character or a non-ASCII character has to
+  be written as an escape sequence such as `\u{9}`.  Ethos's lexer accepts more
+  (codes 32 to 255 except 127, and tab, carriage return and newline), but its
+  term parser then refuses the rest: a code below 32 in `ExprParser::parseExpr`
+  (since cvc5/ethos#309; before it, such a character was silently dropped) and
+  a byte above 127, as every byte of a non-ASCII character is, in
+  `ExprParser::unescapeString`.
+- A quoted symbol may contain any character except a backslash, `DEL` and the
+  control characters other than tab, carriage return and newline.  Non-ASCII
+  characters are allowed.
+- A keyword is `:` followed by a symbol (`isSymbolText`).
+- `#b` and `#x` are followed by at least one binary or hexadecimal digit.
+- An atom starting with a digit is a numeral, a decimal or a rational.
+- Any other atom is a symbol (`isSymbolText`).  A backslash or a non-ASCII
+  character, say, may occur only in a quoted symbol.
+-/
+def checkAtom (a : String) : Except String Unit := do
+  let cs := a.toList
+  match cs with
+  | '"' :: _ =>
+    if let some c := cs.find? (fun c => c.toNat < 32 || c.toNat > 126) then
+      throw s!"Error: the string literal {a} contains the character with code \
+                {c.toNat}, which has to be written as an escape sequence such \
+                as \\u\{{String.ofList (Nat.toDigits 16 c.toNat)}}"
+  | '|' :: inner =>
+    let bad (c : Char) : Bool :=
+      c == '\\' || c.toNat == 127 || (c.toNat < 32 && !"\t\r\n".contains c)
+    if let some c := inner.dropLast.find? bad then
+      throw s!"Error: the quoted symbol {a} contains the character with code \
+                {c.toNat}, which a quoted symbol may not contain"
+  | ':' :: rest =>
+    if !isSymbolText (String.ofList rest) then
+      throw s!"Error: {a} is not a keyword"
+  | '#' :: 'b' :: ds@(_ :: _) =>
+    if !ds.all (fun c => c == '0' || c == '1') then throw s!"Error: {a} is not a binary literal"
+  | '#' :: 'x' :: ds@(_ :: _) =>
+    if !ds.all Char.isHexDigit then throw s!"Error: {a} is not a hexadecimal literal"
+  | c :: _ =>
+    if c.isDigit then
+      if (Literal.ofString a).isNone || !cs.all (fun c => c.isDigit || c == '.' || c == '/') then
+        throw s!"Error: {a} is not a numeral, a decimal or a rational"
+    else if !isSymbolText a then
+      throw s!"Error: {a} is not a symbol; a symbol with other characters has to \
+                be quoted, as in |{a}|"
+  | [] => throw "Error: empty atom"
+
+/-- Refuse an s-expression containing an atom Ethos's lexer refuses (`checkAtom`). -/
+partial def checkSexp : Sexp → Except String Unit
+  | .atom a => checkAtom a
+  | .expr ss => ss.forM checkSexp
+
+/--
+Run `action` and put back the symbols and macros in scope afterwards, whether or
+not it fails: a binder or a macro expansion binds names for its extent only.
+-/
+def withScope {A : Type} (action : ParserM T A) : ParserM T A := do
+  let s ← get
+  let (terms, macros) := (s.terms, s.macros)
+  let restore : ParserM T Unit := modify fun s => { s with terms, macros }
+  try
+    let a ← action
+    restore
+    return a
+  catch e =>
+    restore
+    throw e
+
+/--
 Parse a name that a declaration, a datatype, a `define` or a binder introduces.
 As in Ethos it has to be a symbol: a literal, a keyword or a string literal is
 refused.  A bound name is looked up before a literal is (`parseTermCore`), so
 declaring `5` or `#b1` would otherwise silently change what that literal means.
+A keyword of Ethos's lexer (`proofKeywords`), such as `par`, is not a symbol
+either, unless it is quoted.
 -/
 def parseSymbol : Sexp → ParserM T String
   | .atom a =>
-    if (Literal.ofString a).isSome || a.startsWith ":" || a.startsWith "\"" then
+    if (Literal.ofString a).isSome || a.startsWith ":" || a.startsWith "\"" ||
+        proofKeywords.contains a then
       throw s!"Error: expected a symbol, got {a}"
     else return a
   | s => throw s!"Error: expected a symbol, got {s}"
@@ -647,23 +795,31 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
       return t
     if let some m := (← get).macros[a]? then
       throw s!"Error: {a} takes {m.params.length} arguments and cannot be used unapplied"
-    if a.startsWith "\"" && a.endsWith "\"" && a.length ≥ 2 then
-      -- The only string literal `Literal.ofString` refuses is one whose `\u`
-      -- escape names a code point Lean has no `Char` for; see `decodeEscapes`.
-      throw s!"Error: the string literal {a} names a code point that is not a \
-                character, which Logos cannot represent"
+    if a == "let" then
+      throw "Error: unknown identifier let; as in Ethos, let is not supported in \
+             proofs, which share subterms with define instead"
+    if a == "eo::define" then
+      throw "Error: eo::define is not supported in proofs; share subterms with \
+             define instead"
     throw s!"Error: unknown identifier {a}"
   | .expr [] => throw "Error: empty s-expression"
   | .expr [.atom "as", .atom name, ty] =>
     parseAs cfg name ty
-  | .expr [.atom "let", .expr bindings, body] =>
-    parseLet cfg bindings body
   | .expr (.atom "_" :: rest) =>
     parseUnderscoreExpr cfg rest []
   | .expr (f :: args) => do
     if let (.atom name, .expr vars@(.expr _ :: _) :: rest) := (f, args) then
       if let some mk ← binderOf name then
         return ← parseBinderApp cfg name mk vars rest
+    if f == .atom "eo::define" then
+      throw "Error: eo::define is not supported in proofs; share subterms with \
+             define instead"
+    -- `let` is an ordinary symbol, so its binding list would be read as a term
+    -- with a parenthesized head and refused with a confusing message.  A `let`
+    -- the proof declares cannot be applied to a list of that shape either.
+    if let (.atom "let", .expr (.expr _ :: _) :: _) := (f, args) then
+      throw "Error: let is not supported in proofs, as in Ethos; share subterms \
+             with define instead"
     let args ← args.mapM (parseTerm cfg)
     match f with
     | .expr (.atom "_" :: rest) =>
@@ -725,13 +881,15 @@ partial def parseBinderApp (cfg : Config T R C CL) (name : String) (mk : List T 
     (vars rest : List Sexp) : ParserM T T := do
   let some mkVar := cfg.mkVar
     | throw s!"Error: this calculus has no variables for the binder {name}"
-  let saved := (← get).terms
-  let restore : ParserM T Unit := modify fun s => { s with terms := saved }
-  try
+  let (vs, args) ← withScope do
     let vs ← vars.mapM fun
       | .expr [v, ty] => do
+        -- `v` is in its canonical spelling (`canonicalAtom`), which has bars only
+        -- if the symbol cannot be written without them.  A quoted symbol names the
+        -- variable its bars enclose, as in Ethos; the canonical spelling is what
+        -- the body looks it up by, and two spellings name one variable exactly
+        -- when they denote one symbol.
         let v ← parseSymbol v
-        -- A quoted symbol names the variable its bars enclose, as in Ethos.
         let vName := if v.length ≥ 2 && v.startsWith "|" && v.endsWith "|" then
           String.ofList (v.toList.drop 1).dropLast else v
         let x := mkVar vName (← parseTerm cfg ty)
@@ -739,11 +897,8 @@ partial def parseBinderApp (cfg : Config T R C CL) (name : String) (mk : List T 
         return x
       | s => throw s!"Error: expected a variable and its type, got {s}"
     let args ← rest.mapM (parseTerm cfg)
-    restore
-    parseApp cfg name [] (mk vs :: args)
-  catch e =>
-    restore
-    throw e
+    return (vs, args)
+  parseApp cfg name [] (mk vs :: args)
 
 /--
 Parse an expression headed by `_`, applied to `args`.  Eunoia writes both an
@@ -834,52 +989,29 @@ partial def buildOpApp (cfg : Config T R C CL) (name : String) (d : OpDecl T)
   | none => return t
 
 /--
-Parse an SMT-LIB `let`.  Binding values are read in the surrounding scope
-(parallel-binding semantics), then all names are in scope only for the body.
--/
-partial def parseLet (cfg : Config T R C CL) (bindings : List Sexp)
-    (body : Sexp) : ParserM T T := do
-  let bindings : List (String × Sexp) ← bindings.mapM fun
-    | .expr [name, value] => return (← parseSymbol name, value)
-    | binding => throw s!"Error: expected a let binding, got {binding}"
-  let values ← bindings.mapM fun (name, value) => do
-    return (name, ← parseTerm cfg value)
-  let saved := (← get).terms
-  modify fun s =>
-    { s with terms := values.foldl (fun terms (name, value) =>
-        terms.insert name [value]) s.terms }
-  let restore : ParserM T Unit := modify fun s => { s with terms := saved }
-  try
-    let result ← parseTerm cfg body
-    restore
-    return result
-  catch e =>
-    restore
-    throw e
+Expand the macro `name` at a use site: read its body in the scope it was defined
+in (`State.macroScopes`), with the parameters bound to `args`.  A free name of
+the body therefore means what it meant where the macro was defined, whatever
+binds that name at the use site.  The scope of the use site is restored
+afterwards.
 
-/--
-Expand the macro `name` at a use site: read its body with the parameters bound to
-`args`.  The bindings are undone afterwards, so a parameter shadows any symbol of
-the same name only within the body.
+An argument is substituted as a term.  Variables are identified by name and
+type, so an argument mentioning `x`, substituted under a binder of the body that
+binds `x`, refers to that binder's variable: as in Ethos, a macro captures.
+
+A macro can only refer to macros defined before it, the signature's included
+(`State.initial`), so expansion terminates.
 -/
 partial def expandMacro (cfg : Config T R C CL) (name : String) (m : Macro)
     (args : List T) : ParserM T T := do
-  if (← get).expanding.contains name then
-    throw s!"Error: recursive define {name}"
-  let saved := (← get).terms
-  modify fun s =>
-    { s with
-      terms := (m.params.zip args).foldl (fun ts (p, t) => ts.insert p [t]) s.terms,
-      expanding := name :: s.expanding }
-  let restore : ParserM T Unit :=
-    modify fun s => { s with terms := saved, expanding := s.expanding.tail }
-  try
-    let t ← parseTerm cfg m.body
-    restore
-    return t
-  catch e =>
-    restore
-    throw e
+  let some (terms, macros) := (← get).macroScopes[m.id]?
+    | throw s!"Error: no scope is recorded for the macro {name}"
+  withScope do
+    modify fun s =>
+      { s with
+        terms := (m.params.zip args).foldl (fun ts (p, t) => ts.insert p [t]) terms,
+        macros }
+    parseTerm cfg m.body
 
 end
 
@@ -1338,7 +1470,12 @@ where
     | .expr [.atom "define", name, .expr params, body] => do
       let name ← parseSymbol name
       let params ← parseMacroParams params
-      modify fun s => { s with macros := s.macros.insert name { params, body } }
+      modify fun s =>
+        let id := s.macroCount + 1
+        { s with
+          macros := s.macros.insert name { params, body, id },
+          macroScopes := s.macroScopes.insert id (s.terms, s.macros),
+          macroCount := id }
       return .decl
     | .expr (.atom "include" :: _) =>
       -- Logos has the whole signature built in, so included files are ignored.
@@ -1390,6 +1527,9 @@ def parseCommands (cfg : Config T R C CL) (ss : List Sexp) : ParserM T (List T �
   let mut assums := #[]
   let mut cmds := #[]
   for s in ss do
+    if let .error e := checkSexp s then
+      throw s!"{e}\nError: failed to parse command {s}"
+  for s in ss.map canonicalSexp do
     match ← parseCommand cfg s with
     | .assumption t =>
       if !cmds.isEmpty then
