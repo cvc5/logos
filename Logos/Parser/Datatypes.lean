@@ -323,6 +323,11 @@ private def sortInstances (s : SortState (ElaboratedTerm T N)) : List (T × T) :
 private def resolved (repr : DatatypeTerms T) (t : ElaboratedTerm T repr.Name) : T :=
   if t.generics.isEmpty then t.value else repr.stuck
 
+/-- A term that is its own skeleton, with its type computed at most once. Without
+this, each `typeOfE` of a large built term retypes it in full. -/
+private def selfCached (repr : DatatypeTerms T) (t : T) : Option (Thunk T × Thunk T) :=
+  some (Thunk.pure t, Thunk.mk fun _ => repr.typeOf t)
+
 /-- The type of a term, from the cached types of its arguments. -/
 private def typeOfE (repr : DatatypeTerms T) (t : ElaboratedTerm T repr.Name) : T :=
   match t.cache with
@@ -352,7 +357,8 @@ one placeholder; another shape is built as it is. -/
 private def lift (repr : DatatypeTerms T) (cfg : Config T R C CL) (listTys : List T) (f : List T → T)
     (ts : List (ElaboratedTerm T repr.Name)) : ElaboratedTerm T repr.Name :=
   let plain : Unit → ElaboratedTerm T repr.Name := fun _ =>
-    ⟨f (ts.map (·.value)), ts.flatMap (·.generics), none⟩
+    let t := f (ts.map (·.value))
+    ⟨t, ts.flatMap (·.generics), selfCached repr t⟩
   match ts with
   | [] => plain ()
   | t :: _ =>
@@ -440,8 +446,8 @@ private def instantiate (repr : DatatypeTerms T) (instances : List (T × T))
 
 private def finish (repr : DatatypeTerms T) (term : ElaboratedTerm T repr.Name)
     (args : List T) (inst old : T) : ElaboratedTerm T repr.Name :=
-  ⟨args.foldl (fun f a => repr.build (.apply f a)) inst,
-    term.generics.eraseP (fun (g, _) => g == old), none⟩
+  let t := args.foldl (fun f a => repr.build (.apply f a)) inst
+  ⟨t, term.generics.eraseP (fun (g, _) => g == old), selfCached repr t⟩
 
 private def elaborateOperand (repr : DatatypeTerms T) (term : ElaboratedTerm T repr.Name)
     (index : T) (rebuild : T → T) : List T → TermElaborationM T repr.Name (ElaboratedTerm T repr.Name)
@@ -557,7 +563,8 @@ private def liftOp (repr : DatatypeTerms T) (cfg : Config T R C CL) (listTys : L
     OpDecl (ElaboratedTerm T repr.Name) :=
   { name := op.name, indexArity := op.indexArity, arity := liftArity repr cfg listTys op.arity,
     build := fun ts => (op.build (ts.map (·.value))).map fun t =>
-      ⟨t, ts.flatMap (·.generics), none⟩,
+      -- An operator in flat indexed form gets its arguments here, not from `applyE`.
+      ⟨t, ts.flatMap (·.generics), if ts.isEmpty then none else selfCached repr t⟩,
     binder := op.binder.map (lift repr cfg listTys) }
 
 /-- Internal configuration for terms carrying datatype templates. -/
