@@ -140,11 +140,11 @@ run_regressions() {
 }
 
 # The whole proof of CPC: every rule, then Cpc.Proofs.Checker, Cpc.ApiCorrect and
-# the rest of the verification library. Cold, this is TODO on a CI
-# runner (four cores). Lake runs a Lean process a core, or CPC_PROOFS_JOBS (6
-# in CI, set in .github/workflows/cpc-proofs.yml). Lake keeps what it built, so
-# a second run rebuilds only what changed. Once the build is over, this fails if
-# a Lean command used more than 2*10^9 heartbeats
+# the rest of the verification library. Cold, this is about 80 minutes on a CI
+# runner (four cores, 2026-12-06). Lake runs a Lean process a core, or
+# CPC_PROOFS_JOBS (6 in CI, set in .github/workflows/cpc-proofs.yml). Lake
+# keeps what it built, so a second run rebuilds only what changed. Once the
+# build is over, this fails if a Lean command used more than 2*10^9 heartbeats
 # (scripts/check-command-heartbeats.py, which lists the exceptions).
 #
 # With CPC_PROOFS_BUDGET (minutes), this exits 3 when time is up before the

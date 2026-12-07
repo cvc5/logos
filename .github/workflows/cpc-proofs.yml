@@ -2,18 +2,18 @@
 # Cpc.ApiCorrect and the rest of the verification library. ci.yml calls it once
 # (the `cpc_proofs` job), and `verify` reads its `done`.
 #
-# Cold, the build is TODO of Lean on a standard runner (four cores). In one job
-# that takes TODO, against GitHub's 6 hours a job,
-# and a pull request that adds a rule or changes a definition the proofs share
-# rebuilds nearly all of it: every proof imports the generated Cpc/Logos.lean,
-# which lists the rules. But the rule proofs, 626 of the 922 modules, do not
-# import each other (scripts/check-rule-style.sh), so they are built side by
-# side, in several jobs:
+# Cold, the build would take about 80 minutes in one job on a standard runner
+# (four cores): the builds of the eight jobs below add up to 77 minutes
+# (2026-12-06). And a pull request that adds a rule or changes a definition the
+# proofs share rebuilds nearly all of it: every proof imports the generated
+# Cpc/Logos.lean, which lists the rules. But the rule proofs, 630 of the 927
+# modules, do not import each other (scripts/check-rule-style.sh), so they are
+# built side by side, in several jobs, which take 53 minutes cold:
 #
 # 1. `base` restores the most recent build (see the cache, below). If it is
 #    complete and up to date, that is all. Otherwise it builds the modules
 #    that the rules of two or more batches need (scripts/cpc-proofs-plan.py:
-#    about 220 modules, TODO cold), and asks Lake which rules are left.
+#    about 220 modules, half an hour cold), and asks Lake which rules are left.
 #    With few (a pull request that changes some proofs), it builds them and
 #    the rest itself, and that is all. With many, it passes its build on to:
 # 2. `batch`, one job for each batch of rules that has any left (6 batches,
@@ -21,8 +21,8 @@
 #    build, builds its rules and the support modules only they need, and
 #    passes on the files it added. No two batches build the same module.
 # 3. `final` unpacks the base's build and every batch's, builds the rest of
-#    the library (the checker, TODO) and checks that the whole proof is
-#    built.
+#    the library (the checker, under a minute) and checks that the whole proof
+#    is built.
 #
 # Each job's build, once it is over, fails if a Lean command used more than
 # 2*10^9 heartbeats (scripts/check-command-heartbeats.py, which lists the
@@ -46,7 +46,7 @@
 #   the pull request changed: it decides by the hashes of the sources and of
 #   what they import, not by file times. Its later runs (a rerun, the next
 #   push) restore its own, and rebuild only what changed since: a pull request
-#   that adds a rule pays the rebuild (TODO) once, not on every push.
+#   that adds a rule pays the rebuild (around an hour) once, not on every push.
 # - A change to the lakefiles' weakLeanArgs starts from scratch instead: Lake
 #   does not record them, so the keys start with their hash
 #   (.github/actions/cpc-proofs-setup), and no build made with other ones is
@@ -69,7 +69,7 @@
 # the repository: GitHub's permissions of a job are fixed, not decided as the
 # run goes, and a pull request's jobs get no more than read. It restores the
 # build that job saved (or found complete), checks it again, adds CpcMini's
-# proof (CpcMini.Proofs.Checker, TODO), packs it and publishes it, and
+# proof (CpcMini.Proofs.Checker, minutes), packs it and publishes it, and
 # deletes the build releases no longer kept. About 2 GB a
 # commit; the most recent ten and those of the last 30 days are kept, and
 # any marked pinned.
@@ -518,7 +518,7 @@ jobs:
 
       # CpcMini's proof too, which the projects that import the proof use as
       # well, and which the build above leaves out (the `cpcmini` group of
-      # ci.yml builds it, in a cache of its own): TODO, on top of
+      # ci.yml builds it, in a cache of its own): a few minutes, on top of
       # Mathlib and what the CPC proof built.
       - name: Build CpcMini's proof
         run: lake -d verification build CpcMini.Proofs.Checker

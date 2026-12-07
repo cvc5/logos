@@ -47,7 +47,8 @@ Lean's bundled Clang cannot run against the host's glibc. The header of
 `scripts/lean-toolchain-env.sh` describes that fallback and what to do when it
 is not enough.
 
-The first build takes TODO. A second executable,
+The first build takes about six minutes on four cores (a GitHub runner,
+2026-12-06). A second executable,
 `logos-native`, reads an internal input format; see
 [docs/lean-native-proofs.md](docs/lean-native-proofs.md).
 
@@ -223,15 +224,15 @@ or, in one go, with the rest of the verification library:
 scripts/build-all-cpc-rules.sh --with-checker
 ```
 
-**Be warned that this takes TODO.** The script builds every rule in one Lake
-invocation, which runs a Lean process a core; `--jobs N` runs N at most. The
-script is resumable: Lake caches completed targets, so an interrupted run picks
-up where it left off, and `--budget MINUTES` stops it on purpose. A failed rule
-does not stop the build; its errors are printed and the script exits 1 at the
-end. `--check` says whether everything is built, without building anything. To
-work on a single rule, build
-just that one with `scripts/build.sh Cpc.Proofs.Rules.<Rule>`. The build script
-routes proof targets to the verification project; the direct equivalent is
+**Be warned that this takes around an hour.** The script builds every rule in
+one Lake invocation, which runs a Lean process a core; `--jobs N` runs N at
+most. The script is resumable: Lake caches completed targets, so an interrupted
+run picks up where it left off, and `--budget MINUTES` stops it on purpose. A
+failed rule does not stop the build; its errors are printed and the script
+exits 1 at the end. `--check` says whether everything is built, without
+building anything. To work on a single rule, build just that one with
+`scripts/build.sh Cpc.Proofs.Rules.<Rule>`. The build script routes proof
+targets to the verification project; the direct equivalent is
 `lake -d verification build Cpc.Proofs.Rules.<Rule>`.
 
 To typecheck `Cpc.Proofs.Checker` and `Cpc.ApiCorrect` without building the
@@ -244,22 +245,22 @@ main (the `cpc-proofs` jobs of `.github/workflows/ci.yml`,
 `scripts/run-ci.sh cpc-proofs`):
 
 - Every rule, `Cpc.Proofs.Checker`, `Cpc.ApiCorrect` and the rest of the
-  `CpcVerification` library are built. From scratch this is TODO of Lean, TODO
-  in one job, so it is split: a base job builds what the rules
-  share, six jobs build the rules side by side (they do not import each other),
-  and a final job gathers their builds and builds the checker
-  (`scripts/cpc-proofs-plan.py` makes the split). When little is left to
-  build, the base job does it all.
+  `CpcVerification` library are built. From scratch this would take about 80
+  minutes in one job, so it is split: a base job builds what the rules share,
+  six jobs build the rules side by side (they do not import each other), and a
+  final job gathers their builds and builds the checker
+  (`scripts/cpc-proofs-plan.py` makes the split). That takes 53 minutes cold
+  (2026-12-06). When little is left to build, the base job does it all.
 - A failed batch does not stop the others. What every job built is saved, and
   re-running the failed jobs resumes from it.
 - A pull request's first run starts from main's cached build, and Lake rebuilds
-  only what changed. One that changes proofs only takes TODO. One that adds
+  only what changed. One that changes proofs only takes minutes. One that adds
   a rule or changes a definition many proofs share rebuilds most of the proof,
-  and takes TODO: every proof imports the generated `Cpc/Logos.lean`, which
-  lists the rules. Its later pushes start from its own last build, and rebuild
-  only what changed since. One that changes the lakefiles' `weakLeanArgs`
-  starts from scratch: Lake does not record them, so it would otherwise keep
-  what was built with the old ones.
+  and takes around an hour: every proof imports the generated
+  `Cpc/Logos.lean`, which lists the rules. Its later pushes start from its own
+  last build, and rebuild only what changed since. One that changes the
+  lakefiles' `weakLeanArgs` starts from scratch: Lake does not record them, so
+  it would otherwise keep what was built with the old ones.
 - Drafts get the quick checks only; the full proof is built when the pull
   request is marked ready for review, and on every push after that.
 - The repository's cache is limited to 10 GB. Only main saves the dependencies;
@@ -324,9 +325,9 @@ To run the same checks as CI locally, use:
 bash scripts/run-ci.sh
 ```
 
-This includes the full proof build (the `cpc-proofs` group), which takes TODO
-from scratch; set `CPC_PROOFS_JOBS=N` for N Lean processes at a time at most,
-or run the groups you need, e.g. `bash scripts/run-ci.sh regressions`.
+This includes the full proof build (the `cpc-proofs` group), which takes around
+an hour from scratch; set `CPC_PROOFS_JOBS=N` for N Lean processes at a time at
+most, or run the groups you need, e.g. `bash scripts/run-ci.sh regressions`.
 
 One of them, the `regeneration` group, recompiles the calculus and is skipped
 until `install/get-eo-compiler.sh` has been run once. See
