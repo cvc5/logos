@@ -40,14 +40,16 @@ soundness theorem is easy to state and to trust, not so that it runs fast, and
 it is significantly slower than performant proof checkers for SMT.
 
 To check proofs quickly with a verified checker, use one of these, which check
-the same CPC proofs, give the same `correct` / `incorrect` / `incomplete`
-verdicts, and are verified against Logos's definitions:
+the same CPC proofs, are verified to answer `correct` only when Logos's
+soundness theorem applies, and are tested to agree with Logos's verdicts:
 
 - [Kairos](https://github.com/ajreynol/kairos), a fast CPC checker in Lean,
   generated from CPC and proven in Lean to accept only proofs that Logos
   accepts, so Logos's soundness theorem carries over to it.
 - [Pathos](https://github.com/daniel-larraz/pathos), a fast CPC checker in
-  Rust, compiled from CPC and verified against Logos's definitions.
+  Rust, compiled from CPC and proven to answer `correct` only for assumptions
+  that are unsatisfiable under Logos's semantics. Its front end is tested
+  against Logos, not verified.
 
 ## Installing Logos
 
@@ -201,8 +203,10 @@ ignored).
 smaller class of models than SMT-LIB does in one way that matters: arrays are
 almost-constant maps. That takes quantifiers to reach — on quantifier-free input
 the two agree. The semantics also extends SMT-LIB with sorts and operators the
-standard does not define, such as sets and sequences, and some features,
-higher-order input among them, are not supported.
+standard does not define, such as sets and sequences. Higher-order input other
+than `lambda` is accepted, but function equality is intensional, so on such
+input `correct` is relative to this semantics rather than to SMT-LIB 2.7; and
+some input, `lambda` among it, is refused.
 [docs/smt-lib-conformance.md](docs/smt-lib-conformance.md) has the details.
 
 The proof of the core checker is agnostic to the proof rules being used, i.e.

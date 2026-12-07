@@ -2,16 +2,22 @@
 
 Logos's soundness theorem is stated against `Cpc/SmtModel.lean`, a formalization
 of SMT-LIB semantics written independently of the checker. It differs from
-SMT-LIB in four ways:
+SMT-LIB in five ways:
 
 - **Narrowings.** The semantics admits fewer models than SMT-LIB does for arrays,
-  and caps uninterpreted sorts at the size of the reals. These change what
-  `correct` claims.
+  caps uninterpreted sorts at the size of the reals, and lets a `RegLan`
+  variable range over the regular languages only. These change what `correct`
+  claims.
 - **Extensions.** Sets and sequences are not in SMT-LIB at all, and neither are
   the auxiliary operators the semantics adds. Conformance is not defined for
   them.
-- **Unsupported features.** Some SMT-LIB input is not supported, most notably
-  higher-order input. See [Not supported](#not-supported).
+- **Higher-order input.** Comparing functions, quantifying over function sorts
+  and partial application are accepted, but function equality is intensional,
+  so on such input `correct` is relative to this semantics, not to SMT-LIB 2.7.
+  See [Higher-order input](#higher-order-input).
+- **Refusals.** Some input is refused rather than interpreted: `lambda`, sorts
+  with function or `RegLan` arguments or elements, and parametric datatypes
+  needing infinitely many instances. See [Refused input](#refused-input).
 - **Lenient typing.** A few terms SMT-LIB rejects as ill-sorted are given a
   meaning here. No term SMT-LIB accepts changes meaning.
 
@@ -46,6 +52,7 @@ through, and proofs using it would be accepted.
 | narrowing | this semantics | SMT-LIB | where it bites |
 | --- | --- | --- | --- |
 | arrays are almost constant | a default plus finitely many overrides | the full function space | quantifiers over arrays or indices |
+| `RegLan` is the regular languages | regular expressions, compared by language | every set of strings | quantifiers over `RegLan` |
 
 ## Arrays are almost-constant maps
 
@@ -91,6 +98,15 @@ a surjection from a sort onto `(Array Real Bool)` needs a larger sort in SMT-LIB
 and fails here anyway because that array sort has only the almost-constant maps.
 This is a hand argument and has not been machine-checked.
 
+## Quantifying over `RegLan`
+
+A variable of sort `RegLan` ranges over the values `SmtValue.RegLan`, which are
+regular expressions, compared by the language they denote
+(`__smtx_re_canonical`, in `Cpc/SmtModel.lean`). So quantification over
+`RegLan` is accepted, and ranges over the regular languages only, where SMT-LIB
+interprets `RegLan` as every set of strings. No SMT-LIB logic quantifies over
+`RegLan`, so this is outside the standard's logics either way.
+
 ## Extensions: what the standard does not define
 
 Sets and sequences are cvc5 extensions rather than SMT-LIB theories, and the
@@ -107,22 +123,40 @@ the available set operators preserve; and out-of-bounds `seq.nth` is
 underspecified through a model-dependent function, `@oob_seq_nth`, in the same
 way SMT-LIB underspecifies partial standard operators.
 
-## Not supported
+## Higher-order input
 
-Logos is meant for first-order SMT-LIB input. The following are not supported:
+Logos is meant for first-order SMT-LIB input, but it does not refuse
+higher-order input other than `lambda`. Comparing functions, as in `(= f g)`,
+quantifying over function sorts and partial application, as in `(= (f 1) g)`,
+all translate and get a verdict. A function value is an identifier whose
+behaviour the model supplies (`SmtValue.Fun`, in `Cpc/SmtModelDefs.lean`), and
+`=` on function values compares identifiers, so equality on functions is
+intensional, where SMT-LIB 2.7's is extensional. On such input `correct` is a
+statement about this semantics and not about SMT-LIB 2.7. In particular, the
+extensionality formula
 
-- **Higher-order input**: comparing functions, quantifying over function sorts,
-  partial application, and `lambda`.
-- **Sorts with function or `RegLan` arguments or elements**, and quantification
-  over `RegLan`.
+```smt2
+(forall ((f (-> Bool Bool)) (g (-> Bool Bool)))
+  (=> (forall ((x Bool)) (= (f x) (g x))) (= f g)))
+```
+
+is valid in SMT-LIB 2.7 and false under every model here, so a proof of its
+negation is `correct`. First-order input only ever applies a function, so
+evaluation sees only its behaviour and the two semantics agree.
+
+## Refused input
+
+- **`lambda`**, CPC's proof-level binder, has no translation, applied or not.
+- **Sorts with function or `RegLan` arguments or elements**: a function sort
+  whose argument is a function or `RegLan`, and arrays, sequences, sets and
+  datatype fields whose element is one (`__smtx_type_wf`, in
+  `Cpc/SmtModel.lean`).
 - **Parametric datatypes needing infinitely many instances**, such as
   `(declare-datatype N (par (X) ((nil) (cons (hd X) (tl (N (Option X)))))))`.
 
-The last is refused by the parser, and the run exits 1 without a verdict.
-A proof whose assumptions contain a `lambda` or a term of a refused sort is
-reported `incomplete`. Function-sorted terms otherwise translate, but function
-equality is intensional, so on higher-order input `correct` is a statement about
-this semantics and not about SMT-LIB 2.7.
+The last is refused by the parser, and the run exits 1 without a verdict. A
+proof whose assumptions contain a `lambda` or a term of a refused sort is
+reported `incomplete`. Refusals cost coverage and nothing else.
 
 ## Lenient typing
 

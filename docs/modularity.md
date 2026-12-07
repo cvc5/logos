@@ -56,7 +56,8 @@ essentially as-is.
 
 | layer | files | Cpc | CpcMini | reusable? |
 | --- | --- | ---: | ---: | --- |
-| checker | `Proofs/{Checker,CheckerState,CheckerCore}.lean`, `Proofs/Invariants/Stability.lean`, `Proofs/RuleSupport/Contract.lean`, `Proofs/Assumptions.lean` | 4K | 4K | yes |
+| checker | `Proofs/{Checker,CheckerState,CheckerCore}.lean`, `Proofs/Invariants/Stability.lean`, `Proofs/RuleSupport/Contract.lean` | 4K | 4K | yes |
+| translation checks | `TranslationChecks.lean` (`Proofs/Assumptions.lean` only re-exports it) | <1K | <1K | CpcMini's, which is generic; Cpc's reads the generated `__eo_translatable_cmd` |
 | common | `Proofs/{ModelEval,Common,CommonBoolOps,TermCompat}.lean` | 1K | 1K | mostly |
 | translation | `Proofs/Translation*` | 33K | 5K | no — signature-specific |
 | type preservation | `Proofs/TypePreservation*` | 18K | 6K | no — signature-specific |
@@ -198,11 +199,17 @@ optimization" shape a shared SMT-LIB model would want.
 
 ### 4. `cmdTranslationOk`
 
-`TranslationChecks.lean`. CpcMini's version is generic and names no rule: every
-argument of a step must have a translation. Cpc's reads the generated
-`__eo_translatable_cmd` of `CmdTranslation.lean`, which `ethos-eoc` compiles
-from what each rule asks of its arguments; see the first item of
-[What is left to do](#what-is-left-to-do), which is done.
+`TranslationChecks.lean`, which is hand-written rather than emitted by
+`ethos-eoc`. CpcMini's version is generic and names no rule: every argument of a
+step must have a translation. Cpc's reads the generated `__eo_translatable_cmd`
+of `CmdTranslation.lean`, which `ethos-eoc` compiles from what each rule asks of
+its arguments. Those are inferred from the rule's argument types (`list`,
+`type`, `term`), or declared with `define-rule <rule> :args (<kind> ...)` in
+`install/defs/Cpc.eos` where no type says it, and compiled into
+`__eo_translatable_rule_args`; `Cpc/TranslationChecks.lean` only reads those
+checks as propositions. The kinds cannot be inferred from the signature: the
+kind is discovered while proving the rule, so a rule proof that needs a stronger
+one adds it there.
 
 ### 5. Optionally, an extra invariant
 
@@ -233,17 +240,8 @@ and share the SMT-LIB half properly, since `SmtModel.lean` is a formalization of
 
 The rest, roughly in order of value:
 
-- **Done: `cmdTranslationOk` is generated.** What each rule asks of its arguments is
-  inferred by `ethos-eoc` from the rule's argument types (`list`, `type`,
-  `term`), or declared with `define-rule <rule> :args (<kind> ...)` in
-  `install/defs/Cpc.eos` where no type says it, and `ethos-eoc` compiles it into
-  `__eo_translatable_rule_args` of `Cpc/CmdTranslation.lean`;
-  `Cpc/TranslationChecks.lean` only reads those checks as propositions. The
-  kinds cannot be inferred from the signature: the kind is discovered while
-  proving the rule, so a rule proof that needs a stronger one adds it there.
 - **Seed the checker layer rather than maintaining it per package.**
-  `Checker.lean`, `CheckerState.lean`, `RuleSupport/Contract.lean` and
-  `Assumptions.lean` want the install-once, preserve-if-present treatment that
+  `Checker.lean`, `CheckerState.lean` and `RuleSupport/Contract.lean` want the install-once, preserve-if-present treatment that
   `Proofs/Rules/*.lean` already gets from `install/install-sig.sh`. Today they
   are hand-maintained in each package, and they drifted badly before being
   unforked.
