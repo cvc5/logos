@@ -88,11 +88,11 @@ threshold to 5000, so that the profiler's group reads:
 ```bash
 export LEAN_NUM_THREADS=1
 mkdir -p scratch/perfopt/logs
-python3 perfopt/memcap.py 10 scratch/perfopt/logs/full-build-mem.log -- \
+python3 scripts/perfopt/memcap.py 10 scratch/perfopt/logs/full-build-mem.log -- \
   scripts/build-all-cpc-rules.sh --clean --with-checker \
   > scratch/perfopt/logs/full-build.log 2>&1
-python3 perfopt/slow_units.py scratch/perfopt/logs/full-build.log            # commands of 10 s or more
-python3 perfopt/slow_units.py --modules scratch/perfopt/logs/full-build.log  # module times
+python3 scripts/perfopt/slow_units.py scratch/perfopt/logs/full-build.log            # commands of 10 s or more
+python3 scripts/perfopt/slow_units.py --modules scratch/perfopt/logs/full-build.log  # module times
 ```
 
 - **Duration:** a full build takes about 1.7 h (see `remaining.md`).
@@ -112,7 +112,7 @@ In dependency order, for each slow command:
    - It holds the slow branch as a theorem, then your version of it.
 
    ```bash
-   python3 perfopt/time_file.py scratch/perfopt/T.lean
+   python3 scripts/perfopt/time_file.py scratch/perfopt/T.lean
    ```
 
    The tool builds the file's imports, then elaborates the file with the profiler on. It prints
@@ -129,20 +129,20 @@ In dependency order, for each slow command:
 4. **Build the module and read its times:**
 
    ```bash
-   python3 perfopt/memcap.py 10 scratch/perfopt/logs/X-mem.log -- \
+   python3 scripts/perfopt/memcap.py 10 scratch/perfopt/logs/X-mem.log -- \
      lake -d verification build Cpc.Proofs.X > scratch/perfopt/logs/X.log 2>&1
-   python3 perfopt/slow_units.py --min 5 scratch/perfopt/logs/X.log
+   python3 scripts/perfopt/slow_units.py --min 5 scratch/perfopt/logs/X.log
    ```
 
 ## 4. Check the whole proof
 
 ```bash
-python3 perfopt/memcap.py 10 scratch/perfopt/logs/final-build-mem.log -- \
+python3 scripts/perfopt/memcap.py 10 scratch/perfopt/logs/final-build-mem.log -- \
   scripts/build-all-cpc-rules.sh --with-checker -j1 \
   > scratch/perfopt/logs/final-build.log 2>&1
 scripts/build-all-cpc-rules.sh --with-checker --check
-python3 perfopt/ondemand.py
-python3 perfopt/slow_units.py --modules --before scratch/perfopt/logs/full-build.log scratch/perfopt/logs/*.log
+python3 scripts/perfopt/ondemand.py
+python3 scripts/perfopt/slow_units.py --modules --before scratch/perfopt/logs/full-build.log scratch/perfopt/logs/*.log
 ```
 
 - **The checks:**

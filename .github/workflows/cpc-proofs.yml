@@ -157,14 +157,19 @@ jobs:
             ${{ steps.setup.outputs.build-prefix }}
             ${{ steps.setup.outputs.weak-args-prefix }}
 
+      # And checked: Lake replays what each module of the restored build
+      # logged, so a command that used too many heartbeats when an earlier run
+      # built it (which saved the build all the same) fails this job too.
       - name: Is the proof built already?
         id: warm
         run: |
-          if bash scripts/build-all-cpc-rules.sh --with-checker --check; then
-            echo "built=true" >> "${GITHUB_OUTPUT}"
-          else
-            echo "built=false" >> "${GITHUB_OUTPUT}"
-          fi
+          rc=0
+          bash scripts/build-all-cpc-rules.sh --with-checker --check --check-command-heartbeats || rc=$?
+          case "${rc}" in
+            0) echo "built=true" >> "${GITHUB_OUTPUT}" ;;
+            1) echo "built=false" >> "${GITHUB_OUTPUT}" ;;
+            *) exit "${rc}" ;;
+          esac
 
       - name: Plan the batches
         if: steps.warm.outputs.built != 'true'

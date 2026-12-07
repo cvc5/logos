@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run a command under a memory cap.
 
-  python3 perfopt/memcap.py CAP_GB LOG -- COMMAND [ARG ...]
+  python3 scripts/perfopt/memcap.py CAP_GB LOG -- COMMAND [ARG ...]
 
 COMMAND runs in a session of its own, so that every process it starts (Lake, its Lean processes)
 is in that session. Twice a second the PSS of all of them is summed. PSS counts a page shared by n

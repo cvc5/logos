@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Slow commands and module build times, from Lake build logs made with the profiling flags.
 
-  python3 perfopt/slow_units.py [--min S] LOG ...            commands of S seconds or more
+  python3 scripts/perfopt/slow_units.py [--min S] LOG ...            commands of S seconds or more
                                                              (default 10), slowest first
-  python3 perfopt/slow_units.py --modules [--top N] LOG ...  module build times, slowest first
+  python3 scripts/perfopt/slow_units.py --modules [--top N] LOG ...  module build times, slowest first
   ... --before LOG [--before LOG ...] LOG ...                compare with earlier builds
 
 The logs are read in order of modification time. A module's latest build wins: the commands it

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Time a Lean file of the proofs, command by command, and stop a command that runs too long.
 
-  python3 perfopt/time_file.py FILE [--cut S] [--threshold MS] [--cap GB] [--tree]
+  python3 scripts/perfopt/time_file.py FILE [--cut S] [--threshold MS] [--cap GB] [--tree]
 
 FILE is a test file, for example under scratch/perfopt/. Its imports are modules of the
 verification workspace.
@@ -38,9 +38,9 @@ import threading
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 TMP = ROOT / 'scratch' / 'perfopt' / 'time_file'
-MEMCAP = ROOT / 'perfopt' / 'memcap.py'
+MEMCAP = Path(__file__).resolve().parent / 'memcap.py'
 LOAD = 20
 IMPORT = re.compile(r'^\s*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?([\w.]+)')
 HEAD = re.compile(r'^\[Elab\.command\] \[([0-9.]+)\] (?:\S+ )?(.*)', re.S)

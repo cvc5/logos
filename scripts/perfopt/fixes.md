@@ -84,7 +84,7 @@ already said it.
     `import all` then fails with "environment already contains". `Cpc/Proofs/RuleLemmas.lean`
     imports every rule, so it fails first.
   - **The rule:** only one module makes each such lemma. The others use structural recursion, or a
-    private helper with the same cases. `perfopt/ondemand.py` lists the violations.
+    private helper with the same cases. `scripts/perfopt/ondemand.py` lists the violations.
   - **The names:** `fun_induction f` makes `f.induct_unfolding`, not `f.induct`, and `fun_cases f`
     makes `f.fun_cases_unfolding`. So `induction … using f.induct` makes its own lemma even when
     an imported module uses `fun_induction f`.

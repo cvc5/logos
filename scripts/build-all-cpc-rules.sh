@@ -35,12 +35,16 @@ Options:
                        is 3 unless everything got built. What Lake finished is
                        kept, so a later run continues.
   --check              Build nothing: exit 0 if every target is built and up
-                       to date, 1 if not.
+                       to date, 1 if not. With --check-command-heartbeats, it
+                       also checks their build, and exits 4 if a command used
+                       too many heartbeats.
   --check-command-heartbeats
                        After the build, exit 1 if a Lean command used more
                        heartbeats than scripts/check-command-heartbeats.py
-                       allows (2*10^9, except the commands it lists). CI
-                       builds this way.
+                       allows (2*10^9, except the commands it lists). Lake
+                       replays what it logged for a module built earlier, so a
+                       build restored from a cache is checked too. CI builds
+                       this way.
   --log FILE           Progress, one line per Lake invocation, and the output
                        of each failed invocation beside it as FILE.<step>.fail
                        (default: .lake/build-all-cpc-rules.log).
@@ -51,7 +55,7 @@ Options:
 
 Exit status: 0 when everything is built, 1 when a step failed (or, with
 --check-command-heartbeats, a command used too many), 2 for a usage error, 3 when
-the budget ran out first.
+the budget ran out first. With --check: 0, 1 or 4, as above.
 
 Examples:
   scripts/build-all-cpc-rules.sh
@@ -202,23 +206,42 @@ else
   targets=("${modules[@]}")
 fi
 
+# With --check-command-heartbeats, the output of every Lake invocation, which
+# check-command-heartbeats.py reads once they are over.
+build_output="${log}.output"
+
 # Whether every target is built and up to date, without building anything.
 # Lake decides by the hashes of the sources and of what they import, not by
-# file times, so a build restored from a cache counts if it matches.
+# file times, so a build restored from a cache counts if it matches. Lake's
+# output goes to $1 (default: nowhere).
 all_built() {
-  lake -d verification build --no-build "${targets[@]}" >/dev/null 2>&1
+  lake -d verification build --no-build "${targets[@]}" > "${1:-/dev/null}" 2>&1
 }
 
 if [ "${check}" = true ]; then
-  if all_built; then
-    echo "Built and up to date: ${what}."
-    exit 0
+  replayed=/dev/null
+  if [ "${check_heartbeats}" = true ]; then
+    mkdir -p "$(dirname "${build_output}")"
+    replayed="${build_output}"
   fi
-  echo "Not built, or not up to date: ${what}."
-  exit 1
+  if ! all_built "${replayed}"; then
+    echo "Not built, or not up to date: ${what}."
+    exit 1
+  fi
+  echo "Built and up to date: ${what}."
+  # Lake replays what each module logged when it was built, profiler lines
+  # included, so a build restored from a cache is checked like a new one.
+  if [ "${check_heartbeats}" = true ] &&
+    ! python3 "${script_dir}/check-command-heartbeats.py" "${build_output}"; then
+    exit 4
+  fi
+  exit 0
 fi
 
-if [ "${dry_run}" != true ] && [ "${do_clean}" != true ] && all_built; then
+# With --check-command-heartbeats, Lake runs even then: it replays what each
+# module logged, which the check reads.
+if [ "${dry_run}" != true ] && [ "${do_clean}" != true ] &&
+  [ "${check_heartbeats}" != true ] && all_built; then
   echo "Built and up to date already: ${what}."
   exit 0
 fi
@@ -352,10 +375,6 @@ print_errors() {
   }
   ' "$1"
 }
-
-# With --check-command-heartbeats, the output of every step, which
-# check-command-heartbeats.py reads once the build is over.
-build_output="${log}.output"
 
 if [ "${dry_run}" != true ]; then
   mkdir -p "$(dirname "${log}")"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """On-demand induction lemmas made in more than one module.
 
-  python3 perfopt/ondemand.py [--root DIR]
+  python3 scripts/perfopt/ondemand.py [--root DIR]
 
 With the profiling flags on, two modules that each make the same on-demand lemma (`f.induct`,
 `f.fun_cases`, …) both keep a copy, and a module that imports both fails with "environment
@@ -60,7 +60,7 @@ def header(text):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--root', type=Path, default=Path(__file__).resolve().parent.parent)
+    ap.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[2])
     root = ap.parse_args().root.resolve()
 
     imports, uses = {}, {}
