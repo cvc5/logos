@@ -446,6 +446,12 @@ structure Config (T R C CL : Type) where
   declaration winning, as it did when a name denoted only one thing.
   -/
   wellTyped : T → Bool := fun _ => true
+  /--
+  Whether a term may be the type of a symbol that `declare-const` or
+  `declare-fun` declares, i.e. whether it is a sort (its own type is the sort
+  of sorts), as Ethos requires.  The default accepts every term.
+  -/
+  isSort : T → Bool := fun _ => true
   /-- The `n`-th uninterpreted sort. -/
   mkUSort : Nat → T
   /-- A parser-local sort constructor, identified by its sort ID and arity. -/
@@ -705,7 +711,8 @@ def bindLocal (name : String) (t : T) : ParserM T Unit :=
       locals := s.locals.insert name }
 
 /--
-Parse a name that a declaration, a datatype, a `define` or a binder introduces.
+Parse a name that a declaration, a datatype, a `define`, a binder or a proof
+command (`assume`, `assume-push`, `step`, `step-pop`) introduces.
 As in Ethos it has to be a symbol: a literal, a keyword or a string literal is
 refused.  A bound name is looked up before a literal is (`parseTermCore`), so
 declaring `5` or `#b1` would otherwise silently change what that literal means.
@@ -1457,15 +1464,25 @@ structure StepAnnots where
   premises : List Sexp := []
   args : List Sexp := []
 
-def parseAnnots (ctx : Sexp) : List Sexp → ParserM T StepAnnots :=
-  go {}
-where
-  go (acc : StepAnnots) : List Sexp → ParserM T StepAnnots
-    | [] => return acc
-    | .atom ":rule" :: v :: rest => do go { acc with rule := some (← parseName v) } rest
-    | .atom ":premises" :: .expr ps :: rest => go { acc with premises := ps } rest
-    | .atom ":args" :: .expr as :: rest => go { acc with args := as } rest
-    | k :: _ => throw s!"Error: unexpected annotation {k} in {ctx}"
+/--
+As in Ethos, `:rule` comes first and is required, then `:premises` and `:args`,
+each optional, in that order and at most once.
+-/
+def parseAnnots (ctx : Sexp) : List Sexp → ParserM T StepAnnots
+  | .atom ":rule" :: v :: rest => do
+    let rule ← parseName v
+    let (premises, rest) := match rest with
+      | .atom ":premises" :: .expr ps :: rest => (ps, rest)
+      | rest => ([], rest)
+    let (args, rest) := match rest with
+      | .atom ":args" :: .expr as :: rest => (as, rest)
+      | rest => ([], rest)
+    match rest with
+    | [] => return { rule := some rule, premises, args }
+    | k :: _ => throw s!"Error: unexpected annotation {k} in {ctx}, expected \
+                         :rule, then optionally :premises, then optionally :args"
+  | [] => throw s!"Error: missing :rule in {ctx}"
+  | k :: _ => throw s!"Error: unexpected annotation {k} in {ctx}, expected :rule"
 
 /--
 Split the conclusion of a step, if one is present, from its annotations: what
@@ -1512,11 +1529,16 @@ where
       | some c, none => do let _ ← parseTerm cfg c; pure []
       | none, _ => pure []
     return (rule, args, premises, check)
-  /-- Refuse a declared sort that applies a parametric sort to the wrong number of arguments. -/
+  /--
+  Refuse a declared type that is not a sort, or that applies a parametric sort
+  to the wrong number of arguments.
+  -/
   checkSort (ty : Sexp) (t : T) : ParserM T T := do
     if let some d := cfg.datatypes then
       if d.isGeneric t then
         throw s!"Error: {ty} applies a parametric sort to the wrong number of arguments"
+    unless cfg.isType t || cfg.isSort t do
+      throw s!"Error: expected a type, got {ty}"
     return t
   go : Sexp → ParserM T (Command T C)
     | .expr [.atom "declare-const", name, ty] => do
@@ -1559,22 +1581,22 @@ where
       -- The input problem is not checked against, so references are ignored.
       return .decl
     | .expr [.atom "assume", name, t] => do
-      let name ← parseName name
+      let name ← parseSymbol name
       let t ← parseTerm cfg t
       registerStep name
       return .assumption t
     | .expr [.atom "assume-push", name, t] => do
-      let name ← parseName name
+      let name ← parseSymbol name
       let t ← parseTerm cfg t
       registerAssumePush name
       return .cmds [cfg.mkAssumePush t]
     | .expr (.atom "step" :: name :: rest) => do
-      let name ← parseName name
+      let name ← parseSymbol name
       let (rule, args, premises, check) ← annots rest
       registerStep name
       return .cmds (cfg.mkStep rule args premises :: check)
     | .expr (.atom "step-pop" :: name :: rest) => do
-      let name ← parseName name
+      let name ← parseSymbol name
       let (rule, args, premises, check) ← annots rest
       registerStepPop name
       return .cmds (cfg.mkStepPop rule args premises :: check)

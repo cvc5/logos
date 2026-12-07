@@ -695,4 +695,45 @@ private def letsMatch (reference proof : String) : Bool :=
   assumptions (quantPrelude ++
     "(assume @p0 (forall (@list (@var \"re.allchar\" Int)) (P (@var \"re.allchar\" Int) 0)))")
 
+/-!
+## Names, declared types and step annotations, as Ethos reads them
+
+These inputs are found by anoieu's fuzzer, where logos accepted what Ethos refuses.
+-/
+
+private def parses (input : String) : Bool :=
+  match Eo.parseProof input with
+  | .ok _ => true
+  | .error _ => false
+
+private def contra (step : String) : String :=
+  "(assume @a true) (assume @b (not true)) " ++ step
+
+-- An assume or step is named by a symbol, not a literal.
+#guard parses (contra "(step @s false :rule contra :premises (@a @b))")
+#guard !parses "(assume 7 true)"
+#guard !parses "(assume \"a\" true)"
+#guard !parses "(assume-push #b1 true)"
+#guard !parses (contra "(step 7 false :rule contra :premises (@a @b))")
+#guard !parses (contra "(step-pop 7 false :rule contra :premises (@a @b))")
+-- The type of a declared symbol is a sort.
+#guard parses "(declare-sort U 0) (declare-const u U) (declare-const f (-> Int U))
+  (declare-fun g (Int U) Bool) (declare-const a (Array Int U))"
+#guard !parses "(declare-const c and)"
+#guard !parses "(declare-const c 1)"
+#guard !parses "(declare-const c (and true true))"
+#guard !parses "(declare-fun h (and) Bool)"
+#guard !parses "(declare-fun h (Int) true)"
+-- `:rule`, then optionally `:premises`, then optionally `:args`, each once.
+#guard parses (contra "(step @s :rule contra :premises (@a @b))")
+#guard parses "(step @s :rule refl :args (1))"
+#guard parses "(step @s :rule refl :premises () :args (1))"
+#guard !parses (contra "(step @s false :premises (@a @b) :rule contra)")
+#guard !parses "(step @s :args (1) :rule refl)"
+#guard !parses "(step @s :rule refl :args (1) :premises ())"
+#guard !parses (contra "(step @s false :rule contra :premises (@a @b) :premises (@a @b))")
+#guard !parses "(step @s :rule refl :args (1) :args (1))"
+#guard !parses "(step @s :rule refl :rule refl :args (1))"
+#guard !parses "(step @s false)"
+
 end Cpc.Parser.Tests

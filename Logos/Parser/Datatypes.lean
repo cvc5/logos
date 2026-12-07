@@ -576,6 +576,7 @@ private def elaborationConfig (repr : DatatypeTerms T) (cfg : Config T R C CL) (
   isType := fun t => cfg.isType (resolved repr t)
   mkType := ⟨cfg.mkType, [], none⟩
   wellTyped := fun t => (if t.generics.isEmpty then typeOfE repr t else repr.typeOf repr.stuck) != repr.stuck
+  isSort := fun t => cfg.isType (repr.typeOf (resolved repr t))
   mkUSort := fun i => ⟨cfg.mkUSort i, [], none⟩
   mkSortConstructor := some fun i arity =>
     let head := cfg.mkUSort i
