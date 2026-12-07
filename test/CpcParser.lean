@@ -675,5 +675,24 @@ private def letsMatch (reference proof : String) : Bool :=
   (assume r (forall ((x Int)) (eo::define ((y (P x))) y)))" "").isNone
 -- Without a reference, as before.
 #guard (assumptions "(declare-const p Bool) (assume a (let ((y p)) y))").isNone
+-- A reference's `|let|` is the proof's `|let|` and `let`, as in Ethos.
+#guard letsMatch "(declare-const |let| Bool) (assume r |let|)" "(assume a |let|)"
+#guard letsMatch "(declare-const |let| Bool) (assume r |let|)" "(assume a let)"
+#guard letsMatch "(declare-fun |let| (Bool) Bool) (declare-const p Bool) (assume r (|let| p))"
+  "(assume a (let p))"
+-- A `let` name hides a macro of that name, as in Ethos, which opens a scope.
+#guard letsMatch "(declare-fun g (Bool Bool) Bool) (declare-const p Bool)
+  (assume r (let ((@var g)) (@var p p)))" "(assume a (g p p))"
+#guard letsMatch "(declare-fun g (Bool) Bool) (declare-const p Bool)
+  (assume r (let ((@var g)) (@var p)))" "(assume a (g p))"
+-- It hides an operator of that name too, even when its value is ill typed.
+#guard letsMatch "(declare-fun h (RegLan) Bool) (assume r (h re.allchar))"
+  "(assume a (h re.allchar))"
+#guard !letsMatch "(declare-fun f (Bool Bool) Bool) (declare-fun h (RegLan) Bool)
+  (assume r (let ((re.allchar (f 1))) (h re.allchar)))" "(assume a (h re.allchar))"
+-- So does a bound variable: `re.allchar` is the variable, whatever its type.
+#guard assumptions (quantPrelude ++ "(assume @p0 (forall ((re.allchar Int)) (P re.allchar 0)))") ==
+  assumptions (quantPrelude ++
+    "(assume @p0 (forall (@list (@var \"re.allchar\" Int)) (P (@var \"re.allchar\" Int) 0)))")
 
 end Cpc.Parser.Tests

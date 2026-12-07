@@ -12,6 +12,7 @@ including its datatype representation and predefined macros.
 -/
 
 public import Std.Data.HashMap
+public import Std.Data.HashSet
 public import Logos.Sexp
 import all Logos.Sexp
 
@@ -503,6 +504,13 @@ structure State (T : Type) where
   /-- Macros introduced by a `define` with parameters, by name. -/
   macros : Std.HashMap String Macro := {}
   /--
+  The names bound in the current scope by a binder, a `let` or a macro
+  parameter (`bindLocal`).  Such a name opens a scope, as in Ethos, so it denotes
+  its bound term and nothing else: an operator or a macro of the same name is
+  hidden until the scope ends, whether or not the bound term is well typed.
+  -/
+  locals : Std.HashSet String := {}
+  /--
   The scope each macro was defined in, by its `Macro.id`: the symbols and the
   macros then visible.  Its body is read in that scope, as SMT-LIB's `define-fun`
   and Ethos read it, and not in the scope of the use site.  The key is the
@@ -553,20 +561,18 @@ def State.initial (ops : List (OpDecl T)) (macros : List (String × Macro)) : St
   { State.ofOps ops with macros, macroScopes := scopes, macroCount := count }
 
 /--
-The words Ethos's lexer reads as syntax in a proof rather than as symbols.  A
-quoted symbol spelling one of them keeps its bars (`canonicalAtom`), so `|Bool|`
-is a symbol of its own and not the sort `Bool`.  Every other word is an ordinary
-symbol to the lexer, so `|forall|` and `forall` are the same symbol, as are
-`|as|` and `as`, or `|let|` and `let`: Ethos does not read `let` in a proof.
-In a reference input, where Ethos reads `let`, it is a keyword as well
-(`keywords`).
--/
-def proofKeywords : List String := ["!", "Bool", "par"]
+The words Ethos's lexer reads as syntax rather than as symbols.  A quoted symbol
+spelling one of them keeps its bars (`canonicalAtom`), so `|Bool|` is a symbol
+of its own and not the sort `Bool`.  Every other word is an ordinary symbol to
+the lexer, so `|forall|` and `forall` are the same symbol, as are `|as|` and
+`as`.
 
-/-- The words Ethos's lexer reads as syntax: `proofKeywords`, and `let` if
-`lexLet`. -/
-def keywords (lexLet : Bool) : List String :=
-  if lexLet then "let" :: proofKeywords else proofKeywords
+`let` is syntax in a reference input only (`State.lexLet`): in a proof, Ethos
+reads `let` and `|let|` as one ordinary symbol.  That symbol is spelled `|let|`
+in both, so that a proof refers to the `|let|` a reference declares by either
+spelling (`canonicalAtom`).
+-/
+def keywords : List String := ["!", "Bool", "par", "let"]
 
 /-- Whether `c` may occur in an SMT-LIB simple symbol. -/
 def isSimpleSymbolChar (c : Char) : Bool :=
@@ -587,17 +593,20 @@ def isSymbolText (a : String) : Bool :=
 /--
 The canonical spelling of an atom.  In SMT-LIB `|x|` and `x` are the same symbol,
 so a quoted symbol whose text could be written without bars -- a symbol that is
-neither a literal nor a keyword (`proofKeywords`) -- loses them.  Any other
-quoted symbol, such as `|a b|`, `|5|` or `|par|`, keeps its bars: written without
-them it would not be a symbol, or would be a different one.  Every name is looked
-up and bound in this spelling, so the two ways of writing a symbol cannot mean
-different things.
+neither a literal nor a keyword (`keywords`) -- loses them.  Any other quoted
+symbol, such as `|a b|`, `|5|` or `|par|`, keeps its bars: written without them
+it would not be a symbol, or would be a different one.  `|let|` keeps its bars
+too, and where `let` is not syntax (`lexLet` false, in a proof) a bare `let` is
+the same symbol, so it is spelled `|let|` as well.  Every name is looked up and
+bound in this spelling, so the two ways of writing a symbol cannot mean
+different things, in a proof or in a reference input.
 -/
 def canonicalAtom (a : String) (lexLet : Bool := false) : String :=
-  if a.length ≥ 2 && a.startsWith "|" && a.endsWith "|" then
+  if a == "let" && !lexLet then "|let|"
+  else if a.length ≥ 2 && a.startsWith "|" && a.endsWith "|" then
     let inner := String.ofList (a.toList.drop 1).dropLast
     let simple := isSymbolText inner && (Literal.ofString inner).isNone &&
-      !(keywords lexLet).contains inner
+      !keywords.contains inner
     if simple then inner else a
   else a
 
@@ -667,13 +676,14 @@ partial def checkSexp : Sexp → Except String Unit
   | .expr ss => ss.forM checkSexp
 
 /--
-Run `action` and put back the symbols and macros in scope afterwards, whether or
-not it fails: a binder or a macro expansion binds names for its extent only.
+Run `action` and put back the symbols, macros and local names in scope
+afterwards, whether or not it fails: a binder, a `let` or a macro expansion binds
+names for its extent only.
 -/
 def withScope {A : Type} (action : ParserM T A) : ParserM T A := do
   let s ← get
-  let (terms, macros) := (s.terms, s.macros)
-  let restore : ParserM T Unit := modify fun s => { s with terms, macros }
+  let (terms, macros, locals) := (s.terms, s.macros, s.locals)
+  let restore : ParserM T Unit := modify fun s => { s with terms, macros, locals }
   try
     let a ← action
     restore
@@ -681,6 +691,18 @@ def withScope {A : Type} (action : ParserM T A) : ParserM T A := do
   catch e =>
     restore
     throw e
+
+/--
+Bind `name` to `t` in the current scope, as a binder, a `let` or a macro
+parameter does (`State.locals`): until the scope ends (`withScope`), `name`
+denotes `t` only, and an operator or a macro of that name is hidden.
+-/
+def bindLocal (name : String) (t : T) : ParserM T Unit :=
+  modify fun s =>
+    { s with
+      terms := s.terms.insert name [t],
+      macros := s.macros.erase name,
+      locals := s.locals.insert name }
 
 /--
 Parse a name that a declaration, a datatype, a `define` or a binder introduces.
@@ -693,7 +715,7 @@ either, unless it is quoted.
 def parseSymbol : Sexp → ParserM T String
   | .atom a => do
     if (Literal.ofString a).isSome || a.startsWith ":" || a.startsWith "\"" ||
-        (keywords (← get).lexLet).contains a then
+        keywords.contains a then
       throw s!"Error: expected a symbol, got {a}"
     else return a
   | s => throw s!"Error: expected a symbol, got {s}"
@@ -796,6 +818,9 @@ partial def parseTerm (cfg : Config T R C CL) (s : Sexp) : ParserM T T := do
 
 partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
   | .atom a => do
+    -- A name bound by a binder, a `let` or a macro parameter hides the rest.
+    if (← get).locals.contains a then
+      if let t :: _ := (← get).terms.getD a [] then return t
     -- A bare operator name denotes the (possibly partially applied) head term.
     let decls := ((← get).ops.getD a []).filter (·.indexArity == 0)
     let isNullary (d : OpDecl T) : Bool := match d.arity with
@@ -816,7 +841,7 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
     if a == "let" && (← get).lexLet then
       throw "Error: let is applied to a list of bindings and a body, as in \
              (let ((x t)) body)"
-    if a == "let" then
+    if a == "|let|" && !(← get).lexLet then
       throw "Error: unknown identifier let; as in Ethos, let is not supported in \
              proofs, which share subterms with define instead"
     throw s!"Error: unknown identifier {a}"
@@ -839,7 +864,7 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
     -- In a proof `let` is an ordinary symbol, so its binding list would be read as a term
     -- with a parenthesized head and refused with a confusing message.  A `let`
     -- the proof declares cannot be applied to a list of that shape either.
-    if let (.atom "let", .expr (.expr _ :: _) :: _) := (f, args) then
+    if let (.atom "|let|", .expr (.expr _ :: _) :: _) := (f, args) then
       throw "Error: let is not supported in proofs, as in Ethos; share subterms \
              with define instead"
     let args ← args.mapM (parseTerm cfg)
@@ -915,7 +940,7 @@ partial def parseBinderApp (cfg : Config T R C CL) (name : String) (mk : List T 
         let vName := if v.length ≥ 2 && v.startsWith "|" && v.endsWith "|" then
           String.ofList (v.toList.drop 1).dropLast else v
         let x := mkVar vName (← parseTerm cfg ty)
-        modify fun s => { s with terms := s.terms.insert v [x] }
+        bindLocal v x
         return x
       | s => throw s!"Error: expected a variable and its type, got {s}"
     let args ← rest.mapM (parseTerm cfg)
@@ -968,6 +993,11 @@ partial def parseApp (cfg : Config T R C CL) (name : String) (idxs : List Sexp)
     -- A macro whose body denotes a function may be applied to further arguments.
     let (args, extra) := args.splitAt m.params.length
     return ← applyArgs cfg (← expandMacro cfg name m args) extra
+  -- A name bound by a binder, a `let` or a macro parameter hides any operator of
+  -- that name; it takes no indices, so indexed syntax still names the operator.
+  if idxs.isEmpty && (← get).locals.contains name then
+    if let t :: _ := (← get).terms.getD name [] then
+      return ← applyArgs cfg t args
   let decls := (← get).ops.getD name []
   let bound := (← get).terms.getD name []
   -- A symbol a proof declares takes no indices, so indexed syntax is an
@@ -1013,7 +1043,8 @@ partial def buildOpApp (cfg : Config T R C CL) (name : String) (d : OpDecl T)
 /--
 Parse an SMT-LIB `let`, which is syntax only in a reference input
 (`State.lexLet`).  The values are read in the surrounding scope (parallel
-binding), and the names are in scope for the body only, where each shadows.
+binding), and the names are in scope for the body only, where each shadows any
+operator, macro or symbol of its name (`bindLocal`), as in Ethos.
 
 A value is substituted as a term, as in Ethos.  Variables are identified by name
 and type, so a value mentioning a bound variable `x`, used in the body under a
@@ -1031,8 +1062,7 @@ partial def parseLet (cfg : Config T R C CL) (bindings : List Sexp)
     throw s!"Error: {name} is bound more than once in a let"
   let values ← bindings.mapM fun (name, value) => return (name, ← parseTerm cfg value)
   withScope do
-    modify fun s =>
-      { s with terms := values.foldl (fun ts (name, v) => ts.insert name [v]) s.terms }
+    values.forM fun (name, v) => bindLocal name v
     parseTerm cfg body
 
 /--
@@ -1054,10 +1084,8 @@ partial def expandMacro (cfg : Config T R C CL) (name : String) (m : Macro)
   let some (terms, macros) := (← get).macroScopes[m.id]?
     | throw s!"Error: no scope is recorded for the macro {name}"
   withScope do
-    modify fun s =>
-      { s with
-        terms := (m.params.zip args).foldl (fun ts (p, t) => ts.insert p [t]) terms,
-        macros }
+    modify fun s => { s with terms, macros, locals := {} }
+    (m.params.zip args).forM fun (p, t) => bindLocal p t
     parseTerm cfg m.body
 
 end

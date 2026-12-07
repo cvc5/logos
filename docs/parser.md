@@ -158,7 +158,10 @@ every `eo::` symbol.  Shared subterms are written with `define`.
 A reference input is the exception, as in Ethos, which lexes `let` in a reference file:
 `Logos.Parser.parseProofWithReference` reads the commands a reference translates to with
 SMT-LIB's `let` (parallel bindings, scoped to the body, substituted as terms), and then the
-proof, in the state they leave, without it.  There `|let|` keeps its bars, as `|par|` does.
+proof, in the state they leave, without it.  There `|let|` keeps its bars, as `|par|` does,
+and a proof refers to it as `|let|` or `let`, which Ethos reads as one symbol in a proof.
+A name bound by a `let`, a binder or a macro parameter opens a scope, as in Ethos: until it
+ends, the name denotes its bound term only, and an operator or a macro of that name is hidden.
 A reference has declarations and `assume`s only: `define` and proof commands are refused, and the
 proof cannot cite the reference's assumptions as premises.
 A macro argument is substituted as a term.  Variables are identified by name and type, so
