@@ -33,6 +33,50 @@ private def bvExtractWholeTerm (x n : Term) : Term :=
     (Term.Apply (Term.UOp UserOp.eq) (bvExtractWholeLhs x n))
     x
 
+/-- `__eo_prog_bv_extract_whole` is stuck when `x` is stuck. -/
+private theorem prog_bv_extract_whole_x_stuck_eq (n : Term) (pf : Proof) :
+    __eo_prog_bv_extract_whole Term.Stuck n pf = Term.Stuck := by
+  simp only [__eo_prog_bv_extract_whole]
+
+/-- `__eo_prog_bv_extract_whole` is stuck when `n` is stuck. -/
+private theorem prog_bv_extract_whole_n_stuck_eq (x : Term) (pf : Proof) (hX : x ≠ Term.Stuck) :
+    __eo_prog_bv_extract_whole x Term.Stuck pf = Term.Stuck := by
+  simp only [__eo_prog_bv_extract_whole]
+
+/-- The arm of `__eo_prog_bv_extract_whole` that applies the rule. -/
+private theorem prog_bv_extract_whole_main_eq
+    (x n n2 x2 : Term) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck) :
+    __eo_prog_bv_extract_whole x n
+      (Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) n2)
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
+                (Term.Numeral 1))))
+          (Term.Boolean true))) =
+      __eo_requires (__eo_and (__eo_eq n n2) (__eo_eq x x2)) (Term.Boolean true)
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.UOp2 UserOp2.extract n (Term.Numeral 0)) x))
+          x) := by
+  simp only [__eo_prog_bv_extract_whole]
+
+/-- `__eo_prog_bv_extract_whole` is stuck when no earlier arm matches. -/
+private theorem prog_bv_extract_whole_other_eq
+    (x n : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck)
+    (hPf : ∀ (n2 x2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) n2)
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
+                (Term.Numeral 1))))
+          (Term.Boolean true))) :
+    __eo_prog_bv_extract_whole x n pf = Term.Stuck := by
+  simp only [__eo_prog_bv_extract_whole]
+
 private theorem prog_bv_extract_whole_eq_of_ne_stuck
     (x n : Term) :
     x ≠ Term.Stuck ->
@@ -41,7 +85,7 @@ private theorem prog_bv_extract_whole_eq_of_ne_stuck
       bvExtractWholeTerm x n := by
   intro hX hN
   unfold bvExtractWholePrem
-  rw [__eo_prog_bv_extract_whole.eq_3 x n n x hX hN]
+  rw [prog_bv_extract_whole_main_eq x n n x hX hN]
   unfold bvExtractWholeTerm bvExtractWholeLhs
   cases n <;> cases x <;>
     simp [__eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
@@ -55,16 +99,16 @@ private theorem bv_extract_whole_shape_of_ne_stuck (x n P : Term) :
   have hXNe : x ≠ Term.Stuck := by
     intro hX
     subst x
-    exact hProg (__eo_prog_bv_extract_whole.eq_1 n (Proof.pf P))
+    exact hProg (prog_bv_extract_whole_x_stuck_eq n (Proof.pf P))
   have hNNe : n ≠ Term.Stuck := by
     intro hN
     subst n
-    exact hProg (__eo_prog_bv_extract_whole.eq_2 x (Proof.pf P) hXNe)
+    exact hProg (prog_bv_extract_whole_n_stuck_eq x (Proof.pf P) hXNe)
   refine ⟨hXNe, hNNe, ?_⟩
   by_cases hShape : ∃ px pn, P = bvExtractWholePrem px pn
   · exact hShape
   · exact False.elim (hProg
-      (__eo_prog_bv_extract_whole.eq_4 x n (Proof.pf P) hXNe hNNe (by
+      (prog_bv_extract_whole_other_eq x n (Proof.pf P) hXNe hNNe (by
         intro pn px hP
         cases hP
         exact hShape ⟨px, pn, rfl⟩)))
@@ -339,11 +383,6 @@ private theorem typed_bv_extract_whole_term
       intro hNone
       cases hNone)
 
-private theorem smtx_eval_numeral_term_eq
-    (M : SmtModel) (n : native_Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_def]
-
 private theorem eval_extract_whole_matches
     (M : SmtModel) (hM : model_wf M) (x n : Term) :
     RuleProofs.eo_has_smt_translation x ->
@@ -386,8 +425,8 @@ private theorem eval_extract_whole_matches
       (SmtTerm.extract (SmtTerm.Numeral hi) (SmtTerm.Numeral 0)
         (__eo_to_smt x)) =
     __smtx_model_eval M (__eo_to_smt x)
-  rw [smtx_eval_extract_term_eq, smtx_eval_numeral_term_eq,
-    smtx_eval_numeral_term_eq, hEvalX]
+  rw [smtx_eval_extract_term_eq, model_eval_numeral_eq,
+    model_eval_numeral_eq, hEvalX]
   simp [__smtx_model_eval_extract, native_binary_extract,
     SmtEval.native_div_total, hPow0, hWidthExpr, hPayloadMod]
 
@@ -460,7 +499,7 @@ by
                         have h := hProgLocal
                         rw [hP1] at h
                         unfold bvExtractWholePrem at h
-                        rw [__eo_prog_bv_extract_whole.eq_3 a1 a2 pn px hA1Ne hA2Ne]
+                        rw [prog_bv_extract_whole_main_eq a1 a2 pn px hA1Ne hA2Ne]
                           at h
                         simpa [bvExtractWholePrem, bvExtractWholeTerm,
                           bvExtractWholeLhs] using h

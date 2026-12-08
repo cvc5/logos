@@ -33,6 +33,62 @@ private theorem bv_xor_ones_skeleton_eq_term_of_ne_stuck
   rw [eo_mk_apply_eq_apply_of_ne_stuck _ _ hRhs]
   rfl
 
+/-- `__eo_prog_bv_xor_ones` is stuck when `xs` is stuck. -/
+private theorem prog_bv_xor_ones_xs_stuck_eq (zs n w : Term) (pf : Proof) :
+    __eo_prog_bv_xor_ones Term.Stuck zs n w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_xor_ones]
+
+/-- `__eo_prog_bv_xor_ones` is stuck when `zs` is stuck. -/
+private theorem prog_bv_xor_ones_zs_stuck_eq (xs n w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) :
+    __eo_prog_bv_xor_ones xs Term.Stuck n w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_xor_ones]
+
+/-- `__eo_prog_bv_xor_ones` is stuck when `n` is stuck. -/
+private theorem prog_bv_xor_ones_n_stuck_eq
+    (xs zs w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hZs : zs ≠ Term.Stuck) :
+    __eo_prog_bv_xor_ones xs zs Term.Stuck w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_xor_ones]
+
+/-- `__eo_prog_bv_xor_ones` is stuck when `w` is stuck. -/
+private theorem prog_bv_xor_ones_w_stuck_eq
+    (xs zs n : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hZs : zs ≠ Term.Stuck)
+    (hN : n ≠ Term.Stuck) :
+    __eo_prog_bv_xor_ones xs zs n Term.Stuck pf = Term.Stuck := by
+  simp only [__eo_prog_bv_xor_ones]
+
+/-- The arm of `__eo_prog_bv_xor_ones` that applies the rule. -/
+private theorem prog_bv_xor_ones_main_eq
+    (xs zs n w n2 w2 : Term) (hXs : xs ≠ Term.Stuck) (hZs : zs ≠ Term.Stuck)
+    (hN : n ≠ Term.Stuck) (hW : w ≠ Term.Stuck) :
+    __eo_prog_bv_xor_ones xs zs n w
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) n2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) w2))
+            (Term.Numeral 1)))) =
+      __eo_requires (__eo_and (__eo_eq n n2) (__eo_eq w w2)) (Term.Boolean true)
+        (__eo_mk_apply
+          (__eo_mk_apply (Term.UOp UserOp.eq)
+            (__eo_list_concat (Term.UOp UserOp.bvxor) xs
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.bvxor) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) n))
+                zs)))
+          (__eo_mk_apply (Term.UOp UserOp.bvnot)
+            (__eo_list_singleton_elim (Term.UOp UserOp.bvxor)
+              (__eo_list_concat (Term.UOp UserOp.bvxor) xs zs)))) := by
+  simp only [__eo_prog_bv_xor_ones]
+
+/-- `__eo_prog_bv_xor_ones` is stuck when no earlier arm matches. -/
+private theorem prog_bv_xor_ones_other_eq
+    (xs zs n w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hZs : zs ≠ Term.Stuck)
+    (hN : n ≠ Term.Stuck) (hW : w ≠ Term.Stuck)
+    (hPf : ∀ (n2 w2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) n2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) w2))
+            (Term.Numeral 1)))) :
+    __eo_prog_bv_xor_ones xs zs n w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_xor_ones]
+
 private theorem prog_bv_xor_ones_eq_term_of_ne_stuck
     (xs zs n w : Term) :
     xs ≠ Term.Stuck -> zs ≠ Term.Stuck ->
@@ -48,7 +104,7 @@ private theorem prog_bv_xor_ones_eq_term_of_ne_stuck
           (Proof.pf (bvAllOnesValuePrem n w)) =
         bvXorOnesSkeleton xs zs n w := by
     unfold bvAllOnesValuePrem
-    rw [__eo_prog_bv_xor_ones.eq_5 xs zs n w n w hXs hZs hN hW]
+    rw [prog_bv_xor_ones_main_eq xs zs n w n w hXs hZs hN hW]
     simp [bvXorOnesSkeleton, BvXorOnesSupport.lhs,
       BvXorOnesSupport.insertedTail, BvXorOnesSupport.base,
       BvXorOnesSupport.baseList, bvAllOnesConst,
@@ -70,26 +126,26 @@ private theorem bv_xor_ones_shape_of_ne_stuck
   have hXs : xs ≠ Term.Stuck := by
     intro h
     subst xs
-    exact hProg (__eo_prog_bv_xor_ones.eq_1 zs n w (Proof.pf P))
+    exact hProg (prog_bv_xor_ones_xs_stuck_eq zs n w (Proof.pf P))
   have hZs : zs ≠ Term.Stuck := by
     intro h
     subst zs
-    exact hProg (__eo_prog_bv_xor_ones.eq_2 xs n w (Proof.pf P) hXs)
+    exact hProg (prog_bv_xor_ones_zs_stuck_eq xs n w (Proof.pf P) hXs)
   have hN : n ≠ Term.Stuck := by
     intro h
     subst n
-    exact hProg (__eo_prog_bv_xor_ones.eq_3 xs zs w (Proof.pf P) hXs hZs)
+    exact hProg (prog_bv_xor_ones_n_stuck_eq xs zs w (Proof.pf P) hXs hZs)
   have hW : w ≠ Term.Stuck := by
     intro h
     subst w
     exact hProg
-      (__eo_prog_bv_xor_ones.eq_4 xs zs n (Proof.pf P) hXs hZs hN)
+      (prog_bv_xor_ones_w_stuck_eq xs zs n (Proof.pf P) hXs hZs hN)
   by_cases hShape : ∃ pn pw, P = bvAllOnesValuePrem pn pw
   · rcases hShape with ⟨pn, pw, hP⟩
     exact ⟨hXs, hZs, hN, hW, pn, pw, hP⟩
   · have hStuck :
         __eo_prog_bv_xor_ones xs zs n w (Proof.pf P) = Term.Stuck := by
-      exact __eo_prog_bv_xor_ones.eq_6 xs zs n w (Proof.pf P)
+      exact prog_bv_xor_ones_other_eq xs zs n w (Proof.pf P)
         hXs hZs hN hW (by
           intro pn pw hp
           cases hp
@@ -162,7 +218,7 @@ by
                               have hReqNe := hProgLocal
                               rw [hP1] at hReqNe
                               unfold bvAllOnesValuePrem at hReqNe
-                              rw [__eo_prog_bv_xor_ones.eq_5
+                              rw [prog_bv_xor_ones_main_eq
                                 a1 a2 a3 a4 pn pw
                                 hA1Ne hA2Ne hA3Ne hA4Ne] at hReqNe
                               rcases RuleProofs.eqs_of_requires_and_eq_true_not_stuck

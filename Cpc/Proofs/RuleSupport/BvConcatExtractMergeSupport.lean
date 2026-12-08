@@ -89,6 +89,47 @@ private theorem bv_concat_extract_merge_guard_refs
   exact ⟨(bv_extract_support_eq_true hJ2).symm,
     (bv_extract_support_eq_true hJ1).symm⟩
 
+/-- The arm of `__eo_prog_bv_concat_extract_merge` that applies the rule. -/
+private theorem prog_bv_concat_extract_merge_main_eq
+    (xs s ys i j j2 k j3 j4 : Term) (hXs : xs ≠ Term.Stuck) (hS : s ≠ Term.Stuck)
+    (hYs : ys ≠ Term.Stuck) (hI : i ≠ Term.Stuck) (hJ : j ≠ Term.Stuck) (hJ2 : j2 ≠ Term.Stuck)
+    (hK : k ≠ Term.Stuck) :
+    __eo_prog_bv_concat_extract_merge xs s ys i j j2 k
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) j3)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) j4)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0))))) =
+      __eo_requires (__eo_and (__eo_eq j2 j3) (__eo_eq j j4)) (Term.Boolean true)
+        (__eo_mk_apply
+          (__eo_mk_apply (Term.UOp UserOp.eq)
+            (__eo_list_concat (Term.UOp UserOp.concat) xs
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.concat)
+                  (Term.Apply (Term.UOp2 UserOp2.extract k j2) s))
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.concat)
+                    (Term.Apply (Term.UOp2 UserOp2.extract j i) s))
+                  ys))))
+          (__eo_list_singleton_elim (Term.UOp UserOp.concat)
+            (__eo_list_concat (Term.UOp UserOp.concat) xs
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract k i) s))
+                ys)))) := by
+  simp only [__eo_prog_bv_concat_extract_merge]
+
+/-- `__eo_prog_bv_concat_extract_merge` is stuck when no earlier arm matches. -/
+private theorem prog_bv_concat_extract_merge_other_eq
+    (xs s ys i j j2 k : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hS : s ≠ Term.Stuck)
+    (hYs : ys ≠ Term.Stuck) (hI : i ≠ Term.Stuck) (hJ : j ≠ Term.Stuck) (hJ2 : j2 ≠ Term.Stuck)
+    (hK : k ≠ Term.Stuck)
+    (hPf : ∀ (j3 j4 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) j3)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) j4)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0))))) :
+    __eo_prog_bv_concat_extract_merge xs s ys i j j2 k pf = Term.Stuck := by
+  simp only [__eo_prog_bv_concat_extract_merge]
+
 private theorem bv_concat_extract_merge_premise_shape
     (xs s ys i j1 j2 k P : Term) :
     xs ≠ Term.Stuck -> s ≠ Term.Stuck -> ys ≠ Term.Stuck ->
@@ -103,7 +144,7 @@ private theorem bv_concat_extract_merge_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_concat_extract_merge.eq_9
+    exact prog_bv_concat_extract_merge_other_eq
       xs s ys i j1 j2 k (Proof.pf P)
       hXs hS hYs hI hJ1 hJ2 hK (by
         intro j2Ref j1Ref hP
@@ -121,7 +162,7 @@ private theorem bv_concat_extract_merge_program_canonical
   intro hXs hS hYs hI hJ1 hJ2 hK
   unfold bvConcatExtractMergeProgram bvConcatExtractMergePrem
     bvConcatExtractMergePremRaw
-  rw [__eo_prog_bv_concat_extract_merge.eq_8
+  rw [prog_bv_concat_extract_merge_main_eq
     xs s ys i j1 j2 k j2 j1 hXs hS hYs hI hJ1 hJ2 hK]
   simp [bvConcatExtractMergeProgramBody, bvConcatExtractMergeLhs,
     bvConcatExtractMergeRhs, bvConcatExtractMergeRhsList,
@@ -159,7 +200,7 @@ theorem bvConcatExtractMergeProgram_normalize
   have hReq := hProg
   rw [hP] at hReq
   unfold bvConcatExtractMergeProgram bvConcatExtractMergePremRaw at hReq
-  rw [__eo_prog_bv_concat_extract_merge.eq_8
+  rw [prog_bv_concat_extract_merge_main_eq
     xs s ys i j1 j2 k j2Ref j1Ref
     hXs hS hYs hI hJ1 hJ2 hK] at hReq
   rcases bv_concat_extract_merge_guard_refs hReq with

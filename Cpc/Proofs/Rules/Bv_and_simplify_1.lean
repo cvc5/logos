@@ -83,7 +83,7 @@ by
                                   have hReqNe := hProgLocal
                                   rw [hP1] at hReqNe
                                   unfold bvAllOnesWidthPrem at hReqNe
-                                  rw [__eo_prog_bv_and_simplify_1.eq_6
+                                  rw [BvAndSimplifySupport.prog_bv_and_simplify_1_main_eq
                                     a1 a2 a3 a4 a5 pw px
                                     hA1Ne hA2Ne hA3Ne hA4Ne hA5Ne] at hReqNe
                                   rcases

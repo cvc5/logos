@@ -32,6 +32,25 @@ private def mergeElseElseLhs (c1 c2 t1 t2 : Term) : Term :=
 private def mergeElseElseRhs (c1 c2 t1 t2 : Term) : Term :=
   bvIte (mergeElseElseCond c1 c2) t1 t2
 
+/-- The last arm of `__eo_prog_bv_ite_merge_else_else`, when no earlier arm matches. -/
+private theorem prog_bv_ite_merge_else_else_other_eq
+    (c c2 t t2 : Term) (hC : c ≠ Term.Stuck) (hC2 : c2 ≠ Term.Stuck) (hT : t ≠ Term.Stuck)
+    (hT2 : t2 ≠ Term.Stuck) :
+    __eo_prog_bv_ite_merge_else_else c c2 t t2 =
+      Term.Apply
+        (Term.Apply (Term.UOp UserOp.eq)
+          (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.bvite) c) t2)
+            (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.bvite) c2) t) t2)))
+        (Term.Apply
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.bvite)
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.bvand) (Term.Apply (Term.UOp UserOp.bvnot) c))
+                (Term.Apply (Term.Apply (Term.UOp UserOp.bvand) c2) (Term.Binary 1 1))))
+            t)
+          t2) := by
+  simp only [__eo_prog_bv_ite_merge_else_else]
+
 private theorem prog_bv_ite_merge_else_else_eq_of_ne_stuck
     (c1 c2 t1 t2 : Term) :
     c1 ≠ Term.Stuck ->
@@ -43,7 +62,7 @@ private theorem prog_bv_ite_merge_else_else_eq_of_ne_stuck
         (mergeElseElseLhs c1 c2 t1 t2))
         (mergeElseElseRhs c1 c2 t1 t2) := by
   intro hC1 hC2 hT1 hT2
-  rw [__eo_prog_bv_ite_merge_else_else.eq_5 c1 c2 t1 t2 hC1 hC2 hT1 hT2]
+  rw [prog_bv_ite_merge_else_else_other_eq c1 c2 t1 t2 hC1 hC2 hT1 hT2]
   rfl
 
 private theorem typeof_args_of_prog_bv_ite_merge_else_else_bool
@@ -101,7 +120,7 @@ private theorem smt_typeof_bvnot_bitvec_one
     __smtx_typeof (__eo_to_smt (bvNot x)) = SmtType.BitVec 1 := by
   intro hXTy
   change __smtx_typeof (SmtTerm.bvnot (__eo_to_smt x)) = SmtType.BitVec 1
-  rw [smtx_typeof_bvnot_term_eq]
+  rw [typeof_bvnot_eq]
   simp [__smtx_typeof_bv_op_1, hXTy]
 
 private theorem smt_typeof_bvand_bitvec_one
@@ -260,7 +279,7 @@ private theorem eval_bvnot_bv1_term
     (hx : __smtx_model_eval M (__eo_to_smt x) = bv1 b) :
     __smtx_model_eval M (__eo_to_smt (bvNot x)) = bv1 (!b) := by
   change __smtx_model_eval M (SmtTerm.bvnot (__eo_to_smt x)) = bv1 (!b)
-  rw [smtx_eval_bvnot_term_eq, hx]
+  rw [model_eval_bvnot_eq, hx]
   exact bv1_not b
 
 private theorem eval_bvone (M : SmtModel) :

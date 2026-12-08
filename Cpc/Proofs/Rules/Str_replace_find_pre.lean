@@ -81,13 +81,34 @@ private abbrev concl (pat repl pfx suffix : Term) : Term :=
   Term.Apply (Term.Apply Term.eq (lhs pat repl pfx suffix))
     (rhs pfx pat repl suffix)
 
-private theorem prog_mk_form (pat repl pfx suffix : Term)
-    (hp : pat ≠ Term.Stuck) (hr : repl ≠ Term.Stuck)
-    (hpre : pfx ≠ Term.Stuck) (hsuf : suffix ≠ Term.Stuck) :
-    __eo_prog_str_replace_find_pre pat repl pfx suffix =
-      mkConcl pat repl pfx suffix := by
-  exact __eo_prog_str_replace_find_pre.eq_5
-    pat repl pfx suffix hp hr hpre hsuf
+/-- The last arm of `__eo_prog_str_replace_find_pre`, when no earlier arm matches. -/
+private theorem prog_str_replace_find_pre_other_eq
+    (t r ts ss : Term) (hT : t ≠ Term.Stuck) (hR : r ≠ Term.Stuck) (hTs : ts ≠ Term.Stuck)
+    (hSs : ss ≠ Term.Stuck) :
+    __eo_prog_str_replace_find_pre t r ts ss =
+      __eo_mk_apply
+        (__eo_mk_apply (Term.UOp UserOp.eq)
+          (__eo_mk_apply
+            (__eo_mk_apply
+              (__eo_mk_apply (Term.UOp UserOp.str_replace)
+                (__eo_list_concat (Term.UOp UserOp.str_concat) ts
+                  (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t) ss)))
+              t)
+            r))
+        (__eo_list_singleton_elim (Term.UOp UserOp.str_concat)
+          (__eo_mk_apply
+            (__eo_mk_apply (Term.UOp UserOp.str_concat)
+              (__eo_mk_apply
+                (__eo_mk_apply
+                  (__eo_mk_apply (Term.UOp UserOp.str_replace)
+                    (__eo_list_singleton_elim (Term.UOp UserOp.str_concat)
+                      (__eo_list_concat (Term.UOp UserOp.str_concat) ts
+                        (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) t)
+                          (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof ts))))))
+                  t)
+                r))
+            ss)) := by
+  simp only [__eo_prog_str_replace_find_pre]
 
 private theorem seq_eval_of_type
     (M : SmtModel) (hM : model_wf M) (x : Term) (T : SmtType)
@@ -219,7 +240,7 @@ private theorem type_and_facts
         (SmtTerm.str_replace
           (__eo_to_smt (leftSource pfx pat suffix))
           (__eo_to_smt pat) (__eo_to_smt repl)) = _
-    rw [StrEqReplSupport.smtx_eval_str_replace_term_eq,
+    rw [model_eval_str_replace_eq,
       hLeftEval, hPatEval, hReplEval]
     rfl
   let coreOut := native_pack_seq (__smtx_elem_typeof_seq_value score)
@@ -234,7 +255,7 @@ private theorem type_and_facts
           (__eo_to_smt
             (StringRewriteSupport.prefixPatternSource pfx pat))
           (__eo_to_smt pat) (__eo_to_smt repl)) = _
-    rw [StrEqReplSupport.smtx_eval_str_replace_term_eq,
+    rw [model_eval_str_replace_eq,
       hCoreEval, hPatEval, hReplEval]
     rfl
   have hRightJoinedTy :
@@ -373,7 +394,7 @@ by
                           (CArgList.cons a4 CArgList.nil))))
                       CIndexList.nil =
                     StrReplaceFindPreProof.mkConcl a1 a2 a3 a4 :=
-                StrReplaceFindPreProof.prog_mk_form
+                StrReplaceFindPreProof.prog_str_replace_find_pre_other_eq
                   a1 a2 a3 a4 hA1Ne hA2Ne hA3Ne hA4Ne
               have hMkNe : StrReplaceFindPreProof.mkConcl
                   a1 a2 a3 a4 ≠ Term.Stuck := by

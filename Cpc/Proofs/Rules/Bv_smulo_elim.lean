@@ -13,6 +13,383 @@ set_option linter.unnecessarySimpa false
 set_option maxHeartbeats 10000000
 set_option maxRecDepth 1000000
 
+/-- The arm of `__eo_prog_bv_smulo_elim` that applies the rule. -/
+private theorem prog_bv_smulo_elim_main_eq (a b c : Term) :
+    __eo_prog_bv_smulo_elim
+      (Term.Apply
+        (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsmulo) a) b))
+        c) =
+      __eo_requires
+        (__eo_ite (__eo_eq (__bv_bitwidth (__eo_typeof a)) (Term.Numeral 1))
+          (__eo_mk_apply
+            (__eo_mk_apply (Term.UOp UserOp.eq)
+              (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvand) a)
+                (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvand) b)
+                  (__eo_nil (Term.UOp UserOp.bvand) (__eo_typeof a)))))
+            (Term.Binary 1 1))
+          (__eo_ite (__eo_eq (__bv_bitwidth (__eo_typeof a)) (Term.Numeral 2))
+            (__eo_mk_apply
+              (__eo_mk_apply (Term.UOp UserOp.eq)
+                (__eo_mk_apply
+                  (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                    (__eo_mk_apply
+                      (__eo_mk_uop2 UserOp2.extract (__bv_bitwidth (__eo_typeof a))
+                        (__bv_bitwidth (__eo_typeof a)))
+                      (__eo_mk_apply
+                        (Term.Apply (Term.UOp UserOp.bvmul)
+                          (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) a))
+                        (__eo_mk_apply
+                          (Term.Apply (Term.UOp UserOp.bvmul)
+                            (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) b))
+                          (__eo_nil (Term.UOp UserOp.bvmul)
+                            (__eo_typeof
+                              (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) a)))))))
+                  (__eo_mk_apply
+                    (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                      (__eo_mk_apply
+                        (__eo_mk_uop2 UserOp2.extract
+                          (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1)))
+                          (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                        (__eo_mk_apply
+                          (Term.Apply (Term.UOp UserOp.bvmul)
+                            (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) a))
+                          (__eo_mk_apply
+                            (Term.Apply (Term.UOp UserOp.bvmul)
+                              (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) b))
+                            (__eo_nil (Term.UOp UserOp.bvmul)
+                              (__eo_typeof
+                                (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1))
+                                  a)))))))
+                    (__eo_nil (Term.UOp UserOp.bvxor)
+                      (__eo_typeof
+                        (__eo_mk_apply
+                          (__eo_mk_uop2 UserOp2.extract (__bv_bitwidth (__eo_typeof a))
+                            (__bv_bitwidth (__eo_typeof a)))
+                          (__eo_mk_apply
+                            (Term.Apply (Term.UOp UserOp.bvmul)
+                              (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) a))
+                            (__eo_mk_apply
+                              (Term.Apply (Term.UOp UserOp.bvmul)
+                                (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) b))
+                              (__eo_nil (Term.UOp UserOp.bvmul)
+                                (__eo_typeof
+                                  (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1))
+                                    a)))))))))))
+              (Term.Binary 1 1))
+            (__eo_mk_apply
+              (__eo_mk_apply (Term.UOp UserOp.eq)
+                (__eo_mk_apply
+                  (__eo_mk_apply (Term.UOp UserOp.bvor)
+                    (__bv_smulo_elim_rec
+                      (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) a)
+                        (__eo_mk_apply
+                          (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                            (__eo_mk_apply
+                              (__eo_mk_uop1 UserOp1.sign_extend
+                                (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                              (__eo_mk_apply
+                                (__eo_mk_uop2 UserOp2.extract
+                                  (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1)))
+                                  (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                                a)))
+                          (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof a))))
+                      (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) b)
+                        (__eo_mk_apply
+                          (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                            (__eo_mk_apply
+                              (__eo_mk_uop1 UserOp1.sign_extend
+                                (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                              (__eo_mk_apply
+                                (__eo_mk_uop2 UserOp2.extract
+                                  (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1)))
+                                  (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                                b)))
+                          (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof b))))
+                      (__eo_mk_apply
+                        (__eo_mk_uop2 UserOp2.extract
+                          (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2)))
+                          (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2))))
+                        (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) a)
+                          (__eo_mk_apply
+                            (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                              (__eo_mk_apply
+                                (__eo_mk_uop1 UserOp1.sign_extend
+                                  (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                                (__eo_mk_apply
+                                  (__eo_mk_uop2 UserOp2.extract
+                                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1)))
+                                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                                  a)))
+                            (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof a)))))
+                      (__eo_mk_apply
+                        (__eo_mk_apply (Term.UOp UserOp.bvand)
+                          (__eo_mk_apply
+                            (Term.UOp2 UserOp2.extract (Term.Numeral 1) (Term.Numeral 1))
+                            (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) b)
+                              (__eo_mk_apply
+                                (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                                  (__eo_mk_apply
+                                    (__eo_mk_uop1 UserOp1.sign_extend
+                                      (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                        (Term.Numeral (-1))))
+                                    (__eo_mk_apply
+                                      (__eo_mk_uop2 UserOp2.extract
+                                        (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                          (Term.Numeral (-1)))
+                                        (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                          (Term.Numeral (-1))))
+                                      b)))
+                                (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof b))))))
+                        (__eo_mk_apply
+                          (__eo_mk_apply (Term.UOp UserOp.bvand)
+                            (__eo_mk_apply
+                              (__eo_mk_uop2 UserOp2.extract
+                                (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2)))
+                                (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2))))
+                              (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) a)
+                                (__eo_mk_apply
+                                  (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                                    (__eo_mk_apply
+                                      (__eo_mk_uop1 UserOp1.sign_extend
+                                        (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                          (Term.Numeral (-1))))
+                                      (__eo_mk_apply
+                                        (__eo_mk_uop2 UserOp2.extract
+                                          (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                            (Term.Numeral (-1)))
+                                          (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                            (Term.Numeral (-1))))
+                                        a)))
+                                  (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof a))))))
+                          (__eo_nil (Term.UOp UserOp.bvand)
+                            (__eo_typeof
+                              (__eo_mk_apply
+                                (Term.UOp2 UserOp2.extract (Term.Numeral 1) (Term.Numeral 1))
+                                (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) b)
+                                  (__eo_mk_apply
+                                    (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                                      (__eo_mk_apply
+                                        (__eo_mk_uop1 UserOp1.sign_extend
+                                          (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                            (Term.Numeral (-1))))
+                                        (__eo_mk_apply
+                                          (__eo_mk_uop2 UserOp2.extract
+                                            (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                              (Term.Numeral (-1)))
+                                            (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                              (Term.Numeral (-1))))
+                                          b)))
+                                    (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof b)))))))))
+                      (__eo_requires
+                        (__eo_is_neg
+                          (__eo_add
+                            (__eo_add (Term.Numeral 1)
+                              (__eo_add (Term.Numeral (-1))
+                                (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2)))))
+                            (Term.Numeral (-1))))
+                        (Term.Boolean false)
+                        (__iota_rec
+                          (__eo_list_repeat (Term.UOp UserOp._at__at_TypedList_cons)
+                            (Term.Numeral 0)
+                            (__eo_add
+                              (__eo_add (Term.Numeral 1)
+                                (__eo_add (Term.Numeral (-1))
+                                  (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2)))))
+                              (Term.Numeral (-1))))
+                          (Term.Numeral 1)))
+                      (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2)))))
+                  (__eo_mk_apply
+                    (__eo_mk_apply (Term.UOp UserOp.bvor)
+                      (__eo_mk_apply
+                        (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                          (__eo_mk_apply
+                            (__eo_mk_uop2 UserOp2.extract (__bv_bitwidth (__eo_typeof a))
+                              (__bv_bitwidth (__eo_typeof a)))
+                            (__eo_mk_apply
+                              (Term.Apply (Term.UOp UserOp.bvmul)
+                                (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) a))
+                              (__eo_mk_apply
+                                (Term.Apply (Term.UOp UserOp.bvmul)
+                                  (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) b))
+                                (__eo_nil (Term.UOp UserOp.bvmul)
+                                  (__eo_typeof
+                                    (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1))
+                                      a)))))))
+                        (__eo_mk_apply
+                          (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                            (__eo_mk_apply
+                              (__eo_mk_uop2 UserOp2.extract
+                                (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1)))
+                                (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                              (__eo_mk_apply
+                                (Term.Apply (Term.UOp UserOp.bvmul)
+                                  (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) a))
+                                (__eo_mk_apply
+                                  (Term.Apply (Term.UOp UserOp.bvmul)
+                                    (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) b))
+                                  (__eo_nil (Term.UOp UserOp.bvmul)
+                                    (__eo_typeof
+                                      (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1))
+                                        a)))))))
+                          (__eo_nil (Term.UOp UserOp.bvxor)
+                            (__eo_typeof
+                              (__eo_mk_apply
+                                (__eo_mk_uop2 UserOp2.extract (__bv_bitwidth (__eo_typeof a))
+                                  (__bv_bitwidth (__eo_typeof a)))
+                                (__eo_mk_apply
+                                  (Term.Apply (Term.UOp UserOp.bvmul)
+                                    (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1)) a))
+                                  (__eo_mk_apply
+                                    (Term.Apply (Term.UOp UserOp.bvmul)
+                                      (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1))
+                                        b))
+                                    (__eo_nil (Term.UOp UserOp.bvmul)
+                                      (__eo_typeof
+                                        (Term.Apply (Term.UOp1 UserOp1.sign_extend (Term.Numeral 1))
+                                          a)))))))))))
+                    (__eo_nil (Term.UOp UserOp.bvor)
+                      (__eo_typeof
+                        (__bv_smulo_elim_rec
+                          (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) a)
+                            (__eo_mk_apply
+                              (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                                (__eo_mk_apply
+                                  (__eo_mk_uop1 UserOp1.sign_extend
+                                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                                  (__eo_mk_apply
+                                    (__eo_mk_uop2 UserOp2.extract
+                                      (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1)))
+                                      (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                        (Term.Numeral (-1))))
+                                    a)))
+                              (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof a))))
+                          (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) b)
+                            (__eo_mk_apply
+                              (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                                (__eo_mk_apply
+                                  (__eo_mk_uop1 UserOp1.sign_extend
+                                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                                  (__eo_mk_apply
+                                    (__eo_mk_uop2 UserOp2.extract
+                                      (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1)))
+                                      (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                        (Term.Numeral (-1))))
+                                    b)))
+                              (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof b))))
+                          (__eo_mk_apply
+                            (__eo_mk_uop2 UserOp2.extract
+                              (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2)))
+                              (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2))))
+                            (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) a)
+                              (__eo_mk_apply
+                                (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                                  (__eo_mk_apply
+                                    (__eo_mk_uop1 UserOp1.sign_extend
+                                      (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                        (Term.Numeral (-1))))
+                                    (__eo_mk_apply
+                                      (__eo_mk_uop2 UserOp2.extract
+                                        (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                          (Term.Numeral (-1)))
+                                        (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                          (Term.Numeral (-1))))
+                                      a)))
+                                (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof a)))))
+                          (__eo_mk_apply
+                            (__eo_mk_apply (Term.UOp UserOp.bvand)
+                              (__eo_mk_apply
+                                (Term.UOp2 UserOp2.extract (Term.Numeral 1) (Term.Numeral 1))
+                                (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) b)
+                                  (__eo_mk_apply
+                                    (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                                      (__eo_mk_apply
+                                        (__eo_mk_uop1 UserOp1.sign_extend
+                                          (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                            (Term.Numeral (-1))))
+                                        (__eo_mk_apply
+                                          (__eo_mk_uop2 UserOp2.extract
+                                            (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                              (Term.Numeral (-1)))
+                                            (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                              (Term.Numeral (-1))))
+                                          b)))
+                                    (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof b))))))
+                            (__eo_mk_apply
+                              (__eo_mk_apply (Term.UOp UserOp.bvand)
+                                (__eo_mk_apply
+                                  (__eo_mk_uop2 UserOp2.extract
+                                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2)))
+                                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2))))
+                                  (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) a)
+                                    (__eo_mk_apply
+                                      (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                                        (__eo_mk_apply
+                                          (__eo_mk_uop1 UserOp1.sign_extend
+                                            (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                              (Term.Numeral (-1))))
+                                          (__eo_mk_apply
+                                            (__eo_mk_uop2 UserOp2.extract
+                                              (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                                (Term.Numeral (-1)))
+                                              (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                                (Term.Numeral (-1))))
+                                            a)))
+                                      (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof a))))))
+                              (__eo_nil (Term.UOp UserOp.bvand)
+                                (__eo_typeof
+                                  (__eo_mk_apply
+                                    (Term.UOp2 UserOp2.extract (Term.Numeral 1) (Term.Numeral 1))
+                                    (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) b)
+                                      (__eo_mk_apply
+                                        (__eo_mk_apply (Term.UOp UserOp.bvxor)
+                                          (__eo_mk_apply
+                                            (__eo_mk_uop1 UserOp1.sign_extend
+                                              (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                                (Term.Numeral (-1))))
+                                            (__eo_mk_apply
+                                              (__eo_mk_uop2 UserOp2.extract
+                                                (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                                  (Term.Numeral (-1)))
+                                                (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                                  (Term.Numeral (-1))))
+                                              b)))
+                                        (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof b)))))))))
+                          (__eo_requires
+                            (__eo_is_neg
+                              (__eo_add
+                                (__eo_add (Term.Numeral 1)
+                                  (__eo_add (Term.Numeral (-1))
+                                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2)))))
+                                (Term.Numeral (-1))))
+                            (Term.Boolean false)
+                            (__iota_rec
+                              (__eo_list_repeat (Term.UOp UserOp._at__at_TypedList_cons)
+                                (Term.Numeral 0)
+                                (__eo_add
+                                  (__eo_add (Term.Numeral 1)
+                                    (__eo_add (Term.Numeral (-1))
+                                      (__eo_add (__bv_bitwidth (__eo_typeof a))
+                                        (Term.Numeral (-2)))))
+                                  (Term.Numeral (-1))))
+                              (Term.Numeral 1)))
+                          (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-2)))))))))
+              (Term.Binary 1 1))))
+        c
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsmulo) a) b))
+          c) := by
+  simp only [__eo_prog_bv_smulo_elim]
+
+/-- `__eo_prog_bv_smulo_elim` is stuck when no earlier arm matches. -/
+private theorem prog_bv_smulo_elim_other_eq
+    (x : Term)
+    (hXEq : ∀ (a b c : Term),
+      x ≠ Term.Apply
+        (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsmulo) a) b))
+        c) :
+    __eo_prog_bv_smulo_elim x = Term.Stuck := by
+  simp only [__eo_prog_bv_smulo_elim]
+
 private theorem bv_smulo_elim_shape_of_ne_stuck (A : Term) :
     __eo_prog_bv_smulo_elim A ≠ Term.Stuck ->
     ∃ a b c,
@@ -29,7 +406,7 @@ private theorem bv_smulo_elim_shape_of_ne_stuck (A : Term) :
               (Term.Apply (Term.Apply (Term.UOp UserOp.bvsmulo) a) b)) c
   · exact hShape
   · have hStuck : __eo_prog_bv_smulo_elim A = Term.Stuck := by
-      rw [__eo_prog_bv_smulo_elim.eq_2]
+      rw [prog_bv_smulo_elim_other_eq]
       intro a b c hEq
       exact hShape ⟨a, b, c, hEq⟩
     exact False.elim (h hStuck)
@@ -528,13 +905,6 @@ private theorem smtx_eval_bvsmulo_term_eq
         (__smtx_model_eval M x) (__smtx_model_eval M y) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
-private theorem smtx_eval_sign_extend_term_eq
-    (M : SmtModel) (n x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.sign_extend n x) =
-      __smtx_model_eval_sign_extend
-        (__smtx_model_eval M n) (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem eval_bvxor_term
     (M : SmtModel) (x y : Term) (bx byv : Bool)
     (hx : __smtx_model_eval M (__eo_to_smt x) = bv1 bx)
@@ -585,7 +955,7 @@ private theorem eval_sign_extend_term
       __smtx_model_eval_sign_extend vn vx := by
   show __smtx_model_eval M (SmtTerm.sign_extend (__eo_to_smt n) (__eo_to_smt x)) =
       __smtx_model_eval_sign_extend vn vx
-  rw [smtx_eval_sign_extend_term_eq]
+  rw [model_eval_sign_extend_eq]
   rw [hn, hx]
 
 private def smuloSignedMagTerm (t : Term) (W : Nat) : Term :=
@@ -2231,25 +2601,66 @@ private theorem smulo_rec_cons_eq
         ns nm2) := by
   simp [__bv_smulo_elim_rec, hxa, hxb, hp, hr, hnm2]
 
+/-- `__bv_smulo_elim_rec` is stuck when `xa` is stuck. -/
+private theorem bv_smulo_elim_rec_xa_stuck_eq (xb ppc res a nm2 : Term) :
+    __bv_smulo_elim_rec Term.Stuck xb ppc res a nm2 = Term.Stuck := by
+  simp only [__bv_smulo_elim_rec]
+
+/-- `__bv_smulo_elim_rec` is stuck when `xb` is stuck. -/
+private theorem bv_smulo_elim_rec_xb_stuck_eq (xa ppc res a nm2 : Term) (hXa : xa ≠ Term.Stuck) :
+    __bv_smulo_elim_rec xa Term.Stuck ppc res a nm2 = Term.Stuck := by
+  simp only [__bv_smulo_elim_rec]
+
+/-- `__bv_smulo_elim_rec` is stuck when `ppc` is stuck. -/
+private theorem bv_smulo_elim_rec_ppc_stuck_eq
+    (xa xb res a nm2 : Term) (hXa : xa ≠ Term.Stuck) (hXb : xb ≠ Term.Stuck) :
+    __bv_smulo_elim_rec xa xb Term.Stuck res a nm2 = Term.Stuck := by
+  simp only [__bv_smulo_elim_rec]
+
+/-- `__bv_smulo_elim_rec` is stuck when `res` is stuck. -/
+private theorem bv_smulo_elim_rec_res_stuck_eq
+    (xa xb ppc a nm2 : Term) (hXa : xa ≠ Term.Stuck) (hXb : xb ≠ Term.Stuck)
+    (hPpc : ppc ≠ Term.Stuck) :
+    __bv_smulo_elim_rec xa xb ppc Term.Stuck a nm2 = Term.Stuck := by
+  simp only [__bv_smulo_elim_rec]
+
+/-- `__bv_smulo_elim_rec` is stuck when `nm2` is stuck. -/
+private theorem bv_smulo_elim_rec_nm2_stuck_eq
+    (xa xb ppc res a : Term) (hXa : xa ≠ Term.Stuck) (hXb : xb ≠ Term.Stuck)
+    (hPpc : ppc ≠ Term.Stuck) (hRes : res ≠ Term.Stuck) :
+    __bv_smulo_elim_rec xa xb ppc res a Term.Stuck = Term.Stuck := by
+  simp only [__bv_smulo_elim_rec]
+
+/-- `__bv_smulo_elim_rec` is stuck when no earlier arm matches. -/
+private theorem bv_smulo_elim_rec_other_eq
+    (xa xb ppc res a nm2 : Term) (hXa : xa ≠ Term.Stuck) (hXb : xb ≠ Term.Stuck)
+    (hPpc : ppc ≠ Term.Stuck) (hRes : res ≠ Term.Stuck)
+    (hATypedListNil : a ≠ Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) (Term.UOp UserOp.Int))
+    (hATypedListCons : ∀ (i ns : Term),
+      a ≠ Term.Apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) i) ns)
+    (hNm2 : nm2 ≠ Term.Stuck) :
+    __bv_smulo_elim_rec xa xb ppc res a nm2 = Term.Stuck := by
+  simp only [__bv_smulo_elim_rec]
+
 private theorem smulo_rec_list_stuck_eq
     (xa xb ppc res nm2 : Term) :
     __bv_smulo_elim_rec xa xb ppc res Term.Stuck nm2 = Term.Stuck := by
   by_cases hxa : xa = Term.Stuck
   · subst xa
-    exact __bv_smulo_elim_rec.eq_1 xb ppc res Term.Stuck nm2
+    exact bv_smulo_elim_rec_xa_stuck_eq xb ppc res Term.Stuck nm2
   by_cases hxb : xb = Term.Stuck
   · subst xb
-    exact __bv_smulo_elim_rec.eq_2 xa ppc res Term.Stuck nm2 hxa
+    exact bv_smulo_elim_rec_xb_stuck_eq xa ppc res Term.Stuck nm2 hxa
   by_cases hp : ppc = Term.Stuck
   · subst ppc
-    exact __bv_smulo_elim_rec.eq_3 xa xb res Term.Stuck nm2 hxa hxb
+    exact bv_smulo_elim_rec_ppc_stuck_eq xa xb res Term.Stuck nm2 hxa hxb
   by_cases hr : res = Term.Stuck
   · subst res
-    exact __bv_smulo_elim_rec.eq_4 xa xb ppc Term.Stuck nm2 hxa hxb hp
+    exact bv_smulo_elim_rec_res_stuck_eq xa xb ppc Term.Stuck nm2 hxa hxb hp
   by_cases hnm2 : nm2 = Term.Stuck
   · subst nm2
-    exact __bv_smulo_elim_rec.eq_5 xa xb ppc res Term.Stuck hxa hxb hp hr
-  exact __bv_smulo_elim_rec.eq_8 xa xb ppc res Term.Stuck nm2 hxa hxb hp hr
+    exact bv_smulo_elim_rec_nm2_stuck_eq xa xb ppc res Term.Stuck hxa hxb hp hr
+  exact bv_smulo_elim_rec_other_eq xa xb ppc res Term.Stuck nm2 hxa hxb hp hr
     (by intro h; cases h)
     (by intro i ns h; cases h)
     hnm2
@@ -2259,14 +2670,14 @@ private theorem smulo_rec_res_stuck_eq
     __bv_smulo_elim_rec xa xb ppc Term.Stuck ns nm2 = Term.Stuck := by
   by_cases hxa : xa = Term.Stuck
   · subst xa
-    exact __bv_smulo_elim_rec.eq_1 xb ppc Term.Stuck ns nm2
+    exact bv_smulo_elim_rec_xa_stuck_eq xb ppc Term.Stuck ns nm2
   by_cases hxb : xb = Term.Stuck
   · subst xb
-    exact __bv_smulo_elim_rec.eq_2 xa ppc Term.Stuck ns nm2 hxa
+    exact bv_smulo_elim_rec_xb_stuck_eq xa ppc Term.Stuck ns nm2 hxa
   by_cases hp : ppc = Term.Stuck
   · subst ppc
-    exact __bv_smulo_elim_rec.eq_3 xa xb Term.Stuck ns nm2 hxa hxb
-  exact __bv_smulo_elim_rec.eq_4 xa xb ppc ns nm2 hxa hxb hp
+    exact bv_smulo_elim_rec_ppc_stuck_eq xa xb Term.Stuck ns nm2 hxa hxb
+  exact bv_smulo_elim_rec_res_stuck_eq xa xb ppc ns nm2 hxa hxb hp
 
 private theorem smulo_rec_eval
     (M : SmtModel) (xa xb ppc res : Term)
@@ -3978,7 +4389,7 @@ by
                   __eo_prog_bv_smulo_elim
                       (Term.Apply (Term.Apply (Term.UOp UserOp.eq) lhs) rhs) =
                     orig := by
-                rw [__eo_prog_bv_smulo_elim.eq_1]
+                rw [prog_bv_smulo_elim_main_eq]
                 change __eo_requires expanded rhs orig = orig
                 simp [__eo_requires, hExpandedEq, hRhsNe, native_ite,
                   native_teq, native_not, SmtEval.native_not]

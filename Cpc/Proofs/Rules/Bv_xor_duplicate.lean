@@ -60,7 +60,7 @@ by
                       have hReqNe := by
                         have h := hProgLocal
                         rw [hP1] at h
-                        rw [__eo_prog_bv_xor_duplicate.eq_3 a1 a2 pw px ha1 ha2] at h
+                        rw [prog_bv_xor_duplicate_main_eq a1 a2 pw px ha1 ha2] at h
                         exact h
                       rcases RuleProofs.eqs_of_requires_and_eq_true_not_stuck a2 a1 pw px
                           _ hReqNe with

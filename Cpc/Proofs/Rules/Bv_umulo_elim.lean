@@ -482,25 +482,65 @@ theorem umulo_rec_cons_eq
             res ns n))) := by
   simp [__bv_umulo_elim_rec, ha, hb, hu, hr, hn]
 
+/-- `__bv_umulo_elim_rec` is stuck when `a` is stuck. -/
+private theorem bv_umulo_elim_rec_a_stuck_eq (b uppc res a n : Term) :
+    __bv_umulo_elim_rec Term.Stuck b uppc res a n = Term.Stuck := by
+  simp only [__bv_umulo_elim_rec]
+
+/-- `__bv_umulo_elim_rec` is stuck when `b` is stuck. -/
+private theorem bv_umulo_elim_rec_b_stuck_eq (a uppc res b n : Term) (hA : a ≠ Term.Stuck) :
+    __bv_umulo_elim_rec a Term.Stuck uppc res b n = Term.Stuck := by
+  simp only [__bv_umulo_elim_rec]
+
+/-- `__bv_umulo_elim_rec` is stuck when `uppc` is stuck. -/
+private theorem bv_umulo_elim_rec_uppc_stuck_eq
+    (a b res c n : Term) (hA : a ≠ Term.Stuck) (hB : b ≠ Term.Stuck) :
+    __bv_umulo_elim_rec a b Term.Stuck res c n = Term.Stuck := by
+  simp only [__bv_umulo_elim_rec]
+
+/-- `__bv_umulo_elim_rec` is stuck when `res` is stuck. -/
+private theorem bv_umulo_elim_rec_res_stuck_eq
+    (a b uppc c n : Term) (hA : a ≠ Term.Stuck) (hB : b ≠ Term.Stuck) (hUppc : uppc ≠ Term.Stuck) :
+    __bv_umulo_elim_rec a b uppc Term.Stuck c n = Term.Stuck := by
+  simp only [__bv_umulo_elim_rec]
+
+/-- `__bv_umulo_elim_rec` is stuck when `n` is stuck. -/
+private theorem bv_umulo_elim_rec_n_stuck_eq
+    (a b uppc res c : Term) (hA : a ≠ Term.Stuck) (hB : b ≠ Term.Stuck)
+    (hUppc : uppc ≠ Term.Stuck) (hRes : res ≠ Term.Stuck) :
+    __bv_umulo_elim_rec a b uppc res c Term.Stuck = Term.Stuck := by
+  simp only [__bv_umulo_elim_rec]
+
+/-- `__bv_umulo_elim_rec` is stuck when no earlier arm matches. -/
+private theorem bv_umulo_elim_rec_other_eq
+    (a b uppc res c n : Term) (hA : a ≠ Term.Stuck) (hB : b ≠ Term.Stuck)
+    (hUppc : uppc ≠ Term.Stuck) (hRes : res ≠ Term.Stuck)
+    (hCTypedListNil : c ≠ Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) (Term.UOp UserOp.Int))
+    (hCTypedListCons : ∀ (i ns : Term),
+      c ≠ Term.Apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) i) ns)
+    (hN : n ≠ Term.Stuck) :
+    __bv_umulo_elim_rec a b uppc res c n = Term.Stuck := by
+  simp only [__bv_umulo_elim_rec]
+
 theorem umulo_rec_list_stuck_eq
     (a b uppc res n : Term) :
     __bv_umulo_elim_rec a b uppc res Term.Stuck n = Term.Stuck := by
   by_cases ha : a = Term.Stuck
   · subst a
-    exact __bv_umulo_elim_rec.eq_1 b uppc res Term.Stuck n
+    exact bv_umulo_elim_rec_a_stuck_eq b uppc res Term.Stuck n
   by_cases hb : b = Term.Stuck
   · subst b
-    exact __bv_umulo_elim_rec.eq_2 a uppc res Term.Stuck n ha
+    exact bv_umulo_elim_rec_b_stuck_eq a uppc res Term.Stuck n ha
   by_cases hu : uppc = Term.Stuck
   · subst uppc
-    exact __bv_umulo_elim_rec.eq_3 a b res Term.Stuck n ha hb
+    exact bv_umulo_elim_rec_uppc_stuck_eq a b res Term.Stuck n ha hb
   by_cases hr : res = Term.Stuck
   · subst res
-    exact __bv_umulo_elim_rec.eq_4 a b uppc Term.Stuck n ha hb hu
+    exact bv_umulo_elim_rec_res_stuck_eq a b uppc Term.Stuck n ha hb hu
   by_cases hn : n = Term.Stuck
   · subst n
-    exact __bv_umulo_elim_rec.eq_5 a b uppc res Term.Stuck ha hb hu hr
-  exact __bv_umulo_elim_rec.eq_8 a b uppc res Term.Stuck n ha hb hu hr
+    exact bv_umulo_elim_rec_n_stuck_eq a b uppc res Term.Stuck ha hb hu hr
+  exact bv_umulo_elim_rec_other_eq a b uppc res Term.Stuck n ha hb hu hr
     (by intro h; cases h)
     (by intro i ns h; cases h)
     hn
@@ -510,14 +550,14 @@ theorem umulo_rec_res_stuck_eq
     __bv_umulo_elim_rec a b uppc Term.Stuck ns n = Term.Stuck := by
   by_cases ha : a = Term.Stuck
   · subst a
-    exact __bv_umulo_elim_rec.eq_1 b uppc Term.Stuck ns n
+    exact bv_umulo_elim_rec_a_stuck_eq b uppc Term.Stuck ns n
   by_cases hb : b = Term.Stuck
   · subst b
-    exact __bv_umulo_elim_rec.eq_2 a uppc Term.Stuck ns n ha
+    exact bv_umulo_elim_rec_b_stuck_eq a uppc Term.Stuck ns n ha
   by_cases hu : uppc = Term.Stuck
   · subst uppc
-    exact __bv_umulo_elim_rec.eq_3 a b Term.Stuck ns n ha hb
-  exact __bv_umulo_elim_rec.eq_4 a b uppc ns n ha hb hu
+    exact bv_umulo_elim_rec_uppc_stuck_eq a b Term.Stuck ns n ha hb
+  exact bv_umulo_elim_rec_res_stuck_eq a b uppc ns n ha hb hu
 
 theorem umulo_rec_eval
     (M : SmtModel) (a b uppc res : Term)
@@ -1049,6 +1089,93 @@ theorem nil_bvmul_ne_of_bvUmuloExpanded_ne
       umulo_rec_res_stuck_eq]
 
 
+/-- The arm of `__eo_prog_bv_umulo_elim` that applies the rule. -/
+private theorem prog_bv_umulo_elim_main_eq (a b c : Term) :
+    __eo_prog_bv_umulo_elim
+      (Term.Apply
+        (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvumulo) a) b))
+        c) =
+      __eo_requires
+        (__eo_ite (__eo_eq (__bv_bitwidth (__eo_typeof a)) (Term.Numeral 1)) (Term.Boolean false)
+          (__eo_mk_apply
+            (__eo_mk_apply (Term.UOp UserOp.eq)
+              (__bv_umulo_elim_rec a b
+                (__eo_mk_apply
+                  (__eo_mk_uop2 UserOp2.extract
+                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1)))
+                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                  a)
+                (__eo_mk_apply
+                  (__eo_mk_apply (Term.UOp UserOp.bvor)
+                    (__eo_mk_apply
+                      (__eo_mk_uop2 UserOp2.extract (__bv_bitwidth (__eo_typeof a))
+                        (__bv_bitwidth (__eo_typeof a)))
+                      (__eo_mk_apply
+                        (Term.Apply (Term.UOp UserOp.bvmul)
+                          (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
+                            (Term.Apply (Term.Apply (Term.UOp UserOp.concat) a) (Term.Binary 0 0))))
+                        (__eo_mk_apply
+                          (Term.Apply (Term.UOp UserOp.bvmul)
+                            (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
+                              (Term.Apply (Term.Apply (Term.UOp UserOp.concat) b)
+                                (Term.Binary 0 0))))
+                          (__eo_nil (Term.UOp UserOp.bvmul)
+                            (__eo_typeof
+                              (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
+                                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) a)
+                                  (Term.Binary 0 0)))))))))
+                  (__eo_nil (Term.UOp UserOp.bvor)
+                    (__eo_typeof
+                      (__eo_mk_apply
+                        (__eo_mk_uop2 UserOp2.extract (__bv_bitwidth (__eo_typeof a))
+                          (__bv_bitwidth (__eo_typeof a)))
+                        (__eo_mk_apply
+                          (Term.Apply (Term.UOp UserOp.bvmul)
+                            (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
+                              (Term.Apply (Term.Apply (Term.UOp UserOp.concat) a)
+                                (Term.Binary 0 0))))
+                          (__eo_mk_apply
+                            (Term.Apply (Term.UOp UserOp.bvmul)
+                              (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
+                                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) b)
+                                  (Term.Binary 0 0))))
+                            (__eo_nil (Term.UOp UserOp.bvmul)
+                              (__eo_typeof
+                                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
+                                  (Term.Apply (Term.Apply (Term.UOp UserOp.concat) a)
+                                    (Term.Binary 0 0)))))))))))
+                (__eo_requires
+                  (__eo_is_neg
+                    (__eo_add
+                      (__eo_add (Term.Numeral 1)
+                        (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                      (Term.Numeral (-1))))
+                  (Term.Boolean false)
+                  (__iota_rec
+                    (__eo_list_repeat (Term.UOp UserOp._at__at_TypedList_cons) (Term.Numeral 0)
+                      (__eo_add
+                        (__eo_add (Term.Numeral 1)
+                          (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
+                        (Term.Numeral (-1))))
+                    (Term.Numeral 1)))
+                (__bv_bitwidth (__eo_typeof a))))
+            (Term.Binary 1 1)))
+        c
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvumulo) a) b))
+          c) := by
+  simp only [__eo_prog_bv_umulo_elim]
+
+/-- `__eo_prog_bv_umulo_elim` is stuck when no earlier arm matches. -/
+private theorem prog_bv_umulo_elim_other_eq
+    (x : Term)
+    (hXEq : ∀ (a b c : Term),
+      x ≠ Term.Apply
+        (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvumulo) a) b))
+        c) :
+    __eo_prog_bv_umulo_elim x = Term.Stuck := by
+  simp only [__eo_prog_bv_umulo_elim]
+
 theorem bv_umulo_elim_shape_of_ne_stuck (A : Term) :
     __eo_prog_bv_umulo_elim A ≠ Term.Stuck ->
     ∃ a b c,
@@ -1065,7 +1192,7 @@ theorem bv_umulo_elim_shape_of_ne_stuck (A : Term) :
               (Term.Apply (Term.Apply (Term.UOp UserOp.bvumulo) a) b)) c
   · exact hShape
   · have hStuck : __eo_prog_bv_umulo_elim A = Term.Stuck := by
-      rw [__eo_prog_bv_umulo_elim.eq_2]
+      rw [prog_bv_umulo_elim_other_eq]
       intro a b c hEq
       exact hShape ⟨a, b, c, hEq⟩
     exact False.elim (h hStuck)
@@ -1141,7 +1268,7 @@ by
                   __eo_prog_bv_umulo_elim
                       (Term.Apply (Term.Apply (Term.UOp UserOp.eq) lhs) rhs) =
                     orig := by
-                rw [__eo_prog_bv_umulo_elim.eq_1]
+                rw [prog_bv_umulo_elim_main_eq]
                 change __eo_requires expanded rhs orig = orig
                 simp [__eo_requires, hExpandedEq, hRhsNe, native_ite,
                   native_teq, native_not, SmtEval.native_not]

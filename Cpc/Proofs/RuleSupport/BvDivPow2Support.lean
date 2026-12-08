@@ -919,13 +919,6 @@ private theorem bv_udiv_pow2_value_local
     native_zplus, native_zneg, native_zmult, hWidthExtract, hPD,
     hPowZero, hZeroModP, hqModD, hqModW]
 
-private theorem smtx_eval_bvudiv_term_eq_div
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvudiv x y) =
-      __smtx_model_eval_bvudiv
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem eval_bv_udiv_pow2_term
     (M : SmtModel) (hM : model_wf M)
     (x v n power nm : Term) :
@@ -1014,8 +1007,8 @@ private theorem eval_bv_udiv_pow2_term
           (__eo_to_smt
             (bvExtractTerm x (Term.Numeral N) (Term.Numeral P)))
           (SmtTerm.Binary 0 0)))
-  rw [smtx_eval_bvudiv_term_eq_div, hXEval', hConstEval,
-    _root_.smtx_eval_concat_term_eq, hZeroEval, _root_.smtx_eval_concat_term_eq,
+  rw [model_eval_bvudiv_eq, hXEval', hConstEval,
+    model_eval_concat_eq, hZeroEval, model_eval_concat_eq,
     hExtractEval]
   simp only [__smtx_model_eval]
   exact bv_udiv_pow2_value_local W P N D p hw0 hp0 hd0 hdPos hpd hn
@@ -1131,13 +1124,6 @@ private theorem bv_urem_pow2_value_local
       native_zmult, hQD, hAD, hPowZero, hDivOne, hDivOne', hZeroModA,
       r, hrModD, hrModW]
 
-private theorem smtx_eval_bvurem_term_eq_div
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvurem x y) =
-      __smtx_model_eval_bvurem
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem eval_bv_urem_pow2_term
     (M : SmtModel) (hM : model_wf M)
     (x v n nmp pm : Term) :
@@ -1229,8 +1215,8 @@ private theorem eval_bv_urem_pow2_term
           (__eo_to_smt
             (bvExtractTerm x (Term.Numeral Q) (Term.Numeral 0)))
           (SmtTerm.Binary 0 0)))
-  rw [smtx_eval_bvurem_term_eq_div, hXEval', hConstEval,
-    _root_.smtx_eval_concat_term_eq, hZeroEval, _root_.smtx_eval_concat_term_eq,
+  rw [model_eval_bvurem_eq, hXEval', hConstEval,
+    model_eval_concat_eq, hZeroEval, model_eval_concat_eq,
     hExtractEval]
   simp only [__smtx_model_eval]
   exact bv_urem_pow2_value_local W A D Q p hw0 ha0 hd0 had hqd
@@ -1321,6 +1307,74 @@ private theorem bv_urem_pow2_guard_refs
     support_eq_of_eo_eq_true pm pmRef hPm,
     support_eq_of_eo_eq_true v vRef4 hV4⟩
 
+/-- The arm of `__eo_prog_bv_urem_pow2_not_one` that applies the rule. -/
+private theorem prog_bv_urem_pow2_not_one_main_eq
+    (x v n nmp pm v2 v3 nmp2 n2 v4 pm2 v5 : Term) (hX : x ≠ Term.Stuck) (hV : v ≠ Term.Stuck)
+    (hN : n ≠ Term.Stuck) (hNmp : nmp ≠ Term.Stuck) (hPm : pm ≠ Term.Stuck) :
+    __eo_prog_bv_urem_pow2_not_one x v n nmp pm
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.int_ispow2) v2))
+          (Term.Boolean true)))
+      (Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.gt) v3) (Term.Numeral 1)))
+          (Term.Boolean true)))
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nmp2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) n2)
+            (Term.Apply (Term.UOp UserOp.int_log2) v4))))
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) pm2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_log2) v5))
+            (Term.Numeral 1)))) =
+      __eo_requires
+        (__eo_and
+          (__eo_and
+            (__eo_and
+              (__eo_and (__eo_and (__eo_and (__eo_eq v v2) (__eo_eq v v3)) (__eo_eq nmp nmp2))
+                (__eo_eq n n2))
+              (__eo_eq v v4))
+            (__eo_eq pm pm2))
+          (__eo_eq v v5))
+        (Term.Boolean true)
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.bvurem) x)
+              (Term.Apply (Term.UOp1 UserOp1.int_to_bv n) v)))
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.concat)
+              (Term.Apply (Term.UOp1 UserOp1.int_to_bv nmp) (Term.Numeral 0)))
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.concat)
+                (Term.Apply (Term.UOp2 UserOp2.extract pm (Term.Numeral 0)) x))
+              (Term.Binary 0 0)))) := by
+  simp only [__eo_prog_bv_urem_pow2_not_one]
+
+/-- `__eo_prog_bv_urem_pow2_not_one` is stuck when no earlier arm matches. -/
+private theorem prog_bv_urem_pow2_not_one_other_eq
+    (x v n nmp pm : Term) (pf pf2 pf3 pf4 : Proof) (hX : x ≠ Term.Stuck) (hV : v ≠ Term.Stuck)
+    (hN : n ≠ Term.Stuck) (hNmp : nmp ≠ Term.Stuck) (hPm : pm ≠ Term.Stuck)
+    (hPf : ∀ (v2 v3 nmp2 n2 v4 pm2 v5 : Term),
+      pf = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.int_ispow2) v2))
+          (Term.Boolean true)) →
+      pf2 = Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.gt) v3) (Term.Numeral 1)))
+          (Term.Boolean true)) →
+      pf3 = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nmp2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) n2)
+            (Term.Apply (Term.UOp UserOp.int_log2) v4))) →
+      pf4 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) pm2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_log2) v5))
+            (Term.Numeral 1)))) :
+    __eo_prog_bv_urem_pow2_not_one x v n nmp pm pf pf2 pf3 pf4 = Term.Stuck := by
+  simp only [__eo_prog_bv_urem_pow2_not_one]
+
 private theorem bv_urem_pow2_premise_shape
     (x v n nmp pm P1 P2 P3 P4 : Term) :
     x ≠ Term.Stuck -> v ≠ Term.Stuck -> n ≠ Term.Stuck ->
@@ -1341,7 +1395,7 @@ private theorem bv_urem_pow2_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_urem_pow2_not_one.eq_7 x v n nmp pm
+    exact prog_bv_urem_pow2_not_one_other_eq x v n nmp pm
       (Proof.pf P1) (Proof.pf P2) (Proof.pf P3) (Proof.pf P4)
       hX hV hN hNmp hPm (by
         intro vRef1 vRef2 nmpRef nRef vRef3 pmRef vRef4
@@ -1365,7 +1419,7 @@ private theorem bv_urem_pow2_program_canonical
   intro hX hV hN hNmp hPm
   unfold bvUremPow2Program bvPow2IspowPrem bvPow2GtOnePrem
     bvUremPow2NmpPrem bvUremPow2PmPrem
-  rw [__eo_prog_bv_urem_pow2_not_one.eq_6 x v n nmp pm
+  rw [prog_bv_urem_pow2_not_one_main_eq x v n nmp pm
     v v nmp n v pm v hX hV hN hNmp hPm]
   simp [bvUremPow2Term, bvUremPow2Lhs, bvUremPow2Rhs, bvPow2Const,
     bvExtractTerm, __eo_requires, __eo_and, __eo_eq, native_ite,
@@ -1399,7 +1453,7 @@ private theorem bvUremPow2Program_normalize
   rw [hP1, hP2, hP3, hP4] at hReq
   unfold bvUremPow2Program bvPow2IspowPrem bvPow2GtOnePrem
     bvUremPow2NmpPrem bvUremPow2PmPrem at hReq
-  rw [__eo_prog_bv_urem_pow2_not_one.eq_6 x v n nmp pm
+  rw [prog_bv_urem_pow2_not_one_main_eq x v n nmp pm
     vRef1 vRef2 nmpRef nRef vRef3 pmRef vRef4
     hX hV hN hNmp hPm] at hReq
   rcases bv_urem_pow2_guard_refs
@@ -1520,6 +1574,68 @@ private theorem bv_udiv_pow2_guard_refs
     support_eq_of_eo_eq_true nm nmRef hNm,
     support_eq_of_eo_eq_true n nRef hN⟩
 
+/-- The arm of `__eo_prog_bv_udiv_pow2_not_one` that applies the rule. -/
+private theorem prog_bv_udiv_pow2_not_one_main_eq
+    (x v n power nm v2 v3 power2 v4 nm2 n2 : Term) (hX : x ≠ Term.Stuck) (hV : v ≠ Term.Stuck)
+    (hN : n ≠ Term.Stuck) (hPower : power ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck) :
+    __eo_prog_bv_udiv_pow2_not_one x v n power nm
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.int_ispow2) v2))
+          (Term.Boolean true)))
+      (Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.gt) v3) (Term.Numeral 1)))
+          (Term.Boolean true)))
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) power2)
+          (Term.Apply (Term.UOp UserOp.int_log2) v4)))
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) n2) (Term.Numeral 1)))) =
+      __eo_requires
+        (__eo_and
+          (__eo_and
+            (__eo_and (__eo_and (__eo_and (__eo_eq v v2) (__eo_eq v v3)) (__eo_eq power power2))
+              (__eo_eq v v4))
+            (__eo_eq nm nm2))
+          (__eo_eq n n2))
+        (Term.Boolean true)
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.bvudiv) x)
+              (Term.Apply (Term.UOp1 UserOp1.int_to_bv n) v)))
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.concat)
+              (Term.Apply (Term.UOp1 UserOp1.int_to_bv power) (Term.Numeral 0)))
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.concat)
+                (Term.Apply (Term.UOp2 UserOp2.extract nm power) x))
+              (Term.Binary 0 0)))) := by
+  simp only [__eo_prog_bv_udiv_pow2_not_one]
+
+/-- `__eo_prog_bv_udiv_pow2_not_one` is stuck when no earlier arm matches. -/
+private theorem prog_bv_udiv_pow2_not_one_other_eq
+    (x v n power nm : Term) (pf pf2 pf3 pf4 : Proof) (hX : x ≠ Term.Stuck) (hV : v ≠ Term.Stuck)
+    (hN : n ≠ Term.Stuck) (hPower : power ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck)
+    (hPf : ∀ (v2 v3 power2 v4 nm2 n2 : Term),
+      pf = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.int_ispow2) v2))
+          (Term.Boolean true)) →
+      pf2 = Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.gt) v3) (Term.Numeral 1)))
+          (Term.Boolean true)) →
+      pf3 = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) power2)
+          (Term.Apply (Term.UOp UserOp.int_log2) v4)) →
+      pf4 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) n2) (Term.Numeral 1)))) :
+    __eo_prog_bv_udiv_pow2_not_one x v n power nm pf pf2 pf3 pf4 = Term.Stuck := by
+  simp only [__eo_prog_bv_udiv_pow2_not_one]
+
 private theorem bv_udiv_pow2_premise_shape
     (x v n power nm P1 P2 P3 P4 : Term) :
     x ≠ Term.Stuck -> v ≠ Term.Stuck -> n ≠ Term.Stuck ->
@@ -1540,7 +1656,7 @@ private theorem bv_udiv_pow2_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_udiv_pow2_not_one.eq_7 x v n power nm
+    exact prog_bv_udiv_pow2_not_one_other_eq x v n power nm
       (Proof.pf P1) (Proof.pf P2) (Proof.pf P3) (Proof.pf P4)
       hX hV hN hPower hNm (by
         intro vRef1 vRef2 powerRef vRef3 nmRef nRef hP1 hP2 hP3 hP4
@@ -1563,7 +1679,7 @@ private theorem bv_udiv_pow2_program_canonical
   intro hX hV hN hPower hNm
   unfold bvUdivPow2Program bvPow2IspowPrem bvPow2GtOnePrem
     bvPow2PowerPrem bvUdivPow2NmPrem
-  rw [__eo_prog_bv_udiv_pow2_not_one.eq_6 x v n power nm
+  rw [prog_bv_udiv_pow2_not_one_main_eq x v n power nm
     v v power v nm n hX hV hN hPower hNm]
   simp [bvUdivPow2Term, bvUdivPow2Lhs, bvUdivPow2Rhs, bvPow2Const,
     bvExtractTerm, __eo_requires, __eo_and, __eo_eq, native_ite,
@@ -1598,7 +1714,7 @@ private theorem bvUdivPow2Program_normalize
   rw [hP1, hP2, hP3, hP4] at hReq
   unfold bvUdivPow2Program bvPow2IspowPrem bvPow2GtOnePrem
     bvPow2PowerPrem bvUdivPow2NmPrem at hReq
-  rw [__eo_prog_bv_udiv_pow2_not_one.eq_6 x v n power nm
+  rw [prog_bv_udiv_pow2_not_one_main_eq x v n power nm
     vRef1 vRef2 powerRef vRef3 nmRef nRef
     hX hV hN hPower hNm] at hReq
   rcases bv_udiv_pow2_guard_refs

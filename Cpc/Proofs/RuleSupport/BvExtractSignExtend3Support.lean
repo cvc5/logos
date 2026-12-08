@@ -859,6 +859,75 @@ private theorem bv_extract_sign_extend_3_guard_refs
     (bv_extract_support_eq_true hNm).symm,
     (bv_extract_support_eq_true hX2).symm⟩
 
+/-- The arm of `__eo_prog_bv_extract_sign_extend_3` that applies the rule. -/
+private theorem prog_bv_extract_sign_extend_3_main_eq
+    (x low high k rn nm low2 x2 rn2 high2 low3 nm2 x3 : Term) (hX : x ≠ Term.Stuck)
+    (hLow : low ≠ Term.Stuck) (hHigh : high ≠ Term.Stuck) (hK : k ≠ Term.Stuck)
+    (hRn : rn ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck) :
+    __eo_prog_bv_extract_sign_extend_3 x low high k rn nm
+      (Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) low2)
+              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
+          (Term.Boolean true)))
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) rn2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1))
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.plus)
+                (Term.Apply (Term.Apply (Term.UOp UserOp.neg) high2) low3))
+              (Term.Numeral 0)))))
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm2)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x3))
+            (Term.Numeral 1)))) =
+      __eo_requires
+        (__eo_and
+          (__eo_and
+            (__eo_and
+              (__eo_and (__eo_and (__eo_and (__eo_eq low low2) (__eo_eq x x2)) (__eo_eq rn rn2))
+                (__eo_eq high high2))
+              (__eo_eq low low3))
+            (__eo_eq nm nm2))
+          (__eo_eq x x3))
+        (Term.Boolean true)
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.UOp2 UserOp2.extract high low)
+              (Term.Apply (Term.UOp1 UserOp1.sign_extend k) x)))
+          (Term.Apply (Term.UOp1 UserOp1.repeat rn)
+            (Term.Apply (Term.UOp2 UserOp2.extract nm nm) x))) := by
+  simp only [__eo_prog_bv_extract_sign_extend_3]
+
+/-- `__eo_prog_bv_extract_sign_extend_3` is stuck when no earlier arm matches. -/
+private theorem prog_bv_extract_sign_extend_3_other_eq
+    (x low high k rn nm : Term) (pf pf2 pf3 : Proof) (hX : x ≠ Term.Stuck)
+    (hLow : low ≠ Term.Stuck) (hHigh : high ≠ Term.Stuck) (hK : k ≠ Term.Stuck)
+    (hRn : rn ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck)
+    (hPf : ∀ (low2 x2 rn2 high2 low3 nm2 x3 : Term),
+      pf = Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) low2)
+              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
+          (Term.Boolean true)) →
+      pf2 = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) rn2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1))
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.plus)
+                (Term.Apply (Term.Apply (Term.UOp UserOp.neg) high2) low3))
+              (Term.Numeral 0)))) →
+      pf3 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm2)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x3))
+            (Term.Numeral 1)))) :
+    __eo_prog_bv_extract_sign_extend_3 x low high k rn nm pf pf2 pf3 = Term.Stuck := by
+  simp only [__eo_prog_bv_extract_sign_extend_3]
+
 private theorem bv_extract_sign_extend_3_premise_shape
     (x low high k rn nm P1 P2 P3 : Term) :
     x ≠ Term.Stuck -> low ≠ Term.Stuck -> high ≠ Term.Stuck ->
@@ -878,7 +947,7 @@ private theorem bv_extract_sign_extend_3_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_extract_sign_extend_3.eq_8
+    exact prog_bv_extract_sign_extend_3_other_eq
       x low high k rn nm (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
       hX hLow hHigh hK hRn hNm (by
         intro lowRef xRef1 rnRef highRef lowRef2 nmRef xRef2
@@ -903,7 +972,7 @@ private theorem bv_extract_sign_extend_3_program_canonical
   unfold bvExtractSignExtend3Program bvExtractSignExtend3PremLow
     bvExtractSignExtend3PremRn bvExtractSignExtend3PremNm
     bvExtractBvsizeTerm
-  rw [__eo_prog_bv_extract_sign_extend_3.eq_7
+  rw [prog_bv_extract_sign_extend_3_main_eq
     x low high k rn nm low x rn high low nm x
     hX hLow hHigh hK hRn hNm]
   simp [bvExtractSignExtend3Term, bvExtractSignExtend3Lhs,
@@ -942,7 +1011,7 @@ private theorem bvExtractSignExtend3Program_normalize
   unfold bvExtractSignExtend3Program bvExtractSignExtend3PremLow
     bvExtractSignExtend3PremRn bvExtractSignExtend3PremNm
     bvExtractBvsizeTerm at hReq
-  rw [__eo_prog_bv_extract_sign_extend_3.eq_7
+  rw [prog_bv_extract_sign_extend_3_main_eq
     x low high k rn nm lowRef xRef1 rnRef highRef lowRef2 nmRef xRef2
     hX hLow hHigh hK hRn hNm] at hReq
   rcases bv_extract_sign_extend_3_guard_refs hReq with

@@ -551,12 +551,6 @@ private theorem bv_mult_pow2_nil_eq_one
       exact Int.emod_eq_of_lt (by decide) hPowGtOne
     rw [hMod]
 
-private theorem smtx_typeof_bvmul_term_eq_mult_pow2
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvmul x y) =
-      __smtx_typeof_bv_op_2 (__smtx_typeof x) (__smtx_typeof y) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
 private theorem smt_typeof_binary_one_mult_pow2 (W : native_Int) :
     native_zleq 0 W = true ->
     native_zlt 0 W = true ->
@@ -628,7 +622,7 @@ theorem typed_bv_mult_pow2_term
       (SmtTerm.bvmul
         (__eo_to_smt (bvMultPow2Const (Term.Numeral W) n))
         (__eo_to_smt (bvMultPow2Nil z))) = _
-    rw [smtx_typeof_bvmul_term_eq_mult_pow2]
+    rw [typeof_bvmul_eq]
     simp [__smtx_typeof_bv_op_2, hConstTy, hNilTy, native_nateq,
       native_ite]
   have hLhsTy :
@@ -641,7 +635,7 @@ theorem typed_bv_mult_pow2_term
           (Term.Apply (Term.Apply (Term.UOp UserOp.bvmul)
             (bvMultPow2Const (Term.Numeral W) n))
             (bvMultPow2Nil z)))) = _
-    rw [smtx_typeof_bvmul_term_eq_mult_pow2]
+    rw [typeof_bvmul_eq]
     simp [__smtx_typeof_bv_op_2, hZSmtTy, hInnerTy, native_nateq,
       native_ite]
   have hZeroTy :
@@ -750,7 +744,7 @@ theorem typed_bv_mult_pow2_direct_term
     change __smtx_typeof
       (SmtTerm.bvmul (__eo_to_smt z)
         (__eo_to_smt (bvMultPow2Const (Term.Numeral W) n))) = _
-    rw [smtx_typeof_bvmul_term_eq_mult_pow2]
+    rw [typeof_bvmul_eq]
     simp [__smtx_typeof_bv_op_2, hZSmtTy, hConstTy, native_nateq,
       native_ite]
   have hZeroTy :
@@ -1189,7 +1183,7 @@ private theorem eval_bv_mult_pow2
           (__eo_to_smt (Term.Apply (Term.UOp UserOp.bvneg) z)) =
         SmtValue.Binary (native_nat_to_int WN) ((-x).toNat : Int) := by
     change __smtx_model_eval M (SmtTerm.bvneg (__eo_to_smt z)) = _
-    rw [_root_.smtx_eval_bvneg_term_eq, hZEval', hxNat]
+    rw [model_eval_bvneg_eq, hZEval', hxNat]
     simpa [x] using eval_bvneg_canonical_ssubo WN Z
   have hNeg0 : (0 : Int) ≤ ((-x).toNat : Int) := Int.natCast_nonneg _
   have hNeg1 : ((-x).toNat : Int) < (2 : Int) ^ WN := by
@@ -1390,7 +1384,7 @@ theorem eval_bv_mult_pow2_direct
           (__eo_to_smt (Term.Apply (Term.UOp UserOp.bvneg) z)) =
         SmtValue.Binary (native_nat_to_int WN) ((-x).toNat : Int) := by
     change __smtx_model_eval M (SmtTerm.bvneg (__eo_to_smt z)) = _
-    rw [_root_.smtx_eval_bvneg_term_eq, hZEval', hxNat]
+    rw [model_eval_bvneg_eq, hZEval', hxNat]
     simpa [x] using eval_bvneg_canonical_ssubo WN Z
   have hNeg0 : (0 : Int) ≤ ((-x).toNat : Int) := Int.natCast_nonneg _
   have hNeg1 : ((-x).toNat : Int) < (2 : Int) ^ WN := by
@@ -1598,6 +1592,102 @@ theorem bv_mult_pow2_guard_refs
     support_eq_of_eo_eq_true size sizeRef4 hSize4,
     support_eq_of_eo_eq_true n nRef3 hN3⟩
 
+/-- The arm of `__eo_prog_bv_mult_pow2_2b` that applies the rule. -/
+private theorem prog_bv_mult_pow2_2b_main_eq
+    (z size n exponent u size2 n2 exponent2 size3 n3 u2 size4 size5 n4 : Term)
+    (hZ : z ≠ Term.Stuck) (hSize : size ≠ Term.Stuck) (hN : n ≠ Term.Stuck)
+    (hExponent : exponent ≠ Term.Stuck) (hU : u ≠ Term.Stuck) :
+    __eo_prog_bv_mult_pow2_2b z size n exponent u
+      (Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.UOp UserOp.int_ispow2)
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size2))
+                n2)))
+          (Term.Boolean true)))
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) exponent2)
+          (Term.Apply (Term.UOp UserOp.int_log2)
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size3))
+              n3))))
+      (Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) u2)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg)
+              (Term.Apply (Term.Apply (Term.UOp UserOp.neg) size4)
+                (Term.Apply (Term.UOp UserOp.int_log2)
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size5))
+                    n4))))
+            (Term.Numeral 1)))) =
+      __eo_requires
+        (__eo_and
+          (__eo_and
+            (__eo_and
+              (__eo_and
+                (__eo_and
+                  (__eo_and
+                    (__eo_and (__eo_and (__eo_eq size size2) (__eo_eq n n2))
+                      (__eo_eq exponent exponent2))
+                    (__eo_eq size size3))
+                  (__eo_eq n n3))
+                (__eo_eq u u2))
+              (__eo_eq size size4))
+            (__eo_eq size size5))
+          (__eo_eq n n4))
+        (Term.Boolean true)
+        (__eo_mk_apply
+          (__eo_mk_apply (Term.UOp UserOp.eq)
+            (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvmul) z)
+              (__eo_mk_apply
+                (Term.Apply (Term.UOp UserOp.bvmul)
+                  (Term.Apply (Term.UOp1 UserOp1.int_to_bv size) n))
+                (__eo_nil (Term.UOp UserOp.bvmul) (__eo_typeof z)))))
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.concat)
+              (Term.Apply (Term.UOp2 UserOp2.extract u (Term.Numeral 0))
+                (Term.Apply (Term.UOp UserOp.bvneg) z)))
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.concat)
+                (Term.Apply (Term.UOp1 UserOp1.int_to_bv exponent) (Term.Numeral 0)))
+              (Term.Binary 0 0)))) := by
+  simp only [__eo_prog_bv_mult_pow2_2b]
+
+/-- `__eo_prog_bv_mult_pow2_2b` is stuck when no earlier arm matches. -/
+private theorem prog_bv_mult_pow2_2b_other_eq
+    (z size n exponent u : Term) (pf pf2 pf3 : Proof) (hZ : z ≠ Term.Stuck)
+    (hSize : size ≠ Term.Stuck) (hN : n ≠ Term.Stuck) (hExponent : exponent ≠ Term.Stuck)
+    (hU : u ≠ Term.Stuck)
+    (hPf : ∀ (size2 n2 exponent2 size3 n3 u2 size4 size5 n4 : Term),
+      pf = Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.UOp UserOp.int_ispow2)
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size2))
+                n2)))
+          (Term.Boolean true)) →
+      pf2 = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) exponent2)
+          (Term.Apply (Term.UOp UserOp.int_log2)
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size3))
+              n3))) →
+      pf3 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) u2)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg)
+              (Term.Apply (Term.Apply (Term.UOp UserOp.neg) size4)
+                (Term.Apply (Term.UOp UserOp.int_log2)
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size5))
+                    n4))))
+            (Term.Numeral 1)))) :
+    __eo_prog_bv_mult_pow2_2b z size n exponent u pf pf2 pf3 = Term.Stuck := by
+  simp only [__eo_prog_bv_mult_pow2_2b]
+
 private theorem bv_mult_pow2_premise_shape
     (z size n exponent u P1 P2 P3 : Term) :
     z ≠ Term.Stuck -> size ≠ Term.Stuck -> n ≠ Term.Stuck ->
@@ -1616,7 +1706,7 @@ private theorem bv_mult_pow2_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_mult_pow2_2b.eq_7 z size n exponent u
+    exact prog_bv_mult_pow2_2b_other_eq z size n exponent u
       (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
       hZ hSize hN hExponent hU (by
         intro sizeRef1 nRef1 exponentRef sizeRef2 nRef2 uRef
@@ -1640,7 +1730,7 @@ private theorem bv_mult_pow2_program_canonical
   intro hZ hSize hN hExponent hU
   unfold bvMultPow2Program bvMultPow2IspowPrem
     bvMultPow2ExponentPrem bvMultPow2UpperPrem bvMultPow2Diff
-  rw [__eo_prog_bv_mult_pow2_2b.eq_6 z size n exponent u
+  rw [prog_bv_mult_pow2_2b_main_eq z size n exponent u
     size n exponent size n u size size n hZ hSize hN hExponent hU]
   simp [bvMultPow2ProgramSkeleton, bvMultPow2Const, bvMultPow2Nil,
     bvMultPow2Rhs, bvMultPow2Zeros, bvExtractTerm, __eo_requires,
@@ -1675,7 +1765,7 @@ private theorem bvMultPow2Program_normalize
   rw [hP1, hP2, hP3] at hReq
   unfold bvMultPow2Program bvMultPow2IspowPrem bvMultPow2ExponentPrem
     bvMultPow2UpperPremRefs bvMultPow2Diff at hReq
-  rw [__eo_prog_bv_mult_pow2_2b.eq_6 z size n exponent u
+  rw [prog_bv_mult_pow2_2b_main_eq z size n exponent u
     sizeRef1 nRef1 exponentRef sizeRef2 nRef2 uRef sizeRef3 sizeRef4 nRef3
     hZ hSize hN hExponent hU] at hReq
   rcases bv_mult_pow2_guard_refs

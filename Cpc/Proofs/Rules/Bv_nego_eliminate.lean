@@ -67,7 +67,7 @@ by
                         have h := hProgLocal
                         rw [hP1] at h
                         unfold bvNegoPrem at h
-                        rw [__eo_prog_bv_nego_eliminate.eq_3 a1 a2 pn px hA1Ne hA2Ne]
+                        rw [prog_bv_nego_eliminate_main_eq a1 a2 pn px hA1Ne hA2Ne]
                           at h
                         simpa [bvNegoPrem, bvNegoTerm, bvNegoMin] using h
                       rcases RuleProofs.eqs_of_requires_and_eq_true_not_stuck
