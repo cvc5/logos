@@ -75,7 +75,7 @@ lake -d verification build CpcBagsVerification    # semantics and proofs, with M
 ```
 
 `<cvc5>` is a checkout of cvc5 with the bag rules,
-`proofs/eo/cpc/expert/rules/Bags.eo`; cvc5 main has all nine.
+`proofs/eo/cpc/expert/rules/Bags.eo`; cvc5 main has all of them.
 
 A patch that no longer applies means `install/defs` changed under it. Apply it
 by hand and write it again, e.g. for `Cpc.eos`:
@@ -123,7 +123,7 @@ The RARE rules are those of `proofs/eo/cpc/expert/rules/RewritesExpert.eo`;
 so `BAGS_TABLE_PROJECT_ELIM` equates two maps whose lambdas differ only in
 the name of their variable.
 
-For the last three, `CpcBags/Proofs/BagFilterMap.lean` first shows that the
+For the filter and map rules, `CpcBags/Proofs/BagFilterMap.lean` first shows that the
 `choice` of `bag.filter` and `bag.map` has a bag to pick, by building it from
 the map of `a` (`filterMap`, `mapMap`). The rules apply the function by
 substitution, so that they are first-order:
