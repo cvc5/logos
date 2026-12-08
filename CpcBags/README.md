@@ -51,11 +51,20 @@ of a bag over a `forall` of its elements:
 (bag.map f a)      ; the bag b with (= (bag.count y b) (bag.card (bag.filter (= (f x) y) a)))
 ```
 
-`a` is bound by a let first, and the binders use the reserved names `@`,
-`@Tuple` and `@x`, so that they capture nothing. `bag.map` has a meaning for a
-lambda only; a function symbol would need a fourth reserved name, which the
-Eunoia compiler does not provide. The preimage of `y` under an injective `f`,
-the skolem `@bags_map_preimage_injective`, is the choice of an element `x` with
+Both have a meaning for a lambda of one variable only. A lambda transforms
+into the stub `lam x T F` (see `lambda` in `install/defs/Cpc.eos`), and the
+encoding binds its own variable `x` to the element, so `(p x)` is its body `F`:
+
+```smt2
+(bag.filter (lambda ((y Int)) (> y 5)) a)
+; the bag b with (forall ((y Int)) (= (bag.count y b) (ite (> y 5) (bag.count y a) 0)))
+```
+
+`a` is bound by a let first, and the other binders use the reserved names `@`,
+`@Tuple` and `@x`, so that they capture nothing. A function symbol has no
+meaning here: `bag.map` would need a fourth reserved name, which the Eunoia
+compiler does not provide. The preimage of `y` under an injective `f`, the
+skolem `@bags_map_preimage_injective`, is the choice of an element `x` with
 `(= (f x) y)`. `bag.fold` and the table operators have no semantics yet.
 
 ## Regenerate and build
@@ -66,10 +75,7 @@ lake -d verification build CpcBagsVerification    # semantics and proofs, with M
 ```
 
 `<cvc5>` is a checkout of cvc5 with the bag rules,
-`proofs/eo/cpc/expert/rules/Bags.eo`. cvc5 main has seven of them
-([cvc5#13224](https://github.com/cvc5/cvc5/pull/13224)); the two injective map
-rules need [cvc5#13228](https://github.com/cvc5/cvc5/pull/13228) until it is
-merged.
+`proofs/eo/cpc/expert/rules/Bags.eo`; cvc5 main has all nine.
 
 A patch that no longer applies means `install/defs` changed under it. Apply it
 by hand and write it again, e.g. for `Cpc.eos`:

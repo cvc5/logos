@@ -68,7 +68,6 @@ inductive SmtTerm : Type where
   | imp : SmtTerm -> SmtTerm -> SmtTerm
   | eq : SmtTerm -> SmtTerm -> SmtTerm
   | lam : native_String -> SmtType -> SmtTerm -> SmtTerm
-  | bind : SmtBindings -> SmtTerm -> SmtTerm
   | plus : SmtTerm -> SmtTerm -> SmtTerm
   | neg : SmtTerm -> SmtTerm -> SmtTerm
   | lt : SmtTerm -> SmtTerm -> SmtTerm
@@ -82,6 +81,7 @@ inductive SmtTerm : Type where
   | str_substr : SmtTerm -> SmtTerm -> SmtTerm -> SmtTerm
   | forall : native_String -> SmtType -> SmtTerm -> SmtTerm
   | exists : native_String -> SmtType -> SmtTerm -> SmtTerm
+  | bind : SmtBindings -> SmtTerm -> SmtTerm
   | choice : native_String -> SmtType -> SmtTerm -> SmtTerm
   | bag_empty : SmtType -> SmtTerm
   | bag_union_max : SmtTerm -> SmtTerm -> SmtTerm

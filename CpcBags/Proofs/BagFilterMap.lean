@@ -281,11 +281,18 @@ theorem nA_ne_nB : nA ≠ nB := by decide
 theorem nA_ne_nX : nA ≠ nX := by decide
 theorem nB_ne_nX : nB ≠ nX := by decide
 
-/-- The model the body of the filter encoding is evaluated in: the bag `A` let
-bound to `@`, the bag `B` chosen for `@Tuple`, and the element `w` for `@x`. -/
-def filterModel (M : SmtModel) (T : SmtType) (A B w : SmtValue) : SmtModel :=
+theorem bag_ne (T : SmtType) : T ≠ SmtType.Bag T := by
+  intro h
+  have := congrArg sizeOf h
+  simp at this
+
+/-- The model the body `F` of the lambda is evaluated in, in the filter
+encoding: the bag `A` let bound to `@`, the bag `B` chosen for `@Tuple`, and
+the element `w` for the variable `s` of the lambda. -/
+def filterModel (M : SmtModel) (T : SmtType) (s : native_String) (A B w : SmtValue) :
+    SmtModel :=
   native_model_push (native_model_push (native_model_push M nA (SmtType.Bag T) A)
-    nB (SmtType.Bag T) B) nX T w
+    nB (SmtType.Bag T) B) s T w
 
 theorem eval_eq_numeral_right (v : SmtValue) (n : native_Int) :
     __smtx_model_eval_eq v (SmtValue.Numeral n) =
@@ -293,35 +300,35 @@ theorem eval_eq_numeral_right (v : SmtValue) (n : native_Int) :
   cases v <;> simp [__smtx_model_eval_eq, native_veq]
 
 /-- The body of the filter encoding, at the element `w`. -/
-theorem eval_filter_body (M : SmtModel) (T : SmtType) (p : SmtTerm) (A B w : SmtValue)
-    (b : Bool)
-    (hpx : __smtx_model_eval (filterModel M T A B w)
-      (__eo_to_smt_apply p (SmtTerm.Var nX T)) = SmtValue.Boolean b)
+theorem eval_filter_body (M : SmtModel) (T : SmtType) (s : native_String) (F : SmtTerm)
+    (A B w : SmtValue) (b : Bool)
+    (hpx : __smtx_model_eval (filterModel M T s A B w) F = SmtValue.Boolean b)
     (hA : ∃ n, __smtx_bag_count w A = SmtValue.Numeral n) :
-    __smtx_model_eval (filterModel M T A B w)
-      (SmtTerm.eq (SmtTerm.bag_count (SmtTerm.Var nX T) (SmtTerm.Var nB (SmtType.Bag T)))
-        (SmtTerm.ite (__eo_to_smt_apply p (SmtTerm.Var nX T))
-          (SmtTerm.bag_count (SmtTerm.Var nX T) (SmtTerm.Var nA (SmtType.Bag T)))
+    __smtx_model_eval (filterModel M T s A B w)
+      (SmtTerm.eq (SmtTerm.bag_count (SmtTerm.Var s T) (SmtTerm.Var nB (SmtType.Bag T)))
+        (SmtTerm.ite F
+          (SmtTerm.bag_count (SmtTerm.Var s T) (SmtTerm.Var nA (SmtType.Bag T)))
           (SmtTerm.Numeral 0))) =
       SmtValue.Boolean (decide (__smtx_bag_count w B =
         if b then __smtx_bag_count w A else SmtValue.Numeral 0)) := by
-  have hx : native_model_var_lookup (filterModel M T A B w) nX T = w := by
+  have hTB : T ≠ SmtType.Bag T := bag_ne T
+  have hx : native_model_var_lookup (filterModel M T s A B w) s T = w := by
     simp only [filterModel]; exact lookup_push_same _ _ _ _
-  have hb : native_model_var_lookup (filterModel M T A B w) nB (SmtType.Bag T) = B := by
+  have hb : native_model_var_lookup (filterModel M T s A B w) nB (SmtType.Bag T) = B := by
     simp only [filterModel]
-    rw [lookup_push_other _ _ _ _ _ _ (Or.inl nB_ne_nX), lookup_push_same]
-  have ha : native_model_var_lookup (filterModel M T A B w) nA (SmtType.Bag T) = A := by
+    rw [lookup_push_other _ _ _ _ _ _ (Or.inr (fun h => hTB h.symm)), lookup_push_same]
+  have ha : native_model_var_lookup (filterModel M T s A B w) nA (SmtType.Bag T) = A := by
     simp only [filterModel]
-    rw [lookup_push_other _ _ _ _ _ _ (Or.inl nA_ne_nX),
+    rw [lookup_push_other _ _ _ _ _ _ (Or.inr (fun h => hTB h.symm)),
       lookup_push_other _ _ _ _ _ _ (Or.inl nA_ne_nB), lookup_push_same]
   obtain ⟨n, hn⟩ := hA
-  have e1 : __smtx_model_eval (filterModel M T A B w)
-      (SmtTerm.bag_count (SmtTerm.Var nX T) (SmtTerm.Var nB (SmtType.Bag T))) =
+  have e1 : __smtx_model_eval (filterModel M T s A B w)
+      (SmtTerm.bag_count (SmtTerm.Var s T) (SmtTerm.Var nB (SmtType.Bag T))) =
         __smtx_bag_count w B := by
     show __smtx_model_eval_bag_count _ _ = _
     rw [eval_var, eval_var, hx, hb]; rfl
-  have e2 : __smtx_model_eval (filterModel M T A B w)
-      (SmtTerm.bag_count (SmtTerm.Var nX T) (SmtTerm.Var nA (SmtType.Bag T))) =
+  have e2 : __smtx_model_eval (filterModel M T s A B w)
+      (SmtTerm.bag_count (SmtTerm.Var s T) (SmtTerm.Var nA (SmtType.Bag T))) =
         SmtValue.Numeral n := by
     show __smtx_model_eval_bag_count _ _ = _
     rw [eval_var, eval_var, hx, ha]; exact hn
@@ -333,43 +340,47 @@ theorem eval_filter_body (M : SmtModel) (T : SmtType) (p : SmtTerm) (A B w : Smt
   · simp only [__smtx_model_eval_ite, ite_true, hn]
     exact eval_eq_numeral_right _ n
 
-/-- The body of the choice in the filter encoding. -/
-abbrev filterBody (T : SmtType) (p : SmtTerm) : SmtTerm :=
-  SmtTerm.forall nX T
-    (SmtTerm.eq (SmtTerm.bag_count (SmtTerm.Var nX T) (SmtTerm.Var nB (SmtType.Bag T)))
-      (SmtTerm.ite (__eo_to_smt_apply p (SmtTerm.Var nX T))
-        (SmtTerm.bag_count (SmtTerm.Var nX T) (SmtTerm.Var nA (SmtType.Bag T)))
+/-- The body of the choice in the filter encoding, for the lambda of variable
+`s` and body `F`. -/
+abbrev filterBody (T : SmtType) (s : native_String) (F : SmtTerm) : SmtTerm :=
+  SmtTerm.forall s T
+    (SmtTerm.eq (SmtTerm.bag_count (SmtTerm.Var s T) (SmtTerm.Var nB (SmtType.Bag T)))
+      (SmtTerm.ite F
+        (SmtTerm.bag_count (SmtTerm.Var s T) (SmtTerm.Var nA (SmtType.Bag T)))
         (SmtTerm.Numeral 0)))
 
-theorem bags_filter_unfold (T : SmtType) (p a : SmtTerm) :
-    __eo_to_smt_bags_filter T p a =
+theorem bags_filter_unfold (T : SmtType) (s : native_String) (F a : SmtTerm) :
+    __eo_to_smt_bags_filter T (SmtTerm.lam s T F) a =
       SmtTerm.bind (SmtBindings.cons nA (SmtType.Bag T) a SmtBindings.nil)
-        (SmtTerm.choice nB (SmtType.Bag T) (filterBody T p)) := rfl
+        (SmtTerm.choice nB (SmtType.Bag T) (filterBody T s F)) := by
+  simp [__eo_to_smt_bags_filter, native_ite, native_Teq]
 
 /-- What the filter encoding evaluates to: a canonical bag of type `(Bag T)` in
 which each element `w` has the multiplicity it has in `a` if `P w` holds, and
-zero otherwise. `P` is what the predicate applied to `w` evaluates to. -/
-theorem eval_bags_filter (M : SmtModel) (T : SmtType) (p a : SmtTerm) {m : SmtMap}
-    (P : SmtValue → Bool)
+zero otherwise. `P` is what the body `F` evaluates to with the variable `s` of
+the lambda bound to `w`. -/
+theorem eval_bags_filter (M : SmtModel) (T : SmtType) (s : native_String) (F a : SmtTerm)
+    {m : SmtMap} (P : SmtValue → Bool)
     (ha : __smtx_model_eval M a = SmtValue.Bag m)
     (hac : __smtx_value_canonical M.usortDom (SmtValue.Bag m) = true)
     (haty : __smtx_typeof_value (SmtValue.Bag m) = SmtType.Bag T)
     (hP : ∀ B w, Elem M.usortDom T w →
-      __smtx_model_eval (filterModel M T (SmtValue.Bag m) B w)
-        (__eo_to_smt_apply p (SmtTerm.Var nX T)) = SmtValue.Boolean (P w)) :
-    Elem M.usortDom (SmtType.Bag T) (__smtx_model_eval M (__eo_to_smt_bags_filter T p a)) ∧
+      __smtx_model_eval (filterModel M T s (SmtValue.Bag m) B w) F =
+        SmtValue.Boolean (P w)) :
+    Elem M.usortDom (SmtType.Bag T)
+        (__smtx_model_eval M (__eo_to_smt_bags_filter T (SmtTerm.lam s T F) a)) ∧
       ∀ w, Elem M.usortDom T w →
-        __smtx_bag_count w (__smtx_model_eval M (__eo_to_smt_bags_filter T p a)) =
+        __smtx_bag_count w
+            (__smtx_model_eval M (__eo_to_smt_bags_filter T (SmtTerm.lam s T F) a)) =
           if P w then __smtx_bag_count w (SmtValue.Bag m) else SmtValue.Numeral 0 := by
   have hbag : IsBag (SmtValue.Bag m) := isBag_of_canonical _ m hac
   have hd : __smtx_map_get_default m = SmtValue.Numeral 0 := by
     obtain ⟨m', hm', hd', _⟩ := hbag
     cases hm'; exact hd'
   let N := native_model_push M nA (SmtType.Bag T) (SmtValue.Bag m)
-  have hNdom : N.usortDom = M.usortDom := rfl
   -- the body of the choice holds for B exactly when B has the counts above
   have hspec : ∀ B, __smtx_model_eval (native_model_push N nB (SmtType.Bag T) B)
-        (filterBody T p) = SmtValue.Boolean true ↔
+        (filterBody T s F) = SmtValue.Boolean true ↔
       ∀ w, Elem M.usortDom T w →
         __smtx_bag_count w B =
           if P w then __smtx_bag_count w (SmtValue.Bag m) else SmtValue.Numeral 0 := by
@@ -380,56 +391,58 @@ theorem eval_bags_filter (M : SmtModel) (T : SmtType) (p a : SmtTerm) {m : SmtMa
     apply imp_congr_right
     intro hw
     have hcount := count_numeral hbag w
-    rw [show native_model_push (native_model_push N nB (SmtType.Bag T) B) nX T w =
-      filterModel M T (SmtValue.Bag m) B w from rfl]
-    rw [eval_filter_body M T p (SmtValue.Bag m) B w (P w) (hP B w hw)
+    rw [show native_model_push (native_model_push N nB (SmtType.Bag T) B) s T w =
+      filterModel M T s (SmtValue.Bag m) B w from rfl]
+    rw [eval_filter_body M T s F (SmtValue.Bag m) B w (P w) (hP B w hw)
       ⟨_, (Classical.choose_spec hcount).1⟩]
     simp
   rw [bags_filter_unfold, eval_bind_single, ha, eval_choice]
   have hex : ∃ B, Elem N.usortDom (SmtType.Bag T) B ∧
-      __smtx_model_eval (native_model_push N nB (SmtType.Bag T) B) (filterBody T p) =
+      __smtx_model_eval (native_model_push N nB (SmtType.Bag T) B) (filterBody T s F) =
         SmtValue.Boolean true := by
     refine ⟨SmtValue.Bag (filterMap P m), filter_bag _ P hac haty, (hspec _).2 ?_⟩
     intro w hw
     simp only [__smtx_bag_count, lookup_filter, hd]
-  obtain ⟨hel, htrue⟩ := choice_spec_of_exists N nB (SmtType.Bag T) (filterBody T p) hex
+  obtain ⟨hel, htrue⟩ := choice_spec_of_exists N nB (SmtType.Bag T) (filterBody T s F) hex
   exact ⟨hel, (hspec _).1 htrue⟩
 
 /-! ## BAGS_FILTER_UP and BAGS_FILTER_DOWN
 
-In both, `a` evaluates to a canonical bag of type `(Bag T)`, `e` to a canonical
-element of type `T`, `P` is what the predicate `p` applied to an element
-evaluates to, and `Pe` is the conclusion's `(P e)`, which the rule writes with
-`e` substituted for the variable of `p`. -/
+In both, the predicate is the lambda of variable `s` and body `F`, `a`
+evaluates to a canonical bag of type `(Bag T)`, `e` to a canonical element of
+type `T`, `P` is what `F` evaluates to with `s` bound to an element, and `Pe`
+is the conclusion's `(P e)`, which the rule writes with `e` substituted for
+`s`. -/
 
 /-- `(or (and (P e) (= (bag.count e (bag.filter p a)) (bag.count e a)))
          (and (not (P e)) (= (bag.count e (bag.filter p a)) 0)))` -/
-theorem bags_filter_up (M : SmtModel) (T : SmtType) (p a e Pe : SmtTerm) {m : SmtMap}
-    (P : SmtValue → Bool)
+theorem bags_filter_up (M : SmtModel) (T : SmtType) (s : native_String) (F a e Pe : SmtTerm)
+    {m : SmtMap} (P : SmtValue → Bool)
     (ha : __smtx_model_eval M a = SmtValue.Bag m)
     (hac : __smtx_value_canonical M.usortDom (SmtValue.Bag m) = true)
     (haty : __smtx_typeof_value (SmtValue.Bag m) = SmtType.Bag T)
     (hP : ∀ B w, Elem M.usortDom T w →
-      __smtx_model_eval (filterModel M T (SmtValue.Bag m) B w)
-        (__eo_to_smt_apply p (SmtTerm.Var nX T)) = SmtValue.Boolean (P w))
+      __smtx_model_eval (filterModel M T s (SmtValue.Bag m) B w) F =
+        SmtValue.Boolean (P w))
     (he : Elem M.usortDom T (__smtx_model_eval M e))
     (hPe : __smtx_model_eval M Pe = SmtValue.Boolean (P (__smtx_model_eval M e))) :
     __smtx_model_eval M
       (SmtTerm.or
         (SmtTerm.and Pe
           (SmtTerm.and
-            (SmtTerm.eq (SmtTerm.bag_count e (__eo_to_smt_bags_filter T p a))
+            (SmtTerm.eq (SmtTerm.bag_count e (__eo_to_smt_bags_filter T (SmtTerm.lam s T F) a))
               (SmtTerm.bag_count e a))
             (SmtTerm.Boolean true)))
         (SmtTerm.or
           (SmtTerm.and (SmtTerm.not Pe)
             (SmtTerm.and
-              (SmtTerm.eq (SmtTerm.bag_count e (__eo_to_smt_bags_filter T p a))
+              (SmtTerm.eq
+                (SmtTerm.bag_count e (__eo_to_smt_bags_filter T (SmtTerm.lam s T F) a))
                 (SmtTerm.Numeral 0))
               (SmtTerm.Boolean true)))
           (SmtTerm.Boolean false))) =
       SmtValue.Boolean true := by
-  obtain ⟨_, hcnt⟩ := eval_bags_filter M T p a P ha hac haty hP
+  obtain ⟨_, hcnt⟩ := eval_bags_filter M T s F a P ha hac haty hP
   have hc := hcnt _ he
   obtain ⟨n, hn, _⟩ := count_numeral (isBag_of_canonical _ m hac) (__smtx_model_eval M e)
   simp only [__smtx_model_eval, __smtx_model_eval_bag_count, hPe, hc, ha]
@@ -441,27 +454,27 @@ theorem bags_filter_up (M : SmtModel) (T : SmtType) (p a e Pe : SmtTerm) {m : Sm
 
 /-- `(>= (bag.count e (bag.filter p a)) 1)` implies
 `(and (P e) (= (bag.count e (bag.filter p a)) (bag.count e a)))` -/
-theorem bags_filter_down (M : SmtModel) (T : SmtType) (p a e Pe : SmtTerm) {m : SmtMap}
-    (P : SmtValue → Bool)
+theorem bags_filter_down (M : SmtModel) (T : SmtType) (s : native_String)
+    (F a e Pe : SmtTerm) {m : SmtMap} (P : SmtValue → Bool)
     (ha : __smtx_model_eval M a = SmtValue.Bag m)
     (hac : __smtx_value_canonical M.usortDom (SmtValue.Bag m) = true)
     (haty : __smtx_typeof_value (SmtValue.Bag m) = SmtType.Bag T)
     (hP : ∀ B w, Elem M.usortDom T w →
-      __smtx_model_eval (filterModel M T (SmtValue.Bag m) B w)
-        (__eo_to_smt_apply p (SmtTerm.Var nX T)) = SmtValue.Boolean (P w))
+      __smtx_model_eval (filterModel M T s (SmtValue.Bag m) B w) F =
+        SmtValue.Boolean (P w))
     (he : Elem M.usortDom T (__smtx_model_eval M e))
     (hPe : __smtx_model_eval M Pe = SmtValue.Boolean (P (__smtx_model_eval M e)))
     (hmem : __smtx_model_eval M
-      (SmtTerm.geq (SmtTerm.bag_count e (__eo_to_smt_bags_filter T p a)) (SmtTerm.Numeral 1)) =
-        SmtValue.Boolean true) :
+      (SmtTerm.geq (SmtTerm.bag_count e (__eo_to_smt_bags_filter T (SmtTerm.lam s T F) a))
+        (SmtTerm.Numeral 1)) = SmtValue.Boolean true) :
     __smtx_model_eval M
       (SmtTerm.and Pe
         (SmtTerm.and
-          (SmtTerm.eq (SmtTerm.bag_count e (__eo_to_smt_bags_filter T p a))
+          (SmtTerm.eq (SmtTerm.bag_count e (__eo_to_smt_bags_filter T (SmtTerm.lam s T F) a))
             (SmtTerm.bag_count e a))
           (SmtTerm.Boolean true))) =
       SmtValue.Boolean true := by
-  obtain ⟨_, hcnt⟩ := eval_bags_filter M T p a P ha hac haty hP
+  obtain ⟨_, hcnt⟩ := eval_bags_filter M T s F a P ha hac haty hP
   have hc := hcnt _ he
   obtain ⟨n, hn, _⟩ := count_numeral (isBag_of_canonical _ m hac) (__smtx_model_eval M e)
   simp only [__smtx_model_eval, __smtx_model_eval_bag_count, hc, ha] at hmem
@@ -698,11 +711,6 @@ theorem sumWhere_ge (G : SmtValue → SmtValue) (x : SmtValue) :
       subst hd
       simp [lookup_default, sumWhere, __smtx_bag_mult]
 
-theorem bag_ne (T : SmtType) : T ≠ SmtType.Bag T := by
-  intro h
-  have := congrArg sizeOf h
-  simp at this
-
 theorem eval_eq_right (v w : SmtValue) (hw : ∀ r, w ≠ SmtValue.RegLan r) :
     __smtx_model_eval_eq v w = SmtValue.Boolean (decide (v = w)) := by
   cases v <;> cases w <;> simp_all [__smtx_model_eval_eq, native_veq]
@@ -762,7 +770,7 @@ abbrev outerBody (s : native_String) (T U : SmtType) (F : SmtTerm) : SmtTerm :=
       (SmtTerm.bag_card (SmtTerm.choice nB (SmtType.Bag T) (innerBody s T U F))))
 
 theorem bags_map_unfold (T : SmtType) (s : native_String) (F a : SmtTerm) :
-    __eo_to_smt_bags_map T (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) a =
+    __eo_to_smt_bags_map T (SmtTerm.lam s T F) a =
       SmtTerm.bind (SmtBindings.cons nA (SmtType.Bag T) a SmtBindings.nil)
         (SmtTerm.choice nB (SmtType.Bag (__smtx_typeof F))
           (outerBody s T (__smtx_typeof F) F)) := by
@@ -872,10 +880,10 @@ theorem eval_bags_map (M : SmtModel) (T : SmtType) (s : native_String) (F a : Sm
     (hGelem : ∀ w, Elem M.usortDom T w → Elem M.usortDom (__smtx_typeof F) (G w))
     (hT : ∃ x, Elem M.usortDom T x) :
     Elem M.usortDom (SmtType.Bag (__smtx_typeof F)) (__smtx_model_eval M
-        (__eo_to_smt_bags_map T (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) a)) ∧
+        (__eo_to_smt_bags_map T (SmtTerm.lam s T F) a)) ∧
       ∀ y, Elem M.usortDom (__smtx_typeof F) y →
         __smtx_bag_count y (__smtx_model_eval M
-          (__eo_to_smt_bags_map T (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) a)) =
+          (__eo_to_smt_bags_map T (SmtTerm.lam s T F) a)) =
           SmtValue.Numeral (sumWhere G y m) := by
   have hbag : IsBag (SmtValue.Bag m) := isBag_of_canonical _ m hac
   obtain ⟨hmc, hd, hp, hmt⟩ := bag_facts ⟨haty, hac⟩
@@ -966,7 +974,7 @@ theorem bags_map_up (M : SmtModel) (T : SmtType) (s : native_String) (F a x fx :
     __smtx_model_eval M
       (SmtTerm.leq (SmtTerm.bag_count x a)
         (SmtTerm.bag_count fx
-          (__eo_to_smt_bags_map T (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) a))) =
+          (__eo_to_smt_bags_map T (SmtTerm.lam s T F) a))) =
       SmtValue.Boolean true := by
   obtain ⟨_, hcnt⟩ := eval_bags_map M T s F a G ha hac haty hU hs hG hGelem ⟨_, hx⟩
   have hc := hcnt _ (hGelem _ hx)
@@ -1130,7 +1138,7 @@ theorem bags_map_up_injective (M : SmtModel) (T : SmtType) (s : native_String)
     __smtx_model_eval M
       (SmtTerm.eq (SmtTerm.bag_count x a)
         (SmtTerm.bag_count fx
-          (__eo_to_smt_bags_map T (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) a))) =
+          (__eo_to_smt_bags_map T (SmtTerm.lam s T F) a))) =
       SmtValue.Boolean true := by
   have hG' := injective_of_premise M xs ys T (__smtx_typeof F) Fx Fy G hinj hxy hT hU hGelem hF
   obtain ⟨_, hcnt⟩ := eval_bags_map M T s F a G ha hac haty hU hs hG hGelem ⟨_, hx⟩
@@ -1150,34 +1158,37 @@ theorem bags_map_up_injective (M : SmtModel) (T : SmtType) (s : native_String)
   exact eval_eq_numeral n n |>.trans (by simp)
 
 /-- If `y` has a preimage under `G`, the skolem `@bags_map_preimage_injective`
-evaluates to one. -/
-theorem eval_preimage (M : SmtModel) (T U : SmtType) (f y : SmtTerm) (G : SmtValue → SmtValue)
+of the lambda of variable `s` and body `F` evaluates to one. -/
+theorem eval_preimage (M : SmtModel) (T U : SmtType) (s : native_String) (F y : SmtTerm)
+    (G : SmtValue → SmtValue)
     (hY : ∀ r, __smtx_model_eval M y ≠ SmtValue.RegLan r)
+    (hsA : s ≠ nA ∨ T ≠ U)
     (hPre : ∀ w, Elem M.usortDom T w →
       __smtx_model_eval (native_model_push (native_model_push M nA U (__smtx_model_eval M y))
-        nX T w) (__eo_to_smt_apply f (SmtTerm.Var nX T)) = G w)
+        s T w) F = G w)
     (hex : ∃ w, Elem M.usortDom T w ∧ G w = __smtx_model_eval M y) :
-    Elem M.usortDom T (__smtx_model_eval M (__eo_to_smt_bags_preimage T U f y)) ∧
-      G (__smtx_model_eval M (__eo_to_smt_bags_preimage T U f y)) = __smtx_model_eval M y := by
+    Elem M.usortDom T
+        (__smtx_model_eval M (__eo_to_smt_bags_preimage T U (SmtTerm.lam s T F) y)) ∧
+      G (__smtx_model_eval M (__eo_to_smt_bags_preimage T U (SmtTerm.lam s T F) y)) =
+        __smtx_model_eval M y := by
   let N := native_model_push M nA U (__smtx_model_eval M y)
   have hbody : ∀ w, Elem M.usortDom T w →
-      (__smtx_model_eval (native_model_push N nX T w)
-        (SmtTerm.eq (__eo_to_smt_apply f (SmtTerm.Var nX T)) (SmtTerm.Var nA U)) =
+      (__smtx_model_eval (native_model_push N s T w) (SmtTerm.eq F (SmtTerm.Var nA U)) =
           SmtValue.Boolean true ↔ G w = __smtx_model_eval M y) := by
     intro w hw
-    have lA : native_model_var_lookup (native_model_push N nX T w) nA U =
+    have lA : native_model_var_lookup (native_model_push N s T w) nA U =
         __smtx_model_eval M y := by
-      rw [lookup_push_other _ _ _ _ _ _ (Or.inl nA_ne_nX), lookup_push_same]
+      rw [lookup_push_other _ _ _ _ _ _ (hsA.imp Ne.symm Ne.symm), lookup_push_same]
     show __smtx_model_eval_eq _ _ = _ ↔ _
     rw [hPre w hw, eval_var, lA, eval_eq_right _ _ hY]
     simp
-  have hunf : __eo_to_smt_bags_preimage T U f y =
+  have hunf : __eo_to_smt_bags_preimage T U (SmtTerm.lam s T F) y =
       SmtTerm.bind (SmtBindings.cons nA U y SmtBindings.nil)
-        (SmtTerm.choice nX T (SmtTerm.eq (__eo_to_smt_apply f (SmtTerm.Var nX T))
-          (SmtTerm.Var nA U))) := rfl
+        (SmtTerm.choice s T (SmtTerm.eq F (SmtTerm.Var nA U))) := by
+    simp [__eo_to_smt_bags_preimage, native_ite, native_Teq]
   rw [hunf, eval_bind_single, eval_choice]
   obtain ⟨w, hw, hgw⟩ := hex
-  obtain ⟨hel, htrue⟩ := choice_spec_of_exists N nX T _ ⟨w, hw, (hbody w hw).2 hgw⟩
+  obtain ⟨hel, htrue⟩ := choice_spec_of_exists N s T _ ⟨w, hw, (hbody w hw).2 hgw⟩
   exact ⟨hel, (hbody _ hel).1 htrue⟩
 
 /-- `(= (bag.count y (bag.map f a)) (ite (= y (f k)) (bag.count k a) 0))`,
@@ -1201,20 +1212,19 @@ theorem bags_map_down_injective (M : SmtModel) (T : SmtType) (s : native_String)
       __smtx_model_eval (native_model_push (native_model_push M xs T v1) ys T v2) Fy = G v2)
     (hinj : __smtx_model_eval M (injPremise xs ys T Fx Fy) = SmtValue.Boolean true)
     (hy : Elem M.usortDom (__smtx_typeof F) (__smtx_model_eval M y))
+    (hsA : s ≠ nA ∨ T ≠ __smtx_typeof F)
     (hPre : ∀ w, Elem M.usortDom T w →
       __smtx_model_eval (native_model_push (native_model_push M nA (__smtx_typeof F)
-        (__smtx_model_eval M y)) nX T w)
-        (__eo_to_smt_apply (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F))
-          (SmtTerm.Var nX T)) = G w)
+        (__smtx_model_eval M y)) s T w) F = G w)
     (hfk : __smtx_model_eval M fk = G (__smtx_model_eval M (__eo_to_smt_bags_preimage T
-      (__smtx_typeof F) (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) y))) :
+      (__smtx_typeof F) (SmtTerm.lam s T F) y))) :
     __smtx_model_eval M
       (SmtTerm.eq
         (SmtTerm.bag_count y
-          (__eo_to_smt_bags_map T (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) a))
+          (__eo_to_smt_bags_map T (SmtTerm.lam s T F) a))
         (SmtTerm.ite (SmtTerm.eq y fk)
           (SmtTerm.bag_count (__eo_to_smt_bags_preimage T (__smtx_typeof F)
-            (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) y) a)
+            (SmtTerm.lam s T F) y) a)
           (SmtTerm.Numeral 0))) =
       SmtValue.Boolean true := by
   have hG' := injective_of_premise M xs ys T (__smtx_typeof F) Fx Fy G hinj hxy hT hU hGelem hF
@@ -1229,14 +1239,13 @@ theorem bags_map_down_injective (M : SmtModel) (T : SmtType) (s : native_String)
   simp only [__smtx_model_eval_bag_count]
   rw [hc, eval_eq_of_not_reglan hYnr]
   by_cases hex : ∃ w, Elem M.usortDom T w ∧ G w = __smtx_model_eval M y
-  · obtain ⟨hKel, hGK⟩ := eval_preimage M T (__smtx_typeof F)
-      (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) y G hYnr hPre hex
+  · obtain ⟨hKel, hGK⟩ := eval_preimage M T (__smtx_typeof F) s F y G hYnr hsA hPre hex
     have hsum := sumWhere_inj G _ m (sorted_of_canonical _ m hmc) hd
       (fun k hk hk' => hG' k _ (keys_elem _ T m hmc hmt k hk) hKel hk')
     rw [hGK] at hsum
     obtain ⟨nK, hnK, _⟩ := count_numeral (isBag_of_canonical _ m hac)
       (__smtx_model_eval M (__eo_to_smt_bags_preimage T (__smtx_typeof F)
-        (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) y))
+        (SmtTerm.lam s T F) y))
     simp only [__smtx_bag_count] at hnK
     rw [hnK, bag_mult_numeral] at hsum
     rw [hsum, ← hGK]
@@ -1247,9 +1256,9 @@ theorem bags_map_down_injective (M : SmtModel) (T : SmtType) (s : native_String)
     rw [hz]
     by_cases hYK : __smtx_model_eval M y = G (__smtx_model_eval M
       (__eo_to_smt_bags_preimage T (__smtx_typeof F)
-        (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) y))
+        (SmtTerm.lam s T F) y))
     · have hKnot : __smtx_model_eval M (__eo_to_smt_bags_preimage T (__smtx_typeof F)
-          (SmtTerm.bind SmtBindings.nil (SmtTerm.lam s T F)) y) ∉ keys m :=
+          (SmtTerm.lam s T F) y) ∉ keys m :=
         fun hK => hex ⟨_, keys_elem _ T m hmc hmt _ hK, hYK.symm⟩
       have hl := lookup_not_mem m _ hKnot
       rw [hd] at hl

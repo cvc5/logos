@@ -36,7 +36,7 @@ moreLeanArgs = ["-DwarningAsError=true"]
 [[lean_lib]]
 name = "CpcBags"
 roots = []
-globs = ["CpcBags.Logos", "CpcBags.LogosTerm", "CpcBags.LogosTermOrder", "CpcBags.Parser", "CpcBags.SmtEval", "CpcBags.SmtSyntax", "CpcBags.SmtTyping", "CpcBags.SmtTranslate"]
+globs = ["CpcBags.Logos", "CpcBags.LogosTerm", "CpcBags.LogosTermOrder", "CpcBags.Parser", "CpcBags.SmtEval", "CpcBags.SmtSyntax", "CpcBags.SmtTyping", "CpcBags.SmtTranslate", "CpcBags.CmdTranslation"]
 allowImportAll = true
 moreLeanArgs = ["-DmaxHeartbeats=10000000", "-DwarningAsError=true"]
 

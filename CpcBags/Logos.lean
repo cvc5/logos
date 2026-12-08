@@ -200,7 +200,7 @@ def __eo_list_concat_rec : Term -> Term -> Term
 
 
 def __eo_list_concat : Term -> Term -> Term -> Term
-  | f, a, b => (__eo_requires (__eo_is_list f a) (Term.Boolean true) (__eo_requires (__eo_is_list f b) (Term.Boolean true) (__eo_list_concat_rec a b)))
+  | f, a, b => (__eo_requires (__eo_eq (__eo_get_nil_rec f a) (__eo_get_nil_rec f b)) (Term.Boolean true) (__eo_list_concat_rec a b))
 
 
 def __eo_list_nth_rec : Term -> Term -> Term
@@ -343,6 +343,11 @@ def __substitute_simul_rec : Term -> Term -> Term -> Term -> Term -> Term
   | isr, x, xs, ss, bvs => (__eo_requires (__is_closed_rec x Term.__eo_List_nil) (Term.Boolean true) x)
 
 
+def __eo_disamb_type_bag_empty : Term -> Term
+  | (Term.Apply (Term.UOp UserOp.Bag) T) => (Term.Apply (Term.UOp UserOp.Bag) T)
+  | _ => Term.Stuck
+
+
 def __beta_reduce_type : Term -> Term -> Term
   | Term.Stuck , _  => Term.Stuck
   | (Term.Apply (Term.Apply Term.FunType T) U), (Term.Apply (Term.Apply Term.__eo_List_cons x) xs) => (__beta_reduce_type U xs)
@@ -361,11 +366,6 @@ def __beta_reduce : Term -> Term -> Term
   | (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) xs) t), ss => (__eo_requires (__eo_eq (__eo_list_setof Term.__eo_List_cons xs) xs) (Term.Boolean true) (__substitute_simul_rec (Term.Boolean false) t xs ss Term.__eo_List_nil))
   | (Term.Apply f a), ss => (__beta_reduce f (Term.Apply (Term.Apply Term.__eo_List_cons a) ss))
   | _, _ => Term.Stuck
-
-
-def __eo_disamb_type_bag_empty : Term -> Term
-  | (Term.Apply (Term.UOp UserOp.Bag) T) => (Term.Apply (Term.UOp UserOp.Bag) T)
-  | _ => Term.Stuck
 
 
 def __eo_prog_bags_count_non_neg : Term -> Term

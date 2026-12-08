@@ -774,7 +774,6 @@ noncomputable def __smtx_model_eval (M : SmtModel) : SmtTerm -> SmtValue
   | (SmtTerm.imp x1 x2) => (__smtx_model_eval_imp (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.eq x1 x2) => (__smtx_model_eval_eq (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.lam s1 T2 x3) => SmtValue.NotValue
-  | (SmtTerm.bind bs1 x2) => (native_eval_bind M bs1 x2)
   | (SmtTerm.plus x1 x2) => (__smtx_model_eval_plus (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.neg x1 x2) => (__smtx_model_eval__ (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.lt x1 x2) => (__smtx_model_eval_lt (__smtx_model_eval M x1) (__smtx_model_eval M x2))
@@ -788,6 +787,7 @@ noncomputable def __smtx_model_eval (M : SmtModel) : SmtTerm -> SmtValue
   | (SmtTerm.str_substr x1 x2 x3) => (__smtx_model_eval_str_substr (__smtx_model_eval M x1) (__smtx_model_eval M x2) (__smtx_model_eval M x3))
   | (SmtTerm.forall s1 T2 x3) => (native_eval_forall M s1 T2 x3)
   | (SmtTerm.exists s1 T2 x3) => (native_eval_exists M s1 T2 x3)
+  | (SmtTerm.bind bs1 x2) => (native_eval_bind M bs1 x2)
   | (SmtTerm.choice s1 T2 x3) => (native_eval_choice M s1 T2 x3)
   | (SmtTerm.bag_empty x1) => (SmtValue.Bag (SmtMap.default x1 (SmtValue.Numeral 0)))
   | (SmtTerm.bag_union_max x1 x2) => (__smtx_model_eval_bag_union_max (__smtx_model_eval M x1) (__smtx_model_eval M x2))
