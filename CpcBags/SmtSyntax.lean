@@ -83,6 +83,7 @@ inductive SmtTerm : Type where
   | exists : native_String -> SmtType -> SmtTerm -> SmtTerm
   | bind : SmtBindings -> SmtTerm -> SmtTerm
   | choice : native_String -> SmtType -> SmtTerm -> SmtTerm
+  | _at_purify : SmtTerm -> SmtTerm
   | bag_empty : SmtType -> SmtTerm
   | bag_union_max : SmtTerm -> SmtTerm -> SmtTerm
   | bag_union_disjoint : SmtTerm -> SmtTerm -> SmtTerm

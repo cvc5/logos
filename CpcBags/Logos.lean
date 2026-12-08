@@ -343,6 +343,13 @@ def __substitute_simul_rec : Term -> Term -> Term -> Term -> Term -> Term
   | isr, x, xs, ss, bvs => (__eo_requires (__is_closed_rec x Term.__eo_List_nil) (Term.Boolean true) x)
 
 
+def __tuple_project_type : Term -> Term -> Term
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply Term.__eo_List_cons i) is), T => (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.Tuple) (__eo_list_nth (Term.UOp UserOp.Tuple) T i)) (__tuple_project_type is T))
+  | Term.__eo_List_nil, T => (Term.UOp UserOp.UnitTuple)
+  | _, _ => Term.Stuck
+
+
 def __eo_disamb_type_bag_empty : Term -> Term
   | (Term.Apply (Term.UOp UserOp.Bag) T) => (Term.Apply (Term.UOp UserOp.Bag) T)
   | _ => Term.Stuck
@@ -479,6 +486,38 @@ def __eo_prog_bags_map_down_injective : Term -> Term -> Proof -> Term
   | _, _, _ => Term.Stuck
 
 
+def __eo_prog_bags_table_project_elim : Term -> Term
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.table_project L) A)) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) (Term.Apply (Term.Apply Term.__eo_List_cons t) Term.__eo_List_nil)) (Term.Apply (Term.UOp1 UserOp1.tuple_project __eo_lv_L_2) __eo_lv_t_2))) __eo_lv_A_2)) => (__eo_requires (__eo_and (__eo_and (__eo_eq L __eo_lv_L_2) (__eo_eq t __eo_lv_t_2)) (__eo_eq A __eo_lv_A_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.table_project L) A)) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) (Term.Apply (Term.Apply (Term.UOp UserOp.lambda) (Term.Apply (Term.Apply Term.__eo_List_cons t) Term.__eo_List_nil)) (Term.Apply (Term.UOp1 UserOp1.tuple_project L) t))) A)))
+  | _ => Term.Stuck
+
+
+def __eo_prog_bags_member_elim : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | x1, A1 => (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_member) x1) A1)) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) x1) A1)) (Term.Numeral 1)))
+
+
+def __eo_prog_bags_count_empty : Term -> Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _ , _  => Term.Stuck
+  | x1, A1, (Term.Apply (Term.UOp UserOp.Bag) _at_T1), (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) __eo_lv_A1_2) (Term.UOp1 UserOp1.bag_empty (Term.Apply (Term.UOp UserOp.Bag) __eo_lv__at_T1_2)))) => (__eo_requires (__eo_and (__eo_eq A1 __eo_lv_A1_2) (__eo_eq _at_T1 __eo_lv__at_T1_2)) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) x1) A1)) (Term.Numeral 0)))
+  | _, _, _, _ => Term.Stuck
+
+
+def __eo_prog_bags_count_bag_make : Term -> Term -> Proof -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | x1, c1, (Proof.pf (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) __eo_lv_c1_2) (Term.Numeral 0))) (Term.Boolean true))) => (__eo_requires (__eo_eq c1 __eo_lv_c1_2) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) x1) (Term.Apply (Term.Apply (Term.UOp UserOp.bag) x1) c1))) c1))
+  | _, _, _ => Term.Stuck
+
+
+def __eo_prog_bags_subbag_elim : Term -> Term -> Term -> Term
+  | Term.Stuck , _ , _  => Term.Stuck
+  | _ , Term.Stuck , _  => Term.Stuck
+  | A1, B1, (Term.Apply (Term.UOp UserOp.Bag) _at_T0) => (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_subbag) A1) B1)) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bag_difference_subtract) A1) B1)) (Term.UOp1 UserOp1.bag_empty (Term.Apply (Term.UOp UserOp.Bag) _at_T0))))
+  | _, _, _ => Term.Stuck
+
+
 def __eo_nil_plus : Term -> Term
   | Term.Stuck  => Term.Stuck
   | T => (__arith_mk_zero T)
@@ -489,6 +528,7 @@ def __eo_nil : Term -> Term -> Term
   | (Term.UOp UserOp.or), T => (Term.Boolean false)
   | (Term.UOp UserOp.and), T => (Term.Boolean true)
   | (Term.UOp UserOp.plus), T => (__eo_nil_plus T)
+  | (Term.UOp UserOp.Tuple), T => (Term.UOp UserOp.UnitTuple)
   | Term.__eo_List_cons, Term.__eo_List => Term.__eo_List_nil
   | _, _ => Term.Stuck
 
@@ -504,6 +544,7 @@ def __eo_is_list_nil : Term -> Term -> Term
   | (Term.UOp UserOp.or), (Term.Boolean false) => (Term.Boolean true)
   | (Term.UOp UserOp.and), (Term.Boolean true) => (Term.Boolean true)
   | (Term.UOp UserOp.plus), nil => (__eo_is_list_nil_plus nil)
+  | (Term.UOp UserOp.Tuple), (Term.UOp UserOp.UnitTuple) => (Term.Boolean true)
   | Term.__eo_List_cons, Term.__eo_List_nil => (Term.Boolean true)
   | f, nil => (Term.Boolean false)
 
@@ -617,6 +658,17 @@ def __eo_typeof__at_re_unfold_pos_component : Term -> Term -> Term -> Term
   | _, _, _ => Term.Stuck
 
 
+def __eo_typeof_is : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | _ , Term.Stuck  => Term.Stuck
+  | C, D => Term.Bool
+
+
+def __eo_typeof_Tuple : Term -> Term -> Term
+  | Term.Type, Term.Type => Term.Type
+  | _, _ => Term.Stuck
+
+
 def __eo_typeof_forall : Term -> Term -> Term
   | Term.__eo_List, Term.Bool => Term.Bool
   | _, _ => Term.Stuck
@@ -627,6 +679,13 @@ def __eo_typeof__at_quantifiers_skolemize : Term -> Term -> Term -> Term -> Term
   | _ , _ , _ , Term.Stuck  => Term.Stuck
   | Term.Bool, F, (Term.UOp UserOp.Int), i => (__get_nth_var_type F i)
   | _, _, _, _ => Term.Stuck
+
+
+def __eo_typeof_tuple_project : Term -> Term -> Term -> Term
+  | _ , Term.Stuck , _  => Term.Stuck
+  | _ , _ , Term.Stuck  => Term.Stuck
+  | Term.__eo_List, is, T => (__tuple_project_type is T)
+  | _, _, _ => Term.Stuck
 
 
 def __eo_typeof_bag_empty : Term -> Term -> Term
@@ -640,6 +699,11 @@ def __eo_typeof_bag_union_max : Term -> Term -> Term
   | _, _ => Term.Stuck
 
 
+def __eo_typeof_bag_subbag : Term -> Term -> Term
+  | (Term.Apply (Term.UOp UserOp.Bag) T), (Term.Apply (Term.UOp UserOp.Bag) __eo_lv_T_2) => (__eo_requires (__eo_eq T __eo_lv_T_2) (Term.Boolean true) Term.Bool)
+  | _, _ => Term.Stuck
+
+
 def __eo_typeof_bag_count : Term -> Term -> Term
   | Term.Stuck , _  => Term.Stuck
   | T, (Term.Apply (Term.UOp UserOp.Bag) __eo_lv_T_2) => (__eo_requires (__eo_eq T __eo_lv_T_2) (Term.Boolean true) (Term.UOp UserOp.Int))
@@ -649,6 +713,12 @@ def __eo_typeof_bag_count : Term -> Term -> Term
 def __eo_typeof_bag : Term -> Term -> Term
   | Term.Stuck , _  => Term.Stuck
   | T, (Term.UOp UserOp.Int) => (Term.Apply (Term.UOp UserOp.Bag) T)
+  | _, _ => Term.Stuck
+
+
+def __eo_typeof_bag_member : Term -> Term -> Term
+  | Term.Stuck , _  => Term.Stuck
+  | T, (Term.Apply (Term.UOp UserOp.Bag) __eo_lv_T_2) => (__eo_requires (__eo_eq T __eo_lv_T_2) (Term.Boolean true) Term.Bool)
   | _, _ => Term.Stuck
 
 
@@ -665,6 +735,12 @@ def __eo_typeof_bag_filter : Term -> Term -> Term
 def __eo_typeof_bag_map : Term -> Term -> Term
   | (Term.Apply (Term.Apply Term.FunType T) U), (Term.Apply (Term.UOp UserOp.Bag) __eo_lv_T_2) => (__eo_requires (__eo_eq T __eo_lv_T_2) (Term.Boolean true) (Term.Apply (Term.UOp UserOp.Bag) U))
   | _, _ => Term.Stuck
+
+
+def __eo_typeof_table_project : Term -> Term -> Term -> Term
+  | _ , Term.Stuck , _  => Term.Stuck
+  | Term.__eo_List, is, (Term.Apply (Term.UOp UserOp.Bag) T) => (__eo_mk_apply (Term.UOp UserOp.Bag) (__tuple_project_type is T))
+  | _, _, _ => Term.Stuck
 
 
 def __eo_typeof__at_bags_deq_diff : Term -> Term -> Term
@@ -717,8 +793,12 @@ def __eo_typeof : Term -> Term
   | (Term.Apply (Term.UOp UserOp.__eoo_neg_2) __eo_x1) => (__eo_typeof___eoo___2 (__eo_typeof __eo_x1))
   | (Term.UOp UserOp.RegLan) => Term.Type
   | (Term.UOp3 UserOp3._at_re_unfold_pos_component __eo_x1 __eo_x2 __eo_x3) => (__eo_typeof__at_re_unfold_pos_component (__eo_typeof __eo_x1) (__eo_typeof __eo_x2) (__eo_typeof __eo_x3))
+  | (Term.Apply (Term.UOp1 UserOp1.is __eo_x1) __eo_x2) => (__eo_typeof_is (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
+  | (Term.UOp UserOp.UnitTuple) => Term.Type
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) __eo_x1) __eo_x2) => (__eo_typeof_Tuple (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.forall) __eo_x1) __eo_x2) => (__eo_typeof_forall (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.UOp2 UserOp2._at_quantifiers_skolemize __eo_x1 __eo_x2) => (__eo_typeof__at_quantifiers_skolemize (__eo_typeof __eo_x1) __eo_x1 (__eo_typeof __eo_x2) __eo_x2)
+  | (Term.Apply (Term.UOp1 UserOp1.tuple_project __eo_x1) __eo_x2) => (__eo_typeof_tuple_project (__eo_typeof __eo_x1) __eo_x1 (__eo_typeof __eo_x2))
   | (Term.Apply (Term.UOp UserOp.Bag) __eo_x1) => (__eo_typeof_Seq (__eo_typeof __eo_x1))
   | (Term.UOp1 UserOp1.bag_empty __eo_x1) => (__eo_typeof_bag_empty (__eo_typeof __eo_x1) __eo_x1)
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_union_max) __eo_x1) __eo_x2) => (__eo_typeof_bag_union_max (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
@@ -726,11 +806,14 @@ def __eo_typeof : Term -> Term
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_inter_min) __eo_x1) __eo_x2) => (__eo_typeof_bag_union_max (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_difference_subtract) __eo_x1) __eo_x2) => (__eo_typeof_bag_union_max (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_difference_remove) __eo_x1) __eo_x2) => (__eo_typeof_bag_union_max (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_subbag) __eo_x1) __eo_x2) => (__eo_typeof_bag_subbag (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_count) __eo_x1) __eo_x2) => (__eo_typeof_bag_count (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag) __eo_x1) __eo_x2) => (__eo_typeof_bag (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_member) __eo_x1) __eo_x2) => (__eo_typeof_bag_member (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.UOp UserOp.bag_setof) __eo_x1) => (__eo_typeof_bag_setof (__eo_typeof __eo_x1))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_filter) __eo_x1) __eo_x2) => (__eo_typeof_bag_filter (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bag_map) __eo_x1) __eo_x2) => (__eo_typeof_bag_map (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
+  | (Term.Apply (Term.UOp1 UserOp1.table_project __eo_x1) __eo_x2) => (__eo_typeof_table_project (__eo_typeof __eo_x1) __eo_x1 (__eo_typeof __eo_x2))
   | (Term.UOp2 UserOp2._at_bags_deq_diff __eo_x1 __eo_x2) => (__eo_typeof__at_bags_deq_diff (__eo_typeof __eo_x1) (__eo_typeof __eo_x2))
   | (Term.UOp3 UserOp3._at_bags_map_preimage_injective __eo_x1 __eo_x2 __eo_x3) => (__eo_typeof__at_bags_map_preimage_injective (__eo_typeof __eo_x1) (__eo_typeof __eo_x2) (__eo_typeof __eo_x3))
   | (Term.Apply __eo_f __eo_x) => (__eo_typeof_apply (__eo_typeof __eo_f) (__eo_typeof __eo_x))
@@ -810,6 +893,11 @@ inductive CRule : Type where
   | bags_map_up : CRule
   | bags_map_up_injective : CRule
   | bags_map_down_injective : CRule
+  | bags_table_project_elim : CRule
+  | bags_member_elim : CRule
+  | bags_count_empty : CRule
+  | bags_count_bag_make : CRule
+  | bags_subbag_elim : CRule
 
 deriving Repr, Inhabited
 
@@ -883,6 +971,11 @@ def __eo_cmd_step_proven (S : CState) : CRule -> CArgList -> CIndexList -> Term
   | CRule.bags_map_up, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)), CIndexList.nil => (__eo_prog_bags_map_up a1 a2)
   | CRule.bags_map_up_injective, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)), (CIndexList.cons n1 CIndexList.nil) => (__eo_prog_bags_map_up_injective a1 a2 (Proof.pf (__eo_state_proven_nth S n1)))
   | CRule.bags_map_down_injective, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)), (CIndexList.cons n1 CIndexList.nil) => (__eo_prog_bags_map_down_injective a1 a2 (Proof.pf (__eo_state_proven_nth S n1)))
+  | CRule.bags_table_project_elim, (CArgList.cons a1 CArgList.nil), CIndexList.nil => (__eo_prog_bags_table_project_elim a1)
+  | CRule.bags_member_elim, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)), CIndexList.nil => (__eo_prog_bags_member_elim a1 a2)
+  | CRule.bags_count_empty, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))), (CIndexList.cons n1 CIndexList.nil) => (__eo_prog_bags_count_empty a1 a2 a3 (Proof.pf (__eo_state_proven_nth S n1)))
+  | CRule.bags_count_bag_make, (CArgList.cons a1 (CArgList.cons a2 CArgList.nil)), (CIndexList.cons n1 CIndexList.nil) => (__eo_prog_bags_count_bag_make a1 a2 (Proof.pf (__eo_state_proven_nth S n1)))
+  | CRule.bags_subbag_elim, (CArgList.cons a1 (CArgList.cons a2 (CArgList.cons a3 CArgList.nil))), CIndexList.nil => (__eo_prog_bags_subbag_elim a1 a2 a3)
   | r, args, premises => Term.Stuck
 
 

@@ -1,11 +1,12 @@
 --- Cpc.eos
 +++ Cpc.eos
-@@ -700,6 +700,175 @@
+@@ -699,7 +699,176 @@
+ (define-symbol @sets_deq_diff (a b)
    :term ($eo_to_smt_sets_deq_diff a (smt.typeof a) b (smt.typeof b)))
  
- ;-----------------------------------------------------------------------------
-+(section "Bags")
 +;-----------------------------------------------------------------------------
++(section "Bags")
+ ;-----------------------------------------------------------------------------
 +
 +; Bags.
 +;
@@ -176,10 +177,11 @@
  (section "Datatypes and tuples")
  ;-----------------------------------------------------------------------------
  
-@@ -879,6 +1048,41 @@
+@@ -878,7 +1047,116 @@
+ 
  (define-symbol tuple.update (n t u)
    :term ($eo_to_smt_tuple_update (smt.typeof t) n t u))
- 
++
 +; -- tuple.project
 +; The tuple of the components of t at the indices, in order, and for no
 +; indices the unit tuple:
@@ -188,6 +190,66 @@
 +; The second is purified so that no application becomes a constructor, as
 +; @bvsize is so that none becomes a numeral. A non-empty projection ends in
 +; tuple.unit itself, so it becomes what the tuple it is equal to becomes.
++; The block has its own copies of the programs of tuple and tuple.select that
++; it uses, so that a signature trimmed to rules that name tuple.project but not
++; tuple or tuple.select still compiles.
++(program $eo_to_smt_tuple_project_prepend_rec
++  ((dd SmtDatatypeDecl) (d SmtDatatype) (tail SmtTerm) (n <nat>)
++   (acc SmtTerm))
++  :signature (SmtDatatypeDecl SmtDatatype SmtTerm <nat> SmtTerm) SmtTerm
++  (
++  (($eo_to_smt_tuple_project_prepend_rec dd d tail "n_zero" acc) acc)
++  (($eo_to_smt_tuple_project_prepend_rec dd d tail ("n_succ" n) acc)
++    (apply
++      ($eo_to_smt_tuple_project_prepend_rec dd d tail n acc)
++      (apply
++        (DtSel "str_tuple_name" dd "n_zero" n) tail)))
++  )
++)
++
++(program $eo_to_smt_tuple_project_prepend
++  ((T SmtType) (h SmtTerm) (hT SmtType) (tail SmtTerm)
++   (c SmtDatatypeCons) (s <string>) (s2 <string>))
++  :signature (SmtType SmtTerm SmtType SmtTerm) SmtTerm
++  (
++  (($eo_to_smt_tuple_project_prepend (Datatype s (smt.decl_cons s2 (smt.datatype_cons c smt.datatype_nil) smt.decl_nil)) h hT tail)
++      (eo::define ((d (smt.datatype_cons c smt.datatype_nil)))
++      (eo::define ((d2 (smt.datatype_cons (smt.cons_field hT c) smt.datatype_nil)))
++      (eo::define ((dd ($eo_to_smt_tuple_decl d)))
++      (eo::define ((dd2 ($eo_to_smt_tuple_decl d2)))
++      ("ite"
++        ("and"
++          ("and"
++            ("streq" s "str_tuple_name")
++            ("streq" s2 "str_tuple_name"))
++          (smt.type_wf (Datatype "str_tuple_name" dd2)))
++        ($eo_to_smt_tuple_project_prepend_rec dd d tail (smt.num_selectors d "n_zero")
++          (apply (DtCons "str_tuple_name" dd2 "n_zero") h))
++        none))))))
++  (($eo_to_smt_tuple_project_prepend T h hT tail) none)
++  )
++)
+ 
++(program $eo_to_smt_tuple_project_select
++  ((T SmtType) (s <string>) (s2 <string>) (d SmtDatatype)
++   (n <numeral>) (t SmtTerm))
++  :signature (SmtType SmtTerm SmtTerm) SmtTerm
++  (
++  (($eo_to_smt_tuple_project_select (Datatype s (smt.decl_cons s2 d smt.decl_nil)) (Numeral n) t)
++    ("ite"
++      ("and"
++        ("and"
++          ("streq" s "str_tuple_name")
++          ("streq" s2 "str_tuple_name"))
++        ("zleq" 0 n))
++      (apply
++        (DtSel "str_tuple_name" ($eo_to_smt_tuple_decl d) "n_zero" ("z_to_n" n))
++        t)
++      none))
++  (($eo_to_smt_tuple_project_select T n t) none)
++  )
++)
++
 +(program $eo_to_smt_tuple_project_rec
 +  ((T SmtType) (n <numeral>) (is $eo_List) (t SmtTerm))
 +  :signature ($eo_List SmtType SmtTerm) SmtTerm
@@ -195,8 +257,9 @@
 +  (($eo_to_smt_tuple_project_rec eo.list_nil T t)
 +    (DtCons "str_tuple_name" (smt.decl_cons "str_tuple_name" (smt.datatype_cons smt.cons_unit smt.datatype_nil) smt.decl_nil) "n_zero"))
 +  (($eo_to_smt_tuple_project_rec (eo.list_cons (eo.numeral n) is) T t)
-+    (eo::define ((h ($eo_to_smt_tuple_select T (Numeral n) t)))
-+      ($eo_to_smt_tuple_prepend h (smt.typeof h) ($eo_to_smt_tuple_project_rec is T t))))
++    (eo::define ((h ($eo_to_smt_tuple_project_select T (Numeral n) t)))
++    (eo::define ((tl ($eo_to_smt_tuple_project_rec is T t)))
++      ($eo_to_smt_tuple_project_prepend (smt.typeof tl) h (smt.typeof h) tl))))
 +  (($eo_to_smt_tuple_project_rec is T t) none)
 +  )
 +)
@@ -215,10 +278,23 @@
 +(define-symbol tuple.project ((! is :raw) t)
 +  :term ($eo_to_smt_tuple_project is (smt.typeof t) t))
 +
++; -- table.project
++; The bag.map of the projection on the indices, as cvc5 eliminates it: for a of
++; type (Bag T),
++;   (table.project (@list 0 2) a)   ; is (bag.map (lambda ((@ T)) (tuple.project (@list 0 2) @)) a)
++; The lambda binds the reserved name "@" at the type T of the elements, which
++; the let of a in bag.map binds at (Bag T), so neither captures the other.
++(define-symbol table.project ((! is :raw) a)
++  :term
++    (eo::define ((T ($eo_to_smt_bag_elem_type (smt.typeof a))))
++    ($eo_to_smt_bags_map T
++      (lam "str_at_sign" T ($eo_to_smt_tuple_project is T (Var "str_at_sign" T)))
++      a)))
++
  ;-----------------------------------------------------------------------------
  (section "Quantifiers, skolems, and lambda")
  ;-----------------------------------------------------------------------------
-@@ -1020,6 +1224,9 @@
+@@ -1020,6 +1298,9 @@
  (define-symbol Set (T)
    :type (guard T (Set T)))
  

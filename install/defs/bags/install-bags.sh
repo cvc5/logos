@@ -30,17 +30,22 @@ for f in Cpc.eos smt.eos; do
   patch -s -o "$tmp/$f" "$logos/install/defs/$f" "$here/$f.patch"
 done
 
-# The signature: CPC with the bags theory and its rules.
+# The signature: CPC with the bags theory, its rules, and the RARE rewrites of
+# the expert theories, of which only the bag ones are compiled (see --rules).
+rare="$cvc5/proofs/eo/cpc/expert/rules/RewritesExpert.eo"
+[ -f "$rare" ] || { echo "error: $rare not found" >&2; exit 1; }
 cat > "$tmp/CpcBags.eo" <<EOS
 (include "$cvc5/proofs/eo/cpc/Cpc.eo")
 (include "$rules")
+(include "$rare")
 EOS
 
 "$logos/install/install-sig.sh" "$tmp/CpcBags.eo" --package CpcBags \
   --semantics "$tmp/Cpc.eos" --smt-semantics "$tmp/smt.eos" \
   --rules bags_count_non_neg bags_count_def bags_make_split bags_ext \
     bags_filter_up bags_filter_down bags_map_up \
-    bags_map_up_injective bags_map_down_injective
+    bags_map_up_injective bags_map_down_injective bags-table-project-elim \
+    bags-member-elim bags-count-empty bags-count-bag-make bags-subbag-elim
 
 # The compiler also writes one obligation per rule, with sorry for a proof, and
 # Proofs/RuleLemmas.lean, which collects them. Both build on the checker proofs

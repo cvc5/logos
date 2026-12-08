@@ -464,6 +464,71 @@ def __smtx_model_eval_str_substr : SmtValue -> SmtValue -> SmtValue -> SmtValue
   | t1, t2, t3 => SmtValue.NotValue
 
 
+def __smtx_field_type_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtType -> SmtDatatypeDecl -> native_Bool
+  | (SmtType.TypeRef s), ddB => (__smtx_dd_has_dt s ddB)
+  | T, ddB => (__smtx_type_bounded uc u T)
+termination_by T ddB => (sizeOf T, 1)
+
+
+def __smtx_datatype_cons_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtDatatypeCons -> SmtDatatypeDecl -> native_Bool
+  | SmtDatatypeCons.unit, ddB => true
+  | (SmtDatatypeCons.cons T c), ddB => (native_and (__smtx_field_type_bounded uc u T ddB) (__smtx_datatype_cons_bounded uc u c ddB))
+termination_by c ddB => (sizeOf c, 0)
+
+
+def __smtx_datatype_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtDatatype -> SmtDatatypeDecl -> native_Bool
+  | (SmtDatatype.sum c SmtDatatype.null), ddB => (__smtx_datatype_cons_bounded uc u c ddB)
+  | (SmtDatatype.sum c dF), ddB => (native_and (native_not u) (native_and (__smtx_datatype_cons_bounded uc u c ddB) (__smtx_datatype_bounded uc u dF ddB)))
+  | dF, ddB => (native_not u)
+termination_by dF ddB => (sizeOf dF, 0)
+
+
+def __smtx_datatype_decl_bounded_step (uc : SmtUSortDom) (u : native_Bool) : SmtDatatypeDecl -> SmtDatatypeDecl -> SmtDatatypeDecl
+  | (SmtDatatypeDecl.cons sF dF ddR), ddB => (__smtx_datatype_decl_bounded_step uc u ddR (native_ite (native_and (native_not (__smtx_dd_has_dt sF ddB)) (__smtx_datatype_bounded uc u dF ddB)) (SmtDatatypeDecl.cons sF dF ddB) ddB))
+  | SmtDatatypeDecl.nil, ddB => ddB
+termination_by ddR ddB => (sizeOf ddR, 0)
+
+
+def __smtx_datatype_decl_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtDatatypeDecl -> SmtDatatypeDecl -> SmtDatatypeDecl -> SmtDatatypeDecl
+  | (SmtDatatypeDecl.cons sC dC ddC), dd, ddB => (__smtx_datatype_decl_bounded uc u ddC dd (__smtx_datatype_decl_bounded_step uc u dd ddB))
+  | SmtDatatypeDecl.nil, dd, ddB => ddB
+termination_by ddC dd ddB => (sizeOf dd, sizeOf ddC)
+
+
+def __smtx_field_type_default (dd : SmtDatatypeDecl) : SmtType -> SmtDatatypeDecl -> SmtValue
+  | (SmtType.TypeRef s), ddF => (__smtx_datatype_decl_default s dd ddF)
+  | T, ddF => (__smtx_type_default T)
+termination_by T ddF => 2 * (sizeOf T + sizeOf ddF) + 3
+decreasing_by
+  all_goals simp_wf
+  all_goals omega
+
+
+def __smtx_datatype_cons_default (v : SmtValue) (dd : SmtDatatypeDecl) : SmtDatatypeCons -> SmtDatatypeDecl -> SmtValue
+  | SmtDatatypeCons.unit, ddF => v
+  | (SmtDatatypeCons.cons T c), ddF =>
+    let _v0 := (__smtx_field_type_default dd T ddF)
+    (native_ite (native_veq _v0 SmtValue.NotValue) SmtValue.NotValue (__smtx_datatype_cons_default (SmtValue.Apply v _v0) dd c ddF))
+termination_by c ddF => 2 * (sizeOf c + sizeOf ddF) + 2
+
+
+def __smtx_datatype_default (s : native_String) (dd : SmtDatatypeDecl) (n : native_Nat) : SmtDatatype -> SmtDatatypeDecl -> SmtValue
+  | (SmtDatatype.sum cF dF), ddF =>
+    let _v0 := (__smtx_datatype_cons_default (SmtValue.DtCons s dd n) dd cF ddF)
+    (native_ite (native_not (native_veq _v0 SmtValue.NotValue)) _v0 (__smtx_datatype_default s dd (native_nat_succ n) dF ddF))
+  | dF, ddF => SmtValue.NotValue
+termination_by dF ddF => 2 * (sizeOf dF + sizeOf ddF) + 1
+
+
+def __smtx_datatype_decl_default (s : native_String) (dd : SmtDatatypeDecl) : SmtDatatypeDecl -> SmtValue
+  | (SmtDatatypeDecl.cons sF dF ddF) => (native_ite (native_streq s sF) (__smtx_datatype_default s dd native_nat_zero dF ddF) (__smtx_datatype_decl_default s dd ddF))
+  | ddF => SmtValue.NotValue
+termination_by ddF => 2 * sizeOf ddF
+
+
+def __smtx_model_eval__at_purify (x : SmtValue) : SmtValue :=
+  x
+
 def __smtx_bag_counts_pos : SmtMap -> native_Bool
   | (SmtMap.default T d) => true
   | (SmtMap.cons i (SmtValue.Numeral n) m) => (native_and (native_zlt 0 n) (__smtx_bag_counts_pos m))
@@ -582,68 +647,6 @@ def __smtx_apply_head_value : SmtValue -> SmtValue
 def __smtx_apply_arg_nth_value : SmtValue -> native_Nat -> native_Nat -> SmtValue
   | (SmtValue.Apply f a), n, (native_nat_succ npos) => (native_ite (native_nateq n npos) a (__smtx_apply_arg_nth_value f n npos))
   | a, n, npos => SmtValue.NotValue
-
-
-def __smtx_field_type_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtType -> SmtDatatypeDecl -> native_Bool
-  | (SmtType.TypeRef s), ddB => (__smtx_dd_has_dt s ddB)
-  | T, ddB => (__smtx_type_bounded uc u T)
-termination_by T ddB => (sizeOf T, 1)
-
-
-def __smtx_field_type_default (dd : SmtDatatypeDecl) : SmtType -> SmtDatatypeDecl -> SmtValue
-  | (SmtType.TypeRef s), ddF => (__smtx_datatype_decl_default s dd ddF)
-  | T, ddF => (__smtx_type_default T)
-termination_by T ddF => 2 * (sizeOf T + sizeOf ddF) + 3
-decreasing_by
-  all_goals simp_wf
-  all_goals omega
-
-
-def __smtx_datatype_cons_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtDatatypeCons -> SmtDatatypeDecl -> native_Bool
-  | SmtDatatypeCons.unit, ddB => true
-  | (SmtDatatypeCons.cons T c), ddB => (native_and (__smtx_field_type_bounded uc u T ddB) (__smtx_datatype_cons_bounded uc u c ddB))
-termination_by c ddB => (sizeOf c, 0)
-
-
-def __smtx_datatype_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtDatatype -> SmtDatatypeDecl -> native_Bool
-  | (SmtDatatype.sum c SmtDatatype.null), ddB => (__smtx_datatype_cons_bounded uc u c ddB)
-  | (SmtDatatype.sum c dF), ddB => (native_and (native_not u) (native_and (__smtx_datatype_cons_bounded uc u c ddB) (__smtx_datatype_bounded uc u dF ddB)))
-  | dF, ddB => (native_not u)
-termination_by dF ddB => (sizeOf dF, 0)
-
-
-def __smtx_datatype_decl_bounded_step (uc : SmtUSortDom) (u : native_Bool) : SmtDatatypeDecl -> SmtDatatypeDecl -> SmtDatatypeDecl
-  | (SmtDatatypeDecl.cons sF dF ddR), ddB => (__smtx_datatype_decl_bounded_step uc u ddR (native_ite (native_and (native_not (__smtx_dd_has_dt sF ddB)) (__smtx_datatype_bounded uc u dF ddB)) (SmtDatatypeDecl.cons sF dF ddB) ddB))
-  | SmtDatatypeDecl.nil, ddB => ddB
-termination_by ddR ddB => (sizeOf ddR, 0)
-
-
-def __smtx_datatype_decl_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtDatatypeDecl -> SmtDatatypeDecl -> SmtDatatypeDecl -> SmtDatatypeDecl
-  | (SmtDatatypeDecl.cons sC dC ddC), dd, ddB => (__smtx_datatype_decl_bounded uc u ddC dd (__smtx_datatype_decl_bounded_step uc u dd ddB))
-  | SmtDatatypeDecl.nil, dd, ddB => ddB
-termination_by ddC dd ddB => (sizeOf dd, sizeOf ddC)
-
-
-def __smtx_datatype_cons_default (v : SmtValue) (dd : SmtDatatypeDecl) : SmtDatatypeCons -> SmtDatatypeDecl -> SmtValue
-  | SmtDatatypeCons.unit, ddF => v
-  | (SmtDatatypeCons.cons T c), ddF =>
-    let _v0 := (__smtx_field_type_default dd T ddF)
-    (native_ite (native_veq _v0 SmtValue.NotValue) SmtValue.NotValue (__smtx_datatype_cons_default (SmtValue.Apply v _v0) dd c ddF))
-termination_by c ddF => 2 * (sizeOf c + sizeOf ddF) + 2
-
-
-def __smtx_datatype_default (s : native_String) (dd : SmtDatatypeDecl) (n : native_Nat) : SmtDatatype -> SmtDatatypeDecl -> SmtValue
-  | (SmtDatatype.sum cF dF), ddF =>
-    let _v0 := (__smtx_datatype_cons_default (SmtValue.DtCons s dd n) dd cF ddF)
-    (native_ite (native_not (native_veq _v0 SmtValue.NotValue)) _v0 (__smtx_datatype_default s dd (native_nat_succ n) dF ddF))
-  | dF, ddF => SmtValue.NotValue
-termination_by dF ddF => 2 * (sizeOf dF + sizeOf ddF) + 1
-
-
-def __smtx_datatype_decl_default (s : native_String) (dd : SmtDatatypeDecl) : SmtDatatypeDecl -> SmtValue
-  | (SmtDatatypeDecl.cons sF dF ddF) => (native_ite (native_streq s sF) (__smtx_datatype_default s dd native_nat_zero dF ddF) (__smtx_datatype_decl_default s dd ddF))
-  | ddF => SmtValue.NotValue
-termination_by ddF => 2 * sizeOf ddF
 
 
 def __smtx_typeof_value : SmtValue -> SmtType
@@ -789,6 +792,7 @@ noncomputable def __smtx_model_eval (M : SmtModel) : SmtTerm -> SmtValue
   | (SmtTerm.exists s1 T2 x3) => (native_eval_exists M s1 T2 x3)
   | (SmtTerm.bind bs1 x2) => (native_eval_bind M bs1 x2)
   | (SmtTerm.choice s1 T2 x3) => (native_eval_choice M s1 T2 x3)
+  | (SmtTerm._at_purify x1) => (__smtx_model_eval__at_purify (__smtx_model_eval M x1))
   | (SmtTerm.bag_empty x1) => (SmtValue.Bag (SmtMap.default x1 (SmtValue.Numeral 0)))
   | (SmtTerm.bag_union_max x1 x2) => (__smtx_model_eval_bag_union_max (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.bag_union_disjoint x1 x2) => (__smtx_model_eval_bag_union_disjoint (__smtx_model_eval M x1) (__smtx_model_eval M x2))

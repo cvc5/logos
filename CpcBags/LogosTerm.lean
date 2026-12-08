@@ -43,6 +43,8 @@ inductive UserOp : Type where
   | geq : UserOp
   | __eoo_neg_2 : UserOp
   | RegLan : UserOp
+  | UnitTuple : UserOp
+  | Tuple : UserOp
   | forall : UserOp
   | Bag : UserOp
   | bag_union_max : UserOp
@@ -50,8 +52,10 @@ inductive UserOp : Type where
   | bag_inter_min : UserOp
   | bag_difference_subtract : UserOp
   | bag_difference_remove : UserOp
+  | bag_subbag : UserOp
   | bag_count : UserOp
   | bag : UserOp
+  | bag_member : UserOp
   | bag_setof : UserOp
   | bag_filter : UserOp
   | bag_map : UserOp
@@ -62,7 +66,10 @@ deriving Repr, DecidableEq, Inhabited
 User operators with one index.
 -/
 inductive UserOp1 : Type where
+  | is : UserOp1
+  | tuple_project : UserOp1
   | bag_empty : UserOp1
+  | table_project : UserOp1
 
 deriving Repr, DecidableEq, Inhabited
 

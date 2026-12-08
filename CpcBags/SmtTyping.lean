@@ -92,6 +92,58 @@ def __smtx_typeof_str_substr : SmtType -> SmtType -> SmtType -> SmtType
   | x2, x3, x4 => SmtType.None
 
 
+def __smtx_dd_has_dt (s : native_String) : SmtDatatypeDecl -> native_Bool
+  | (SmtDatatypeDecl.cons s2 d dd) => (native_or (native_streq s s2) (__smtx_dd_has_dt s dd))
+  | SmtDatatypeDecl.nil => false
+
+
+def __smtx_typeof_apply_value : SmtType -> SmtType -> SmtType
+  | (SmtType.DtcAppType T U), V => (__smtx_typeof_guard T (native_ite (native_Teq T V) U SmtType.None))
+  | T, U => SmtType.None
+
+
+def __smtx_typeof_dt_cons_value_rec (T : SmtType) : SmtDatatype -> native_Nat -> SmtType
+  | (SmtDatatype.sum SmtDatatypeCons.unit d), native_nat_zero => T
+  | (SmtDatatype.sum (SmtDatatypeCons.cons U c) d), native_nat_zero => (SmtType.DtcAppType U (__smtx_typeof_dt_cons_value_rec T (SmtDatatype.sum c d) native_nat_zero))
+  | (SmtDatatype.sum c d), (native_nat_succ n) => (__smtx_typeof_dt_cons_value_rec T d n)
+  | d, n => SmtType.None
+
+
+def __smtx_dt_cons_inhabited : SmtDatatypeCons -> SmtDatatypeDecl -> native_Bool
+  | (SmtDatatypeCons.cons (SmtType.TypeRef s) c), ddF => (native_and (__smtx_decl_inhabited s ddF) (__smtx_dt_cons_inhabited c ddF))
+  | (SmtDatatypeCons.cons T c), ddF => (native_and (__smtx_inhabited_type T) (__smtx_dt_cons_inhabited c ddF))
+  | SmtDatatypeCons.unit, ddF => true
+termination_by c ddF => 2 * (sizeOf c + sizeOf ddF) + 2
+
+
+def __smtx_dt_inhabited : SmtDatatype -> SmtDatatypeDecl -> native_Bool
+  | (SmtDatatype.sum c d), ddF => (native_or (__smtx_dt_cons_inhabited c ddF) (__smtx_dt_inhabited d ddF))
+  | SmtDatatype.null, ddF => false
+termination_by d ddF => 2 * (sizeOf d + sizeOf ddF) + 1
+
+
+def __smtx_decl_inhabited (s : native_String) : SmtDatatypeDecl -> native_Bool
+  | (SmtDatatypeDecl.cons sF dF ddF) => (native_ite (native_streq s sF) (__smtx_dt_inhabited dF ddF) (__smtx_decl_inhabited s ddF))
+  | SmtDatatypeDecl.nil => false
+termination_by ddF => 2 * sizeOf ddF
+
+
+def __smtx_dt_cons_wf_rec (dd : SmtDatatypeDecl) : SmtDatatypeCons -> native_Bool
+  | (SmtDatatypeCons.cons (SmtType.TypeRef s) c) => (native_and (__smtx_dd_has_dt s dd) (__smtx_dt_cons_wf_rec dd c))
+  | (SmtDatatypeCons.cons T c) => (native_and (native_and (__smtx_inhabited_type T) (__smtx_type_wf_rec T)) (__smtx_dt_cons_wf_rec dd c))
+  | SmtDatatypeCons.unit => true
+
+
+def __smtx_dt_wf_rec (dd : SmtDatatypeDecl) : SmtDatatype -> native_Bool
+  | (SmtDatatype.sum cF dF) => (native_and (__smtx_dt_cons_wf_rec dd cF) (__smtx_dt_wf_rec dd dF))
+  | SmtDatatype.null => true
+
+
+def __smtx_decl_wf_rec (dd : SmtDatatypeDecl) : SmtDatatypeDecl -> native_Bool
+  | (SmtDatatypeDecl.cons s d ddF) => (native_and (__smtx_dt_wf_rec dd d) (native_and (__smtx_inhabited_type (SmtType.Datatype s dd)) (native_and (__smtx_decl_wf_rec dd ddF) (native_not (__smtx_dd_has_dt s ddF)))))
+  | SmtDatatypeDecl.nil => true
+
+
 def __smtx_type_wf : SmtType -> native_Bool
   | SmtType.RegLan => true
   | (SmtType.FunType T U) => (native_and (__smtx_type_wf_component T) (__smtx_type_wf U))
@@ -104,6 +156,17 @@ def __smtx_typeof_guard_wf (T : SmtType) (U : SmtType) : SmtType :=
 def __smtx_typeof_bindings : SmtBindings -> SmtType -> SmtType
   | SmtBindings.nil, U => U
   | (SmtBindings.cons s T t bs), U => (native_ite (native_Teq (__smtx_typeof t) T) (__smtx_typeof_guard_wf T (__smtx_typeof_bindings bs U)) SmtType.None)
+
+
+def __smtx_dtc_num_sels : SmtDatatypeCons -> native_Nat
+  | (SmtDatatypeCons.cons U c) => (native_nat_succ (__smtx_dtc_num_sels c))
+  | SmtDatatypeCons.unit => native_nat_zero
+
+
+def __smtx_dt_num_sels : SmtDatatype -> native_Nat -> native_Nat
+  | (SmtDatatype.sum c d), native_nat_zero => (__smtx_dtc_num_sels c)
+  | (SmtDatatype.sum c d), (native_nat_succ n) => (__smtx_dt_num_sels d n)
+  | SmtDatatype.null, n => native_nat_zero
 
 
 def __smtx_map_to_bag_type : SmtType -> SmtType
@@ -190,74 +253,11 @@ def __smtx_dd_lookup (s : native_String) : SmtDatatypeDecl -> SmtDatatype
   | SmtDatatypeDecl.nil => SmtDatatype.null
 
 
-def __smtx_dd_has_dt (s : native_String) : SmtDatatypeDecl -> native_Bool
-  | (SmtDatatypeDecl.cons s2 d dd) => (native_or (native_streq s s2) (__smtx_dd_has_dt s dd))
-  | SmtDatatypeDecl.nil => false
-
-
-def __smtx_dt_cons_wf_rec (dd : SmtDatatypeDecl) : SmtDatatypeCons -> native_Bool
-  | (SmtDatatypeCons.cons (SmtType.TypeRef s) c) => (native_and (__smtx_dd_has_dt s dd) (__smtx_dt_cons_wf_rec dd c))
-  | (SmtDatatypeCons.cons T c) => (native_and (native_and (__smtx_inhabited_type T) (__smtx_type_wf_rec T)) (__smtx_dt_cons_wf_rec dd c))
-  | SmtDatatypeCons.unit => true
-
-
-def __smtx_dt_wf_rec (dd : SmtDatatypeDecl) : SmtDatatype -> native_Bool
-  | (SmtDatatype.sum cF dF) => (native_and (__smtx_dt_cons_wf_rec dd cF) (__smtx_dt_wf_rec dd dF))
-  | SmtDatatype.null => true
-
-
-def __smtx_decl_wf_rec (dd : SmtDatatypeDecl) : SmtDatatypeDecl -> native_Bool
-  | (SmtDatatypeDecl.cons s d ddF) => (native_and (__smtx_dt_wf_rec dd d) (native_and (__smtx_inhabited_type (SmtType.Datatype s dd)) (native_and (__smtx_decl_wf_rec dd ddF) (native_not (__smtx_dd_has_dt s ddF)))))
-  | SmtDatatypeDecl.nil => true
-
-
-def __smtx_dt_cons_inhabited : SmtDatatypeCons -> SmtDatatypeDecl -> native_Bool
-  | (SmtDatatypeCons.cons (SmtType.TypeRef s) c), ddF => (native_and (__smtx_decl_inhabited s ddF) (__smtx_dt_cons_inhabited c ddF))
-  | (SmtDatatypeCons.cons T c), ddF => (native_and (__smtx_inhabited_type T) (__smtx_dt_cons_inhabited c ddF))
-  | SmtDatatypeCons.unit, ddF => true
-termination_by c ddF => 2 * (sizeOf c + sizeOf ddF) + 2
-
-
-def __smtx_dt_inhabited : SmtDatatype -> SmtDatatypeDecl -> native_Bool
-  | (SmtDatatype.sum c d), ddF => (native_or (__smtx_dt_cons_inhabited c ddF) (__smtx_dt_inhabited d ddF))
-  | SmtDatatype.null, ddF => false
-termination_by d ddF => 2 * (sizeOf d + sizeOf ddF) + 1
-
-
-def __smtx_decl_inhabited (s : native_String) : SmtDatatypeDecl -> native_Bool
-  | (SmtDatatypeDecl.cons sF dF ddF) => (native_ite (native_streq s sF) (__smtx_dt_inhabited dF ddF) (__smtx_decl_inhabited s ddF))
-  | SmtDatatypeDecl.nil => false
-termination_by ddF => 2 * sizeOf ddF
-
-
-def __smtx_dtc_num_sels : SmtDatatypeCons -> native_Nat
-  | (SmtDatatypeCons.cons U c) => (native_nat_succ (__smtx_dtc_num_sels c))
-  | SmtDatatypeCons.unit => native_nat_zero
-
-
-def __smtx_dt_num_sels : SmtDatatype -> native_Nat -> native_Nat
-  | (SmtDatatype.sum c d), native_nat_zero => (__smtx_dtc_num_sels c)
-  | (SmtDatatype.sum c d), (native_nat_succ n) => (__smtx_dt_num_sels d n)
-  | SmtDatatype.null, n => native_nat_zero
-
-
 def __smtx_typeof_dt_cons_rec (T : SmtType) : SmtDatatype -> native_Nat -> SmtType
   | (SmtDatatype.sum SmtDatatypeCons.unit d), native_nat_zero => T
   | (SmtDatatype.sum (SmtDatatypeCons.cons U c) d), native_nat_zero => (SmtType.DtcAppType U (__smtx_typeof_dt_cons_rec T (SmtDatatype.sum c d) native_nat_zero))
   | (SmtDatatype.sum c d), (native_nat_succ n) => (__smtx_typeof_dt_cons_rec T d n)
   | d, n => SmtType.None
-
-
-def __smtx_typeof_dt_cons_value_rec (T : SmtType) : SmtDatatype -> native_Nat -> SmtType
-  | (SmtDatatype.sum SmtDatatypeCons.unit d), native_nat_zero => T
-  | (SmtDatatype.sum (SmtDatatypeCons.cons U c) d), native_nat_zero => (SmtType.DtcAppType U (__smtx_typeof_dt_cons_value_rec T (SmtDatatype.sum c d) native_nat_zero))
-  | (SmtDatatype.sum c d), (native_nat_succ n) => (__smtx_typeof_dt_cons_value_rec T d n)
-  | d, n => SmtType.None
-
-
-def __smtx_typeof_apply_value : SmtType -> SmtType -> SmtType
-  | (SmtType.DtcAppType T U), V => (__smtx_typeof_guard T (native_ite (native_Teq T V) U SmtType.None))
-  | T, U => SmtType.None
 
 
 def __smtx_typeof : SmtTerm -> SmtType
@@ -287,6 +287,7 @@ def __smtx_typeof : SmtTerm -> SmtType
   | (SmtTerm.exists s1 T2 x3) => (native_ite (native_Teq (__smtx_typeof x3) SmtType.Bool) (__smtx_typeof_guard_wf T2 SmtType.Bool) SmtType.None)
   | (SmtTerm.bind bs1 x2) => (__smtx_typeof_bindings bs1 (__smtx_typeof x2))
   | (SmtTerm.choice s1 T2 x3) => (native_ite (native_Teq (__smtx_typeof x3) SmtType.Bool) (__smtx_typeof_guard_wf T2 T2) SmtType.None)
+  | (SmtTerm._at_purify x1) => (__smtx_typeof x1)
   | (SmtTerm.bag_empty x1) =>
     let _v0 := (SmtType.Bag x1)
     (__smtx_typeof_guard_wf _v0 _v0)

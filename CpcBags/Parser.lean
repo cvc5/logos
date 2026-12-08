@@ -167,6 +167,24 @@ private def parserOps : List (Logos.Parser.OpDecl Term) := [
     build := fun
       | [x1, x2, x3] => some (Term.UOp3 UserOp3._at_re_unfold_pos_component x1 x2 x3)
       | _ => none },
+  { name := "is"
+    indexArity := 1
+    arity := .exact 1
+    build := fun
+      | [x1] => some (Term.UOp1 UserOp1.is x1)
+      | _ => none },
+  { name := "UnitTuple"
+    indexArity := 0
+    arity := .exact 0
+    build := fun
+      | [] => some (Term.UOp UserOp.UnitTuple)
+      | _ => none },
+  { name := "Tuple"
+    indexArity := 0
+    arity := .rightAssocNil (parserNil (Term.UOp UserOp.Tuple))
+    build := fun
+      | [] => some (Term.UOp UserOp.Tuple)
+      | _ => none },
   { name := "forall"
     indexArity := 0
     arity := .exact 2
@@ -179,6 +197,12 @@ private def parserOps : List (Logos.Parser.OpDecl Term) := [
     arity := .exact 0
     build := fun
       | [x1, x2] => some (Term.UOp2 UserOp2._at_quantifiers_skolemize x1 x2)
+      | _ => none },
+  { name := "tuple.project"
+    indexArity := 1
+    arity := .exact 1
+    build := fun
+      | [x1] => some (Term.UOp1 UserOp1.tuple_project x1)
       | _ => none },
   { name := "Bag"
     indexArity := 0
@@ -222,6 +246,12 @@ private def parserOps : List (Logos.Parser.OpDecl Term) := [
     build := fun
       | [] => some (Term.UOp UserOp.bag_difference_remove)
       | _ => none },
+  { name := "bag.subbag"
+    indexArity := 0
+    arity := .exact 2
+    build := fun
+      | [] => some (Term.UOp UserOp.bag_subbag)
+      | _ => none },
   { name := "bag.count"
     indexArity := 0
     arity := .exact 2
@@ -233,6 +263,12 @@ private def parserOps : List (Logos.Parser.OpDecl Term) := [
     arity := .exact 2
     build := fun
       | [] => some (Term.UOp UserOp.bag)
+      | _ => none },
+  { name := "bag.member"
+    indexArity := 0
+    arity := .exact 2
+    build := fun
+      | [] => some (Term.UOp UserOp.bag_member)
       | _ => none },
   { name := "bag.setof"
     indexArity := 0
@@ -251,6 +287,12 @@ private def parserOps : List (Logos.Parser.OpDecl Term) := [
     arity := .exact 2
     build := fun
       | [] => some (Term.UOp UserOp.bag_map)
+      | _ => none },
+  { name := "table.project"
+    indexArity := 1
+    arity := .exact 1
+    build := fun
+      | [x1] => some (Term.UOp1 UserOp1.table_project x1)
       | _ => none },
   { name := "@bags_deq_diff"
     indexArity := 2
@@ -306,7 +348,12 @@ private def parserRules : List (String × CRule) := [
   ("bags_filter_down", .bags_filter_down),
   ("bags_map_up", .bags_map_up),
   ("bags_map_up_injective", .bags_map_up_injective),
-  ("bags_map_down_injective", .bags_map_down_injective)
+  ("bags_map_down_injective", .bags_map_down_injective),
+  ("bags-table-project-elim", .bags_table_project_elim),
+  ("bags-member-elim", .bags_member_elim),
+  ("bags-count-empty", .bags_count_empty),
+  ("bags-count-bag-make", .bags_count_bag_make),
+  ("bags-subbag-elim", .bags_subbag_elim)
 ]
 
 private def parserRuleMap : Std.HashMap String CRule := .ofList parserRules

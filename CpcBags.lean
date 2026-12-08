@@ -9,3 +9,4 @@ public import CpcBags.Logos
 public import CpcBags.Spec
 public import CpcBags.Proofs.BagExt
 public import CpcBags.Proofs.BagFilterMap
+public import CpcBags.Proofs.BagRewrites

@@ -105,6 +105,23 @@ to bags. For example, `bags_count_def_union_disjoint`:
 | `BAGS_MAP_UP`        | `bags_map_up`                                   |
 | `BAGS_MAP_UP_INJECTIVE` | `bags_map_up_injective`                      |
 | `BAGS_MAP_DOWN_INJECTIVE` | `bags_map_down_injective`                  |
+| `BAGS_TABLE_PROJECT_ELIM` | `bags_table_project_elim` (via `bags_map_congr`) |
+| `bags-member-elim` (RARE) | `bags_member_elim`                         |
+| `bags-subbag-elim` (RARE) | `bags_subbag_elim`                         |
+| `bags-count-empty` (RARE) | `bags_count_empty`                         |
+| `bags-count-bag-make` (RARE) | `bags_count_bag_make`                   |
+
+The RARE rules are those of `proofs/eo/cpc/expert/rules/RewritesExpert.eo`;
+`install-bags.sh` compiles only the bag ones. Their proofs, and that of
+`BAGS_TABLE_PROJECT_ELIM`, are in `CpcBags/Proofs/BagRewrites.lean`.
+`table.project` is eliminated into a `bag.map`, as cvc5 does:
+
+```smt2
+(table.project (@list 0 2) a)   ; is (bag.map (lambda ((@ T)) (tuple.project (@list 0 2) @)) a)
+```
+
+so `BAGS_TABLE_PROJECT_ELIM` equates two maps whose lambdas differ only in
+the name of their variable.
 
 For the last three, `CpcBags/Proofs/BagFilterMap.lean` first shows that the
 `choice` of `bag.filter` and `bag.map` has a bag to pick, by building it from
@@ -140,3 +157,11 @@ infrastructure of `Cpc/Proofs` (translation, type preservation, substitution)
 extended to the bag constructors. It is what would discharge the hypotheses
 above: that the bag operators return canonical bags (`IsBag`), and that a
 substituted term evaluates as the body of the function does.
+
+One hypothesis cannot be discharged as the semantics stands: that the body of
+a lambda evaluates the same under the reserved names the encodings bind. A
+body with a free variable named `@`, `@Tuple` or `@x`, at the type the
+encoding binds it, would be captured. cvc5 never names a variable so, but the
+translation does not refuse such a name, as it refuses a datatype named with
+a leading `@` (see `$eo_to_smt_reserved_datatype_name`); it would have to,
+or the encodings would have to check the body for one.
