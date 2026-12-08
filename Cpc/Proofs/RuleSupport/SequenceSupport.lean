@@ -164,11 +164,12 @@ theorem type_result_seq_components_wf_seq_diff
 theorem type_result_seq_components_wf_str_indexof
     (T U V : SmtType) :
     type_result_seq_components_wf (__smtx_typeof_str_indexof T U V) := by
-  cases T <;> cases U <;> cases V <;> simp [__smtx_typeof_str_indexof,
-    type_result_seq_components_wf, native_ite, native_Teq]
-  all_goals
-    apply type_result_seq_components_wf_if <;>
-      simp [type_result_seq_components_wf]
+  -- Both arms give `Int` or `None`, for which the property is `True`, so
+  -- splitting on the arms is enough: no product of `SmtType` cases.
+  unfold __smtx_typeof_str_indexof
+  split
+  · exact type_result_seq_components_wf_native_ite _ trivial trivial
+  · trivial
 
 theorem type_result_seq_components_wf_str_indexof_re
     (T U V : SmtType) :
@@ -742,16 +743,18 @@ theorem smt_term_result_seq_components_wf_of_non_none
     all_goals
       repeat split
       all_goals
+      -- `apply_ite` pushes the property into the branches of the many `if`s
+      -- over constant result types, where it holds by definition. (Left to the
+      -- `exact`s below, each such `if` cost about 0.3 s of failed unifications.)
       simp [type_result_seq_components_wf, __smtx_typeof, native_ite,
-        native_Teq, type_result_seq_components_wf_typeof_eq,
+        native_Teq, apply_ite type_result_seq_components_wf,
+        type_result_seq_components_wf_typeof_eq,
         type_result_seq_components_wf_arith_overload_op_1,
         type_result_seq_components_wf_arith_overload_op_2,
         type_result_seq_components_wf_bv_op_1,
         type_result_seq_components_wf_bv_op_2,
         type_result_seq_components_wf_seq_diff,
         type_result_seq_components_wf_str_indexof,
-        type_result_seq_components_wf_str_indexof_re,
-        type_result_seq_components_wf_str_indexof_re_split,
         type_result_seq_components_wf_re_exp,
         type_result_seq_components_wf_re_loop,
         type_result_seq_components_wf_set_member,
@@ -771,10 +774,6 @@ theorem smt_term_result_seq_components_wf_of_non_none
         | exact type_result_seq_components_wf_seq_op_1_ret _ _ (by trivial)
         | exact type_result_seq_components_wf_seq_op_2_ret _ _ _ (by trivial)
         | exact type_result_seq_components_wf_sets_op_2_ret _ _ _ (by trivial)
-        | (repeat (first
-              | apply type_result_seq_components_wf_if
-              | apply type_result_seq_components_wf_native_ite)
-           all_goals trivial)
   exact go x hxNN
 
 theorem smt_seq_component_wf_of_non_none_type
@@ -802,7 +801,7 @@ theorem eval_seq_empty_of_type (M : SmtModel) (A : Term) (T : SmtType) :
     cases hA
     change __smtx_model_eval M (SmtTerm.String (native_string_lit "")) =
       SmtValue.Seq (SmtSeq.empty SmtType.Char)
-    rw [__smtx_model_eval.eq_4]
+    rw [model_eval_string_eq]
     simp [native_pack_string, native_string_lit, native_pack_seq]
   · by_cases hStuck : A = Term.Stuck
     · subst hStuck
@@ -816,7 +815,7 @@ theorem eval_seq_empty_of_type (M : SmtModel) (A : Term) (T : SmtType) :
       rw [hA]
       change __smtx_model_eval M (SmtTerm.seq_empty T) =
         SmtValue.Seq (SmtSeq.empty T)
-      rw [__smtx_model_eval.eq_80]
+      rw [model_eval_seq_empty_eq]
 
 theorem eval_seq_empty_typeof (M : SmtModel) (x : Term) (T : SmtType)
     (hxTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T) :
@@ -840,7 +839,7 @@ theorem smt_typeof_seq_empty_of_type (A : Term) (T : SmtType) :
     simp [__eo_to_smt_type, __smtx_typeof_guard] at hA
     cases hA
     change __smtx_typeof (SmtTerm.String (native_string_lit "")) = SmtType.Seq SmtType.Char
-    rw [__smtx_typeof.eq_4]
+    rw [typeof_string_eq]
     simp [native_string_lit, native_string_valid, native_ite]
   · by_cases hStuck : A = Term.Stuck
     · subst hStuck
@@ -868,7 +867,7 @@ theorem smt_typeof_seq_empty_seq_of_non_none (A : Term)
     exact ⟨SmtType.Char, by
       change __smtx_typeof (SmtTerm.String (native_string_lit "")) =
         SmtType.Seq SmtType.Char
-      rw [__smtx_typeof.eq_4]
+      rw [typeof_string_eq]
       simp [native_string_lit, native_string_valid, native_ite]⟩
   · by_cases hStuck : A = Term.Stuck
     · subst A
@@ -909,7 +908,7 @@ theorem eo_to_smt_type_seq_of_seq_empty_non_none (A : Term)
       by
         change __smtx_typeof (SmtTerm.String (native_string_lit "")) =
           SmtType.Seq SmtType.Char
-        rw [__smtx_typeof.eq_4]
+        rw [typeof_string_eq]
         simp [native_string_lit, native_string_valid, native_ite]⟩
   · by_cases hStuck : A = Term.Stuck
     · subst A
@@ -997,7 +996,7 @@ theorem seq_empty_typeof_has_smt_translation_of_smt_type_seq_wf
         Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char)
   · rw [hSpecial]
     change __smtx_typeof (SmtTerm.String (native_string_lit "")) ≠ SmtType.None
-    rw [__smtx_typeof.eq_4]
+    rw [typeof_string_eq]
     exact seq_ne_none SmtType.Char
   · by_cases hStuck : __eo_typeof x = Term.Stuck
     · rw [hStuck] at hA
@@ -1107,7 +1106,7 @@ theorem smtx_model_eval_str_concat_term_eq (M : SmtModel) (x y : Term) :
   rw [show __eo_to_smt (mkConcat x y) =
       SmtTerm.str_concat (__eo_to_smt x) (__eo_to_smt y) by
     rfl]
-  rw [__smtx_model_eval.eq_82]
+  rw [model_eval_str_concat_eq]
 
 theorem str_concat_args_of_non_none (x y : Term) :
     __smtx_typeof (__eo_to_smt (mkConcat x y)) ≠ SmtType.None ->
@@ -3510,14 +3509,14 @@ theorem smt_value_rel_str_concat_nil_empty
       (SmtValue.Seq (SmtSeq.empty T)) := by
   rcases eo_is_list_nil_str_concat_cases hNil with rfl | ⟨A, rfl⟩
   · change __smtx_typeof (SmtTerm.String (native_string_lit "")) = SmtType.Seq T at hNilTy
-    rw [__smtx_typeof.eq_4] at hNilTy
+    rw [typeof_string_eq] at hNilTy
     simp [native_string_lit, native_string_valid, native_ite] at hNilTy
     cases hNilTy
     unfold RuleProofs.smt_value_rel
     change __smtx_model_eval_eq
       (__smtx_model_eval M (SmtTerm.String (native_string_lit "")))
       (SmtValue.Seq (SmtSeq.empty SmtType.Char)) = SmtValue.Boolean true
-    rw [__smtx_model_eval.eq_4]
+    rw [model_eval_string_eq]
     simp [native_pack_string, native_string_lit,
       native_pack_seq, __smtx_model_eval_eq, native_veq]
   · change __smtx_typeof (__eo_to_smt_seq_empty (__eo_to_smt_type A)) =
@@ -3538,7 +3537,7 @@ theorem smt_value_rel_str_concat_nil_empty
           rw [hTyU] at hNilTy
           injection hNilTy
         subst T
-        rw [__smtx_model_eval.eq_80]
+        rw [model_eval_seq_empty_eq]
         unfold RuleProofs.smt_value_rel
         simp [__smtx_model_eval_eq, native_veq]
     | _ =>
@@ -6811,7 +6810,7 @@ theorem smt_typeof_seq_of_str_concat_list_nil_non_none
     exact ⟨SmtType.Char, by
       change __smtx_typeof (SmtTerm.String (native_string_lit "")) =
         SmtType.Seq SmtType.Char
-      rw [__smtx_typeof.eq_4]
+      rw [typeof_string_eq]
       simp [native_string_lit, native_string_valid, native_ite]⟩
 
 theorem smt_typeof_seq_of_not_str_concat_intro_eq_self

@@ -24,6 +24,25 @@ set_option maxHeartbeats 10000000
 
 namespace RuleProofs
 
+/-! The arms of `__eo_typeof_re_concat`, `__eo_typeof_str_in_re` that this module and its importers
+rewrite with. Lean makes the equation lemmas of a `Cpc/Logos.lean` function again in each module
+that uses them, and numbers them by arm (`eq_N`), so the arms are named here once. -/
+
+/-- `__eo_typeof_re_concat` is stuck when no earlier arm matches. -/
+theorem eo_typeof_re_concat_other_eq
+    (x a : Term) (hXRegLan : x = Term.UOp UserOp.RegLan → a ≠ Term.UOp UserOp.RegLan) :
+    __eo_typeof_re_concat x a = Term.Stuck := by
+  simp only [__eo_typeof_re_concat]
+
+/-- `__eo_typeof_str_in_re` is stuck when no earlier arm matches. -/
+theorem eo_typeof_str_in_re_other_eq
+    (x a : Term)
+    (hXSeq :
+      x = Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char) →
+      a ≠ Term.UOp UserOp.RegLan) :
+    __eo_typeof_str_in_re x a = Term.Stuck := by
+  simp only [__eo_typeof_str_in_re]
+
 def NativeIncludes (sup sub : SmtRegLan) : Prop :=
   ∀ str : native_String,
     native_string_valid str = true ->
@@ -830,7 +849,7 @@ private theorem smtx_typeof_re_empty_string :
       SmtType.RegLan := by
   change __smtx_typeof (SmtTerm.str_to_re (SmtTerm.String [])) =
     SmtType.RegLan
-  rw [typeof_str_to_re_eq, __smtx_typeof.eq_4]
+  rw [typeof_str_to_re_eq, typeof_string_eq]
   simp [native_string_valid, native_ite, native_Teq]
 
 theorem smt_model_eval_reglan_of_type
@@ -1067,19 +1086,19 @@ private theorem seq_char_term_to_z_singleton
       have hTo :
           __eo_to_smt (Term.Numeral n) = SmtTerm.Numeral n := rfl
       rw [hTo] at hTy
-      rw [__smtx_typeof.eq_2] at hTy
+      rw [typeof_numeral_eq] at hTy
       cases hTy
   | Rational q =>
       have hTo :
           __eo_to_smt (Term.Rational q) = SmtTerm.Rational q := rfl
       rw [hTo] at hTy
-      rw [__smtx_typeof.eq_3] at hTy
+      rw [typeof_rational_eq] at hTy
       cases hTy
   | Binary w n =>
       have hTo :
           __eo_to_smt (Term.Binary w n) = SmtTerm.Binary w n := rfl
       rw [hTo] at hTy
-      rw [__smtx_typeof.eq_5] at hTy
+      rw [typeof_binary_eq] at hTy
       cases hOk :
           native_and (native_zleq 0 w)
             (native_zeq n (native_mod_total n (native_int_pow2 w))) <;>
@@ -1358,7 +1377,7 @@ private theorem re_unbound_allchar_prefix_closed
         SmtValue.RegLan native_re_allchar := by
     change __smtx_model_eval M SmtTerm.re_allchar =
       SmtValue.RegLan native_re_allchar
-    rw [__smtx_model_eval.eq_105]
+    rw [model_eval_re_allchar_eq]
   have hFullEval :
       __smtx_model_eval M
           (__eo_to_smt
@@ -1482,35 +1501,43 @@ private def ReIncludesConcatSound
     __str_re_includes_concat r1 r2 r3 r4 = Term.Boolean true ->
       NativeIncludes rvSup rvSub
 
-private theorem str_re_includes_sound_mutual
-    (M : SmtModel) (hM : model_wf M) :
-    (∀ sup sub,
-      ReIncludesCheckerSound __str_re_includes_lhs_union M hM sup sub) ∧
-    (∀ sup sub,
-      ReIncludesCheckerSound __str_re_includes_rec M hM sup sub) ∧
-    (∀ r1 r2 r3 r4, ReIncludesConcatSound M hM r1 r2 r3 r4) ∧
-    (∀ sup sub,
-      ReIncludesCheckerSound __str_re_includes_base_rec M hM sup sub) ∧
-    (∀ sup sub,
-      ReIncludesCheckerSound __str_re_includes_lhs_star M hM sup sub) ∧
-    (∀ sup sub,
-      ReIncludesCheckerSound __str_re_includes_rhs_inter M hM sup sub) := by
-  refine __str_re_includes_lhs_union.mutual_induct
-    (ReIncludesCheckerSound __str_re_includes_lhs_union M hM)
-    (ReIncludesCheckerSound __str_re_includes_rec M hM)
-    (ReIncludesConcatSound M hM)
-    (ReIncludesCheckerSound __str_re_includes_base_rec M hM)
-    (ReIncludesCheckerSound __str_re_includes_lhs_star M hM)
-    (ReIncludesCheckerSound __str_re_includes_rhs_inter M hM)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  · intro x rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+/-- The six statements of `str_re_includes_sound_mutual`, for the arguments
+whose termination measure (that of the generated functions) is below `n`. -/
+private def ReIncludesSoundBelow (M : SmtModel) (hM : model_wf M)
+    (n : Nat) : Prop :=
+  (∀ sup sub, 4 * (sizeOf sup + sizeOf sub) < n ->
+    ReIncludesCheckerSound __str_re_includes_lhs_union M hM sup sub) ∧
+  (∀ sup sub, 4 * (sizeOf sup + sizeOf sub) < n ->
+    ReIncludesCheckerSound __str_re_includes_rec M hM sup sub) ∧
+  (∀ r1 r2 r3 r4,
+    4 * (sizeOf r1 + sizeOf r2 + sizeOf r3 + sizeOf r4) + 17 < n ->
+      ReIncludesConcatSound M hM r1 r2 r3 r4) ∧
+  (∀ sup sub, 4 * (sizeOf sup + sizeOf sub) + 1 < n ->
+    ReIncludesCheckerSound __str_re_includes_base_rec M hM sup sub) ∧
+  (∀ sup sub, 4 * (sizeOf sup + sizeOf sub) < n ->
+    ReIncludesCheckerSound __str_re_includes_lhs_star M hM sup sub) ∧
+  (∀ sup sub, 4 * (sizeOf sup + sizeOf sub) < n ->
+    ReIncludesCheckerSound __str_re_includes_rhs_inter M hM sup sub)
+
+/-- The `__str_re_includes_lhs_union` step of `str_re_includes_sound_mutual`:
+sound below measure `n + 1` when its recursive calls are, below `n`. -/
+private theorem str_re_includes_lhs_union_sound_step
+    (M : SmtModel) (hM : model_wf M) (n : Nat)
+    (below : ReIncludesSoundBelow M hM n) :
+    ∀ sup sub, 4 * (sizeOf sup + sizeOf sub) < n + 1 ->
+      ReIncludesCheckerSound __str_re_includes_lhs_union M hM sup sub := by
+  obtain ⟨belowUnion, belowRec, -, -, -, -⟩ := below
+  refine __str_re_includes_lhs_union.fun_cases _ ?_ ?_ ?_ ?_
+  · intro x _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     simp [__str_re_includes_lhs_union] at hSide
-  · intro x _hNe rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+  · intro x _hNe _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     simp_all [__str_re_includes_lhs_union]
-  · intro r1 r2 r3 _hR3Ne ihRec ihUnion
-      rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+  · intro r1 r2 r3 _hR3Ne hLt
+    have ihRec := belowRec r1 r3 (by
+      simp only [Term.Apply.sizeOf_spec] at hLt; omega)
+    have ihUnion := belowUnion r2 r3 (by
+      simp only [Term.Apply.sizeOf_spec] at hLt; omega)
+    intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     have hSide' :
         __eo_ite
             (__eo_ite (__eo_eq r1 r3) (Term.Boolean true)
@@ -1551,21 +1578,36 @@ private theorem str_re_includes_sound_mutual
           hTail.2
       exact native_includes_trans (native_includes_union_right rv1 rv2)
         hTailIncl
-  · intro r1 r3 _hR1Ne _hR3Ne _hNotUnion
+  · intro r1 r3 _hR1Ne _hR3Ne _hNotUnion _
       rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     unfold __str_re_includes_lhs_union at hSide
     simp_all
-  · intro x rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
-    simp [__str_re_includes_rec] at hSide
-  · intro x _hNe rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
-    simp_all [__str_re_includes_rec]
-  · intro r1 r3 ihBase
+
+/-- The `__str_re_includes_rec` step of `str_re_includes_sound_mutual`:
+sound below measure `n + 1` when its recursive calls are, below `n`. -/
+private theorem str_re_includes_rec_sound_step
+    (M : SmtModel) (hM : model_wf M) (n : Nat)
+    (below : ReIncludesSoundBelow M hM n) :
+    ∀ sup sub, 4 * (sizeOf sup + sizeOf sub) < n + 1 ->
+      ReIncludesCheckerSound __str_re_includes_rec M hM sup sub := by
+  obtain ⟨-, -, belowConcat, belowBase, -, -⟩ := below
+  refine __str_re_includes_rec.fun_cases _ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · intro x _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+    unfold __str_re_includes_rec at hSide
+    simp at hSide
+  · intro x _hNe _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+    unfold __str_re_includes_rec at hSide
+    simp_all
+  · intro r1 r3 hLt
+    have ihBase := belowBase r1 r3 (by
+      simp only [Term.Apply.sizeOf_spec] at hLt; omega)
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     have hSide' :
         __eo_ite (__eo_eq r1 r3) (Term.Boolean true)
             (__str_re_includes_base_rec r1 r3) =
           Term.Boolean true := by
-      simpa [__str_re_includes_rec] using hSide
+      unfold __str_re_includes_rec at hSide
+      simpa using hSide
     let eps := Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])
     have hSupArgs := re_concat_arg_types_of_reglan r1 eps hSupTy
     have hSubArgs := re_concat_arg_types_of_reglan r3 eps hSubTy
@@ -1599,13 +1641,16 @@ private theorem str_re_includes_sound_mutual
           hRec.2
     exact native_includes_concat hHead
       (native_includes_refl (native_str_to_re []))
-  · intro r1 r3 _hR3Ne _hR3NotEps ihBase
+  · intro r1 r3 _hR3Ne _hR3NotEps hLt
+    have ihBase := belowBase r1 r3 (by
+      simp only [Term.Apply.sizeOf_spec] at hLt; omega)
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     have hSide' :
         __eo_ite (__eo_eq r1 r3) (Term.Boolean true)
             (__str_re_includes_base_rec r1 r3) =
           Term.Boolean true := by
-      simpa [__str_re_includes_rec] using hSide
+      unfold __str_re_includes_rec at hSide
+      simpa using hSide
     let eps := Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])
     have hSupArgs := re_concat_arg_types_of_reglan r1 eps hSupTy
     rcases smt_model_eval_reglan_of_type M hM r1 hSupArgs.1 with
@@ -1630,7 +1675,14 @@ private theorem str_re_includes_sound_mutual
       · exact ihBase rv1 rvSub hSupArgs.1 hSubTy hR1Eval hSubEval
           hRec.2
     simpa [native_re_concat_right_empty] using hHead
-  · intro r1 r2 r3 _hR2NotEps _v0 ihBase ihConcat
+  · intro r1 r2 r3 _hR2NotEps hLt
+    have ihBase := belowBase
+        (Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) r1) r2) r3 (by
+      simp only [Term.Apply.sizeOf_spec] at hLt ⊢; omega)
+    have ihConcat := belowConcat r1 r2 r3
+        (Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])) (by
+      simp only [Term.Apply.sizeOf_spec, Term.UOp.sizeOf_spec] at hLt ⊢
+      omega)
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     let eps := Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])
     have hSide' :
@@ -1686,13 +1738,16 @@ private theorem str_re_includes_sound_mutual
       simpa [native_re_concat_right_empty] using hHead
     · exact ihConcat rvSup rvSub hSupTy hSubTy hSupEval hSubEval
         hConcat.2
-  · intro r1 r3 _hR1Ne _hR1NotEps _hR1NotConcat ihBase
+  · intro r1 r3 _hR1Ne _hR1NotEps _hR1NotConcat hLt
+    have ihBase := belowBase r1 r3 (by
+      simp only [Term.Apply.sizeOf_spec] at hLt; omega)
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     have hSide' :
         __eo_ite (__eo_eq r1 r3) (Term.Boolean true)
             (__str_re_includes_base_rec r1 r3) =
           Term.Boolean true := by
-      simpa [__str_re_includes_rec] using hSide
+      unfold __str_re_includes_rec at hSide
+      simpa using hSide
     let eps := Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])
     have hSubArgs := re_concat_arg_types_of_reglan r3 eps hSubTy
     rcases smt_model_eval_reglan_of_type M hM r3 hSubArgs.1 with
@@ -1717,13 +1772,16 @@ private theorem str_re_includes_sound_mutual
       · exact ihBase rvSup rv3 hSupTy hSubArgs.1 hSupEval hR3Eval
           hRec.2
     simpa [native_re_concat_right_empty] using hHead
-  · intro r1 r2 r3 r4 _hNoBothEps _hR2Ne _hR4Ne ihConcat
+  · intro r1 r2 r3 r4 _hNoBothEps _hR2Ne _hR4Ne hLt
+    have ihConcat := belowConcat r1 r2 r3 r4 (by
+      simp only [Term.Apply.sizeOf_spec, Term.UOp.sizeOf_spec] at hLt
+      omega)
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     have hSide' : __str_re_includes_concat r1 r2 r3 r4 = Term.Boolean true := by
       unfold __str_re_includes_rec at hSide
       simpa using hSide
     exact ihConcat rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide'
-  · intro r1 r2 _hR2Ne
+  · intro r1 r2 _hR2Ne _
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     unfold __str_re_includes_rec at hSide
     let eps := Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])
@@ -1770,21 +1828,44 @@ private theorem str_re_includes_sound_mutual
     simpa [native_re_concat_right_empty] using
       native_includes_re_all (native_str_to_re [])
   · intro r1 r3 _hR1Ne _hR3Ne _hNoBothEps _hNoLhsEps
-      _hNoConcatEps _hNoRhsEps _hNoConcat _hNoConcatEpsSub
+      _hNoConcatEps _hNoRhsEps _hNoConcat _hNoConcatEpsSub _
       rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     unfold __str_re_includes_rec at hSide
     simp_all
-  · intro x y z rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+
+/-- The `__str_re_includes_concat` step of `str_re_includes_sound_mutual`:
+sound below measure `n + 1` when its recursive calls are, below `n`. -/
+private theorem str_re_includes_concat_sound_step
+    (M : SmtModel) (hM : model_wf M) (n : Nat)
+    (below : ReIncludesSoundBelow M hM n) :
+    ∀ r1 r2 r3 r4,
+      4 * (sizeOf r1 + sizeOf r2 + sizeOf r3 + sizeOf r4) + 17 < n + 1 ->
+        ReIncludesConcatSound M hM r1 r2 r3 r4 := by
+  obtain ⟨-, belowRec, -, belowBase, -, -⟩ := below
+  refine __str_re_includes_concat.fun_cases _ ?_ ?_ ?_ ?_ ?_
+  · intro x y z _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     simp [__str_re_includes_concat] at hSide
-  · intro x y z _hNe rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+  · intro x y z _hNe _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     simp_all [__str_re_includes_concat]
-  · intro x y z _hNe1 _hNe2 rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
-    simp_all [__str_re_includes_concat]
-  · intro x y z _hNe1 _hNe2 _hNe3
+  · intro x y z _hNe1 _hNe2 _
       rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     simp_all [__str_re_includes_concat]
-  · intro r1 r2 r3 r4 _hR1Ne _hR2Ne _hR3Ne _hR4Ne
-      _v0 _v1 ihBase ihTail ihWild ihSigma
+  · intro x y z _hNe1 _hNe2 _hNe3 _
+      rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+    simp_all [__str_re_includes_concat]
+  · intro r1 r2 r3 r4 _hR1Ne _hR2Ne _hR3Ne _hR4Ne hLt
+    have ihBase := belowBase r1 r3 (by omega)
+    have ihTail := belowRec r2 r4 (by omega)
+    have ihWild := belowRec
+        (Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) r1) r2) r4 (by
+      simp only [Term.Apply.sizeOf_spec, Term.UOp.sizeOf_spec,
+        UserOp.re_concat.sizeOf_spec]
+      omega)
+    have ihSigma := belowRec r2
+        (Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) r3) r4) (by
+      simp only [Term.Apply.sizeOf_spec, Term.UOp.sizeOf_spec,
+        UserOp.re_concat.sizeOf_spec]
+      omega)
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     unfold __str_re_includes_concat at hSide
     let lhs :=
@@ -1966,11 +2047,23 @@ private theorem str_re_includes_sound_mutual
               hSubTy hR2Eval hRhsEval hRec.2
         exact native_includes_trans (native_includes_all_concat_tail rv2)
           hTailIncl
-  · intro x rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
-    simp [__str_re_includes_base_rec] at hSide
-  · intro x _hNe rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
-    simp_all [__str_re_includes_base_rec]
-  · intro r1 s1 _hR1Ne
+
+/-- The `__str_re_includes_base_rec` step of `str_re_includes_sound_mutual`:
+sound below measure `n + 1` when its recursive calls are, below `n`. -/
+private theorem str_re_includes_base_rec_sound_step
+    (M : SmtModel) (hM : model_wf M) (n : Nat)
+    (below : ReIncludesSoundBelow M hM n) :
+    ∀ sup sub, 4 * (sizeOf sup + sizeOf sub) + 1 < n + 1 ->
+      ReIncludesCheckerSound __str_re_includes_base_rec M hM sup sub := by
+  obtain ⟨belowUnion, -, -, -, belowStar, belowInter⟩ := below
+  refine __str_re_includes_base_rec.fun_cases _ ?_ ?_ ?_ ?_ ?_ ?_
+  · intro x _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+    unfold __str_re_includes_base_rec at hSide
+    simp at hSide
+  · intro x _hNe _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+    unfold __str_re_includes_base_rec at hSide
+    simp_all
+  · intro r1 s1 _hR1Ne _
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     have hReqSide :
         __eo_requires (__eo_is_str s1) (Term.Boolean true)
@@ -1979,7 +2072,8 @@ private theorem str_re_includes_sound_mutual
                 (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) s1))
               r1) =
           Term.Boolean true := by
-      simpa [__str_re_includes_base_rec] using hSide
+      unfold __str_re_includes_base_rec at hSide
+      simpa using hSide
     rcases eo_requires_true_parts (__eo_is_str s1) (Term.Boolean true)
         (__str_eval_str_in_re_rec
           (__str_flatten
@@ -1997,16 +2091,19 @@ private theorem str_re_includes_sound_mutual
     simpa [impl_native_string_to_values, List.map_eq_flatMap] using
       native_includes_str_to_re_of_eval_side M hM r1 pat rvSup
       hSTy hSupTy hSupEval hEvalSide
-  · intro s1 r1 _hR1Ne _hNotStr
+  · intro s1 r1 _hR1Ne _hNotStr _
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
-    simp_all [__str_re_includes_base_rec]
-  · intro s1 s2 s3 s4
+    unfold __str_re_includes_base_rec at hSide
+    simp_all
+  · intro s1 s2 s3 s4 _
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     unfold __str_re_includes_base_rec at hSide
     exact native_includes_range_of_side M hM s1 s2 s3 s4 rvSup rvSub
       hSupTy hSubTy hSupEval hSubEval hSide
-  · intro r1 r3 _hR1Ne _hR3Ne _hR3NotStr _hR1NotStr _hNotRange
-      ihUnion ihInter ihStar
+  · intro r1 r3 _hR1Ne _hR3Ne _hR3NotStr _hR1NotStr _hNotRange hLt
+    have ihUnion := belowUnion r1 r3 (by omega)
+    have ihInter := belowInter r1 r3 (by omega)
+    have ihStar := belowStar r1 r3 (by omega)
     intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     have hBaseSide :
         __eo_ite (__eo_eq (__str_re_includes_lhs_union r1 r3)
@@ -2021,7 +2118,8 @@ private theorem str_re_includes_sound_mutual
                 (Term.Boolean true))
               (Term.Boolean true) (Term.Boolean false))) =
           Term.Boolean true := by
-      simpa [__str_re_includes_base_rec] using hSide
+      unfold __str_re_includes_base_rec at hSide
+      simpa using hSide
     rcases eo_ite_true_result
             (__eo_eq (__str_re_includes_lhs_union r1 r3)
               (Term.Boolean true))
@@ -2064,21 +2162,36 @@ private theorem str_re_includes_sound_mutual
             (__str_re_includes_lhs_star r1 r3) (Term.Boolean true)
             hStarEq).symm
         exact ihStar rvSup rvSub hSupTy hSubTy hSupEval hSubEval hStar
-  · intro x rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
-    simp [__str_re_includes_lhs_star] at hSide
-  · intro x _hNe rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
-    simp_all [__str_re_includes_lhs_star]
-  · intro r2 _hR2Ne rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+
+/-- The `__str_re_includes_lhs_star` step of `str_re_includes_sound_mutual`:
+sound below measure `n + 1` when its recursive calls are, below `n`. -/
+private theorem str_re_includes_lhs_star_sound_step
+    (M : SmtModel) (hM : model_wf M) (n : Nat)
+    (below : ReIncludesSoundBelow M hM n) :
+    ∀ sup sub, 4 * (sizeOf sup + sizeOf sub) < n + 1 ->
+      ReIncludesCheckerSound __str_re_includes_lhs_star M hM sup sub := by
+  obtain ⟨-, belowRec, -, -, -, -⟩ := below
+  refine __str_re_includes_lhs_star.fun_cases _ ?_ ?_ ?_ ?_ ?_ ?_
+  · intro x _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+    unfold __str_re_includes_lhs_star at hSide
+    simp at hSide
+  · intro x _hNe _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+    unfold __str_re_includes_lhs_star at hSide
+    simp_all
+  · intro r2 _hR2Ne _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     rw [smtx_model_eval_sigma_star_concat_eps M] at hSupEval
     cases hSupEval
     exact native_includes_re_all rvSub
-  · intro r1 r2 _hR1NotSigma ihRec
-      rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+  · intro r1 r2 _hR1NotSigma hLt
+    have ihRec := belowRec r1 r2 (by
+      simp only [Term.Apply.sizeOf_spec] at hLt; omega)
+    intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     have hStarSide :
         __eo_ite (__eo_eq r1 r2) (Term.Boolean true)
             (__str_re_includes_rec r1 r2) =
           Term.Boolean true := by
-      simpa [__str_re_includes_lhs_star] using hSide
+      unfold __str_re_includes_lhs_star at hSide
+      simpa using hSide
     have hSupArg := re_mult_arg_type_of_reglan r1 hSupTy
     have hSubArg := re_mult_arg_type_of_reglan r2 hSubTy
     rcases smt_model_eval_reglan_of_type M hM r1 hSupArg with
@@ -2101,13 +2214,16 @@ private theorem str_re_includes_sound_mutual
           hR1Eval hR2Eval
       · exact ihRec rv1 rv2 hSupArg hSubArg hR1Eval hR2Eval hRec.2
     exact native_includes_star_mono hBodyIncl
-  · intro r1 r2 _hR2Ne _hR1NotSigma _hR2NotMult ihRec
-      rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+  · intro r1 r2 _hR2Ne _hR1NotSigma _hR2NotMult hLt
+    have ihRec := belowRec r1 r2 (by
+      simp only [Term.Apply.sizeOf_spec] at hLt; omega)
+    intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     have hStarSide :
         __eo_ite (__eo_eq r1 r2) (Term.Boolean true)
             (__str_re_includes_rec r1 r2) =
           Term.Boolean true := by
-      simpa [__str_re_includes_lhs_star] using hSide
+      unfold __str_re_includes_lhs_star at hSide
+      simpa using hSide
     have hSupArg := re_mult_arg_type_of_reglan r1 hSupTy
     rcases smt_model_eval_reglan_of_type M hM r1 hSupArg with
       ⟨rv1, hR1Eval⟩
@@ -2125,16 +2241,30 @@ private theorem str_re_includes_sound_mutual
       · exact ihRec rv1 rvSub hSupArg hSubTy hR1Eval hSubEval hRec.2
     exact native_includes_trans (native_includes_star_self rv1)
       hBodyIncl
-  · intro r1 r2 _hR1Ne _hR2Ne _hNotSigma _hNotMultMult _hNotMult
+  · intro r1 r2 _hR1Ne _hR2Ne _hNotSigma _hNotMultMult _hNotMult _
       rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     unfold __str_re_includes_lhs_star at hSide
     simp_all
-  · intro x rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+
+/-- The `__str_re_includes_rhs_inter` step of `str_re_includes_sound_mutual`:
+sound below measure `n + 1` when its recursive calls are, below `n`. -/
+private theorem str_re_includes_rhs_inter_sound_step
+    (M : SmtModel) (hM : model_wf M) (n : Nat)
+    (below : ReIncludesSoundBelow M hM n) :
+    ∀ sup sub, 4 * (sizeOf sup + sizeOf sub) < n + 1 ->
+      ReIncludesCheckerSound __str_re_includes_rhs_inter M hM sup sub := by
+  obtain ⟨-, belowRec, -, -, -, belowInter⟩ := below
+  refine __str_re_includes_rhs_inter.fun_cases _ ?_ ?_ ?_ ?_
+  · intro x _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     simp [__str_re_includes_rhs_inter] at hSide
-  · intro x _hNe rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+  · intro x _hNe _ rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     simp_all [__str_re_includes_rhs_inter]
-  · intro r1 r3 r2 _hR1Ne ihRec ihInter
-      rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
+  · intro r1 r3 r2 _hR1Ne hLt
+    have ihRec := belowRec r1 r3 (by
+      simp only [Term.Apply.sizeOf_spec] at hLt; omega)
+    have ihInter := belowInter r1 r2 (by
+      simp only [Term.Apply.sizeOf_spec] at hLt; omega)
+    intro rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     have hInterSide :
         __eo_ite
             (__eo_ite (__eo_eq r1 r3) (Term.Boolean true)
@@ -2175,10 +2305,44 @@ private theorem str_re_includes_sound_mutual
           hTail.2
       exact native_includes_trans hTailIncl
         (native_includes_inter_right rv3 rv2)
-  · intro r1 r3 _hR1Ne _hR3Ne _hNotInter
+  · intro r1 r3 _hR1Ne _hR3Ne _hNotInter _
       rvSup rvSub hSupTy hSubTy hSupEval hSubEval hSide
     unfold __str_re_includes_rhs_inter at hSide
     simp_all
+
+private theorem str_re_includes_sound_mutual
+    (M : SmtModel) (hM : model_wf M) :
+    (∀ sup sub,
+      ReIncludesCheckerSound __str_re_includes_lhs_union M hM sup sub) ∧
+    (∀ sup sub,
+      ReIncludesCheckerSound __str_re_includes_rec M hM sup sub) ∧
+    (∀ r1 r2 r3 r4, ReIncludesConcatSound M hM r1 r2 r3 r4) ∧
+    (∀ sup sub,
+      ReIncludesCheckerSound __str_re_includes_base_rec M hM sup sub) ∧
+    (∀ sup sub,
+      ReIncludesCheckerSound __str_re_includes_lhs_star M hM sup sub) ∧
+    (∀ sup sub,
+      ReIncludesCheckerSound __str_re_includes_rhs_inter M hM sup sub) := by
+  -- The functions' own `mutual_induct` takes about 15 s to generate, so this
+  -- inducts on a bound of their termination measure instead; each step
+  -- splits one function with its `fun_cases`, which is cheap.
+  have below : ∀ n, ReIncludesSoundBelow M hM n := by
+    intro n
+    induction n with
+    | zero => refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intros <;> omega
+    | succ n ih =>
+      exact ⟨str_re_includes_lhs_union_sound_step M hM n ih,
+        str_re_includes_rec_sound_step M hM n ih,
+        str_re_includes_concat_sound_step M hM n ih,
+        str_re_includes_base_rec_sound_step M hM n ih,
+        str_re_includes_lhs_star_sound_step M hM n ih,
+        str_re_includes_rhs_inter_sound_step M hM n ih⟩
+  exact ⟨fun sup sub => (below _).1 sup sub (Nat.lt_succ_self _),
+    fun sup sub => (below _).2.1 sup sub (Nat.lt_succ_self _),
+    fun r1 r2 r3 r4 => (below _).2.2.1 r1 r2 r3 r4 (Nat.lt_succ_self _),
+    fun sup sub => (below _).2.2.2.1 sup sub (Nat.lt_succ_self _),
+    fun sup sub => (below _).2.2.2.2.1 sup sub (Nat.lt_succ_self _),
+    fun sup sub => (below _).2.2.2.2.2 sup sub (Nat.lt_succ_self _)⟩
 
 private theorem str_re_includes_rec_sound
     (M : SmtModel) (hM : model_wf M) :
@@ -2328,7 +2492,7 @@ private theorem smt_typeof_string_seq_char_of_valid
     __smtx_typeof (__eo_to_smt (Term.String s)) =
       SmtType.Seq SmtType.Char := by
   change __smtx_typeof (SmtTerm.String s) = SmtType.Seq SmtType.Char
-  rw [__smtx_typeof.eq_4]
+  rw [typeof_string_eq]
   simp [hValid, native_ite]
 
 private theorem string_seq_type_char
@@ -2337,7 +2501,7 @@ private theorem string_seq_type_char
       SmtType.Seq T) :
     T = SmtType.Char := by
   change __smtx_typeof (SmtTerm.String w) = SmtType.Seq T at hTy
-  rw [__smtx_typeof.eq_4] at hTy
+  rw [typeof_string_eq] at hTy
   cases hvalid : native_string_valid w
   · simp [hvalid, native_ite] at hTy
   · simp [hvalid, native_ite] at hTy
@@ -2677,7 +2841,7 @@ private theorem str_flatten_concat_nonstr_local
     (hTail : __str_flatten rest ≠ Term.Stuck) :
     __str_flatten (mkConcat a rest) =
       mkConcat a (__str_flatten rest) := by
-  rw [__str_flatten.eq_3 a rest hNC, ha, eo_ite_false]
+  rw [str_flatten_str_concat_eq a rest hNC, ha, eo_ite_false]
   simp [__eo_mk_apply]
 
 private theorem str_flatten_eq_default_of_not_str_concat_local
@@ -2771,7 +2935,7 @@ private theorem str_flatten_ne_stuck_is_list_local :
       simp [__str_flatten] at h
   | case2 a a2 b _ih1 ih2 =>
       intro h
-      rw [__str_flatten.eq_2] at h
+      rw [str_flatten_str_concat_str_concat_eq] at h
       have hFBList := (eo_list_concat_lists_of_ne_stuck _ _ _ h).2
       have hFBNe : __str_flatten b ≠ Term.Stuck := by
         intro hBad
@@ -2781,7 +2945,7 @@ private theorem str_flatten_ne_stuck_is_list_local :
         (Term.UOp UserOp.str_concat) _ b (by decide) (ih2 hFBNe)
   | case3 t tail hNC ih =>
       intro h
-      rw [__str_flatten.eq_3 t tail hNC] at h
+      rw [str_flatten_str_concat_eq t tail hNC] at h
       have hTailNe : __str_flatten tail ≠ Term.Stuck := by
         intro hBad
         apply h
@@ -2792,7 +2956,7 @@ private theorem str_flatten_ne_stuck_is_list_local :
         (Term.UOp UserOp.str_concat) t tail (by decide) (ih hTailNe)
   | case4 x hStuck hNS hNC =>
       intro h
-      rw [__str_flatten.eq_4 x hStuck hNS hNC] at h
+      rw [str_flatten_other_eq x hStuck hNS hNC] at h
       have hEqT := eo_requires_eq_of_ne_stuck _ _ _ h
       rcases seq_empty_is_list_or_stuck_local (__eo_typeof x) with hS | hL
       · exact absurd (hEqT.trans hS) hStuck
@@ -2895,7 +3059,7 @@ private theorem str_flatten_list_eval_rel
                 (Term.Apply
                   (Term.Apply (Term.UOp UserOp.str_concat) a) a2))
               (__str_flatten b) :=
-        __str_flatten.eq_2 a a2 b
+        str_flatten_str_concat_str_concat_eq a a2 b
       rw [hFlatEq] at hFlatNe ⊢
       have hFAList :=
         (eo_list_concat_lists_of_ne_stuck _ _ _ hFlatNe).1
@@ -3076,7 +3240,7 @@ private theorem str_flatten_list_eval_rel
               __str_flatten (mkConcat head tail) =
                 __eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) head)
                   (__str_flatten tail) := by
-            rw [__str_flatten.eq_3 head tail hNC, hStrFalse, eo_ite_false]
+            rw [str_flatten_str_concat_eq head tail hNC, hStrFalse, eo_ite_false]
           intro hTailStuck
           apply hFlatNe
           rw [hFlatEq, hTailStuck]
@@ -4421,12 +4585,14 @@ theorem re_inclusion_side_native_includes
       intro hStuck
       have hBad := hRecTrue
       rw [hStuck] at hBad
-      simp [__str_re_includes_rec] at hBad
+      unfold __str_re_includes_rec at hBad
+      simp at hBad
     have hFtNe : ft ≠ Term.Stuck := by
       intro hStuck
       have hBad := hRecTrue
       rw [hStuck] at hBad
-      simp [__str_re_includes_rec] at hBad
+      unfold __str_re_includes_rec at hBad
+      simp at hBad
     rcases re_flatten_false_eval_rel M hM
         (Term.Boolean true) sup rvSup
         hSupTy hSupEval (by simpa [fs] using hFsNe) with

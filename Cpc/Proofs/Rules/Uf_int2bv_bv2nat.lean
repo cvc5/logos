@@ -40,19 +40,6 @@ private theorem typeof_ufInt2bvBv2natConclusion_eq (w t : Term) :
       ufInt2bvBv2natType w t := by
   rfl
 
-private theorem smtx_eval_int_pow2_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.int_pow2 x) =
-      __smtx_model_eval_int_pow2 (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_mod_total_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.mod_total x y) =
-      __smtx_model_eval_mod_total
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem prog_uf_int2bv_bv2nat_eq_of_ne_stuck (w t : Term) :
     w ≠ Term.Stuck ->
     t ≠ Term.Stuck ->
@@ -126,13 +113,14 @@ private theorem typeof_args_of_prog_uf_int2bv_bv2nat_bool (w t : Term) :
                         hTTy, hPos] at hTySmall
                     exact ⟨n, rfl, nonneg_of_width_guard n hPos, by simpa [hTTy]⟩
                   · exfalso
-                    cases op <;>
-                      simp [ufInt2bvBv2natType, hWTy, __eo_lit_type_Numeral,
-                        __eo_typeof_eq, __eo_typeof__at_bvsize,
-                        __eo_typeof_int_to_bv, __eo_typeof_int_pow2,
-                        __eo_typeof_div, __eo_requires, __eo_gt, __eo_eq,
-                        native_ite, native_teq, native_not, __is_arith_type,
-                        hTTy] at hTOp hTySmall
+                    -- `hTOp` sends `__eo_typeof_int_to_bv` to its stuck
+                    -- catch-all arm, with no case split on `op`.
+                    simp [ufInt2bvBv2natType, hWTy, __eo_lit_type_Numeral,
+                      __eo_typeof_eq, __eo_typeof__at_bvsize,
+                      __eo_typeof_int_to_bv, __eo_typeof_int_pow2,
+                      __eo_typeof_div, __eo_requires, __eo_gt, __eo_eq,
+                      native_ite, native_teq, native_not, __is_arith_type,
+                      hTTy, hTOp] at hTySmall
               | _ =>
                   simp [ufInt2bvBv2natType, hWTy, __eo_lit_type_Numeral,
                     __eo_typeof_eq, __eo_typeof__at_bvsize,
@@ -140,27 +128,24 @@ private theorem typeof_args_of_prog_uf_int2bv_bv2nat_bool (w t : Term) :
                     __eo_typeof_div, __eo_requires, __eo_gt, __eo_eq,
                     native_ite, native_teq, native_not, __is_arith_type,
                     hTTy] at hTySmall
+            -- For a non-numeral `w` the type is stuck either way: through
+            -- `__eo_gt w (-1)` if `t` is an `Int`, and through the catch-all
+            -- arm of `__eo_typeof_int_to_bv` if not. So `t`'s type needs only
+            -- this split, not one over its constructors.
             all_goals
               exfalso
-              cases hTTy : __eo_typeof t with
-              | UOp tOp =>
-                  cases tOp <;>
-                    simpa [ufInt2bvBv2natType, hWTy, hTTy, __eo_typeof_eq,
-                      __eo_typeof__at_bvsize, __eo_typeof_int_to_bv,
-                      __eo_typeof_int_pow2, __eo_typeof_div, __eo_requires,
-                      __eo_gt, __eo_eq, native_ite, native_teq, native_not,
-                      __is_arith_type] using hTySmall
-              | _ =>
-                  simpa [ufInt2bvBv2natType, hWTy, hTTy, __eo_typeof_eq,
-                    __eo_typeof__at_bvsize, __eo_typeof_int_to_bv,
-                    __eo_typeof_int_pow2, __eo_typeof_div, __eo_requires,
-                    __eo_gt, __eo_eq, native_ite, native_teq, native_not,
-                    __is_arith_type] using hTySmall
+              by_cases hTTy : __eo_typeof t = Term.UOp UserOp.Int <;>
+                simpa [ufInt2bvBv2natType, hWTy, hTTy, __eo_typeof_eq,
+                  __eo_typeof__at_bvsize, __eo_typeof_int_to_bv,
+                  __eo_typeof_int_pow2, __eo_typeof_div, __eo_requires,
+                  __eo_gt, __eo_eq, native_ite, native_teq, native_not,
+                  __is_arith_type] using hTySmall
           · exfalso
-            cases op <;>
-              simp [ufInt2bvBv2natType, hWTy, __eo_typeof_eq,
-                __eo_typeof__at_bvsize, __eo_typeof_int_to_bv,
-                __eo_typeof_int_pow2, __eo_typeof_div] at hOp hTySmall
+            -- `hOp` sends `__eo_typeof_int_to_bv` to its stuck catch-all arm,
+            -- with no case split on `op`.
+            simp [ufInt2bvBv2natType, hWTy, __eo_typeof_eq,
+              __eo_typeof__at_bvsize, __eo_typeof_int_to_bv,
+              __eo_typeof_int_pow2, __eo_typeof_div, hOp] at hTySmall
       | _ =>
           exfalso
           simpa [ufInt2bvBv2natType, hWTy, __eo_typeof_eq,
@@ -205,7 +190,7 @@ private theorem smt_typeof_mod_pow2_term_eq
       (SmtTerm.mod_total (__eo_to_smt t) (SmtTerm.int_pow2 (SmtTerm.Numeral n))) =
     SmtType.Int
   rw [typeof_mod_total_eq, typeof_int_pow2_eq]
-  rw [__smtx_typeof.eq_2]
+  rw [typeof_numeral_eq]
   simp [native_ite, native_Teq, hTSmtTy]
 
 private theorem typed___eo_prog_uf_int2bv_bv2nat_impl
@@ -255,13 +240,13 @@ private theorem eval_ubv_int_to_bv_matches_mod_pow2
   rcases int_value_canonical hEvalTTy with ⟨ti, hEvalT⟩
   have hEvalN :
       __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   change __smtx_model_eval M
       (SmtTerm.ubv_to_int (SmtTerm.int_to_bv (SmtTerm.Numeral n) (__eo_to_smt t))) =
     __smtx_model_eval M
       (SmtTerm.mod_total (__eo_to_smt t) (SmtTerm.int_pow2 (SmtTerm.Numeral n)))
   rw [smtx_eval_ubv_to_int_term_eq, smtx_eval_int_to_bv_term_eq,
-    smtx_eval_mod_total_term_eq, smtx_eval_int_pow2_term_eq, hEvalT, hEvalN]
+    model_eval_mod_total_eq, model_eval_int_pow2_eq, hEvalT, hEvalN]
   simp [__smtx_model_eval_int_to_bv, __smtx_model_eval_ubv_to_int,
     __smtx_model_eval_mod_total, __smtx_model_eval_int_pow2]
 

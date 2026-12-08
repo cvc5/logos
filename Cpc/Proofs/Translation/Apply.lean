@@ -1194,34 +1194,6 @@ private theorem eo_to_smt_apply_ne_dt_cons
         case UOp op =>
           cases op <;> cases h
 
-/-- Rewrites the typing equation for `bvnot`. -/
-private theorem typeof_bvnot_eq
-    (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvnot t) =
-      __smtx_typeof_bv_op_1 (__smtx_typeof t) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
-/-- Rewrites the typing equation for `bvcomp`. -/
-private theorem typeof_bvcomp_eq
-    (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvcomp t1 t2) =
-      __smtx_typeof_bv_op_2_ret (__smtx_typeof t1) (__smtx_typeof t2) (SmtType.BitVec 1) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
-/-- Rewrites the typing equation for `bvneg`. -/
-private theorem typeof_bvneg_eq
-    (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvneg t) =
-      __smtx_typeof_bv_op_1 (__smtx_typeof t) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
-/-- Rewrites the typing equation for `bvnego`. -/
-private theorem typeof_bvnego_eq
-    (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvnego t) =
-      __smtx_typeof_bv_op_1_ret (__smtx_typeof t) SmtType.Bool := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
 /-- Rewrites the typing equation for `seq_unit`. -/
 private theorem typeof_seq_unit_eq
     (t : SmtTerm) :
@@ -1337,9 +1309,9 @@ private theorem typeof_apply_boolean_head_eq_none
     (generic_apply_type_of_non_special_head _ _
       (by intro s d i j h; cases h)
       (by intro s d i h; cases h))
-    (by intro A B h; rw [__smtx_typeof.eq_1] at h; cases h)
-    (by intro A B h; rw [__smtx_typeof.eq_1] at h; cases h)
-    (by intro A B h; rw [__smtx_typeof.eq_1] at h; cases h)
+    (by intro A B h; rw [RuleProofs.typeof_boolean_eq] at h; cases h)
+    (by intro A B h; rw [RuleProofs.typeof_boolean_eq] at h; cases h)
+    (by intro A B h; rw [RuleProofs.typeof_boolean_eq] at h; cases h)
 
 /-- Computes the type of applying an integer literal as a head. -/
 private theorem typeof_apply_numeral_head_eq_none
@@ -1349,9 +1321,9 @@ private theorem typeof_apply_numeral_head_eq_none
     (generic_apply_type_of_non_special_head _ _
       (by intro s d i j h; cases h)
       (by intro s d i h; cases h))
-    (by intro A B h; rw [__smtx_typeof.eq_2] at h; cases h)
-    (by intro A B h; rw [__smtx_typeof.eq_2] at h; cases h)
-    (by intro A B h; rw [__smtx_typeof.eq_2] at h; cases h)
+    (by intro A B h; rw [typeof_numeral_eq] at h; cases h)
+    (by intro A B h; rw [typeof_numeral_eq] at h; cases h)
+    (by intro A B h; rw [typeof_numeral_eq] at h; cases h)
 
 /-- Computes the type of applying a rational literal as a head. -/
 private theorem typeof_apply_rational_head_eq_none
@@ -1361,9 +1333,9 @@ private theorem typeof_apply_rational_head_eq_none
     (generic_apply_type_of_non_special_head _ _
       (by intro s d i j h; cases h)
       (by intro s d i h; cases h))
-    (by intro A B h; rw [__smtx_typeof.eq_3] at h; cases h)
-    (by intro A B h; rw [__smtx_typeof.eq_3] at h; cases h)
-    (by intro A B h; rw [__smtx_typeof.eq_3] at h; cases h)
+    (by intro A B h; rw [typeof_rational_eq] at h; cases h)
+    (by intro A B h; rw [typeof_rational_eq] at h; cases h)
+    (by intro A B h; rw [typeof_rational_eq] at h; cases h)
 
 /-- Computes the type of applying a string literal as a head. -/
 private theorem typeof_apply_string_head_eq_none
@@ -1375,17 +1347,17 @@ private theorem typeof_apply_string_head_eq_none
       (by intro s' d i h; cases h))
     (by
       intro A B h
-      rw [__smtx_typeof.eq_4] at h
+      rw [typeof_string_eq] at h
       cases hValid : native_string_valid s <;>
         simp [native_ite, hValid] at h)
     (by
       intro A B h
-      rw [__smtx_typeof.eq_4] at h
+      rw [typeof_string_eq] at h
       cases hValid : native_string_valid s <;>
         simp [native_ite, hValid] at h)
     (by
       intro A B h
-      rw [__smtx_typeof.eq_4] at h
+      rw [typeof_string_eq] at h
       cases hValid : native_string_valid s <;>
         simp [native_ite, hValid] at h)
 
@@ -1399,29 +1371,22 @@ private theorem typeof_apply_binary_head_eq_none
       (by intro s d i h; cases h))
     (by
       intro A B h
-      rw [__smtx_typeof.eq_5] at h
+      rw [typeof_binary_eq] at h
       cases hCond :
           native_and (native_zleq 0 w) (native_zeq n (native_mod_total n (native_int_pow2 w))) <;>
         simp [native_ite, hCond] at h)
     (by
       intro A B h
-      rw [__smtx_typeof.eq_5] at h
+      rw [typeof_binary_eq] at h
       cases hCond :
           native_and (native_zleq 0 w) (native_zeq n (native_mod_total n (native_int_pow2 w))) <;>
         simp [native_ite, hCond] at h)
     (by
       intro A B h
-      rw [__smtx_typeof.eq_5] at h
+      rw [typeof_binary_eq] at h
       cases hCond :
           native_and (native_zleq 0 w) (native_zeq n (native_mod_total n (native_int_pow2 w))) <;>
         simp [native_ite, hCond] at h)
-
-/-- Rewrites the typing equation for unary arithmetic negation. -/
-private theorem typeof_uneg_eq
-    (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.uneg t) =
-      __smtx_typeof_arith_overload_op_1 (__smtx_typeof t) := by
-  rw [__smtx_typeof.eq_25]
 
 /-- Computes the type of applying a regular-language constant as a head. -/
 private theorem typeof_apply_reglan_head_eq_none
@@ -1623,13 +1588,6 @@ private theorem eo_to_smt_typeof_matches_translation_of_smt_none
     __smtx_typeof (__eo_to_smt t) = __eo_to_smt_type (__eo_typeof t) := by
   intro hNonNone
   exact False.elim (hNonNone hNone)
-
-/-- Rewrites the typing equation for rationals. -/
-private theorem typeof_rational_eq
-    (q : native_Rat) :
-    __smtx_typeof (SmtTerm.Rational q) = SmtType.Real := by
-  unfold __smtx_typeof
-  rfl
 
 /-- Computes the type of the one-bit literal used by `bvite`. -/
 private theorem typeof_binary_one_eq :
@@ -4682,7 +4640,15 @@ private theorem eo_to_smt_typeof_matches_translation_apply_generic_from_ih_of_va
       f x ihF ihX
       hGeneric hTranslate hEoApply hNonNone).1
 
-set_option maxHeartbeats 40000000 in
+/-- The EO type of a selector, by definition: the function type from its datatype to
+its return type, built with `__eo_mk_apply`. Rewriting with it avoids unfolding
+`__eo_typeof`, whose equation lemmas take about 40 s to generate. -/
+private theorem eo_typeof_dt_sel (s : native_String) (d : DatatypeDecl) (i j : native_Nat) :
+    __eo_typeof (Term.DtSel s d i j) =
+      __eo_mk_apply (__eo_mk_apply Term.FunType (Term.DatatypeType s d))
+        (__eo_typeof_dt_sel_return (__eo_dd_resolve s d) i j) :=
+  rfl
+
 /-- Selector application typing, using the local IH for the selector argument. -/
 private theorem eo_to_smt_type_typeof_apply_dt_sel_of_smt_datatype_from_ih
     (x : Term) (s : native_String) (d : DatatypeDecl) (i j : native_Nat)
@@ -4731,11 +4697,11 @@ private theorem eo_to_smt_type_typeof_apply_dt_sel_of_smt_datatype_from_ih
     change
       __eo_typeof_apply (__eo_typeof (Term.DtSel s d i j)) (__eo_typeof x) =
         __eo_typeof_dt_sel_return (__eo_dd_resolve s d) i j
-    rw [hxType]
+    rw [hxType, eo_typeof_dt_sel]
     -- The selector's EO type is built with `__eo_mk_apply`, so a stuck return
     -- type makes the whole function type stuck.
-    cases hR : __eo_typeof_dt_sel_return (__eo_dd_resolve s d) i j <;>
-      simp [__eo_typeof, __eo_typeof_apply, __eo_requires, __eo_mk_apply, hR,
+    cases __eo_typeof_dt_sel_return (__eo_dd_resolve s d) i j <;>
+      simp [__eo_typeof_apply, __eo_requires, __eo_mk_apply,
         native_teq, native_ite, native_not]
   rw [hEo, eo_to_smt_typeof_dt_sel_return]
   unfold __smtx_ret_typeof_sel
@@ -8116,7 +8082,7 @@ private theorem smtx_typeof_eo_to_smt_distinct_bool_or_none
       | _at__at_TypedList_nil =>
           left
           change __smtx_typeof (SmtTerm.Boolean true) = SmtType.Bool
-          rw [__smtx_typeof.eq_1]
+          rw [RuleProofs.typeof_boolean_eq]
       | _ =>
           right
           change __smtx_typeof SmtTerm.None = SmtType.None
@@ -8661,6 +8627,30 @@ theorem smtx_type_substitute_top_apply_tuple_of_eo_valid
 
 -/
 
+/-! The arms of `__eo_list_nth_rec` that this module and its importers rewrite with. Lean makes the
+equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them, and numbers them
+by arm (`eq_N`), so the arms are named here once. -/
+
+/-- `__eo_list_nth_rec` is stuck when `n` is stuck. -/
+theorem eo_list_nth_rec_n_stuck_eq (x : Term) :
+    __eo_list_nth_rec x Term.Stuck = Term.Stuck := by
+  simp only [__eo_list_nth_rec]
+
+/-- The arm of `__eo_list_nth_rec` for `apply (apply f a) y`. -/
+theorem eo_list_nth_rec_apply_eq
+    (n f a y : Term) (hN : n ≠ Term.Stuck) (hNZero : n ≠ Term.Numeral 0) :
+    __eo_list_nth_rec (Term.Apply (Term.Apply f a) y) n =
+      __eo_list_nth_rec y (__eo_add n (Term.Numeral (-1))) := by
+  simp only [__eo_list_nth_rec]
+
+/-- `__eo_list_nth_rec` is stuck when no earlier arm matches. -/
+theorem eo_list_nth_rec_other_eq
+    (x n : Term) (hXApply : ∀ (f a y : Term), x ≠ Term.Apply (Term.Apply f a) y)
+    (hN : n ≠ Term.Stuck)
+    (hXApply2 : ∀ (f a y : Term), x = Term.Apply (Term.Apply f a) y → n ≠ Term.Numeral 0) :
+    __eo_list_nth_rec x n = Term.Stuck := by
+  simp only [__eo_list_nth_rec]
+
 private theorem smtx_ret_typeof_tuple_sel_rec_eq_eo_list_nth_rec_nat :
     ∀ {T : Term} {d : SmtDatatype} (j : native_Nat),
       __eo_to_smt_type T = SmtType.Datatype (native_string_lit "@Tuple")
@@ -8711,7 +8701,7 @@ private theorem smtx_ret_typeof_tuple_sel_rec_eq_eo_list_nth_rec_nat :
                     (Term.Numeral (native_nat_to_int (native_nat_succ j))) =
                   __eo_list_nth_rec x0 (Term.Numeral (native_nat_to_int j)) := by
               simpa [__eo_add, hStep] using
-                (__eo_list_nth_rec.eq_3
+                (eo_list_nth_rec_apply_eq
                   (Term.Numeral (native_nat_to_int (native_nat_succ j)))
                   (Term.UOp UserOp.Tuple) y x0
                   (by intro h; cases h)
@@ -8882,7 +8872,7 @@ private theorem smtx_type_substitute_top_apply_tuple_of_eo_list_nth_rec_nat :
                     (Term.Numeral (native_nat_to_int (native_nat_succ j))) =
                   __eo_list_nth_rec x0 (Term.Numeral (native_nat_to_int j)) := by
               simpa [__eo_add, hStep] using
-                (__eo_list_nth_rec.eq_3
+                (eo_list_nth_rec_apply_eq
                   (Term.Numeral (native_nat_to_int (native_nat_succ j)))
                   (Term.UOp UserOp.Tuple) y x0
                   (by intro h; cases h)
@@ -8966,7 +8956,7 @@ theorem eo_type_valid_rec_tuple_list_nth_rec_nat :
                     (Term.Numeral (native_nat_to_int (native_nat_succ j))) =
                   __eo_list_nth_rec x0 (Term.Numeral (native_nat_to_int j)) := by
               simpa [__eo_add, hStep] using
-                (__eo_list_nth_rec.eq_3
+                (eo_list_nth_rec_apply_eq
                   (Term.Numeral (native_nat_to_int (native_nat_succ j)))
                   (Term.UOp UserOp.Tuple) y x0
                   (by intro h; cases h)
@@ -13564,7 +13554,7 @@ private theorem eo_to_smt_typeof_matches_translation_apply_apply_apply_update
         have hR : __eo_typeof_dt_sel_return (__eo_dd_resolve s d0) i j = Term.Stuck := by
           cases hRet : __eo_typeof_dt_sel_return (__eo_dd_resolve s d0) i j with
           | Stuck => rfl
-          | _ => simp [__eo_typeof, __eo_mk_apply, hRet] at hStuck
+          | _ => simp [eo_typeof_dt_sel, __eo_mk_apply, hRet] at hStuck
         have hRet := eo_to_smt_typeof_dt_sel_return (__eo_dd_resolve s d0) i j
         rw [hR, eo_to_smt_dd_resolve_of_no_none s d0
           (by simpa [dd] using hLookupNoNone) (by simpa [dd] using hDeclNoNone)] at hRet
@@ -15697,7 +15687,7 @@ theorem eo_to_smt_typeof_matches_translation_apply
         rcases hGeqArgs with hInt | hReal
         · exact hInt.1
         · have hZeroReal := hReal.2
-          rw [__smtx_typeof.eq_2] at hZeroReal
+          rw [typeof_numeral_eq] at hZeroReal
           simp at hZeroReal
       have hXNonNone : __smtx_typeof (__eo_to_smt x) ≠ SmtType.None := by
         rw [hArg]

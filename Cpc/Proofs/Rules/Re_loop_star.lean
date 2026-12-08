@@ -93,7 +93,7 @@ theorem eo_and_eq_true {x y : Term}
 theorem eval_numeral (M : SmtModel) (n : Int) :
     __smtx_model_eval M (__eo_to_smt (Term.Numeral n)) = SmtValue.Numeral n := by
   change __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n
-  rw [__smtx_model_eval.eq_2]
+  rw [model_eval_numeral_eq]
 
 /-! ## Structural extraction of the program result -/
 
@@ -141,10 +141,6 @@ theorem one_le_of_zleq_one {b : Int} (h : native_zleq 1 b = true) : 1 ≤ b :=
 
 /-! ## Evaluation helpers -/
 
-theorem eval_smt_numeral (M : SmtModel) (n : Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_2]
-
 /-- Typing constraints imposed by the `re.loop` head in the conclusion. -/
 theorem loop_star_types (a1 a2 a3 : Term)
     (hTrans : RuleProofs.eo_has_smt_translation (mkConcl a1 a2 a3)) :
@@ -186,12 +182,13 @@ theorem loop_star_types (a1 a2 a3 : Term)
           rw [typeof_re_loop_eq] at hLoopNN
           simp [__smtx_typeof_re_loop] at hLoopNN
   | _ =>
+      -- A non-numeral lower bound already selects the catch-all arm of
+      -- `__smtx_typeof_re_loop`, so no case split on `a2` is needed.
       exfalso
-      cases h2 : __eo_to_smt a2 <;>
-        (rw [h1] at hLoopNN
-         unfold term_has_non_none_type at hLoopNN
-         rw [typeof_re_loop_eq] at hLoopNN
-         simp [__smtx_typeof_re_loop] at hLoopNN)
+      rw [h1] at hLoopNN
+      unfold term_has_non_none_type at hLoopNN
+      rw [typeof_re_loop_eq] at hLoopNN
+      simp [__smtx_typeof_re_loop] at hLoopNN
 
 /-- The premise `geq x y = true` forces the numeral values to satisfy `b ≤ a`. -/
 theorem zleq_of_geq_premise (M : SmtModel) (x y : Term) (a b : Int)
@@ -213,7 +210,7 @@ theorem zleq_of_geq_premise (M : SmtModel) (x y : Term) (a b : Int)
   have hEvalTrue :
       __smtx_model_eval M (__eo_to_smt (Term.Boolean true)) = SmtValue.Boolean true := by
     change __smtx_model_eval M (SmtTerm.Boolean true) = _
-    rw [__smtx_model_eval.eq_1]
+    rw [RuleProofs.model_eval_boolean_eq]
   rw [hEvalGeq, hEvalTrue] at hRel
   have hEq :
       SmtValue.Boolean (native_zleq b a) = SmtValue.Boolean true :=

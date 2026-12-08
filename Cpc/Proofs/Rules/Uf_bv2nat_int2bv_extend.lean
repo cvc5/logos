@@ -71,9 +71,10 @@ private theorem prog_uf_bv2nat_int2bv_extend_eq
             (__eo_eq w1 lw3))
           (__eo_eq t1 lt3))
         (Term.Boolean true) (ufBv2natInt2bvExtendConclusion w1 t1 n1) := by
-  cases w1 <;> cases t1 <;> cases n1 <;>
-    simp [__eo_prog_uf_bv2nat_int2bv_extend, ufBv2natInt2bvExtendConclusion,
-      intToBvTerm, ubvToIntTerm, zeroBvTerm, concatTerm] at hW hT hN ⊢
+  -- The `≠ Stuck` facts rule out the three `Stuck` arms, so `simp` takes the
+  -- premise-matching arm without a case split on the arguments.
+  simp [__eo_prog_uf_bv2nat_int2bv_extend, ufBv2natInt2bvExtendConclusion,
+    intToBvTerm, ubvToIntTerm, zeroBvTerm, concatTerm, hW, hT, hN]
 
 private theorem args_ne_stuck_of_prog_not_stuck
     (w1 t1 n1 p1 p2 : Term)
@@ -668,7 +669,7 @@ private theorem eval_lhs_extend
   rw [smtx_eval_int_to_bv_term_eq, smtx_eval_ubv_to_int_term_eq, hEvalT]
   have hEvalW :
       __smtx_model_eval M (SmtTerm.Numeral wi) = SmtValue.Numeral wi := by
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   rw [hEvalW]
   simp [__smtx_model_eval_ubv_to_int, __smtx_model_eval_int_to_bv, hPayloadMod]
 
@@ -745,7 +746,7 @@ private theorem eval_rhs_extend
     rw [hEvalT]
     have hBin0Eval :
         __smtx_model_eval M (SmtTerm.Binary 0 0) = SmtValue.Binary 0 0 := by
-      rw [__smtx_model_eval.eq_5]
+      rw [model_eval_binary_eq]
     rw [hBin0Eval]
     change
       SmtValue.Binary (native_zplus ti 0)

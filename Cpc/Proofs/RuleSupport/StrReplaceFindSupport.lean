@@ -213,7 +213,7 @@ theorem prog_first_concat_info
       __eo_prog_str_replace_find_first_concat t tail pat repl pre post
           (Proof.pf P1) (Proof.pf P2) (Proof.pf P3) =
         firstConcatConclusion t tail pat repl pre post := by
-  unfold __eo_prog_str_replace_find_first_concat at hProg
+  unfold __eo_prog_str_replace_find_first_concat at hProg ⊢
   split at hProg <;> try contradiction
   next heq1 heq2 heq3 =>
     cases heq1
@@ -256,9 +256,8 @@ theorem prog_first_concat_info
     have e12 := RuleProofs.eq_of_eo_eq_true _ _ h12
     subst_vars
     refine ⟨rfl, rfl, rfl, ?_⟩
-    simp [__eo_prog_str_replace_find_first_concat, __eo_requires,
-      __eo_eq, __eo_and, SmtEval.native_ite, native_teq, native_and,
-      SmtEval.native_not, firstConcatConclusion, firstConcatLeft,
+    simp [__eo_requires, __eo_eq, __eo_and, SmtEval.native_ite, native_teq,
+      native_and, SmtEval.native_not, firstConcatConclusion, firstConcatLeft,
       firstConcatRight, firstConcatSource]
 
 theorem prog_base_info
@@ -319,14 +318,6 @@ theorem prog_base_info
       __eo_and, SmtEval.native_ite, native_teq, native_and,
       SmtEval.native_not, baseGeneratedConclusion, baseGeneratedRight,
       baseLeft]
-
-private theorem smtx_eval_str_indexof_term_eq
-    (M : SmtModel) (x y n : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_indexof x y n) =
-      __smtx_model_eval_str_indexof
-        (__smtx_model_eval M x) (__smtx_model_eval M y)
-        (__smtx_model_eval M n) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 theorem typed_first_concat
     (t tail pat repl pre post P1 P2 P3 T : Term)
@@ -611,9 +602,9 @@ theorem facts_first_concat
                 (SmtTerm.Numeral 0))
               (SmtTerm.Boolean true)) = SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq,
-          StrSubstrContainsSupport.smtx_eval_geq_term_eq,
-          smtx_eval_str_indexof_term_eq, hTEval, hPatEval,
-          StrEqReplSupport.smtx_eval_numeral_term_eq,
+          model_eval_geq_eq,
+          model_eval_str_indexof_eq, hTEval, hPatEval,
+          model_eval_numeral_eq,
           StrEqReplSupport.smtx_eval_boolean_term_eq] at hEval
         have hLeBool : native_zleq 0 idx = true := by
           simpa [idx, __smtx_model_eval_eq, __smtx_model_eval_geq,
@@ -634,10 +625,10 @@ theorem facts_first_concat
                 (SmtTerm.str_indexof (__eo_to_smt t) (__eo_to_smt pat)
                   (SmtTerm.Numeral 0)))) = SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq, hPreEval,
-          StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-          hTEval, StrEqReplSupport.smtx_eval_numeral_term_eq,
-          smtx_eval_str_indexof_term_eq, hTEval, hPatEval,
-          StrEqReplSupport.smtx_eval_numeral_term_eq] at hEval
+          model_eval_str_substr_eq,
+          hTEval, model_eval_numeral_eq,
+          model_eval_str_indexof_eq, hTEval, hPatEval,
+          model_eval_numeral_eq] at hEval
         have hBool : decide
             (SmtValue.Seq spre =
               SmtValue.Seq
@@ -668,13 +659,13 @@ theorem facts_first_concat
                 (SmtTerm.str_len (__eo_to_smt t)))) =
           SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq, hPostEval,
-          StrSubstrContainsSupport.smtx_eval_str_substr_term_eq, hTEval,
-          StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-          smtx_eval_str_indexof_term_eq, hTEval, hPatEval,
-          StrEqReplSupport.smtx_eval_numeral_term_eq,
-          StrSubstrContainsSupport.smtx_eval_plus_term_eq,
+          model_eval_str_substr_eq, hTEval,
+          model_eval_plus_eq,
+          model_eval_str_indexof_eq, hTEval, hPatEval,
+          model_eval_numeral_eq,
+          model_eval_plus_eq,
           smtx_eval_str_len_term_eq, hPatEval,
-          StrEqReplSupport.smtx_eval_numeral_term_eq,
+          model_eval_numeral_eq,
           smtx_eval_str_len_term_eq, hTEval] at hEval
         have hBool : decide
             (SmtValue.Seq spost =
@@ -793,11 +784,11 @@ theorem facts_first_concat
         (SmtTerm.str_concat (__eo_to_smt pre)
           (SmtTerm.str_concat (__eo_to_smt repl)
             (SmtTerm.str_concat (__eo_to_smt post) (__eo_to_smt tail))))
-    rw [StrEqReplSupport.smtx_eval_str_replace_term_eq,
-      StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-      StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-      StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-      StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
+    rw [model_eval_str_replace_eq,
+      model_eval_str_concat_eq,
+      model_eval_str_concat_eq,
+      model_eval_str_concat_eq,
+      model_eval_str_concat_eq,
       hTEval, hTailEval, hPatEval, hReplEval, hPreEval, hPostEval]
     simp [__smtx_model_eval_str_replace, __smtx_model_eval_str_concat,
       native_seq_concat, Smtm.native_unpack_pack_seq, hTElem, hTailElem,
@@ -912,9 +903,9 @@ theorem facts_base
                 (SmtTerm.Numeral 0))
               (SmtTerm.Boolean true)) = SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq,
-          StrSubstrContainsSupport.smtx_eval_geq_term_eq,
-          smtx_eval_str_indexof_term_eq, hTEval, hPatEval,
-          StrEqReplSupport.smtx_eval_numeral_term_eq,
+          model_eval_geq_eq,
+          model_eval_str_indexof_eq, hTEval, hPatEval,
+          model_eval_numeral_eq,
           StrEqReplSupport.smtx_eval_boolean_term_eq] at hEval
         have hLeBool : native_zleq 0 idx = true := by
           simpa [idx, __smtx_model_eval_eq, __smtx_model_eval_geq,
@@ -935,10 +926,10 @@ theorem facts_base
                 (SmtTerm.str_indexof (__eo_to_smt t) (__eo_to_smt pat)
                   (SmtTerm.Numeral 0)))) = SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq, hPreEval,
-          StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-          hTEval, StrEqReplSupport.smtx_eval_numeral_term_eq,
-          smtx_eval_str_indexof_term_eq, hTEval, hPatEval,
-          StrEqReplSupport.smtx_eval_numeral_term_eq] at hEval
+          model_eval_str_substr_eq,
+          hTEval, model_eval_numeral_eq,
+          model_eval_str_indexof_eq, hTEval, hPatEval,
+          model_eval_numeral_eq] at hEval
         have hBoolEq : decide
             (SmtValue.Seq spre =
               SmtValue.Seq
@@ -969,13 +960,13 @@ theorem facts_base
                 (SmtTerm.str_len (__eo_to_smt t)))) =
           SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq, hPostEval,
-          StrSubstrContainsSupport.smtx_eval_str_substr_term_eq, hTEval,
-          StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-          smtx_eval_str_indexof_term_eq, hTEval, hPatEval,
-          StrEqReplSupport.smtx_eval_numeral_term_eq,
-          StrSubstrContainsSupport.smtx_eval_plus_term_eq,
+          model_eval_str_substr_eq, hTEval,
+          model_eval_plus_eq,
+          model_eval_str_indexof_eq, hTEval, hPatEval,
+          model_eval_numeral_eq,
+          model_eval_plus_eq,
           smtx_eval_str_len_term_eq, hPatEval,
-          StrEqReplSupport.smtx_eval_numeral_term_eq,
+          model_eval_numeral_eq,
           smtx_eval_str_len_term_eq, hTEval] at hEval
         have hBoolEq : decide
             (SmtValue.Seq spost =
@@ -1073,10 +1064,10 @@ theorem facts_base
           (SmtTerm.str_concat (__eo_to_smt repl)
             (SmtTerm.str_concat (__eo_to_smt post)
               (__eo_to_smt (__seq_empty (__eo_typeof pre))))))
-    rw [StrEqReplSupport.smtx_eval_str_replace_term_eq,
-      StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-      StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-      StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
+    rw [model_eval_str_replace_eq,
+      model_eval_str_concat_eq,
+      model_eval_str_concat_eq,
+      model_eval_str_concat_eq,
       hTEval, hPatEval, hReplEval, hPreEval, hPostEval, hEmptyEval]
     simp [__smtx_model_eval_str_replace, __smtx_model_eval_str_concat,
       native_seq_concat, native_unpack_seq, Smtm.native_unpack_pack_seq,

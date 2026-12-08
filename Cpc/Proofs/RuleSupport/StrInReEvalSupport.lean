@@ -24,6 +24,101 @@ set_option maxHeartbeats 10000000
 
 namespace RuleProofs
 
+/-! The arms of `__str_first_match_rec`, `__str_first_match_rec_smallest`, `__str_flatten` that this
+module and its importers rewrite with. Lean makes the equation lemmas of a `Cpc/Logos.lean` function
+again in each module that uses them, and numbers them by arm (`eq_N`), so the arms are named here
+once. -/
+
+/-- The arm of `__str_first_match_rec` for `str_concat s s2`. -/
+theorem str_first_match_rec_str_concat_eq
+    (r rs n s s2 : Term) (hR : r ≠ Term.Stuck) (hRs : rs ≠ Term.Stuck) (hN : n ≠ Term.Stuck) :
+    __str_first_match_rec (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) s2) r rs n =
+      __eo_ite
+        (__str_eval_str_in_re_rec (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) s2) rs)
+        (__eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_pair) n)
+          (__eo_add n
+            (__str_first_match_rec_smallest
+              (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) s2)
+              r
+              (Term.Numeral 0))))
+        (__str_first_match_rec s2 r rs (__eo_add n (Term.Numeral 1))) := by
+  simp only [__str_first_match_rec]
+
+/-- The arm of `__str_first_match_rec` for `string []`. -/
+theorem str_first_match_rec_string_eq
+    (r rs n : Term) (hR : r ≠ Term.Stuck) (hRs : rs ≠ Term.Stuck) (hN : n ≠ Term.Stuck) :
+    __str_first_match_rec (Term.String []) r rs n =
+      __eo_ite (__str_eval_str_in_re_rec (Term.String []) rs)
+        (__eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_pair) n)
+          (__eo_add n (__str_first_match_rec_smallest (Term.String []) r (Term.Numeral 0))))
+        (Term.Apply (Term.Apply (Term.UOp UserOp._at__at_pair) (Term.Numeral (-1)))
+          (Term.Numeral (-1))) := by
+  simp only [__str_first_match_rec]
+
+/-- `__str_first_match_rec_smallest` is stuck when `r` is stuck. -/
+theorem str_first_match_rec_smallest_r_stuck_eq (x m : Term) :
+    __str_first_match_rec_smallest x Term.Stuck m = Term.Stuck := by
+  simp only [__str_first_match_rec_smallest]
+
+/-- The arm of `__str_first_match_rec_smallest` for `str_concat s s2`. -/
+theorem str_first_match_rec_smallest_str_concat_eq
+    (r m s s2 : Term) (hR : r ≠ Term.Stuck) (hM : m ≠ Term.Stuck) :
+    __str_first_match_rec_smallest (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) s2) r m =
+      __eo_ite (__re_nullable r) m
+        (__str_first_match_rec_smallest s2 (__derivative s r) (__eo_add m (Term.Numeral 1))) := by
+  simp only [__str_first_match_rec_smallest]
+
+/-- The arm of `__str_first_match_rec_smallest` for `string []`. -/
+theorem str_first_match_rec_smallest_string_eq
+    (r m : Term) (hR : r ≠ Term.Stuck) (hM : m ≠ Term.Stuck) :
+    __str_first_match_rec_smallest (Term.String []) r m =
+      __eo_requires (__re_nullable r) (Term.Boolean true) m := by
+  simp only [__str_first_match_rec_smallest]
+
+/-- The arm of `__str_flatten` for `str_concat (str_concat t tail) tail2`. -/
+theorem str_flatten_str_concat_str_concat_eq (t tail tail2 : Term) :
+    __str_flatten
+      (Term.Apply
+        (Term.Apply (Term.UOp UserOp.str_concat)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t) tail))
+        tail2) =
+      __eo_list_concat (Term.UOp UserOp.str_concat)
+        (__str_flatten (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t) tail))
+        (__str_flatten tail2) := by
+  simp only [__str_flatten]
+
+/-- The arm of `__str_flatten` for `str_concat t tail`. -/
+theorem str_flatten_str_concat_eq
+    (t tail : Term)
+    (hTStrConcat : ∀ (t_1 tail : Term),
+      t ≠ Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t_1) tail) :
+    __str_flatten (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t) tail) =
+      __eo_ite (__eo_is_str t)
+        (__eo_list_concat (Term.UOp UserOp.str_concat)
+          (__str_flatten_word_rec
+            (__eo_requires (__eo_is_neg (__eo_len t)) (Term.Boolean false)
+              (__iota_rec
+                (__eo_list_repeat (Term.UOp UserOp._at__at_TypedList_cons) (Term.Numeral 0)
+                  (__eo_len t))
+                (Term.Numeral 0)))
+            t)
+          (__str_flatten tail))
+        (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) t) (__str_flatten tail)) := by
+  simp only [__str_flatten]
+
+/-- The last arm of `__str_flatten`, when no earlier arm matches. -/
+theorem str_flatten_other_eq
+    (x : Term) (hX : x ≠ Term.Stuck)
+    (hXStrConcatStrConcat : ∀ (t tail tail2 : Term),
+      x ≠ Term.Apply
+        (Term.Apply (Term.UOp UserOp.str_concat)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t) tail))
+        tail2)
+    (hXStrConcat : ∀ (t tail : Term),
+      x ≠ Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t) tail) :
+    __str_flatten x = __eo_requires x (__seq_empty (__eo_typeof x)) x := by
+  simp only [__str_flatten]
+
 theorem eo_requires_eq_of_ne_stuck (x y z : Term) :
     __eo_requires x y z ≠ Term.Stuck ->
     x = y := by
@@ -329,7 +424,7 @@ theorem smtx_model_eval_str_in_re_string
   change __smtx_model_eval M
       (SmtTerm.str_in_re (SmtTerm.String str) (__eo_to_smt r)) =
     SmtValue.Boolean (native_str_in_re str rv)
-  rw [__smtx_model_eval.eq_120, __smtx_model_eval.eq_4, hREval]
+  rw [model_eval_str_in_re_eq, model_eval_string_eq, hREval]
   simp [__smtx_model_eval_str_in_re]
 
 private theorem re_nullable_term_eq (M : SmtModel) :
@@ -340,7 +435,7 @@ private theorem re_nullable_term_eq (M : SmtModel) :
   | Term.UOp UserOp.re_all, rv, hEval, _hNe => by
       have hTrans : __eo_to_smt (Term.UOp UserOp.re_all) = SmtTerm.re_all := by
         rfl
-      rw [hTrans, __smtx_model_eval.eq_107] at hEval
+      rw [hTrans, model_eval_re_all_eq] at hEval
       cases hEval
       change Term.Boolean true =
         Term.Boolean (native_re_nullable native_re_all)
@@ -348,7 +443,7 @@ private theorem re_nullable_term_eq (M : SmtModel) :
   | Term.UOp UserOp.re_none, rv, hEval, _hNe => by
       have hTrans : __eo_to_smt (Term.UOp UserOp.re_none) = SmtTerm.re_none := by
         rfl
-      rw [hTrans, __smtx_model_eval.eq_106] at hEval
+      rw [hTrans, model_eval_re_none_eq] at hEval
       cases hEval
       change Term.Boolean false =
         Term.Boolean (native_re_nullable native_re_none)
@@ -356,7 +451,7 @@ private theorem re_nullable_term_eq (M : SmtModel) :
   | Term.UOp UserOp.re_allchar, rv, hEval, _hNe => by
       have hTrans : __eo_to_smt (Term.UOp UserOp.re_allchar) = SmtTerm.re_allchar := by
         rfl
-      rw [hTrans, __smtx_model_eval.eq_105] at hEval
+      rw [hTrans, model_eval_re_allchar_eq] at hEval
       cases hEval
       change Term.Boolean false =
         Term.Boolean (native_re_nullable native_re_allchar)
@@ -511,7 +606,7 @@ private theorem re_nullable_term_eq (M : SmtModel) :
         case re_allchar =>
           change __smtx_model_eval M SmtTerm.re_allchar =
             SmtValue.RegLan rv at hEval
-          rw [__smtx_model_eval.eq_105] at hEval
+          rw [model_eval_re_allchar_eq] at hEval
           cases hEval
           change Term.Boolean false =
             Term.Boolean (native_re_nullable native_re_allchar)
@@ -519,7 +614,7 @@ private theorem re_nullable_term_eq (M : SmtModel) :
         case re_none =>
           change __smtx_model_eval M SmtTerm.re_none =
             SmtValue.RegLan rv at hEval
-          rw [__smtx_model_eval.eq_106] at hEval
+          rw [model_eval_re_none_eq] at hEval
           cases hEval
           change Term.Boolean false =
             Term.Boolean (native_re_nullable native_re_none)
@@ -527,7 +622,7 @@ private theorem re_nullable_term_eq (M : SmtModel) :
         case re_all =>
           change __smtx_model_eval M SmtTerm.re_all =
             SmtValue.RegLan rv at hEval
-          rw [__smtx_model_eval.eq_107] at hEval
+          rw [model_eval_re_all_eq] at hEval
           cases hEval
           change Term.Boolean true =
             Term.Boolean (native_re_nullable native_re_all)
@@ -703,7 +798,7 @@ private theorem smtx_model_eval_re_nullable
   rw [re_nullable_term_eq M r rv hEval hNe]
   change __smtx_model_eval M (SmtTerm.Boolean (native_re_nullable rv)) =
     SmtValue.Boolean (native_re_nullable rv)
-  rw [__smtx_model_eval.eq_1]
+  rw [model_eval_boolean_eq]
 
 private def intRangeTerm : native_Int -> Nat -> Term
   | _start, 0 =>
@@ -2822,7 +2917,7 @@ private theorem reUnion_nil_eval_none_of_is_list_nil_true
   subst nil
   change __smtx_model_eval M SmtTerm.re_none =
     SmtValue.RegLan native_re_none
-  rw [__smtx_model_eval.eq_106]
+  rw [model_eval_re_none_eq]
 
 private theorem reUnion_nil_not_contains
     (M : SmtModel) (nil : Term) (str : native_String) :
@@ -3361,7 +3456,7 @@ theorem reInter_singleton_elim_rel_eval
                       subst tail
                       change __smtx_model_eval M SmtTerm.re_all =
                         SmtValue.RegLan native_re_all
-                      rw [__smtx_model_eval.eq_107]))
+                      rw [model_eval_re_all_eq]))
             | NotValue =>
                 cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
                   simp [__smtx_model_eval_re_inter, hHeadEval, hTailEval] at hInterEval'
@@ -5344,11 +5439,11 @@ private theorem re_ac_merge_union_l3_eval_rel
   · have hEq :
         __eo_l_3___re_ac_merge (Term.UOp UserOp.re_union) a b =
           __eo_l_4___re_ac_merge (Term.UOp UserOp.re_union) a b := by
-      cases b
-      case Apply bf rr =>
-        cases bf <;> cases a <;> simp_all [__eo_l_3___re_ac_merge]
-      all_goals
-        cases a <;> simp_all [__eo_l_3___re_ac_merge]
+      -- No case split is needed: `simp` passes the stuck arms and the binary
+      -- application arm by discharging their side conditions with `hANe`,
+      -- `hBNe` and `hBShape`.
+      simp only [not_exists] at hBShape
+      simp [__eo_l_3___re_ac_merge]
     rw [hEq]
     exact re_ac_merge_union_l4_eval_rel M a b ra rb hATy hBTy hAEval
       hBEval hANe hBNe
@@ -5501,11 +5596,11 @@ private theorem re_ac_merge_union_l2_eval_rel
   · have hEq :
         __eo_l_2___re_ac_merge (Term.UOp UserOp.re_union) a b =
           __eo_l_3___re_ac_merge (Term.UOp UserOp.re_union) a b := by
-      cases a
-      case Apply af rr =>
-        cases af <;> cases b <;> simp_all [__eo_l_2___re_ac_merge]
-      all_goals
-        cases b <;> simp_all [__eo_l_2___re_ac_merge]
+      -- No case split is needed: `simp` passes the stuck arms and the binary
+      -- application arm by discharging their side conditions with `hANe`,
+      -- `hBNe` and `hAShape`.
+      simp only [not_exists] at hAShape
+      simp [__eo_l_2___re_ac_merge]
     rw [hEq]
     exact re_ac_merge_union_l3_eval_rel M a b ra rb hATy hBTy hAEval
       hBEval (by rwa [← hEq])
@@ -5633,19 +5728,11 @@ private theorem re_ac_merge_union_l1_eval_rel
   · have hEq :
         __eo_l_1___re_ac_merge (Term.UOp UserOp.re_union) a b =
           __eo_l_2___re_ac_merge (Term.UOp UserOp.re_union) a b := by
-      cases a
-      case Apply af arr =>
-        cases af
-        case Apply f r =>
-          cases b
-          case Apply bf brr =>
-            cases bf <;> simp_all [__eo_l_1___re_ac_merge]
-          all_goals
-            simp_all [__eo_l_1___re_ac_merge]
-        all_goals
-          cases b <;> simp_all [__eo_l_1___re_ac_merge]
-      all_goals
-        cases b <;> simp_all [__eo_l_1___re_ac_merge]
+      -- No case split is needed: `simp` passes the stuck arms and the arm for
+      -- two binary applications by discharging their side conditions with
+      -- `hANe`, `hBNe` and `hBothShape`.
+      simp only [not_exists, not_and] at hBothShape
+      simp [__eo_l_1___re_ac_merge]
     rw [hEq]
     exact re_ac_merge_union_l2_eval_rel M a b ra rb hATy hBTy hAEval
       hBEval (by rwa [← hEq])
@@ -5685,11 +5772,9 @@ private theorem re_ac_merge_union_eq_l1
       __re_ac_merge (Term.UOp UserOp.re_union) a b =
         __eo_ite (__eo_eq a b) a
           (__eo_l_1___re_ac_merge (Term.UOp UserOp.re_union) a b) := by
-    cases a <;> try simp_all
-    case UOp op =>
-      cases op <;> cases b <;> simp_all [__re_ac_merge]
-    all_goals
-      cases b <;> simp_all [__re_ac_merge]
+    -- No case split is needed: `simp` passes the stuck arms and the `re_none`
+    -- arms by discharging their side conditions with `hA`, `hB` and `hNone`.
+    simp [__re_ac_merge, hNone]
   rw [hShape, hEqTerm]
   rfl
 
@@ -5948,11 +6033,11 @@ private theorem re_ac_merge_inter_l3_eval_rel
   · have hEq :
         __eo_l_3___re_ac_merge (Term.UOp UserOp.re_inter) a b =
           __eo_l_4___re_ac_merge (Term.UOp UserOp.re_inter) a b := by
-      cases b
-      case Apply bf rr =>
-        cases bf <;> cases a <;> simp_all [__eo_l_3___re_ac_merge]
-      all_goals
-        cases a <;> simp_all [__eo_l_3___re_ac_merge]
+      -- No case split is needed: `simp` passes the stuck arms and the binary
+      -- application arm by discharging their side conditions with `hANe`,
+      -- `hBNe` and `hBShape`.
+      simp only [not_exists] at hBShape
+      simp [__eo_l_3___re_ac_merge]
     rw [hEq]
     exact re_ac_merge_inter_l4_eval_rel M a b ra rb hATy hBTy hAEval
       hBEval hANe hBNe
@@ -6105,11 +6190,11 @@ private theorem re_ac_merge_inter_l2_eval_rel
   · have hEq :
         __eo_l_2___re_ac_merge (Term.UOp UserOp.re_inter) a b =
           __eo_l_3___re_ac_merge (Term.UOp UserOp.re_inter) a b := by
-      cases a
-      case Apply af rr =>
-        cases af <;> cases b <;> simp_all [__eo_l_2___re_ac_merge]
-      all_goals
-        cases b <;> simp_all [__eo_l_2___re_ac_merge]
+      -- No case split is needed: `simp` passes the stuck arms and the binary
+      -- application arm by discharging their side conditions with `hANe`,
+      -- `hBNe` and `hAShape`.
+      simp only [not_exists] at hAShape
+      simp [__eo_l_2___re_ac_merge]
     rw [hEq]
     exact re_ac_merge_inter_l3_eval_rel M a b ra rb hATy hBTy hAEval
       hBEval (by rwa [← hEq])
@@ -6237,19 +6322,11 @@ private theorem re_ac_merge_inter_l1_eval_rel
   · have hEq :
         __eo_l_1___re_ac_merge (Term.UOp UserOp.re_inter) a b =
           __eo_l_2___re_ac_merge (Term.UOp UserOp.re_inter) a b := by
-      cases a
-      case Apply af arr =>
-        cases af
-        case Apply f r =>
-          cases b
-          case Apply bf brr =>
-            cases bf <;> simp_all [__eo_l_1___re_ac_merge]
-          all_goals
-            simp_all [__eo_l_1___re_ac_merge]
-        all_goals
-          cases b <;> simp_all [__eo_l_1___re_ac_merge]
-      all_goals
-        cases b <;> simp_all [__eo_l_1___re_ac_merge]
+      -- No case split is needed: `simp` passes the stuck arms and the arm for
+      -- two binary applications by discharging their side conditions with
+      -- `hANe`, `hBNe` and `hBothShape`.
+      simp only [not_exists, not_and] at hBothShape
+      simp [__eo_l_1___re_ac_merge]
     rw [hEq]
     exact re_ac_merge_inter_l2_eval_rel M a b ra rb hATy hBTy hAEval
       hBEval (by rwa [← hEq])
@@ -6289,11 +6366,9 @@ private theorem re_ac_merge_inter_eq_l1
       __re_ac_merge (Term.UOp UserOp.re_inter) a b =
         __eo_ite (__eo_eq a b) a
           (__eo_l_1___re_ac_merge (Term.UOp UserOp.re_inter) a b) := by
-    cases a <;> try simp_all
-    case UOp op =>
-      cases op <;> cases b <;> simp_all [__re_ac_merge]
-    all_goals
-      cases b <;> simp_all [__re_ac_merge]
+    -- No case split is needed: `simp` passes the stuck arms and the `re_none`
+    -- arms by discharging their side conditions with `hA`, `hB` and `hNone`.
+    simp [__re_ac_merge, hNone]
   rw [hShape, hEqTerm]
   rfl
 
@@ -6330,7 +6405,7 @@ private theorem re_ac_merge_inter_none_left_eval_rel
   · rw [hMergeEq]
     change __smtx_model_eval M SmtTerm.re_none =
       SmtValue.RegLan native_re_none
-    rw [__smtx_model_eval.eq_106]
+    rw [model_eval_re_none_eq]
   · rw [hMergeEq]
     change __smtx_typeof SmtTerm.re_none = SmtType.RegLan
     decide +kernel
@@ -6495,7 +6570,7 @@ private theorem re_concat_merge_eval_rel
     · subst a
       change __smtx_model_eval M SmtTerm.re_none =
         SmtValue.RegLan ra at hAEval
-      rw [__smtx_model_eval.eq_106] at hAEval
+      rw [model_eval_re_none_eq] at hAEval
       cases hAEval
       have hMergeEq :
           __re_concat_merge (Term.UOp UserOp.re_none) b =
@@ -6505,7 +6580,7 @@ private theorem re_concat_merge_eval_rel
       · rw [hMergeEq]
         change __smtx_model_eval M SmtTerm.re_none =
           SmtValue.RegLan native_re_none
-        rw [__smtx_model_eval.eq_106]
+        rw [model_eval_re_none_eq]
       · rw [hMergeEq]
         change __smtx_typeof SmtTerm.re_none = SmtType.RegLan
         decide +kernel
@@ -6583,44 +6658,11 @@ private theorem re_concat_merge_eval_rel
                   mkReConcat a
                     (mkReConcat b
                       (Term.Apply (Term.UOp UserOp.str_to_re) (Term.String []))) := by
-              cases b <;>
-                simp [__re_concat_merge, mkReConcat] at hBNe hBConcat hBEps ⊢
-              case Apply bf bx =>
-                cases bf <;>
-                  simp  at hBConcat hBEps ⊢
-                case UOp op =>
-                  cases op <;>
-                    simp  at hBEps ⊢
-                  case str_to_re =>
-                    cases bx <;>
-                      simp  at hBEps ⊢
-                    case String s =>
-                      cases s <;>
-                        simp  at hBEps ⊢
-                case Apply bff br =>
-                  cases bff <;>
-                    simp  at hBConcat ⊢
-                  case UOp op =>
-                    cases op <;>
-                      simp  at hBConcat ⊢
-              all_goals
-                cases a <;>
-                  simp [__re_concat_merge, mkReConcat] at hANe hNone hAEps ⊢
-              all_goals
-                try
-                  rename_i af ax
-                  cases af <;>
-                    simp [__re_concat_merge, mkReConcat] at hAEps ⊢
-              all_goals
-                try
-                  rename_i aff ar
-                  cases aff <;>
-                    simp [__re_concat_merge, mkReConcat] at hAEps ⊢
-              all_goals
-                try
-                  rename_i op
-                  cases op <;>
-                    simp [__re_concat_merge, mkReConcat] at hAEps ⊢
+              -- No case split on `a` and `b` is needed: `simp` passes the
+              -- earlier arms by discharging their side conditions with `hANe`,
+              -- `hBNe`, `hNone`, `hBConcat`, `hAEps` and `hBEps`.
+              simp only [not_exists] at hBConcat
+              simp [__re_concat_merge, hBConcat]
             rw [hMergeEq]
             let eps := Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])
             have hEpsEval :
@@ -6638,7 +6680,7 @@ private theorem re_concat_merge_eval_rel
               change __smtx_typeof
                   (SmtTerm.str_to_re (SmtTerm.String [])) =
                 SmtType.RegLan
-              rw [typeof_str_to_re_eq, __smtx_typeof.eq_4]
+              rw [typeof_str_to_re_eq, typeof_string_eq]
               simp [native_string_valid, native_ite, native_Teq]
             have hBEpsConcatEval :
                 __smtx_model_eval M (__eo_to_smt (mkReConcat b eps)) =
@@ -6719,12 +6761,12 @@ private theorem re_concat_merge_re_mult_eval_rel
   · subst a
     change __smtx_model_eval M SmtTerm.re_none =
       SmtValue.RegLan ra at hAEval
-    rw [__smtx_model_eval.eq_106] at hAEval
+    rw [model_eval_re_none_eq] at hAEval
     cases hAEval
     refine ⟨native_re_none, ?_, ?_, ?_⟩
     · change __smtx_model_eval M SmtTerm.re_none =
         SmtValue.RegLan native_re_none
-      rw [__smtx_model_eval.eq_106]
+      rw [model_eval_re_none_eq]
     · change __smtx_typeof SmtTerm.re_none = SmtType.RegLan
       decide +kernel
     · exact smt_value_rel_reglan_of_eq (by
@@ -6779,7 +6821,7 @@ private theorem re_concat_merge_re_mult_eval_rel
                 (SmtTerm.str_to_re (SmtTerm.String [])))) =
           SmtType.RegLan
         rw [typeof_re_concat_eq, typeof_re_concat_eq, typeof_re_mult_eq,
-          typeof_str_to_re_eq, __smtx_typeof.eq_4]
+          typeof_str_to_re_eq, typeof_string_eq]
         simp [hATy, hXTy, native_ite, native_Teq, native_string_valid]
       · exact RuleProofs.smt_value_rel_refl
           (SmtValue.RegLan (native_re_concat ra (native_re_mult rx)))
@@ -7400,7 +7442,7 @@ theorem smtx_model_eval_derivative_single_rel
       case re_allchar =>
         change __smtx_model_eval M SmtTerm.re_allchar =
           SmtValue.RegLan rv at hREval
-        rw [__smtx_model_eval.eq_105] at hREval
+        rw [model_eval_re_allchar_eq] at hREval
         cases hREval
         refine ⟨native_str_to_re [], ?_, ?_, ?_⟩
         · change __smtx_model_eval M
@@ -7414,7 +7456,7 @@ theorem smtx_model_eval_derivative_single_rel
       case re_none =>
         change __smtx_model_eval M SmtTerm.re_none =
           SmtValue.RegLan rv at hREval
-        rw [__smtx_model_eval.eq_106] at hREval
+        rw [model_eval_re_none_eq] at hREval
         cases hREval
         refine ⟨native_re_none, ?_, ?_, ?_⟩
         · simp [__smtx_model_eval]
@@ -7424,7 +7466,7 @@ theorem smtx_model_eval_derivative_single_rel
       case re_all =>
         change __smtx_model_eval M SmtTerm.re_all =
           SmtValue.RegLan rv at hREval
-        rw [__smtx_model_eval.eq_107] at hREval
+        rw [model_eval_re_all_eq] at hREval
         cases hREval
         refine ⟨native_re_all, ?_, ?_, ?_⟩
         · simp [__smtx_model_eval]
@@ -7584,7 +7626,7 @@ theorem smtx_model_eval_derivative_single_rel
                       have hDsTy :
                           __smtx_typeof (SmtTerm.String ds) =
                             SmtType.Seq SmtType.Char := by
-                        rw [__smtx_typeof.eq_4]
+                        rw [typeof_string_eq]
                         simp [hDsValid, native_ite]
                       change __smtx_typeof
                           (SmtTerm.str_to_re (SmtTerm.String ds)) =
@@ -7692,10 +7734,12 @@ theorem smtx_model_eval_derivative_single_rel
             change __smtx_model_eval M
                 (SmtTerm.re_union (__eo_to_smt y) (__eo_to_smt x)) =
               SmtValue.RegLan rv at hREval
+            -- Split on the two values one after the other, not as a product:
+            -- only a `RegLan` value of `y` reaches the split on `x`'s value.
             cases hyEval : __smtx_model_eval M (__eo_to_smt y) <;>
-              cases hxEval : __smtx_model_eval M (__eo_to_smt x) <;>
-                simp [__smtx_model_eval, __smtx_model_eval_re_union,
-                  hyEval, hxEval] at hREval
+              simp [__smtx_model_eval, __smtx_model_eval_re_union, hyEval] at hREval
+            cases hxEval : __smtx_model_eval M (__eo_to_smt x) <;>
+              simp [hxEval] at hREval
             case RegLan.RegLan ry rx =>
               cases hREval
               have hDerYNe :
@@ -7755,10 +7799,12 @@ theorem smtx_model_eval_derivative_single_rel
             change __smtx_model_eval M
                 (SmtTerm.re_inter (__eo_to_smt y) (__eo_to_smt x)) =
               SmtValue.RegLan rv at hREval
+            -- Split on the two values one after the other, not as a product:
+            -- only a `RegLan` value of `y` reaches the split on `x`'s value.
             cases hyEval : __smtx_model_eval M (__eo_to_smt y) <;>
-              cases hxEval : __smtx_model_eval M (__eo_to_smt x) <;>
-                simp [__smtx_model_eval, __smtx_model_eval_re_inter,
-                  hyEval, hxEval] at hREval
+              simp [__smtx_model_eval, __smtx_model_eval_re_inter, hyEval] at hREval
+            cases hxEval : __smtx_model_eval M (__eo_to_smt x) <;>
+              simp [hxEval] at hREval
             case RegLan.RegLan ry rx =>
               cases hREval
               have hDerYNe :
@@ -7818,10 +7864,12 @@ theorem smtx_model_eval_derivative_single_rel
             change __smtx_model_eval M
                 (SmtTerm.re_concat (__eo_to_smt y) (__eo_to_smt x)) =
               SmtValue.RegLan rv at hREval
+            -- Split on the two values one after the other, not as a product:
+            -- only a `RegLan` value of `y` reaches the split on `x`'s value.
             cases hyEval : __smtx_model_eval M (__eo_to_smt y) <;>
-              cases hxEval : __smtx_model_eval M (__eo_to_smt x) <;>
-                simp [__smtx_model_eval, __smtx_model_eval_re_concat,
-                  hyEval, hxEval] at hREval
+              simp [__smtx_model_eval, __smtx_model_eval_re_concat, hyEval] at hREval
+            cases hxEval : __smtx_model_eval M (__eo_to_smt x) <;>
+              simp [hxEval] at hREval
             case RegLan.RegLan ry rx =>
               cases hREval
               have hNullNe : __re_nullable y ≠ Term.Stuck := by
@@ -8261,7 +8309,7 @@ private theorem smtx_model_eval_str_in_re_eval_substrWord
         change __smtx_model_eval M (__eo_to_smt (Term.Boolean false)) =
           SmtValue.Boolean (native_str_in_re (c :: cs) rv)
         change __smtx_model_eval M SmtTerm.re_none = SmtValue.RegLan rv at hREval
-        rw [__smtx_model_eval.eq_106] at hREval
+        rw [model_eval_re_none_eq] at hREval
         cases hREval
         simp [__smtx_model_eval, native_str_in_re, native_re_none,
           native_re_deriv, native_re_nullable_fold_empty]
@@ -8318,7 +8366,7 @@ theorem str_eval_str_in_re_rec_substrWord_eq
         change Term.Boolean false =
           Term.Boolean (native_str_in_re (c :: cs) rv)
         change __smtx_model_eval M SmtTerm.re_none = SmtValue.RegLan rv at hREval
-        rw [__smtx_model_eval.eq_106] at hREval
+        rw [model_eval_re_none_eq] at hREval
         cases hREval
         simp [native_str_in_re, native_re_none, native_re_deriv,
           native_re_nullable_fold_empty]

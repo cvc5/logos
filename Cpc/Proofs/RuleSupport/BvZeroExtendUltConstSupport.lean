@@ -155,19 +155,8 @@ private theorem typeof_bvult_arg_types_of_ne_stuck_local
     ∃ width,
       A = Term.Apply (Term.UOp UserOp.BitVec) width ∧
         B = Term.Apply (Term.UOp UserOp.BitVec) width := by
-  cases A <;> cases B <;> simp [__eo_typeof_bvult] at h ⊢
-  case Apply.Apply f n g m =>
-    cases f <;> cases g <;> simp [__eo_typeof_bvult] at h ⊢
-    case UOp.UOp opA opB =>
-      cases opA <;> cases opB <;> simp [__eo_typeof_bvult] at h ⊢
-      have hReq :
-          __eo_requires (__eo_eq n m) (Term.Boolean true) Term.Bool ≠
-            Term.Stuck := by
-        simpa [__eo_typeof_bvult] using h
-      have hm : m = n :=
-        support_eq_of_eo_eq_true n m
-          (support_eo_requires_cond_eq_of_non_stuck hReq)
-      exact hm.symm
+  obtain ⟨width, hA, hB, -⟩ := RuleProofs.eo_typeof_bvult_args_of_ne_stuck A B h
+  exact ⟨width, hA, hB⟩
 
 private theorem smt_typeof_zero_extend_of_context_local
     (x : Term) (w a : native_Int) :
@@ -787,6 +776,25 @@ private theorem bv_zero_extend_ult_const_guard_refs
     (bv_extract_support_eq_true hNm2).symm,
     (bv_extract_support_eq_true hC2).symm⟩
 
+/-- `__eo_prog_bv_zero_extend_ult_const_1` is stuck when no earlier arm matches. -/
+private theorem prog_bv_zero_extend_ult_const_1_other_eq
+    (x m c nm nm2 : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
+    (hC : c ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck) (hNm2 : nm2 ≠ Term.Stuck)
+    (hPf : ∀ (nm3 x2 nm4 c2 m2 nm5 nm6 c3 : Term),
+      pf = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm3)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
+            (Term.Numeral 1))) →
+      pf2 ≠ Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm4) c2))
+          (Term.Apply (Term.UOp1 UserOp1.zero_extend m2)
+            (Term.Apply (Term.UOp2 UserOp2.extract nm5 (Term.Numeral 0))
+              (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm6) c3))))) :
+    __eo_prog_bv_zero_extend_ult_const_1 x m c nm nm2 pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_zero_extend_ult_const_1]
+
 private theorem bv_zero_extend_ult_const_1_premise_shape
     (x m c nm nm2 P1 P2 : Term) :
     x ≠ Term.Stuck -> m ≠ Term.Stuck -> c ≠ Term.Stuck ->
@@ -805,7 +813,7 @@ private theorem bv_zero_extend_ult_const_1_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_zero_extend_ult_const_1.eq_7
+    exact prog_bv_zero_extend_ult_const_1_other_eq
       x m c nm nm2 (Proof.pf P1) (Proof.pf P2)
       hX hM hC hNm hNm2 (by
         intro nm2Ref1 xRef nmRef1 cRef1 mRef nm2Ref2 nmRef2 cRef2
@@ -814,6 +822,25 @@ private theorem bv_zero_extend_ult_const_1_premise_shape
         cases hP2
         exact hShape ⟨nm2Ref1, xRef, nmRef1, cRef1, mRef,
           nm2Ref2, nmRef2, cRef2, rfl, rfl⟩)
+
+/-- `__eo_prog_bv_zero_extend_ult_const_2` is stuck when no earlier arm matches. -/
+private theorem prog_bv_zero_extend_ult_const_2_other_eq
+    (x m c nm nm2 : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
+    (hC : c ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck) (hNm2 : nm2 ≠ Term.Stuck)
+    (hPf : ∀ (nm3 x2 nm4 c2 m2 nm5 nm6 c3 : Term),
+      pf = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm3)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
+            (Term.Numeral 1))) →
+      pf2 ≠ Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm4) c2))
+          (Term.Apply (Term.UOp1 UserOp1.zero_extend m2)
+            (Term.Apply (Term.UOp2 UserOp2.extract nm5 (Term.Numeral 0))
+              (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm6) c3))))) :
+    __eo_prog_bv_zero_extend_ult_const_2 x m c nm nm2 pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_zero_extend_ult_const_2]
 
 private theorem bv_zero_extend_ult_const_2_premise_shape
     (x m c nm nm2 P1 P2 : Term) :
@@ -833,7 +860,7 @@ private theorem bv_zero_extend_ult_const_2_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_zero_extend_ult_const_2.eq_7
+    exact prog_bv_zero_extend_ult_const_2_other_eq
       x m c nm nm2 (Proof.pf P1) (Proof.pf P2)
       hX hM hC hNm hNm2 (by
         intro nm2Ref1 xRef nmRef1 cRef1 mRef nm2Ref2 nmRef2 cRef2
@@ -856,8 +883,7 @@ private theorem bv_zero_extend_ult_const_1_program_canonical
     bvZeroExtendUltConstValuePrem bvZeroExtendUltConstValuePremRefs
     bvZeroExtendUltConstBvsize bvZeroExtendUltConstZero
     bvZeroExtendUltConstLow bvZeroExtendUltConstConst bvExtractTerm
-  rw [__eo_prog_bv_zero_extend_ult_const_1.eq_6
-    x m c nm nm2 nm2 x nm c m nm2 nm c hX hM hC hNm hNm2]
+  simp only [__eo_prog_bv_zero_extend_ult_const_1]
   simp [bvZeroExtendUltConstGuard, bvZeroExtendUltConst1Term,
     bvZeroExtendUltConst1Lhs, bvZeroExtendUltConst1Rhs,
     bvZeroExtendUltConstZero, bvZeroExtendUltConstConst,
@@ -878,8 +904,7 @@ private theorem bv_zero_extend_ult_const_2_program_canonical
     bvZeroExtendUltConstValuePrem bvZeroExtendUltConstValuePremRefs
     bvZeroExtendUltConstBvsize bvZeroExtendUltConstZero
     bvZeroExtendUltConstLow bvZeroExtendUltConstConst bvExtractTerm
-  rw [__eo_prog_bv_zero_extend_ult_const_2.eq_6
-    x m c nm nm2 nm2 x nm c m nm2 nm c hX hM hC hNm hNm2]
+  simp only [__eo_prog_bv_zero_extend_ult_const_2]
   simp [bvZeroExtendUltConstGuard, bvZeroExtendUltConst2Term,
     bvZeroExtendUltConst2Lhs, bvZeroExtendUltConst2Rhs,
     bvZeroExtendUltConstZero, bvZeroExtendUltConstConst,
@@ -915,9 +940,7 @@ private theorem bvZeroExtendUltConst1Program_normalize
     bvZeroExtendUltConstValuePremRefs bvZeroExtendUltConstBvsize
     bvZeroExtendUltConstZero bvZeroExtendUltConstLow
     bvZeroExtendUltConstConst bvExtractTerm at hReq
-  rw [__eo_prog_bv_zero_extend_ult_const_1.eq_6
-    x m c nm nm2 nm2Ref1 xRef nmRef1 cRef1 mRef nm2Ref2
-    nmRef2 cRef2 hX hM hC hNm hNm2] at hReq
+  simp only [__eo_prog_bv_zero_extend_ult_const_1] at hReq
   rcases bv_zero_extend_ult_const_guard_refs
       (by simpa [bvZeroExtendUltConstGuard] using hReq) with
     ⟨hNm2Ref1, hXRef, hNmRef1, hCRef1, hMRef, hNm2Ref2,
@@ -968,9 +991,7 @@ private theorem bvZeroExtendUltConst2Program_normalize
     bvZeroExtendUltConstValuePremRefs bvZeroExtendUltConstBvsize
     bvZeroExtendUltConstZero bvZeroExtendUltConstLow
     bvZeroExtendUltConstConst bvExtractTerm at hReq
-  rw [__eo_prog_bv_zero_extend_ult_const_2.eq_6
-    x m c nm nm2 nm2Ref1 xRef nmRef1 cRef1 mRef nm2Ref2
-    nmRef2 cRef2 hX hM hC hNm hNm2] at hReq
+  simp only [__eo_prog_bv_zero_extend_ult_const_2] at hReq
   rcases bv_zero_extend_ult_const_guard_refs
       (by simpa [bvZeroExtendUltConstGuard] using hReq) with
     ⟨hNm2Ref1, hXRef, hNmRef1, hCRef1, hMRef, hNm2Ref2,
@@ -2907,6 +2928,27 @@ private theorem bv_sign_extend_eq_const_guard_refs
     (bv_extract_support_eq_true hNmm1).symm,
     (bv_extract_support_eq_true hNm).symm⟩
 
+/-- `__eo_prog_bv_sign_extend_eq_const_1` is stuck when no earlier arm matches. -/
+private theorem prog_bv_sign_extend_eq_const_1_other_eq
+    (x m c nm mp nm2 nmm : Term) (pf pf2 pf3 : Proof) (hX : x ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
+    (hC : c ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck) (hMp : mp ≠ Term.Stuck)
+    (hNm2 : nm2 ≠ Term.Stuck) (hNmm : nmm ≠ Term.Stuck)
+    (hPf : ∀ (mp2 m2 nm3 x2 nmm2 nm4 : Term),
+      pf = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) mp2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) m2)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0)))) →
+      pf2 = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm3)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
+            (Term.Numeral 1))) →
+      pf3 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nmm2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) nm4) (Term.Numeral 1)))) :
+    __eo_prog_bv_sign_extend_eq_const_1 x m c nm mp nm2 nmm pf pf2 pf3 = Term.Stuck := by
+  simp only [__eo_prog_bv_sign_extend_eq_const_1]
+
 private theorem bv_sign_extend_eq_const_1_premise_shape
     (x m c nm mp nm2 nmm1 P1 P2 P3 : Term) :
     x ≠ Term.Stuck -> m ≠ Term.Stuck -> c ≠ Term.Stuck ->
@@ -2927,7 +2969,7 @@ private theorem bv_sign_extend_eq_const_1_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_sign_extend_eq_const_1.eq_9
+    exact prog_bv_sign_extend_eq_const_1_other_eq
       x m c nm mp nm2 nmm1 (Proof.pf P1) (Proof.pf P2)
       (Proof.pf P3)
       hX hM hC hNm hMp hNm2 hNmm1 (by
@@ -2952,9 +2994,7 @@ private theorem bv_sign_extend_eq_const_1_program_canonical
   unfold bvSignExtendEqConst1Program bvSignExtendEqConstMpPrem
     bvZeroExtendUltConstWidthPrem bvZeroExtendEqConstNmm1Prem
     bvZeroExtendUltConstBvsize
-  rw [__eo_prog_bv_sign_extend_eq_const_1.eq_8
-    x m c nm mp nm2 nmm1 mp m nm2 x nmm1 nm
-    hX hM hC hNm hMp hNm2 hNmm1]
+  simp only [__eo_prog_bv_sign_extend_eq_const_1]
   simp [bvSignExtendEqConstGuard, bvSignExtendEqConst1Term,
     bvSignExtendEqConst1Lhs, bvSignExtendEqConstRhs,
     bvSignExtendEqConstSign, bvSignExtendEqConstUpper,
@@ -3003,9 +3043,7 @@ private theorem bvSignExtendEqConst1Program_normalize
   unfold bvSignExtendEqConst1Program bvSignExtendEqConstMpPrem
     bvZeroExtendUltConstWidthPrem bvZeroExtendEqConstNmm1Prem
     bvZeroExtendUltConstBvsize at hReq
-  rw [__eo_prog_bv_sign_extend_eq_const_1.eq_8
-    x m c nm mp nm2 nmm1 mpRef mRef nm2Ref xRef nmm1Ref nmRef
-    hX hM hC hNm hMp hNm2 hNmm1] at hReq
+  simp only [__eo_prog_bv_sign_extend_eq_const_1] at hReq
   rcases bv_sign_extend_eq_const_guard_refs
       (by simpa [bvSignExtendEqConstGuard] using hReq) with
     ⟨hMpRef, hMRef, hNm2Ref, hXRef, hNmm1Ref, hNmRef⟩
@@ -3102,6 +3140,27 @@ def bvSignExtendEqConst2Program
   __eo_prog_bv_sign_extend_eq_const_2 x m c nm mp nm2 nmm1
     (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
 
+/-- `__eo_prog_bv_sign_extend_eq_const_2` is stuck when no earlier arm matches. -/
+private theorem prog_bv_sign_extend_eq_const_2_other_eq
+    (x m c nm mp nm2 nmm : Term) (pf pf2 pf3 : Proof) (hX : x ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
+    (hC : c ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck) (hMp : mp ≠ Term.Stuck)
+    (hNm2 : nm2 ≠ Term.Stuck) (hNmm : nmm ≠ Term.Stuck)
+    (hPf : ∀ (mp2 m2 nm3 x2 nmm2 nm4 : Term),
+      pf = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) mp2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) m2)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0)))) →
+      pf2 = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm3)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
+            (Term.Numeral 1))) →
+      pf3 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nmm2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) nm4) (Term.Numeral 1)))) :
+    __eo_prog_bv_sign_extend_eq_const_2 x m c nm mp nm2 nmm pf pf2 pf3 = Term.Stuck := by
+  simp only [__eo_prog_bv_sign_extend_eq_const_2]
+
 private theorem bv_sign_extend_eq_const_2_premise_shape
     (x m c nm mp nm2 nmm1 P1 P2 P3 : Term) :
     x ≠ Term.Stuck -> m ≠ Term.Stuck -> c ≠ Term.Stuck ->
@@ -3122,7 +3181,7 @@ private theorem bv_sign_extend_eq_const_2_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_sign_extend_eq_const_2.eq_9
+    exact prog_bv_sign_extend_eq_const_2_other_eq
       x m c nm mp nm2 nmm1 (Proof.pf P1) (Proof.pf P2)
       (Proof.pf P3)
       hX hM hC hNm hMp hNm2 hNmm1 (by
@@ -3147,9 +3206,7 @@ private theorem bv_sign_extend_eq_const_2_program_canonical
   unfold bvSignExtendEqConst2Program bvSignExtendEqConstMpPrem
     bvZeroExtendUltConstWidthPrem bvZeroExtendEqConstNmm1Prem
     bvZeroExtendUltConstBvsize
-  rw [__eo_prog_bv_sign_extend_eq_const_2.eq_8
-    x m c nm mp nm2 nmm1 mp m nm2 x nmm1 nm
-    hX hM hC hNm hMp hNm2 hNmm1]
+  simp only [__eo_prog_bv_sign_extend_eq_const_2]
   simp [bvSignExtendEqConstGuard, bvSignExtendEqConst2Term,
     bvSignExtendEqConst2Lhs, bvSignExtendEqConstRhs,
     bvSignExtendEqConstSign, bvSignExtendEqConstUpper,
@@ -3198,9 +3255,7 @@ private theorem bvSignExtendEqConst2Program_normalize
   unfold bvSignExtendEqConst2Program bvSignExtendEqConstMpPrem
     bvZeroExtendUltConstWidthPrem bvZeroExtendEqConstNmm1Prem
     bvZeroExtendUltConstBvsize at hReq
-  rw [__eo_prog_bv_sign_extend_eq_const_2.eq_8
-    x m c nm mp nm2 nmm1 mpRef mRef nm2Ref xRef nmm1Ref nmRef
-    hX hM hC hNm hMp hNm2 hNmm1] at hReq
+  simp only [__eo_prog_bv_sign_extend_eq_const_2] at hReq
   rcases bv_sign_extend_eq_const_guard_refs
       (by simpa [bvSignExtendEqConstGuard] using hReq) with
     ⟨hMpRef, hMRef, hNm2Ref, hXRef, hNmm1Ref, hNmRef⟩
@@ -4350,25 +4405,15 @@ private theorem bv_sign_extend_ult_const_2_premise_shape
       P2 = bvSignExtendUltConst2UpperPremRefs nmU1 cU nmU2 nmU3 xU ∧
       P3 = bvZeroExtendUltConstWidthPrem xW nm2W := by
   intro hX hM hC hNm hNm2 hProg
-  by_cases hShape :
-      ∃ nmL1 nmL2 xL nmL3 cL nmU1 cU nmU2 nmU3 xU nm2W xW,
-        P1 = bvSignExtendUltConst2LowerPremRefs nmL1 nmL2 xL nmL3 cL ∧
-        P2 = bvSignExtendUltConst2UpperPremRefs nmU1 cU nmU2 nmU3 xU ∧
-        P3 = bvZeroExtendUltConstWidthPrem xW nm2W
-  · exact hShape
-  · exfalso
-    apply hProg
-    exact __eo_prog_bv_sign_extend_ult_const_2.eq_7
-      x m c nm nm2 (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
-      hX hM hC hNm hNm2 (by
-        intro nmL1 nmL2 xL nmL3 cL nmU1 cU nmU2 nmU3 xU nm2W xW
-          hP1 hP2 hP3
-        cases hP1
-        cases hP2
-        cases hP3
-        exact hShape
-          ⟨nmL1, nmL2, xL, nmL3, cL, nmU1, cU, nmU2, nmU3, xU,
-            nm2W, xW, rfl, rfl, rfl⟩)
+  -- Only the premise shapes of the program's main arm avoid the stuck arms.
+  unfold bvSignExtendUltConst2Program __eo_prog_bv_sign_extend_ult_const_2
+    at hProg
+  split at hProg <;> try contradiction
+  next hP1 hP2 hP3 =>
+    cases hP1
+    cases hP2
+    cases hP3
+    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl, rfl, rfl⟩
 
 private theorem bv_sign_extend_ult_const_2_program_canonical
     (x m c nm nm2 : Term) :
@@ -4385,10 +4430,8 @@ private theorem bv_sign_extend_ult_const_2_program_canonical
     bvSignExtendUltConstLowerBound bvSignExtendUltConstUpperBound
     bvSignExtendUltConstOne bvSignExtendUltConstZero
     bvSignExtendUltConstAmount bvZeroExtendUltConstBvsize
-    bvZeroExtendUltConstConst
-  rw [__eo_prog_bv_sign_extend_ult_const_2.eq_6
-    x m c nm nm2 nm nm x nm c nm c nm nm x nm2 x
-    hX hM hC hNm hNm2]
+    bvZeroExtendUltConstConst __eo_prog_bv_sign_extend_ult_const_2
+  -- The non-stuck arguments let `simp` pick the program's main arm.
   simp [bvSignExtendUltConst2Guard, bvSignExtendUltConst2Term,
     bvSignExtendUltConst2Lhs, bvSignExtendUltConst2Rhs,
     bvSignExtendEqConstSign, bvSignExtendUltConstSignBit,
@@ -4426,12 +4469,12 @@ private theorem bvSignExtendUltConst2Program_normalize
     bvSignExtendUltConst2UpperPremRefs bvZeroExtendUltConstWidthPrem
     bvSignExtendUltConstOne bvSignExtendUltConstZero
     bvSignExtendUltConstAmount bvZeroExtendUltConstBvsize
-    bvZeroExtendUltConstConst bvZeroExtendEqConstEq at hReq
-  rw [__eo_prog_bv_sign_extend_ult_const_2.eq_6
-    x m c nm nm2 nmL1 nmL2 xL nmL3 cL nmU1 cU nmU2 nmU3 xU
-    nm2W xW hX hM hC hNm hNm2] at hReq
+    bvZeroExtendUltConstConst bvZeroExtendEqConstEq
+    __eo_prog_bv_sign_extend_ult_const_2 at hReq
+  -- The non-stuck arguments let `simp` pick the program's main arm.
   rcases bv_sign_extend_ult_const_2_guard_refs
-      (by simpa [bvSignExtendUltConst2Guard] using hReq) with
+      (by simpa [bvSignExtendUltConst2Guard, hX, hM, hC, hNm, hNm2]
+        using hReq) with
     ⟨hNmL1, hNmL2, hXL, hNmL3, hCL, hNmU1, hCU, hNmU2, hNmU3,
       hXU, hNm2W, hXW⟩
   subst nmL1
@@ -5240,24 +5283,15 @@ private theorem bv_sign_extend_ult_const_4_premise_shape
       P2 = bvSignExtendUltConst4UpperPremRefs nmU1 cU nmU2 nmU3 xU ∧
       P3 = bvZeroExtendUltConstWidthPrem xW nm2W := by
   intro hX hM hC hNm hNm2 hProg
-  by_cases hShape :
-      ∃ nmL1 nmL2 xL nmL3 cL nmU1 cU nmU2 nmU3 xU nm2W xW,
-        P1 = bvSignExtendUltConst4LowerPremRefs nmL1 nmL2 xL nmL3 cL ∧
-        P2 = bvSignExtendUltConst4UpperPremRefs nmU1 cU nmU2 nmU3 xU ∧
-        P3 = bvZeroExtendUltConstWidthPrem xW nm2W
-  · exact hShape
-  · exfalso
-    apply hProg
-    exact __eo_prog_bv_sign_extend_ult_const_4.eq_7
-      x m c nm nm2 (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
-      hX hM hC hNm hNm2 (by
-        intro nmL1 nmL2 xL nmL3 cL nmU1 cU nmU2 nmU3 xU nm2W xW
-          hP1 hP2 hP3
-        cases hP1
-        cases hP2
-        cases hP3
-        exact hShape ⟨nmL1, nmL2, xL, nmL3, cL, nmU1, cU, nmU2,
-          nmU3, xU, nm2W, xW, rfl, rfl, rfl⟩)
+  -- Only the premise shapes of the program's main arm avoid the stuck arms.
+  unfold bvSignExtendUltConst4Program __eo_prog_bv_sign_extend_ult_const_4
+    at hProg
+  split at hProg <;> try contradiction
+  next hP1 hP2 hP3 =>
+    cases hP1
+    cases hP2
+    cases hP3
+    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl, rfl, rfl⟩
 
 private theorem bv_sign_extend_ult_const_4_program_canonical
     (x m c nm nm2 : Term) :
@@ -5276,9 +5310,8 @@ private theorem bv_sign_extend_ult_const_4_program_canonical
     bvSignExtendUltConstOne bvSignExtendUltConstZero
     bvSignExtendUltConstAmount bvZeroExtendUltConstBvsize
     bvZeroExtendUltConstConst bvZeroExtendEqConstEq
-  rw [__eo_prog_bv_sign_extend_ult_const_4.eq_6
-    x m c nm nm2 nm nm x nm c nm c nm nm x nm2 x
-    hX hM hC hNm hNm2]
+    __eo_prog_bv_sign_extend_ult_const_4
+  -- The non-stuck arguments let `simp` pick the program's main arm.
   simp [bvSignExtendUltConst2Guard, bvSignExtendUltConst4Term,
     bvSignExtendUltConst4Lhs, bvSignExtendUltConst4Rhs,
     bvSignExtendEqConstSign, bvSignExtendUltConstSignBit,
@@ -5316,12 +5349,12 @@ private theorem bvSignExtendUltConst4Program_normalize
     bvSignExtendUltConst4UpperPremRefs bvZeroExtendUltConstWidthPrem
     bvSignExtendUltConstOne bvSignExtendUltConstZero
     bvSignExtendUltConstAmount bvZeroExtendUltConstBvsize
-    bvZeroExtendUltConstConst bvZeroExtendEqConstEq at hReq
-  rw [__eo_prog_bv_sign_extend_ult_const_4.eq_6
-    x m c nm nm2 nmL1 nmL2 xL nmL3 cL nmU1 cU nmU2 nmU3 xU
-    nm2W xW hX hM hC hNm hNm2] at hReq
+    bvZeroExtendUltConstConst bvZeroExtendEqConstEq
+    __eo_prog_bv_sign_extend_ult_const_4 at hReq
+  -- The non-stuck arguments let `simp` pick the program's main arm.
   rcases bv_sign_extend_ult_const_2_guard_refs
-      (by simpa [bvSignExtendUltConst2Guard] using hReq) with
+      (by simpa [bvSignExtendUltConst2Guard, hX, hM, hC, hNm, hNm2]
+        using hReq) with
     ⟨hNmL1, hNmL2, hXL, hNmL3, hCL, hNmU1, hCU, hNmU2, hNmU3,
       hXU, hNm2W, hXW⟩
   subst nmL1; subst nmL2; subst xL; subst nmL3; subst cL
@@ -6640,24 +6673,14 @@ private theorem bv_sign_extend_ult_const_1_premise_shape
         nmC1 c1 nmOne nmAmt1 x1 nmC2 c2 nmZero nmAmt2 x2 ∧
       P2 = bvZeroExtendUltConstWidthPrem xW nm2W := by
   intro hX hM hC hNm hNm2 hProg
-  by_cases hShape :
-      ∃ nmC1 c1 nmOne nmAmt1 x1 nmC2 c2 nmZero nmAmt2 x2 nm2W xW,
-        P1 = bvSignExtendUltConstOutside1PremRefs
-          nmC1 c1 nmOne nmAmt1 x1 nmC2 c2 nmZero nmAmt2 x2 ∧
-        P2 = bvZeroExtendUltConstWidthPrem xW nm2W
-  · exact hShape
-  · exfalso
-    apply hProg
-    exact __eo_prog_bv_sign_extend_ult_const_1.eq_7
-      x m c nm nm2 (Proof.pf P1) (Proof.pf P2)
-      hX hM hC hNm hNm2 (by
-        intro nmC1 c1 nmOne nmAmt1 x1 nmC2 c2 nmZero nmAmt2 x2 nm2W xW
-          hP1 hP2
-        cases hP1
-        cases hP2
-        exact hShape
-          ⟨nmC1, c1, nmOne, nmAmt1, x1, nmC2, c2, nmZero, nmAmt2,
-            x2, nm2W, xW, rfl, rfl⟩)
+  -- Only the premise shapes of the program's main arm avoid the stuck arms.
+  unfold bvSignExtendUltConst1Program __eo_prog_bv_sign_extend_ult_const_1
+    at hProg
+  split at hProg <;> try contradiction
+  next hP1 hP2 =>
+    cases hP1
+    cases hP2
+    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl, rfl⟩
 
 private theorem bv_sign_extend_ult_const_1_program_canonical
     (x m c nm nm2 : Term) :
@@ -6673,10 +6696,8 @@ private theorem bv_sign_extend_ult_const_1_program_canonical
     bvSignExtendUltConstUpperBound bvSignExtendUltConstOne
     bvSignExtendUltConstZero bvSignExtendUltConstAmount
     bvZeroExtendUltConstBvsize bvZeroExtendUltConstConst
-    bvZeroExtendEqConstEq
-  rw [__eo_prog_bv_sign_extend_ult_const_1.eq_6
-    x m c nm nm2 nm c nm nm x nm c nm nm x nm2 x
-    hX hM hC hNm hNm2]
+    bvZeroExtendEqConstEq __eo_prog_bv_sign_extend_ult_const_1
+  -- The non-stuck arguments let `simp` pick the program's main arm.
   simp [bvSignExtendUltConstOutsideGuard, bvSignExtendUltConst1Term,
     bvSignExtendUltConst1Lhs, bvSignExtendUltConst1Rhs,
     bvSignExtendEqConstSign, bvZeroExtendUltConstLow, bvExtractTerm,
@@ -6712,12 +6733,11 @@ private theorem bvSignExtendUltConst1Program_normalize
     bvZeroExtendUltConstWidthPrem bvSignExtendUltConstOne
     bvSignExtendUltConstZero bvSignExtendUltConstAmount
     bvZeroExtendUltConstBvsize bvZeroExtendUltConstConst
-    bvZeroExtendEqConstEq at hReq
-  rw [__eo_prog_bv_sign_extend_ult_const_1.eq_6
-    x m c nm nm2 nmC1 c1 nmOne nmAmt1 x1 nmC2 c2 nmZero nmAmt2 x2
-    nm2W xW hX hM hC hNm hNm2] at hReq
+    bvZeroExtendEqConstEq __eo_prog_bv_sign_extend_ult_const_1 at hReq
+  -- The non-stuck arguments let `simp` pick the program's main arm.
   rcases bv_sign_extend_ult_const_outside_guard_refs
-      (by simpa [bvSignExtendUltConstOutsideGuard] using hReq) with
+      (by simpa [bvSignExtendUltConstOutsideGuard, hX, hM, hC, hNm, hNm2]
+        using hReq) with
     ⟨hNmC1, hC1, hNmOne, hNmAmt1, hX1, hNmC2, hC2, hNmZero,
       hNmAmt2, hX2, hNm2W, hXW⟩
   subst nmC1; subst c1; subst nmOne; subst nmAmt1; subst x1
@@ -6827,24 +6847,14 @@ private theorem bv_sign_extend_ult_const_3_premise_shape
         nmC1 c1 nmOne1 nmAmt1 x1 nmC2 c2 nmOne2 nmAmt2 x2 ∧
       P2 = bvZeroExtendUltConstWidthPrem xW nm2W := by
   intro hX hM hC hNm hNm2 hProg
-  by_cases hShape :
-      ∃ nmC1 c1 nmOne1 nmAmt1 x1 nmC2 c2 nmOne2 nmAmt2 x2 nm2W xW,
-        P1 = bvSignExtendUltConstOutside3PremRefs
-          nmC1 c1 nmOne1 nmAmt1 x1 nmC2 c2 nmOne2 nmAmt2 x2 ∧
-        P2 = bvZeroExtendUltConstWidthPrem xW nm2W
-  · exact hShape
-  · exfalso
-    apply hProg
-    exact __eo_prog_bv_sign_extend_ult_const_3.eq_7
-      x m c nm nm2 (Proof.pf P1) (Proof.pf P2)
-      hX hM hC hNm hNm2 (by
-        intro nmC1 c1 nmOne1 nmAmt1 x1 nmC2 c2 nmOne2 nmAmt2 x2
-          nm2W xW hP1 hP2
-        cases hP1
-        cases hP2
-        exact hShape
-          ⟨nmC1, c1, nmOne1, nmAmt1, x1, nmC2, c2, nmOne2, nmAmt2,
-            x2, nm2W, xW, rfl, rfl⟩)
+  -- Only the premise shapes of the program's main arm avoid the stuck arms.
+  unfold bvSignExtendUltConst3Program __eo_prog_bv_sign_extend_ult_const_3
+    at hProg
+  split at hProg <;> try contradiction
+  next hP1 hP2 =>
+    cases hP1
+    cases hP2
+    exact ⟨_, _, _, _, _, _, _, _, _, _, _, _, rfl, rfl⟩
 
 private theorem bv_sign_extend_ult_const_3_program_canonical
     (x m c nm nm2 : Term) :
@@ -6860,9 +6870,8 @@ private theorem bv_sign_extend_ult_const_3_program_canonical
     bvSignExtendUltConstLowerBound bvSignExtendUltConstOne
     bvSignExtendUltConstAmount bvZeroExtendUltConstBvsize
     bvZeroExtendUltConstConst bvZeroExtendEqConstEq
-  rw [__eo_prog_bv_sign_extend_ult_const_3.eq_6
-    x m c nm nm2 nm c nm nm x nm c nm nm x nm2 x
-    hX hM hC hNm hNm2]
+    __eo_prog_bv_sign_extend_ult_const_3
+  -- The non-stuck arguments let `simp` pick the program's main arm.
   simp [bvSignExtendUltConstOutsideGuard, bvSignExtendUltConst3Term,
     bvSignExtendUltConst3Lhs, bvSignExtendUltConst3Rhs,
     bvSignExtendEqConstSign, bvZeroExtendUltConstLow, bvExtractTerm,
@@ -6897,12 +6906,12 @@ private theorem bvSignExtendUltConst3Program_normalize
   unfold bvSignExtendUltConst3Program bvSignExtendUltConstOutside3PremRefs
     bvZeroExtendUltConstWidthPrem bvSignExtendUltConstOne
     bvSignExtendUltConstAmount bvZeroExtendUltConstBvsize
-    bvZeroExtendUltConstConst bvZeroExtendEqConstEq at hReq
-  rw [__eo_prog_bv_sign_extend_ult_const_3.eq_6
-    x m c nm nm2 nmC1 c1 nmOne1 nmAmt1 x1 nmC2 c2 nmOne2 nmAmt2 x2
-    nm2W xW hX hM hC hNm hNm2] at hReq
+    bvZeroExtendUltConstConst bvZeroExtendEqConstEq
+    __eo_prog_bv_sign_extend_ult_const_3 at hReq
+  -- The non-stuck arguments let `simp` pick the program's main arm.
   rcases bv_sign_extend_ult_const_outside_guard_refs
-      (by simpa [bvSignExtendUltConstOutsideGuard] using hReq) with
+      (by simpa [bvSignExtendUltConstOutsideGuard, hX, hM, hC, hNm, hNm2]
+        using hReq) with
     ⟨hNmC1, hC1, hNmOne1, hNmAmt1, hX1, hNmC2, hC2, hNmOne2,
       hNmAmt2, hX2, hNm2W, hXW⟩
   subst nmC1; subst c1; subst nmOne1; subst nmAmt1; subst x1

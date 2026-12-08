@@ -21,8 +21,9 @@ private theorem prog_ite_not_cond_eq_of_ne_stuck (c1 x1 y1 : Term) :
         (Term.Apply (Term.Apply (Term.Apply Term.ite (Term.Apply Term.not c1)) x1) y1))
         (Term.Apply (Term.Apply (Term.Apply Term.ite c1) y1) x1) := by
   intro hC1 hX1 hY1
-  cases c1 <;> cases x1 <;> cases y1 <;>
-    simp [__eo_prog_ite_not_cond] at hC1 hX1 hY1 ⊢
+  -- No case split is needed: `simp` discharges the `≠ Stuck` side conditions
+  -- of the equation lemma for the main arm from `hC1`, `hX1`, `hY1`.
+  simp [__eo_prog_ite_not_cond]
 
 private theorem eo_typeof_eq_bool_same (A B : Term) :
     __eo_typeof_eq A B = Term.Bool ->
@@ -193,7 +194,7 @@ private theorem facts___eo_prog_ite_not_cond_impl
         (Term.Apply (Term.Apply (Term.Apply Term.ite c1) y1) x1) =
         SmtTerm.ite (__eo_to_smt c1) (__eo_to_smt y1) (__eo_to_smt x1) by
         rfl]
-    simp only [__smtx_model_eval.eq_7, smtx_eval_ite_term_eq, hEvalC1]
+    simp only [RuleProofs.model_eval_not_eq, smtx_eval_ite_term_eq, hEvalC1]
     cases bc
     · simpa [__smtx_model_eval_ite, __smtx_model_eval_not, SmtEval.native_not]
         using RuleProofs.smt_value_rel_refl (__smtx_model_eval M (__eo_to_smt x1))

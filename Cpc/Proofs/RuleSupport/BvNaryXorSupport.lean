@@ -58,7 +58,7 @@ private theorem bvxor_args_of_bitvec_type (y x : Term) (w : native_Nat) :
           __smtx_typeof_bv_op_2
             (__smtx_typeof (__eo_to_smt y))
             (__smtx_typeof (__eo_to_smt x)) by
-        rw [__smtx_typeof.eq_44]) hNN with
+        rw [typeof_bvxor_eq]) hNN with
     ⟨w', hyTy, hxTy⟩
   have hWidth : w' = w := by
     have hResult : SmtType.BitVec w' = SmtType.BitVec w := by
@@ -67,7 +67,7 @@ private theorem bvxor_args_of_bitvec_type (y x : Term) (w : native_Nat) :
             __smtx_typeof_bv_op_2
               (__smtx_typeof (__eo_to_smt y))
               (__smtx_typeof (__eo_to_smt x)) by
-          rw [__smtx_typeof.eq_44]] at hTy'
+          rw [typeof_bvxor_eq]] at hTy'
       simpa [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
         SmtEval.native_nateq] using hTy'
     cases hResult
@@ -262,36 +262,33 @@ private theorem listCanonical_of_smt_type
     __smtx_typeof (__eo_to_smt t) = SmtType.BitVec w ->
     ListCanonical M w t
   | t, hList, hTy => by
-      induction t using __eo_get_elements_rec.induct with
-      | case1 =>
-          simp [__eo_is_list] at hList
-      | case2 f x xs ih =>
-          have hf : f = Term.UOp UserOp.bvxor :=
-            eo_is_list_cons_head_eq_of_true
-              (Term.UOp UserOp.bvxor) f x xs hList
-          subst f
-          have hXsList :
-              __eo_is_list (Term.UOp UserOp.bvxor) xs =
-                Term.Boolean true :=
-            eo_is_list_tail_true_of_cons_self
-              (Term.UOp UserOp.bvxor) x xs hList
-          have hArgs := bvxor_args_of_bitvec_type x xs w (by
-            simpa [xor] using hTy)
-          exact ⟨
-            evalCanonical_of_smt_type M hM x w hArgs.1,
-            ih hXsList hArgs.2⟩
-      | case3 t _hNil hNot =>
-          cases t with
-          | Apply f xs =>
-              cases f with
-              | Apply g x =>
-                  exact False.elim (hNot g x xs rfl)
-              | _ =>
-                  simpa [ListCanonical] using
-                    evalCanonical_of_smt_type M hM _ w hTy
+      -- Recursion on the tail, not `__eo_get_elements_rec.induct`: Lean makes that
+      -- lemma in each module that uses it, and two copies clash in an importer.
+      -- Any term but a cons cell, `Stuck` too, is a single canonical value.
+      cases t with
+      | Apply g xs =>
+          cases g with
+          | Apply f x =>
+              have hf : f = Term.UOp UserOp.bvxor :=
+                eo_is_list_cons_head_eq_of_true
+                  (Term.UOp UserOp.bvxor) f x xs hList
+              subst f
+              have hXsList :
+                  __eo_is_list (Term.UOp UserOp.bvxor) xs =
+                    Term.Boolean true :=
+                eo_is_list_tail_true_of_cons_self
+                  (Term.UOp UserOp.bvxor) x xs hList
+              have hArgs := bvxor_args_of_bitvec_type x xs w (by
+                simpa [xor] using hTy)
+              exact ⟨
+                evalCanonical_of_smt_type M hM x w hArgs.1,
+                listCanonical_of_smt_type M hM w xs hXsList hArgs.2⟩
           | _ =>
               simpa [ListCanonical] using
                 evalCanonical_of_smt_type M hM _ w hTy
+      | _ =>
+          simpa [ListCanonical] using
+            evalCanonical_of_smt_type M hM _ w hTy
 
 private theorem is_list_true_ne_stuck {t : Term} :
     __eo_is_list (Term.UOp UserOp.bvxor) t = Term.Boolean true ->
@@ -448,7 +445,7 @@ theorem listConcatRecSmtType
           (SmtTerm.bvxor (__eo_to_smt x)
             (__eo_to_smt (__eo_list_concat_rec xs z))) =
         SmtType.BitVec w
-      rw [__smtx_typeof.eq_44]
+      rw [typeof_bvxor_eq]
       simp [__smtx_typeof_bv_op_2, hArgs.1, hTailTy,
         native_nateq, native_ite]
   | case4 nil z hNil hZNe hNot =>
@@ -693,7 +690,7 @@ theorem binarySmtType
   intro hX hY
   change __smtx_typeof
       (SmtTerm.bvxor (__eo_to_smt x) (__eo_to_smt y)) = _
-  rw [__smtx_typeof.eq_44]
+  rw [typeof_bvxor_eq]
   simp [__smtx_typeof_bv_op_2, hX, hY, native_nateq, native_ite]
 
 theorem evalAssoc

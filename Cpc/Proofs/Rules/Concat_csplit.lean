@@ -203,7 +203,7 @@ private theorem sc_string_length_one_of_seq_type
     exact_mod_cast hInt
   case Binary w n =>
     change __smtx_typeof (SmtTerm.Binary w n) = SmtType.Seq T at hTy
-    rw [__smtx_typeof.eq_5] at hTy
+    rw [typeof_binary_eq] at hTy
     cases hCond :
         native_and (native_zleq 0 w)
           (native_zeq n (native_mod_total n (native_int_pow2 w))) <;>
@@ -221,7 +221,7 @@ private theorem sc_eval_length_one_of_seq_type
   refine ⟨native_pack_string str, ?_, ?_⟩
   · change __smtx_model_eval M (SmtTerm.String str) =
       SmtValue.Seq (native_pack_string str)
-    rw [__smtx_model_eval.eq_4]
+    rw [model_eval_string_eq]
   · simp [native_pack_string, _root_.native_unpack_pack_seq, hLen]
 
 private theorem length_ne_zero_of_not_len_eq_eval
@@ -329,87 +329,13 @@ private theorem eo_prog_concat_csplit_premise_shapes_of_ne_stuck
         Term.Stuck) :
     ∃ t s u,
       x1 = mkEq t s ∧ x2 = mkNot (mkEq (mkStrLen u) (Term.Numeral 0)) := by
-  cases x1 with
-  | Apply lhs1 rhs1 =>
-      cases lhs1 with
-      | Apply op1 t =>
-          cases op1 with
-          | UOp u1 =>
-              cases u1 with
-              | eq =>
-                  cases x2 with
-                  | Apply notOp eqTerm =>
-                      cases notOp with
-                      | UOp notU =>
-                          cases notU with
-                          | not =>
-                              cases eqTerm with
-                              | Apply lhs2 zero =>
-                                  cases lhs2 with
-                                  | Apply op2 lenTerm =>
-                                      cases op2 with
-                                      | UOp eqU =>
-                                          cases eqU with
-                                          | eq =>
-                                              cases lenTerm with
-                                              | Apply lenOp u =>
-                                                  cases lenOp with
-                                                  | UOp lenU =>
-                                                      cases lenU with
-                                                      | str_len =>
-                                                          cases zero with
-                                                          | Numeral z =>
-                                                              by_cases hz : z = 0
-                                                              · subst z
-                                                                exact
-                                                                  ⟨t, rhs1, u,
-                                                                    rfl, rfl⟩
-                                                              · cases rev <;>
-                                                                  simp [__eo_prog_concat_csplit, hz]
-                                                                    at hProg
-                                                          | _ =>
-                                                              cases rev <;>
-                                                                simp [__eo_prog_concat_csplit]
-                                                                  at hProg
-                                                      | _ =>
-                                                          cases rev <;>
-                                                            simp [__eo_prog_concat_csplit]
-                                                              at hProg
-                                                  | _ =>
-                                                      cases rev <;>
-                                                        simp [__eo_prog_concat_csplit]
-                                                          at hProg
-                                              | _ =>
-                                                  cases rev <;>
-                                                    simp [__eo_prog_concat_csplit]
-                                                      at hProg
-                                          | _ =>
-                                              cases rev <;>
-                                                simp [__eo_prog_concat_csplit] at hProg
-                                      | _ =>
-                                          cases rev <;>
-                                            simp [__eo_prog_concat_csplit] at hProg
-                                  | _ =>
-                                      cases rev <;>
-                                        simp [__eo_prog_concat_csplit] at hProg
-                              | _ =>
-                                  cases rev <;>
-                                    simp [__eo_prog_concat_csplit] at hProg
-                          | _ =>
-                              cases rev <;>
-                                simp [__eo_prog_concat_csplit] at hProg
-                      | _ =>
-                          cases rev <;> simp [__eo_prog_concat_csplit] at hProg
-                  | _ =>
-                      cases rev <;> simp [__eo_prog_concat_csplit] at hProg
-              | _ =>
-                  cases rev <;> simp [__eo_prog_concat_csplit] at hProg
-          | _ =>
-              cases rev <;> simp [__eo_prog_concat_csplit] at hProg
-      | _ =>
-          cases rev <;> simp [__eo_prog_concat_csplit] at hProg
-  | _ =>
-      cases rev <;> simp [__eo_prog_concat_csplit] at hProg
+  -- Only the premise shapes of the program's main arm avoid the stuck arms.
+  unfold __eo_prog_concat_csplit at hProg
+  split at hProg <;> try contradiction
+  next heqEq heqNot =>
+    cases heqEq
+    cases heqNot
+    exact ⟨_, _, _, rfl, rfl⟩
 
 private theorem list_nth_zero_eq_cons_of_ne_stuck (f a x : Term)
     (hNthEq : __eo_list_nth f a (Term.Numeral 0) = x)

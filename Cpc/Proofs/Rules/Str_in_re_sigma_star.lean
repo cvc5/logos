@@ -444,7 +444,7 @@ private theorem smtx_model_eval_str_in_re_sigma_star_rec
                     have hRv : rv = SmtRegLan.epsilon := by
                       change __smtx_model_eval M (SmtTerm.str_to_re (SmtTerm.String (native_string_lit ""))) =
                           SmtValue.RegLan rv at hREval
-                      rw [__smtx_model_eval.eq_108, __smtx_model_eval.eq_4] at hREval
+                      rw [model_eval_str_to_re_eq, model_eval_string_eq] at hREval
                       have hsimpa := hREval.symm
                       try simp [__smtx_model_eval_str_to_re, native_str_to_re, native_pack_string] at hsimpa ⊢
                       exact hsimpa
@@ -462,9 +462,9 @@ private theorem smtx_model_eval_str_in_re_sigma_star_rec
                         SmtValue.Boolean
                           (decide ((((native_unpack_string ss).length : Int) %
                             (Int.ofNat (n + 0))) = 0))
-                    rw [smtx_eval_eq_term_eq, __smtx_model_eval.eq_28,
-                      smtx_eval_str_len_term_eq, __smtx_model_eval.eq_2,
-                      __smtx_model_eval.eq_2, hSEval]
+                    rw [smtx_eval_eq_term_eq, model_eval_mod_eq,
+                      smtx_eval_str_len_term_eq, model_eval_numeral_eq,
+                      model_eval_numeral_eq, hSEval]
                     have hnInt : (Int.ofNat n) ≠ 0 := by
                       intro hZero
                       exact hn (Int.ofNat_eq_zero.mp hZero)
@@ -497,7 +497,7 @@ private theorem smtx_model_eval_str_in_re_sigma_star_rec
                           change __smtx_model_eval M
                               (SmtTerm.re_concat SmtTerm.re_allchar (__eo_to_smt x)) =
                             SmtValue.RegLan rv at hREval
-                          rw [__smtx_model_eval.eq_115, __smtx_model_eval.eq_105] at hREval
+                          rw [model_eval_re_concat_eq, model_eval_re_allchar_eq] at hREval
                           cases hTailEval : __smtx_model_eval M (__eo_to_smt x) with
                           | RegLan rvTail =>
                               have hRv : rv = native_re_concat native_re_allchar rvTail := by
@@ -679,7 +679,7 @@ private theorem smtx_model_eval_str_in_re_eq_sigma_star_side
       SmtValue.Boolean
         (decide ((((native_unpack_string ss).length : Int) %
           (Int.ofNat (0 + m))) = 0))
-  rw [__smtx_model_eval.eq_120, __smtx_model_eval.eq_109]
+  rw [model_eval_str_in_re_eq, model_eval_re_mult_eq]
   rw [hSEval, hREval]
   subst rv
   have hm : m ≠ 0 := by
@@ -836,83 +836,21 @@ by
               have hA1Trans : RuleProofs.eo_has_smt_translation a1 := by
                 simpa [cmdTranslationOk, cArgListTranslationOk,
                   RuleProofs.eo_has_smt_translation, eoHasSmtTranslation] using hCmdTrans.args.1
-              cases a1 with
-              | Apply eqApp b =>
-                  cases eqApp with
-                  | Apply eqOp lhs =>
-                      cases eqOp with
-                      | UOp eqOpName =>
-                          cases eqOpName with
-                          | eq =>
-                              cases lhs with
-                              | Apply inApp reStar =>
-                                  cases inApp with
-                                  | Apply inOp str =>
-                                      cases inOp with
-                                      | UOp inOpName =>
-                                          cases inOpName with
-                                          | str_in_re =>
-                                              cases reStar with
-                                              | Apply starOp r =>
-                                                  cases starOp with
-                                                  | UOp starOpName =>
-                                                      cases starOpName with
-                                                      | re_mult =>
-                                                          have hProps :=
-                                                            RuleProofs.str_in_re_sigma_star_valid_properties
-                                                              M hM str r b (by
-                                                                simpa using hA1Trans) (by
-                                                                change
-                                                                  __eo_prog_str_in_re_sigma_star
-                                                                    (Term.Apply
-                                                                      (Term.Apply (Term.UOp UserOp.eq)
-                                                                        (Term.Apply
-                                                                          (Term.Apply
-                                                                            (Term.UOp UserOp.str_in_re) str)
-                                                                          (Term.Apply
-                                                                            (Term.UOp UserOp.re_mult) r))) b) ≠
-                                                                    Term.Stuck at hProg
-                                                                exact hProg)
-                                                          change StepRuleProperties M []
-                                                            (__eo_prog_str_in_re_sigma_star
-                                                              (Term.Apply
-                                                                (Term.Apply (Term.UOp UserOp.eq)
-                                                                  (Term.Apply
-                                                                    (Term.Apply
-                                                                      (Term.UOp UserOp.str_in_re) str)
-                                                                    (Term.Apply
-                                                                      (Term.UOp UserOp.re_mult) r))) b))
-                                                          simpa [premiseTermList] using hProps
-                                                      | _ =>
-                                                          change Term.Stuck ≠ Term.Stuck at hProg
-                                                          exact False.elim (hProg rfl)
-                                                  | _ =>
-                                                      change Term.Stuck ≠ Term.Stuck at hProg
-                                                      exact False.elim (hProg rfl)
-                                              | _ =>
-                                                  change Term.Stuck ≠ Term.Stuck at hProg
-                                                  exact False.elim (hProg rfl)
-                                          | _ =>
-                                              change Term.Stuck ≠ Term.Stuck at hProg
-                                              exact False.elim (hProg rfl)
-                                      | _ =>
-                                          change Term.Stuck ≠ Term.Stuck at hProg
-                                          exact False.elim (hProg rfl)
-                                  | _ =>
-                                      change Term.Stuck ≠ Term.Stuck at hProg
-                                      exact False.elim (hProg rfl)
-                              | _ =>
-                                  change Term.Stuck ≠ Term.Stuck at hProg
-                                  exact False.elim (hProg rfl)
-                          | _ =>
-                              change Term.Stuck ≠ Term.Stuck at hProg
-                              exact False.elim (hProg rfl)
-                      | _ =>
-                          change Term.Stuck ≠ Term.Stuck at hProg
-                          exact False.elim (hProg rfl)
-                  | _ =>
-                      change Term.Stuck ≠ Term.Stuck at hProg
-                      exact False.elim (hProg rfl)
-              | _ =>
-                  change Term.Stuck ≠ Term.Stuck at hProg
-                  exact False.elim (hProg rfl)
+              change __eo_prog_str_in_re_sigma_star a1 ≠ Term.Stuck at hProg
+              change StepRuleProperties M [] (__eo_prog_str_in_re_sigma_star a1)
+              -- Only the argument shape of the program's main arm avoids its
+              -- catch-all `Stuck` arm.
+              obtain ⟨str, r, b, rfl⟩ :
+                  ∃ str r b,
+                    a1 =
+                      Term.Apply
+                        (Term.Apply (Term.UOp UserOp.eq)
+                          (Term.Apply
+                            (Term.Apply (Term.UOp UserOp.str_in_re) str)
+                            (Term.Apply (Term.UOp UserOp.re_mult) r))) b := by
+                unfold __eo_prog_str_in_re_sigma_star at hProg
+                split at hProg
+                · exact ⟨_, _, _, rfl⟩
+                · contradiction
+              exact RuleProofs.str_in_re_sigma_star_valid_properties
+                M hM str r b hA1Trans hProg

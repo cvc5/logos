@@ -44,8 +44,9 @@ private theorem setsMinusMember_eo_arg_types
   let notMxzTy := __eo_typeof_not mxzTy
   let innerTy := __eo_typeof_or notMxzTy Term.Bool
   let rhsTy := __eo_typeof_or mxyTy innerTy
-  have hEqTy : __eo_typeof_eq lhsTy rhsTy = Term.Bool := by
-    simpa [setsMinusMemberFormula, lhsTy, mxyTy, mxzTy, notMxzTy, innerTy, rhsTy, __eo_typeof, __eo_typeof_eq, __eo_typeof_not, __eo_typeof_or, __eo_typeof_set_member, __eo_typeof_set_union] using hTy
+  -- `__eo_typeof` reduces on the formula's constructors by definition; unfolding
+  -- it with `simp` would make Lean generate its equation lemmas.
+  have hEqTy : __eo_typeof_eq lhsTy rhsTy = Term.Bool := hTy
   rcases eo_typeof_eq_eq_bool_info hEqTy with ⟨hSame, hLhsNS⟩
   have hRhsNS : rhsTy ≠ Term.Stuck := by
     rw [← hSame]
@@ -137,7 +138,7 @@ private theorem typed___eo_prog_sets_minus_member_impl
   simp [typeof_eq_eq, typeof_set_member_eq, typeof_set_minus_eq,
     typeof_and_eq, typeof_not_eq, __smtx_typeof_set_member,
     __smtx_typeof_sets_op_2, __smtx_typeof_eq, __smtx_typeof_guard,
-    native_ite, native_Teq, __smtx_typeof.eq_1, hxSmtTy, hySmtTy, hzSmtTy]
+    native_ite, native_Teq, RuleProofs.typeof_boolean_eq, hxSmtTy, hySmtTy, hzSmtTy]
 
 private theorem facts___eo_prog_sets_minus_member_impl
     (M : SmtModel) (hM : model_wf M)

@@ -536,6 +536,16 @@ theorem SmtBindings.mem_keys_iff :
         | head => exact Or.inl rfl
         | tail _ _ _ hm' => exact Or.inr ⟨v', hm'⟩
 
+/-- The `Var` arm of `SmtTermClosedIn`.
+
+Using `simp only` here also generates `SmtTermClosedIn.eq_def` and the
+equations of its 149 arms (several seconds), once for this module; every later
+`simp [SmtTermClosedIn]` reuses them. -/
+private theorem smtTermClosedIn_var_eq (vars : List SmtVarKey) (s : native_String)
+    (T : SmtType) :
+    SmtTermClosedIn vars (SmtTerm.Var s T) = ((s, T) ∈ vars) := by
+  simp only [SmtTermClosedIn]
+
 theorem SmtTermClosedIn.mono
     {t : SmtTerm} {vars vars' : List SmtVarKey}
     (hSub : ∀ s T, (s, T) ∈ vars -> (s, T) ∈ vars')
@@ -575,11 +585,7 @@ by
         | head => exact List.Mem.head _
         | tail _ hTail => exact List.Mem.tail _ (hSub s' T' hTail)) hClosed
     case bind bs x =>
-      have hb := (SmtBindingsClosedIn.iff_mem bs).1 hClosed.1
-      refine ⟨(SmtBindingsClosedIn.iff_mem bs).2 (fun s T v hm =>
-        have _hlt : sizeOf v < sizeOf (SmtTerm.bind bs x) :=
-          SmtBindings.Mem.sizeOf_lt_bind x hm
-        go v hSub (hb s T v hm)), go x (by
+      refine ⟨goBindings bs hSub hClosed.1, go x (by
         intro s' T' hMem
         rcases List.mem_append.mp hMem with h | h
         · exact List.mem_append_left _ h
@@ -588,6 +594,19 @@ by
     all_goals try exact ⟨go _ hSub hClosed.1, go _ hSub hClosed.2⟩
     all_goals try exact ⟨go _ hSub hClosed.1, go _ hSub hClosed.2.1,
       go _ hSub hClosed.2.2⟩
+  -- `go` and `goBindings` recurse structurally through the mutual `SmtTerm` and
+  -- `SmtBindings`, so the many calls of `go` need no termination proofs, which
+  -- were slow by well-founded recursion.
+  termination_by structural t
+  , goBindings (bs : SmtBindings) {vars vars' : List SmtVarKey}
+      (hSub : ∀ s T, (s, T) ∈ vars -> (s, T) ∈ vars')
+      (hClosed : SmtBindingsClosedIn vars bs) :
+    SmtBindingsClosedIn vars' bs :=
+  by
+    cases bs with
+    | nil => trivial
+    | cons s T v bs => exact ⟨go v hSub hClosed.1, goBindings bs hSub hClosed.2⟩
+  termination_by structural bs
   exact go t hSub hClosed
 
 theorem SmtBindingsClosedIn.mono
@@ -698,6 +717,10 @@ theorem SmtTermClosedIn.exists_env
           (by
             intro s T hMem
             exact List.mem_append_right (varsX ++ varsY) hMem) hZ
+  -- The default `decreasing_tactic` is slow over the many calls of `go`; each
+  -- goal is a subterm bound (`simp +arith`) or one carried as a hypothesis.
+  termination_by t
+  decreasing_by all_goals (subst_vars; first | assumption | simp +arith)
   exact go t
 
 theorem eo_and_eq_true_cases {a b : Term} :
@@ -3592,6 +3615,14 @@ theorem lamVars_of_prefix_drop :
       rw [TranslationProofs.lamVarsPrefix_succ_wf hp, lamVars_of_prefix_drop k vs hvs h]
       rfl
 
+/-- The last arm of `__eo_to_smt_lambda_curry`, when no earlier arm matches. -/
+private theorem eo_to_smt_lambda_curry_other_eq
+    (x : Term) (a : SmtTerm) (hXNil : x ≠ Term.__eo_List_nil)
+    (hXCons : ∀ (s : native_String) (T vs : Term),
+      x ≠ Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) T)) vs) :
+    __eo_to_smt_lambda_curry x a = SmtTerm.None := by
+  simp only [__eo_to_smt_lambda_curry]
+
 /-- The curried chain of a lambda's variables is closed when its body is, under
 those variables. -/
 theorem smtTermClosedIn_curry (D : Term) (B : SmtTerm) (V : List SmtVarKey)
@@ -3611,7 +3642,7 @@ theorem smtTermClosedIn_curry (D : Term) (B : SmtTerm) (V : List SmtVarKey)
       change SmtTermClosedIn ((s, __eo_to_smt_type T) :: V) (__eo_to_smt_lambda_curry vs B)
       exact smtTermClosedIn_curry vs B _
         (by simpa [eoVarKeys, List.reverse_cons, List.append_assoc] using h)
-  · rw [__eo_to_smt_lambda_curry.eq_3 D B hNil (fun s T vs he => hCons ⟨s, T, vs, he⟩)]
+  · rw [eo_to_smt_lambda_curry_other_eq D B hNil (fun s T vs he => hCons ⟨s, T, vs, he⟩)]
     trivial
 termination_by sizeOf D
 decreasing_by all_goals (subst_vars; first | (simp; done) | (simp; omega))
@@ -3635,7 +3666,7 @@ theorem smtTermClosedIn_curry_of_not_vars (D : Term)
         (fun m hm => hD (m + 1) (by
           show (TranslationProofs.lamVarWf T && TranslationProofs.lamVars vs m) = true
           rw [hw, hm]; rfl)) B _
-  · rw [__eo_to_smt_lambda_curry.eq_3 D B hNil (fun s T vs he => hCons ⟨s, T, vs, he⟩)]
+  · rw [eo_to_smt_lambda_curry_other_eq D B hNil (fun s T vs he => hCons ⟨s, T, vs, he⟩)]
     trivial
 termination_by sizeOf D
 decreasing_by all_goals (subst_vars; first | (simp; done) | (simp; omega))

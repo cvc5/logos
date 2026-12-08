@@ -437,7 +437,10 @@ theorem substitute_simul_rec_rename_vars
             | Var nm T' =>
                 cases nm with
                 | String s' =>
-                    have : T' = T := by simpa [__eo_typeof] using hTy
+                    -- The type of a string-named variable is its sort by
+                    -- definition; `simp [__eo_typeof]` would generate the
+                    -- equation lemmas of the whole `__eo_typeof`.
+                    have : T' = T := hTy
                     subst this
                     exact ⟨s', rfl⟩
                 | _ =>
@@ -451,7 +454,7 @@ theorem substitute_simul_rec_rename_vars
               hss hbvs hFree (hXsEnv.find_neg_true_of_not_mem hMapped)⟩
       obtain ⟨s', hs'⟩ := hVar
       rw [hs'] at hNe ⊢
-      rw [__get_lambda_type.eq_2 B _ _ _ hB, List.length_cons, eoPeel_succ'] at hNe
+      rw [get_lambda_type_cons hB, List.length_cons, eoPeel_succ'] at hNe
       have hT : T ≠ Term.Stuck := by
         intro hT
         subst hT
@@ -488,7 +491,7 @@ theorem eo_typeof_mkSpine_ne_stuck (us B : Term) :
           Term.Stuck := by
         intro hs; rw [hs, eo_typeof_apply_stuck_left] at h; exact h rfl
       have hArg : __eo_typeof a ≠ Term.Stuck := by
-        intro hs; rw [hs] at h; exact h (__eo_typeof_apply.eq_1 _)
+        intro hs; rw [hs] at h; exact h (instantiate_eo_typeof_apply_arg_stuck _)
       obtain ⟨h1, h2⟩ := eo_typeof_mkSpine_ne_stuck us B r hHead
       refine ⟨h1, ?_⟩
       intro x hx

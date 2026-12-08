@@ -17,13 +17,6 @@ set_option maxHeartbeats 10000000
 
 /-! ## Generic helpers -/
 
-/-- Stable rewrite for evaluating SMT `str_rev` terms. -/
-private theorem smtx_eval_str_rev_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_rev x) =
-      __smtx_model_eval_str_rev (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 /-- `str_rev` preserves the value relation. -/
 private theorem smt_value_rel_model_eval_str_rev_of_rel
     (a b : SmtValue) :
@@ -138,13 +131,9 @@ private theorem prog_seq_rev_concat_raw
                 (__eo_list_singleton_elim Term.str_concat
                   (Term.Apply (Term.Apply Term.str_concat x1) y1))))
             (__eo_nil Term.str_concat (__eo_typeof (Term.Apply Term.str_rev z1))))) := by
-  cases hx1 : x1 <;> first
-    | exact False.elim (hX1 hx1)
-    | (cases hy1 : y1 <;> first
-        | exact False.elim (hY1 hy1)
-        | (cases hz1 : z1 <;> first
-            | exact False.elim (hZ1 hz1)
-            | rfl))
+  -- No case split is needed: `simp` discharges the `≠ Stuck` side conditions
+  -- of the equation lemma for the main arm from `hX1`, `hY1`, `hZ1`.
+  simp [__eo_prog_seq_rev_concat, hX1, hY1, hZ1]
 
 /-- `__eo_mk_apply` collapses to `Term.Apply` when both arguments are non-stuck. -/
 private theorem mk_apply_collapse {f a : Term}
@@ -529,7 +518,7 @@ private theorem smt_value_rel_str_rev_term (M : SmtModel) (a b : Term)
   change RuleProofs.smt_value_rel
     (__smtx_model_eval M (SmtTerm.str_rev (__eo_to_smt a)))
     (__smtx_model_eval M (SmtTerm.str_rev (__eo_to_smt b)))
-  rw [smtx_eval_str_rev_term_eq, smtx_eval_str_rev_term_eq]
+  rw [model_eval_str_rev_eq, model_eval_str_rev_eq]
   exact smt_value_rel_model_eval_str_rev_of_rel _ _ h
 
 /-- `rev(a ++ (b ++ c)) = rev(c) ++ rev(a ++ b)` at the value level. -/
@@ -554,7 +543,7 @@ private theorem eval_rev_concat3 (M : SmtModel) (hM : model_wf M)
             (native_unpack_seq sb ++ native_unpack_seq sc)))) := by
     change __smtx_model_eval M (SmtTerm.str_rev
       (__eo_to_smt (mkConcat a (mkConcat b c)))) = _
-    rw [smtx_eval_str_rev_term_eq, smtx_model_eval_str_concat_term_eq,
+    rw [model_eval_str_rev_eq, smtx_model_eval_str_concat_term_eq,
       smtx_model_eval_str_concat_term_eq, hsa, hsb, hsc]
     simp only [__smtx_model_eval_str_concat, __smtx_model_eval_str_rev,
       native_seq_concat, native_seq_rev, hea, heb, hec, elem_typeof_pack_seq,
@@ -570,7 +559,7 @@ private theorem eval_rev_concat3 (M : SmtModel) (hM : model_wf M)
     change __smtx_model_eval_str_concat
         (__smtx_model_eval M (SmtTerm.str_rev (__eo_to_smt c)))
         (__smtx_model_eval M (SmtTerm.str_rev (__eo_to_smt (mkConcat a b)))) = _
-    rw [smtx_eval_str_rev_term_eq, smtx_eval_str_rev_term_eq,
+    rw [model_eval_str_rev_eq, model_eval_str_rev_eq,
       smtx_model_eval_str_concat_term_eq, hsa, hsb, hsc]
     simp only [__smtx_model_eval_str_concat, __smtx_model_eval_str_rev,
       native_seq_concat, native_seq_rev, hea, heb, hec, elem_typeof_pack_seq,
@@ -593,7 +582,7 @@ private theorem eval_rev_concat2 (M : SmtModel) (hM : model_wf M)
         SmtValue.Seq (native_pack_seq T
           (List.reverse (native_unpack_seq sa ++ native_unpack_seq sc))) := by
     change __smtx_model_eval M (SmtTerm.str_rev (__eo_to_smt (mkConcat a c))) = _
-    rw [smtx_eval_str_rev_term_eq, smtx_model_eval_str_concat_term_eq, hsa, hsc]
+    rw [model_eval_str_rev_eq, smtx_model_eval_str_concat_term_eq, hsa, hsc]
     simp only [__smtx_model_eval_str_concat, __smtx_model_eval_str_rev,
       native_seq_concat, native_seq_rev, hea, hec, elem_typeof_pack_seq,
       Smtm.native_unpack_pack_seq]
@@ -608,7 +597,7 @@ private theorem eval_rev_concat2 (M : SmtModel) (hM : model_wf M)
     change __smtx_model_eval_str_concat
         (__smtx_model_eval M (SmtTerm.str_rev (__eo_to_smt c)))
         (__smtx_model_eval M (SmtTerm.str_rev (__eo_to_smt a))) = _
-    rw [smtx_eval_str_rev_term_eq, smtx_eval_str_rev_term_eq, hsa, hsc]
+    rw [model_eval_str_rev_eq, model_eval_str_rev_eq, hsa, hsc]
     simp only [__smtx_model_eval_str_rev, __smtx_model_eval_str_concat,
       native_seq_concat, native_seq_rev, hea, hec, elem_typeof_pack_seq,
       Smtm.native_unpack_pack_seq]

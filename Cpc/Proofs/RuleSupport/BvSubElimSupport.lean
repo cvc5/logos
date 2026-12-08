@@ -4,6 +4,8 @@ public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
 public import Cpc.Proofs.TypePreservation.BitVecCmp
 import all Cpc.Proofs.TypePreservation.BitVecCmp
+public import Cpc.Proofs.RuleSupport.TypeInversionSupport
+import all Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 public section
 
@@ -35,20 +37,8 @@ private theorem eo_typeof_bvand_arg_types_of_ne_stuck_local
     ∃ u,
       A = Term.Apply (Term.UOp UserOp.BitVec) u ∧
         B = Term.Apply (Term.UOp UserOp.BitVec) u := by
-  cases A <;> cases B <;> simp [__eo_typeof_bvand] at h ⊢
-  case Apply.Apply f n g m =>
-    cases f <;> cases g <;> simp [__eo_typeof_bvand] at h ⊢
-    case UOp.UOp opA opB =>
-      cases opA <;> cases opB <;> simp [__eo_typeof_bvand] at h ⊢
-      have hReq :
-          __eo_requires (__eo_eq n m) (Term.Boolean true)
-              (Term.Apply (Term.UOp UserOp.BitVec) n) ≠
-            Term.Stuck := by
-        simpa [__eo_typeof_bvand] using h
-      have hm : m = n :=
-        support_eq_of_eo_eq_true n m
-          (support_eo_requires_cond_eq_of_non_stuck hReq)
-      exact hm.symm
+  obtain ⟨u, hA, hB, -⟩ := RuleProofs.eo_typeof_bvand_args_of_ne_stuck A B h
+  exact ⟨u, hA, hB⟩
 
 theorem bv_sub_elim_args_type_of_bool (x y : Term) :
     __eo_typeof (bvSubElimTerm x y) = Term.Bool ->
@@ -327,24 +317,6 @@ private theorem smt_eval_binary_of_smt_type_bitvec
     bitvec_payload_canonical (by simpa [hEval] using hValTy)
   exact ⟨n, hEval, hCan⟩
 
-private theorem smtx_eval_bvneg_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvneg x) =
-      __smtx_model_eval_bvneg (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_bvadd_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvadd x y) =
-      __smtx_model_eval_bvadd (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_bvsub_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvsub x y) =
-      __smtx_model_eval_bvsub (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem bvadd_right_zero_of_canonical (w p : native_Int) :
     native_zeq p (native_mod_total p (native_int_pow2 w)) = true ->
     __smtx_model_eval_bvadd (SmtValue.Binary w p) (SmtValue.Binary w 0) =
@@ -430,8 +402,8 @@ private theorem eval_bv_sub_elim
       (SmtTerm.bvadd (__eo_to_smt x)
         (SmtTerm.bvadd (SmtTerm.bvneg (__eo_to_smt y))
           (__eo_to_smt (__eo_nil (Term.UOp UserOp.bvadd) (__eo_typeof x)))))
-  rw [smtx_eval_bvsub_term_eq, smtx_eval_bvadd_term_eq,
-    smtx_eval_bvadd_term_eq, smtx_eval_bvneg_term_eq]
+  rw [model_eval_bvsub_eq, model_eval_bvadd_eq,
+    model_eval_bvadd_eq, model_eval_bvneg_eq]
   rw [hXEval, hYEval, hNilEval]
   exact eval_bvsub_matches_bvadd_bvneg_with_zero w nx ny
 
@@ -782,7 +754,7 @@ private theorem eval_bv_commutative_add
       (SmtTerm.bvadd (__eo_to_smt y)
         (SmtTerm.bvadd (__eo_to_smt x)
           (__eo_to_smt (__eo_nil (Term.UOp UserOp.bvadd) (__eo_typeof y)))))
-  repeat rw [smtx_eval_bvadd_term_eq]
+  repeat rw [model_eval_bvadd_eq]
   rw [hXEval, hYEval, hNilXEval, hNilYEval]
   rw [bvadd_right_zero_of_canonical (native_nat_to_int w) ny hYCan,
     bvadd_right_zero_of_canonical (native_nat_to_int w) nx hXCan]

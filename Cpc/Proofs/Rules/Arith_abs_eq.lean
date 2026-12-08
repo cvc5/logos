@@ -34,16 +34,6 @@ private abbrev rhsTerm (x y : Term) : Term :=
 private abbrev resultTerm (x y : Term) : Term :=
   eqTerm (eqTerm (absTerm x) (absTerm y)) (rhsTerm x y)
 
-private theorem eval_abs (M : SmtModel) (a : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.abs a) =
-      __smtx_model_eval_abs (__smtx_model_eval M a) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem eval_uneg (M : SmtModel) (a : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.uneg a) =
-      __smtx_model_eval_uneg (__smtx_model_eval M a) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem prog_eq_of_nonstuck (x y : Term)
     (hx : x ≠ Term.Stuck) (hy : y ≠ Term.Stuck) :
     __eo_prog_arith_abs_eq x y = resultTerm x y := by
@@ -95,42 +85,38 @@ private theorem arg_types
         (__eo_typeof_or
           (__eo_typeof_eq (__eo_typeof x) (__eo_typeof_abs (__eo_typeof y)))
           Term.Bool)) = Term.Bool at hResultTy
-  cases hxTy : __eo_typeof x with
-  | UOp opx =>
-      cases opx <;>
-        simp [__eo_typeof_eq, __eo_typeof_or, __eo_typeof_abs,
-          __eo_requires, __is_arith_type, __eo_eq, native_ite,
-          native_teq, native_not, SmtEval.native_not, hxTy] at hResultTy ⊢
-      case Int =>
-        cases hyTy : __eo_typeof y with
-        | UOp opy =>
-            cases opy <;>
-              simp [__eo_typeof_eq, __eo_typeof_or, __eo_typeof_abs,
-                __eo_requires, __is_arith_type, __eo_eq, native_ite,
-                native_teq, native_not, SmtEval.native_not, hxTy, hyTy]
-                at hResultTy ⊢
-        | _ =>
-            simp [__eo_typeof_eq, __eo_typeof_or, __eo_typeof_abs,
-              __eo_requires, __is_arith_type, __eo_eq, native_ite,
-              native_teq, native_not, SmtEval.native_not, hxTy, hyTy]
-              at hResultTy
-      case Real =>
-        cases hyTy : __eo_typeof y with
-        | UOp opy =>
-            cases opy <;>
-              simp [__eo_typeof_eq, __eo_typeof_or, __eo_typeof_abs,
-                __eo_requires, __is_arith_type, __eo_eq, native_ite,
-                native_teq, native_not, SmtEval.native_not, hxTy, hyTy]
-                at hResultTy ⊢
-        | _ =>
-            simp [__eo_typeof_eq, __eo_typeof_or, __eo_typeof_abs,
-              __eo_requires, __is_arith_type, __eo_eq, native_ite,
-              native_teq, native_not, SmtEval.native_not, hxTy, hyTy]
-              at hResultTy
-  | _ =>
-      simp [__eo_typeof_eq, __eo_typeof_or, __eo_typeof_abs,
-        __eo_requires, __is_arith_type, __eo_eq, native_ite,
-        native_teq, native_not, SmtEval.native_not, hxTy] at hResultTy
+  -- The type of `abs x` is not stuck, since the equality `|x| = |y|` is
+  -- well typed.
+  have hLhs : __eo_typeof_eq (__eo_typeof_abs (__eo_typeof x))
+      (__eo_typeof_abs (__eo_typeof y)) ≠ Term.Stuck := by
+    intro h
+    rw [h] at hResultTy
+    simp [__eo_typeof_eq] at hResultTy
+  have hAbsX : __eo_typeof_abs (__eo_typeof x) ≠ Term.Stuck := by
+    intro h
+    rw [h] at hLhs
+    simp [__eo_typeof_eq] at hLhs
+  have hXSt : __eo_typeof x ≠ Term.Stuck := by
+    intro h
+    rw [h] at hAbsX
+    simp [__eo_typeof_abs] at hAbsX
+  -- `abs` accepts only the arithmetic types, `Int` and `Real`.
+  have hX : __eo_typeof x = Term.Int ∨ __eo_typeof x = Term.Real := by
+    have hArith : __is_arith_type (__eo_typeof x) = Term.Boolean true :=
+      support_eo_requires_cond_eq_of_non_stuck
+        (by simpa [__eo_typeof_abs, hXSt] using hAbsX)
+    unfold __is_arith_type at hArith
+    split at hArith
+    · exact Or.inl ‹_›
+    · exact Or.inr ‹_›
+    · cases hArith
+  -- Both sides of the outer equality have the same type, so the disjunct
+  -- `x = y` is well typed, which makes `x` and `y` have the same type.
+  have hRhs := support_eo_typeof_eq_bool_operands_eq _ _ hResultTy ▸ hLhs
+  have hEqXY : __eo_typeof_eq (__eo_typeof x) (__eo_typeof y) = Term.Bool := by
+    by_contra hNe
+    simp [__eo_typeof_or, hNe] at hRhs
+  simpa [← support_eo_typeof_eq_bool_operands_eq _ _ hEqXY] using hX
 
 private theorem smt_of_eo_type
     (t ty : Term) (smtTy : SmtType)
@@ -194,7 +180,7 @@ private theorem smt_or_bool (a b : Term)
 private theorem false_smt_bool :
     __smtx_typeof (__eo_to_smt (Term.Boolean false)) = SmtType.Bool := by
   change __smtx_typeof (SmtTerm.Boolean false) = SmtType.Bool
-  rw [__smtx_typeof.eq_1]
+  rw [RuleProofs.typeof_boolean_eq]
 
 private theorem eq_bool_of_same_type (a b : Term) (ty : SmtType)
     (ha : __smtx_typeof (__eo_to_smt a) = ty)
@@ -282,7 +268,7 @@ private theorem eval_abs_int (M : SmtModel) (x : Term) (n : native_Int)
     __smtx_model_eval M (__eo_to_smt (absTerm x)) =
       SmtValue.Numeral (if n < 0 then native_zneg n else n) := by
   rw [show __eo_to_smt (absTerm x) = SmtTerm.abs (__eo_to_smt x) by rfl]
-  rw [eval_abs, hx]
+  rw [model_eval_abs_eq, hx]
   simp [__smtx_model_eval_abs, native_zabs, native_zneg]
 
 private theorem eval_abs_real (M : SmtModel) (x : Term) (q : native_Real)
@@ -290,7 +276,7 @@ private theorem eval_abs_real (M : SmtModel) (x : Term) (q : native_Real)
     __smtx_model_eval M (__eo_to_smt (absTerm x)) =
       SmtValue.Real (native_rabs q) := by
   rw [show __eo_to_smt (absTerm x) = SmtTerm.abs (__eo_to_smt x) by rfl]
-  rw [eval_abs, hx]
+  rw [model_eval_abs_eq, hx]
   simp [__smtx_model_eval_abs]
 
 private theorem eval_neg_int (M : SmtModel) (x : Term) (n : native_Int)
@@ -298,7 +284,7 @@ private theorem eval_neg_int (M : SmtModel) (x : Term) (n : native_Int)
     __smtx_model_eval M (__eo_to_smt (negTerm x)) =
       SmtValue.Numeral (native_zneg n) := by
   rw [show __eo_to_smt (negTerm x) = SmtTerm.uneg (__eo_to_smt x) by rfl]
-  rw [eval_uneg, hx]
+  rw [model_eval_uneg_eq, hx]
   simp [__smtx_model_eval_uneg]
 
 private theorem eval_neg_real (M : SmtModel) (x : Term) (q : native_Real)
@@ -306,14 +292,14 @@ private theorem eval_neg_real (M : SmtModel) (x : Term) (q : native_Real)
     __smtx_model_eval M (__eo_to_smt (negTerm x)) =
       SmtValue.Real (native_rneg q) := by
   rw [show __eo_to_smt (negTerm x) = SmtTerm.uneg (__eo_to_smt x) by rfl]
-  rw [eval_uneg, hx]
+  rw [model_eval_uneg_eq, hx]
   simp [__smtx_model_eval_uneg]
 
 private theorem eval_false (M : SmtModel) :
     __smtx_model_eval M (__eo_to_smt (Term.Boolean false)) =
       SmtValue.Boolean false := by
   change __smtx_model_eval M (SmtTerm.Boolean false) = SmtValue.Boolean false
-  rw [__smtx_model_eval.eq_1]
+  rw [RuleProofs.model_eval_boolean_eq]
 
 private theorem int_abs_eq_bool (x y : native_Int) :
     native_zeq (if x < 0 then native_zneg x else x)

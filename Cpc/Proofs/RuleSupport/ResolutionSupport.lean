@@ -239,8 +239,8 @@ private theorem eo_interprets_false (M : SmtModel) :
   rw [RuleProofs.eo_interprets_iff_smt_interprets]
   rw [eo_to_smt_false_eq]
   refine smt_interprets.intro_false M (SmtTerm.Boolean false) ?_ ?_
-  · rw [__smtx_typeof.eq_1]
-  · rw [__smtx_model_eval.eq_1]
+  · rw [RuleProofs.typeof_boolean_eq]
+  · rw [RuleProofs.model_eval_boolean_eq]
 
 private theorem eo_interprets_or_right_of_left_false
     (M : SmtModel) (hM : model_wf M) (A B : Term) :
@@ -260,7 +260,7 @@ private theorem eo_interprets_or_right_of_left_false
             RuleProofs.eo_has_bool_type_or_right A B
               (by simpa [RuleProofs.eo_has_bool_type, RuleProofs.eo_to_smt_or_eq] using hTyOr)
           refine smt_interprets.intro_true M (__eo_to_smt B) hBBool ?_
-          rw [__smtx_model_eval.eq_8] at hEvalOr
+          rw [RuleProofs.model_eval_or_eq] at hEvalOr
           rcases RuleProofs.eo_eval_is_boolean_of_has_bool_type M hM B hBBool with ⟨b, hEvalB⟩
           rw [hEvalA, hEvalB, __smtx_model_eval_or, SmtEval.native_or] at hEvalOr
           cases b <;> simp at hEvalOr
@@ -284,7 +284,7 @@ private theorem eo_interprets_or_left_of_right_false
             RuleProofs.eo_has_bool_type_or_left A B
               (by simpa [RuleProofs.eo_has_bool_type, RuleProofs.eo_to_smt_or_eq] using hTyOr)
           refine smt_interprets.intro_true M (__eo_to_smt A) hABool ?_
-          rw [__smtx_model_eval.eq_8] at hEvalOr
+          rw [RuleProofs.model_eval_or_eq] at hEvalOr
           rcases RuleProofs.eo_eval_is_boolean_of_has_bool_type M hM A hABool with ⟨a, hEvalA⟩
           rw [hEvalA, hEvalB, __smtx_model_eval_or, SmtEval.native_or] at hEvalOr
           cases a <;> simp at hEvalOr
@@ -303,7 +303,7 @@ private theorem eo_interprets_not_false_of_true (M : SmtModel) (t : Term) :
       refine smt_interprets.intro_false M (SmtTerm.not (__eo_to_smt t)) ?_ ?_
       · simpa [RuleProofs.eo_has_bool_type, eo_to_smt_not_eq]
           using RuleProofs.eo_has_bool_type_not_of_bool_arg t hTy
-      · rw [__smtx_model_eval.eq_7]
+      · rw [RuleProofs.model_eval_not_eq]
         rw [hEval]
         simp [__smtx_model_eval_not, SmtEval.native_not]
 
@@ -2116,40 +2116,10 @@ private theorem chain_m_resolve_final_pair_of_nonstuck
       r = Term.Apply (Term.Apply (Term.UOp UserOp._at__at_pair) C2)
         (Term.Apply (Term.Apply (Term.UOp UserOp.or) L) rl) := by
   intro hFinal
-  cases hR : r with
-  | Apply f a =>
-      cases hF : f with
-      | Apply g x =>
-          cases hG : g with
-          | UOp op =>
-              cases op with
-              | _at__at_pair =>
-                  cases hA : a with
-                  | Apply f' rl =>
-                      cases hF' : f' with
-                      | Apply g' L =>
-                          cases hG' : g' with
-                          | UOp op' =>
-                              cases op' with
-                              | or =>
-                                  refine ⟨x, L, rl, ?_⟩
-                                  simp
-                              | _ =>
-                                  cases C1 <;> simp [__chain_m_resolve_final, hR, hF, hG, hA, hF', hG'] at hFinal
-                          | _ =>
-                              cases C1 <;> simp [__chain_m_resolve_final, hR, hF, hG, hA, hF', hG'] at hFinal
-                      | _ =>
-                          cases C1 <;> simp [__chain_m_resolve_final, hR, hF, hG, hA, hF'] at hFinal
-                  | _ =>
-                      cases C1 <;> simp [__chain_m_resolve_final, hR, hF, hG, hA] at hFinal
-              | _ =>
-                  cases C1 <;> simp [__chain_m_resolve_final, hR, hF, hG] at hFinal
-          | _ =>
-              cases C1 <;> simp [__chain_m_resolve_final, hR, hF, hG] at hFinal
-      | _ =>
-          cases C1 <;> simp [__chain_m_resolve_final, hR, hF] at hFinal
-  | _ =>
-      cases C1 <;> simp [__chain_m_resolve_final, hR] at hFinal
+  -- Only a pair whose second part is an `or` avoids the stuck arms.
+  unfold __chain_m_resolve_final at hFinal
+  split at hFinal <;> try contradiction
+  exact ⟨_, _, _, rfl⟩
 
 private theorem chain_m_resolve_final_properties_of_nonstuck
     (M : SmtModel) (hM : model_wf M) {C1 C2 L rl : Term} :

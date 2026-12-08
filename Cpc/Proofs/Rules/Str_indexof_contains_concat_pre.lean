@@ -81,14 +81,6 @@ private abbrev mkConcl (t1 t2 t3 s1 : Term) : Term :=
 private abbrev concl (t1 t2 t3 s1 : Term) : Term :=
   Term.Apply (Term.Apply Term.eq (lhs t1 t2 t3 s1)) (rhs t1 t2)
 
-private theorem prog_mk_form (t1 t2 t3 s1 : Term)
-    (h1 : t1 ≠ Term.Stuck) (h2 : t2 ≠ Term.Stuck)
-    (h3 : t3 ≠ Term.Stuck) (hs : s1 ≠ Term.Stuck) :
-    __eo_prog_str_indexof_contains_concat_pre t1 t2 t3 s1 =
-      mkConcl t1 t2 t3 s1 := by
-  exact __eo_prog_str_indexof_contains_concat_pre.eq_5
-    t1 t2 t3 s1 h1 h2 h3 hs
-
 private theorem seq_eval_of_type
     (M : SmtModel) (hM : model_wf M) (x : Term) (T : SmtType)
     (hxTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T) :
@@ -122,11 +114,16 @@ private theorem right_source_eq_pattern_of_not_cons
       (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof t1)) =
         Term.Boolean true
     rw [hT1EoTy]
-    cases U <;>
-      simp [nilFor, __eo_nil, __eo_nil_str_concat, __seq_empty,
-        __eo_is_list_nil, __eo_is_list_nil_str_concat, __eo_eq,
-        native_teq] at hNilNe ⊢
-    case UOp uop => cases uop <;> simp at hNilNe ⊢
+    -- The nil of a sequence type is `__seq_empty`: the empty string for
+    -- `Seq Char`, a `seq_empty` otherwise. Both are `str_concat` nils, so no
+    -- case split on `U` is needed.
+    change __eo_is_list_nil (Term.UOp UserOp.str_concat)
+      (__seq_empty (Term.Apply Term.Seq U)) = Term.Boolean true
+    unfold __seq_empty
+    split
+    · contradiction
+    · rfl
+    · rfl
   have hNilList : __eo_is_list op (nilFor t1) = Term.Boolean true :=
     eo_is_list_str_concat_nil_true_of_nil_true (nilFor t1) hNilNil
   have hRightTailList : __eo_is_list op (rightTail t1 t2) =
@@ -402,8 +399,8 @@ private theorem type_and_facts
         (SmtTerm.str_indexof
           (__eo_to_smt (rightSource t1 t2)) (__eo_to_smt t2)
           (SmtTerm.Numeral 0)))
-    rw [StringRewriteSupport.smtx_eval_str_indexof_term_eq,
-      StringRewriteSupport.smtx_eval_str_indexof_term_eq,
+    rw [model_eval_str_indexof_eq,
+      model_eval_str_indexof_eq,
       hLeftEval, hRightEval, hT2Eval]
     simp [__smtx_model_eval, __smtx_model_eval_str_indexof, hIdxEq]
     exact RuleProofs.smt_value_rel_refl _
@@ -470,9 +467,9 @@ by
                           (CArgList.cons a4 CArgList.nil))))
                       CIndexList.nil =
                     StrIndexofContainsConcatPreProof.mkConcl
-                      a1 a2 a3 a4 :=
-                StrIndexofContainsConcatPreProof.prog_mk_form
-                  a1 a2 a3 a4 hA1Ne hA2Ne hA3Ne hA4Ne
+                      a1 a2 a3 a4 := by
+                change __eo_prog_str_indexof_contains_concat_pre a1 a2 a3 a4 = _
+                simp only [__eo_prog_str_indexof_contains_concat_pre]
               have hMkNe :
                   StrIndexofContainsConcatPreProof.mkConcl
                       a1 a2 a3 a4 ≠ Term.Stuck := by

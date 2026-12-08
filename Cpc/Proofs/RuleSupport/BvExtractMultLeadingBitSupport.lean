@@ -336,7 +336,7 @@ private theorem extractLead_operand_context
     have hsimpa := hOperandNe
     try simp [bvExtractMultLeadingOperand, extractLeadApp1, extractLeadApp2] at hsimpa ⊢
     exact hsimpa
-  rcases bvConcat_eo_typeof_concat_args_bitvec hOuterCore with
+  rcases RuleProofs.eo_typeof_concat_args_bitvec_of_ne_stuck _ _ hOuterCore with
     ⟨prefixWidth, tailWidth, hPrefixTy, hTailConcatTy⟩
   have hPrefixNe :
       __eo_typeof (Term.Apply (Term.UOp1 UserOp1.int_to_bv n) i) ≠
@@ -364,7 +364,7 @@ private theorem extractLead_operand_context
     have hsimpa := hTailConcatNe
     try simp [extractLeadApp2] at hsimpa ⊢
     exact hsimpa
-  rcases bvConcat_eo_typeof_concat_args_bitvec hTailCore with
+  rcases RuleProofs.eo_typeof_concat_args_bitvec_of_ne_stuck _ _ hTailCore with
     ⟨tailArgWidth, _emptyWidth, hTailTyRaw, _hEmptyTy⟩
   rcases smt_bitvec_type_of_eo_bitvec_type_with_width tail tailArgWidth
       hTailTrans hTailTyRaw with
@@ -1349,8 +1349,8 @@ private theorem eval_bv_extract_mult_leading_raw
         (__eo_to_smt
           (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral XIN)) xi))
         (SmtTerm.concat (__eo_to_smt x) (SmtTerm.Binary 0 0))) = _
-    rw [smtx_eval_concat_term_eq, hXPrefixEval,
-      smtx_eval_concat_term_eq, hXEval, smtx_eval_binary_term_eq]
+    rw [model_eval_concat_eq, hXPrefixEval,
+      model_eval_concat_eq, hXEval, model_eval_binary_eq]
     rw [show XIN = (NX : Int) by simpa [native_nat_to_int,
       SmtEval.native_nat_to_int] using hXINRound.symm]
     rw [show I = (IN : Int) by simpa [native_nat_to_int,
@@ -1371,8 +1371,8 @@ private theorem eval_bv_extract_mult_leading_raw
         (__eo_to_smt
           (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral YIN)) yi))
         (SmtTerm.concat (__eo_to_smt y) (SmtTerm.Binary 0 0))) = _
-    rw [smtx_eval_concat_term_eq, hYPrefixEval,
-      smtx_eval_concat_term_eq, hYEval, smtx_eval_binary_term_eq]
+    rw [model_eval_concat_eq, hYPrefixEval,
+      model_eval_concat_eq, hYEval, model_eval_binary_eq]
     rw [show YIN = (NY : Int) by simpa [native_nat_to_int,
       SmtEval.native_nat_to_int] using hYINRound.symm]
     rw [show J = (JN : Int) by simpa [native_nat_to_int,
@@ -1424,7 +1424,7 @@ private theorem eval_bv_extract_mult_leading_raw
             (__eo_nil (Term.UOp UserOp.bvmul)
               (__eo_typeof
                 (bvExtractMultLeadingOperand xi (Term.Numeral XIN) x)))))) = _
-    rw [smtx_eval_bvmul_term_eq, hXFullEval, hInnerEval,
+    rw [model_eval_bvmul_eq, hXFullEval, hInnerEval,
       bvMultSlt_bvmul_bitvec_values]
   have hLowNat := extractLead_low_nat I J XIN YIN XW YW L hI0 hJ0
     hXIN0 hYIN0 hXW0 hYW0 hL0 hWidths hIRange hJRange hLowInt
