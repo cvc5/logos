@@ -44,6 +44,17 @@ private partial def subst (repr : DatatypeTerms T) (templates : List T)
         (subst repr templates p a (repr.view t)) (subst repr templates p a (repr.view u)))
   | t => repr.build t
 
+-- Replace the references `σ` names by their types, without entering datatypes:
+-- a built instance is closed, and a reference inside it is to its own block.
+private partial def closeRefs [Inhabited T] (repr : DatatypeTerms T) (σ : List (repr.Name × T)) :
+    DatatypeTermView T repr.Name → T
+  | .ref q => ((σ.find? (·.1 == q)).map (·.2)).getD (repr.build (.ref q))
+  | .apply t u => repr.build (.apply
+      (closeRefs repr σ (repr.view t)) (closeRefs repr σ (repr.view u)))
+  | .constructorType t u => repr.build (.constructorType
+      (closeRefs repr σ (repr.view t)) (closeRefs repr σ (repr.view u)))
+  | t => repr.build t
+
 -- Open arguments may use the same canonical parameter names as the template.
 private def substs (repr : DatatypeTerms T) (templates : List T)
     (names : List repr.Name) (args : List T) (body : T) : T :=
@@ -279,10 +290,10 @@ private partial def instanceOf (repr : DatatypeTerms T) (cfg : Config T R C CL)
       let deps := (c.flatMap (ex.edges.getD · [])).filter (!c.contains ·)
       if c.all (built.getD · none |>.isNone) && deps.all (built.getD · none |>.isSome) then
         -- References to instances of other blocks become their types.
-        let close (t : T) : T := deps.eraseDups.foldl (fun t d =>
-          match built.getD d none with
-          | some ty => subst repr tpl.templates (name d) ty (repr.view t)
-          | none => t) t
+        -- All at once, so a reference inside one built type, which names a
+        -- member of its own block, is not replaced by another dependency.
+        let close (t : T) : T := closeRefs repr
+          (deps.eraseDups.filterMap fun d => (built.getD d none).map (name d, ·)) (repr.view t)
         let members := c.map fun m => (name m, ((fields.getD m []).map (List.map close)))
         let refs := members.map fun (m, ctors) => (m, ctors.map (List.filterMap fun t =>
           match repr.view t with

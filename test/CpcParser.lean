@@ -323,6 +323,23 @@ private def nonUniformUses : String :=
     (List.map (fun t => __smtx_typeof (__eo_to_smt t))) ==
   some [SmtType.Bool, SmtType.Bool, SmtType.Bool, SmtType.Bool]
 
+-- An instance referring to two instances of one block, (L Int) and (M Int),
+-- has fields of the same types as those instances, whose own references
+-- within their block stay references.
+private def sharedBlockUses : String :=
+  "(declare-datatypes ((A 1) (L 1) (M 1))
+     ((par (X) ((a (a1 (L X)) (a2 (M X)))))
+      (par (X) ((ln) (lc (lh X) (lt (M X)))))
+      (par (X) ((mn) (mc (mh X) (mt (L X)))))))
+   (declare-const x (A Int)) (declare-const l (L Int)) (declare-const m (M Int))
+   (assume @p0 (= (a1 x) l))
+   (assume @p1 (= (a2 x) m))
+   (assume @p2 (= (lt (mt (a2 x))) m))"
+
+#guard (assumptions sharedBlockUses).map
+    (List.map (fun t => __smtx_typeof (__eo_to_smt t))) ==
+  some [SmtType.Bool, SmtType.Bool, SmtType.Bool]
+
 -- Refused: a datatype needing infinitely many instances, and a declared sort
 -- applying a parametric datatype to the wrong number of arguments.
 #guard assumptions
@@ -735,5 +752,9 @@ private def contra (step : String) : String :=
 #guard !parses "(step @s :rule refl :args (1) :args (1))"
 #guard !parses "(step @s :rule refl :rule refl :args (1))"
 #guard !parses "(step @s false)"
+#guard !parses "(step @s false :rule)"
+#guard match Eo.parseProof "(step @s false :rule)" with
+  | .error e => (e.splitOn "missing rule name after :rule").length > 1
+  | .ok _ => false
 
 end Cpc.Parser.Tests

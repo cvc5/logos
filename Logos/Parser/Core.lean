@@ -449,7 +449,9 @@ structure Config (T R C CL : Type) where
   /--
   Whether a term may be the type of a symbol that `declare-const` or
   `declare-fun` declares, i.e. whether it is a sort (its own type is the sort
-  of sorts), as Ethos requires.  The default accepts every term.
+  of sorts), as Ethos requires.  The default accepts every term.  When
+  `datatypeTerms` is set, the datatype elaboration layer replaces this field
+  with its own check, so a value set here is not consulted.
   -/
   isSort : T → Bool := fun _ => true
   /-- The `n`-th uninterpreted sort. -/
@@ -1460,7 +1462,7 @@ def parsePremise (p : Sexp) : ParserM T Nat := do
 
 /-- The `:rule`/`:premises`/`:args` annotations of a `step` or `step-pop`. -/
 structure StepAnnots where
-  rule : Option String := none
+  rule : String
   premises : List Sexp := []
   args : List Sexp := []
 
@@ -1478,10 +1480,11 @@ def parseAnnots (ctx : Sexp) : List Sexp → ParserM T StepAnnots
       | .atom ":args" :: .expr as :: rest => (as, rest)
       | rest => ([], rest)
     match rest with
-    | [] => return { rule := some rule, premises, args }
+    | [] => return { rule, premises, args }
     | k :: _ => throw s!"Error: unexpected annotation {k} in {ctx}, expected \
                          :rule, then optionally :premises, then optionally :args"
   | [] => throw s!"Error: missing :rule in {ctx}"
+  | [.atom ":rule"] => throw s!"Error: missing rule name after :rule in {ctx}"
   | k :: _ => throw s!"Error: unexpected annotation {k} in {ctx}, expected :rule"
 
 /--
@@ -1519,8 +1522,7 @@ where
   annots (rest : List Sexp) : ParserM T (R × List T × List Nat × List C) := do
     let (concl, rest) := splitConclusion rest
     let annots ← parseAnnots s rest
-    let some ruleName := annots.rule | throw s!"Error: missing :rule in {s}"
-    let some rule := cfg.parseRule ruleName | throw s!"Error: unknown rule {ruleName}"
+    let some rule := cfg.parseRule annots.rule | throw s!"Error: unknown rule {annots.rule}"
     let premises ← annots.premises.mapM parsePremise
     let args ← annots.args.mapM (parseTerm cfg)
     -- A stated conclusion is checked against the one the rule derives.
