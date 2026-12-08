@@ -71,23 +71,6 @@ private theorem prog_bv_not_neq_x_stuck_eq (pf : Proof) :
     __eo_prog_bv_not_neq Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_not_neq]
 
-/-- The arm of `__eo_prog_bv_not_neq` that applies the rule. -/
-private theorem prog_bv_not_neq_main_eq (x x2 : Term) (hX : x ≠ Term.Stuck) :
-    __eo_prog_bv_not_neq x
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.gt) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-              (Term.Numeral 0)))
-          (Term.Boolean true))) =
-      __eo_requires (__eo_eq x x2) (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x) (Term.Apply (Term.UOp UserOp.bvnot) x)))
-          (Term.Boolean false)) := by
-  simp only [__eo_prog_bv_not_neq]
-
 /-- `__eo_prog_bv_not_neq` is stuck when no earlier arm matches. -/
 private theorem prog_bv_not_neq_other_eq
     (x : Term) (pf : Proof) (hX : x ≠ Term.Stuck)
@@ -524,7 +507,7 @@ by
                     have h := hProgLocal
                     rw [hP1] at h
                     unfold bvNotNeqPrem at h
-                    rw [prog_bv_not_neq_main_eq a1 px hA1Ne] at h
+                    simp only [__eo_prog_bv_not_neq] at h
                     simpa [bvNotNeqPrem, bvNotNeqTerm] using h
                   have hPx : px = a1 :=
                     eq_of_requires_eq_true_not_stuck a1 px (bvNotNeqTerm a1) hReqNe

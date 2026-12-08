@@ -75,27 +75,6 @@ private theorem prog_str_in_re_union_elim_rs_stuck_eq
     __eo_prog_str_in_re_union_elim s r r2 Term.Stuck = Term.Stuck := by
   simp only [__eo_prog_str_in_re_union_elim]
 
-/-- The last arm of `__eo_prog_str_in_re_union_elim`, when no earlier arm matches. -/
-private theorem prog_str_in_re_union_elim_other_eq
-    (s r r2 rs : Term) (hS : s ≠ Term.Stuck) (hR : r ≠ Term.Stuck) (hR2 : r2 ≠ Term.Stuck)
-    (hRs : rs ≠ Term.Stuck) :
-    __eo_prog_str_in_re_union_elim s r r2 rs =
-      __eo_mk_apply
-        (Term.Apply (Term.UOp UserOp.eq)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.str_in_re) s)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.re_union) r)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.re_union) r2) rs))))
-        (__eo_mk_apply
-          (Term.Apply (Term.UOp UserOp.or)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.str_in_re) s) r))
-          (__eo_mk_apply
-            (__eo_mk_apply (Term.UOp UserOp.or)
-              (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_in_re) s)
-                (__eo_list_singleton_elim (Term.UOp UserOp.re_union)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.re_union) r2) rs))))
-            (Term.Boolean false))) := by
-  simp only [__eo_prog_str_in_re_union_elim]
-
 private theorem eo_typeof_str_in_re_args_of_ne_stuck (A B : Term)
     (h : __eo_typeof_str_in_re A B ≠ Term.Stuck) :
     A = Term.Apply Term.Seq Term.Char ∧ B = Term.RegLan := by
@@ -424,9 +403,9 @@ by
                                       (CArgList.cons a3
                                         (CArgList.cons a4 CArgList.nil))))
                                   CIndexList.nil =
-                                StrInReUnionElimProof.mkConcl a1 a2 a3 a4 :=
-                            StrInReUnionElimProof.prog_str_in_re_union_elim_other_eq a1 a2 a3 a4
-                              hA1Ne hA2Ne hA3Ne hA4Ne
+                                StrInReUnionElimProof.mkConcl a1 a2 a3 a4 := by
+                            change __eo_prog_str_in_re_union_elim a1 a2 a3 a4 = _
+                            simp only [__eo_prog_str_in_re_union_elim]
                           have hMkNe :
                               StrInReUnionElimProof.mkConcl a1 a2 a3 a4 ≠
                                 Term.Stuck := by

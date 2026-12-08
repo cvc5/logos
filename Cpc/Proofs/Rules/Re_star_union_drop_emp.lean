@@ -65,23 +65,6 @@ private theorem prog_re_star_union_drop_emp_y_stuck_eq (x : Term) (hX : x ≠ Te
     __eo_prog_re_star_union_drop_emp x Term.Stuck = Term.Stuck := by
   simp only [__eo_prog_re_star_union_drop_emp]
 
-/-- The last arm of `__eo_prog_re_star_union_drop_emp`, when no earlier arm matches. -/
-private theorem prog_re_star_union_drop_emp_other_eq
-    (x y : Term) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck) :
-    __eo_prog_re_star_union_drop_emp x y =
-      __eo_mk_apply
-        (__eo_mk_apply (Term.UOp UserOp.eq)
-          (__eo_mk_apply (Term.UOp UserOp.re_mult)
-            (__eo_list_concat (Term.UOp UserOp.re_union) x
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.re_union)
-                  (Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])))
-                y))))
-        (__eo_mk_apply (Term.UOp UserOp.re_mult)
-          (__eo_list_singleton_elim (Term.UOp UserOp.re_union)
-            (__eo_list_concat (Term.UOp UserOp.re_union) x y))) := by
-  simp only [__eo_prog_re_star_union_drop_emp]
-
 private theorem smtx_typeof_epsilon :
     __smtx_typeof (__eo_to_smt epsilon) = SmtType.RegLan := by
   change __smtx_typeof (SmtTerm.str_to_re (SmtTerm.String [])) =
@@ -273,9 +256,9 @@ by
                       __eo_cmd_step_proven s CRule.re_star_union_drop_emp
                           (CArgList.cons a1 (CArgList.cons a2 CArgList.nil))
                           CIndexList.nil =
-                        ReStarUnionDropEmpProof.mkConcl a1 a2 :=
-                    ReStarUnionDropEmpProof.prog_re_star_union_drop_emp_other_eq
-                      a1 a2 hA1Ne hA2Ne
+                        ReStarUnionDropEmpProof.mkConcl a1 a2 := by
+                    change __eo_prog_re_star_union_drop_emp a1 a2 = _
+                    simp only [__eo_prog_re_star_union_drop_emp]
                   have hMkNe : ReStarUnionDropEmpProof.mkConcl a1 a2 ≠
                       Term.Stuck := by
                     simpa [hProgMk] using hProg

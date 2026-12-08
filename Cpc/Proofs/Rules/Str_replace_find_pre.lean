@@ -81,35 +81,6 @@ private abbrev concl (pat repl pfx suffix : Term) : Term :=
   Term.Apply (Term.Apply Term.eq (lhs pat repl pfx suffix))
     (rhs pfx pat repl suffix)
 
-/-- The last arm of `__eo_prog_str_replace_find_pre`, when no earlier arm matches. -/
-private theorem prog_str_replace_find_pre_other_eq
-    (t r ts ss : Term) (hT : t ≠ Term.Stuck) (hR : r ≠ Term.Stuck) (hTs : ts ≠ Term.Stuck)
-    (hSs : ss ≠ Term.Stuck) :
-    __eo_prog_str_replace_find_pre t r ts ss =
-      __eo_mk_apply
-        (__eo_mk_apply (Term.UOp UserOp.eq)
-          (__eo_mk_apply
-            (__eo_mk_apply
-              (__eo_mk_apply (Term.UOp UserOp.str_replace)
-                (__eo_list_concat (Term.UOp UserOp.str_concat) ts
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t) ss)))
-              t)
-            r))
-        (__eo_list_singleton_elim (Term.UOp UserOp.str_concat)
-          (__eo_mk_apply
-            (__eo_mk_apply (Term.UOp UserOp.str_concat)
-              (__eo_mk_apply
-                (__eo_mk_apply
-                  (__eo_mk_apply (Term.UOp UserOp.str_replace)
-                    (__eo_list_singleton_elim (Term.UOp UserOp.str_concat)
-                      (__eo_list_concat (Term.UOp UserOp.str_concat) ts
-                        (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) t)
-                          (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof ts))))))
-                  t)
-                r))
-            ss)) := by
-  simp only [__eo_prog_str_replace_find_pre]
-
 private theorem seq_eval_of_type
     (M : SmtModel) (hM : model_wf M) (x : Term) (T : SmtType)
     (hxTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T) :
@@ -393,9 +364,9 @@ by
                         (CArgList.cons a3
                           (CArgList.cons a4 CArgList.nil))))
                       CIndexList.nil =
-                    StrReplaceFindPreProof.mkConcl a1 a2 a3 a4 :=
-                StrReplaceFindPreProof.prog_str_replace_find_pre_other_eq
-                  a1 a2 a3 a4 hA1Ne hA2Ne hA3Ne hA4Ne
+                    StrReplaceFindPreProof.mkConcl a1 a2 a3 a4 := by
+                change __eo_prog_str_replace_find_pre a1 a2 a3 a4 = _
+                simp only [__eo_prog_str_replace_find_pre]
               have hMkNe : StrReplaceFindPreProof.mkConcl
                   a1 a2 a3 a4 ≠ Term.Stuck := by
                 rwa [hProgMk] at hProg

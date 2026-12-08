@@ -178,74 +178,6 @@ private theorem guarded_base_eq_base
     nary_concat_eq_rec_of_nil_eq op xs (mul z ys) hParts.1 hZYs hNil]
   rfl
 
-/-- The arm of `__eo_prog_bv_mult_pow2_2` that applies the rule. -/
-private theorem prog_bv_mult_pow2_2_main_eq
-    (xs ys z size n exponent u size2 n2 exponent2 size3 n3 u2 size4 size5 n4 : Term)
-    (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck) (hZ : z ≠ Term.Stuck)
-    (hSize : size ≠ Term.Stuck) (hN : n ≠ Term.Stuck) (hExponent : exponent ≠ Term.Stuck)
-    (hU : u ≠ Term.Stuck) :
-    __eo_prog_bv_mult_pow2_2 xs ys z size n exponent u
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.UOp UserOp.int_ispow2)
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size2))
-                n2)))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) exponent2)
-          (Term.Apply (Term.UOp UserOp.int_log2)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size3))
-              n3))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) u2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.neg) size4)
-                (Term.Apply (Term.UOp UserOp.int_log2)
-                  (Term.Apply
-                    (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size5))
-                    n4))))
-            (Term.Numeral 1)))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and
-                (__eo_and
-                  (__eo_and
-                    (__eo_and (__eo_and (__eo_eq size size2) (__eo_eq n n2))
-                      (__eo_eq exponent exponent2))
-                    (__eo_eq size size3))
-                  (__eo_eq n n3))
-                (__eo_eq u u2))
-              (__eo_eq size size4))
-            (__eo_eq size size5))
-          (__eo_eq n n4))
-        (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_list_concat (Term.UOp UserOp.bvmul) xs
-              (Term.Apply (Term.Apply (Term.UOp UserOp.bvmul) z)
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.bvmul)
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv size) n))
-                  ys))))
-          (__eo_mk_apply
-            (__eo_mk_apply (Term.UOp UserOp.concat)
-              (__eo_mk_apply (Term.UOp2 UserOp2.extract u (Term.Numeral 0))
-                (__eo_mk_apply (Term.UOp UserOp.bvneg)
-                  (__eo_list_singleton_elim (Term.UOp UserOp.bvmul)
-                    (__eo_list_concat (Term.UOp UserOp.bvmul) xs
-                      (Term.Apply (Term.Apply (Term.UOp UserOp.bvmul) z) ys))))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.concat)
-                (Term.Apply (Term.UOp1 UserOp1.int_to_bv exponent) (Term.Numeral 0)))
-              (Term.Binary 0 0)))) := by
-  simp only [__eo_prog_bv_mult_pow2_2]
-
 /-- `__eo_prog_bv_mult_pow2_2` is stuck when no earlier arm matches. -/
 private theorem prog_bv_mult_pow2_2_other_eq
     (xs ys z size n exponent u : Term) (pf pf2 pf3 : Proof) (hXs : xs ≠ Term.Stuck)
@@ -323,9 +255,7 @@ private theorem program_canonical
   intro hXs hYs hZ hSize hN hExponent hU
   unfold program bvMultPow2IspowPrem bvMultPow2ExponentPrem
     bvMultPow2UpperPrem bvMultPow2Diff
-  rw [prog_bv_mult_pow2_2_main_eq xs ys z size n exponent u
-    size n exponent size n u size size n
-    hXs hYs hZ hSize hN hExponent hU]
+  simp only [__eo_prog_bv_mult_pow2_2]
   simp [skeleton, guardedLhs, guardedRhs, guardedExtract, guardedNegBase,
     guardedBase, mul, op, bvMultPow2Const, bvMultPow2Zeros, __eo_requires,
     __eo_and, __eo_eq, native_ite, native_teq, native_not, native_and,
@@ -364,9 +294,7 @@ private theorem program_normalize
   rw [hP1, hP2, hP3] at hReq
   unfold program bvMultPow2IspowPrem bvMultPow2ExponentPrem
     bvMultPow2UpperPremRefs bvMultPow2Diff at hReq
-  rw [prog_bv_mult_pow2_2_main_eq xs ys z size n exponent u
-    sizeRef1 nRef1 exponentRef sizeRef2 nRef2 uRef sizeRef3 sizeRef4 nRef3
-    hXs hYs hZ hSize hN hExponent hU] at hReq
+  simp only [__eo_prog_bv_mult_pow2_2] at hReq
   rcases bv_mult_pow2_guard_refs
       (size := size) (n := n) (exponent := exponent) (u := u)
       (sizeRef1 := sizeRef1) (nRef1 := nRef1)
@@ -2060,54 +1988,6 @@ private theorem pos_guard_refs
     support_eq_of_eo_eq_true size sizeRef hSize,
     support_eq_of_eo_eq_true n nRef3 hN3⟩
 
-/-- The arm of `__eo_prog_bv_mult_pow2_1` that applies the rule. -/
-private theorem prog_bv_mult_pow2_1_main_eq
-    (xs ys z size n exponent u n2 exponent2 n3 u2 size2 n4 : Term) (hXs : xs ≠ Term.Stuck)
-    (hYs : ys ≠ Term.Stuck) (hZ : z ≠ Term.Stuck) (hSize : size ≠ Term.Stuck)
-    (hN : n ≠ Term.Stuck) (hExponent : exponent ≠ Term.Stuck) (hU : u ≠ Term.Stuck) :
-    __eo_prog_bv_mult_pow2_1 xs ys z size n exponent u
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.int_ispow2) n2))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) exponent2)
-          (Term.Apply (Term.UOp UserOp.int_log2) n3)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) u2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.neg) size2)
-                (Term.Apply (Term.UOp UserOp.int_log2) n4)))
-            (Term.Numeral 1)))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and (__eo_and (__eo_eq n n2) (__eo_eq exponent exponent2)) (__eo_eq n n3))
-              (__eo_eq u u2))
-            (__eo_eq size size2))
-          (__eo_eq n n4))
-        (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_list_concat (Term.UOp UserOp.bvmul) xs
-              (Term.Apply (Term.Apply (Term.UOp UserOp.bvmul) z)
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.bvmul)
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv size) n))
-                  ys))))
-          (__eo_mk_apply
-            (__eo_mk_apply (Term.UOp UserOp.concat)
-              (__eo_mk_apply (Term.UOp2 UserOp2.extract u (Term.Numeral 0))
-                (__eo_list_singleton_elim (Term.UOp UserOp.bvmul)
-                  (__eo_list_concat (Term.UOp UserOp.bvmul) xs
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.bvmul) z) ys)))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.concat)
-                (Term.Apply (Term.UOp1 UserOp1.int_to_bv exponent) (Term.Numeral 0)))
-              (Term.Binary 0 0)))) := by
-  simp only [__eo_prog_bv_mult_pow2_1]
-
 /-- `__eo_prog_bv_mult_pow2_1` is stuck when no earlier arm matches. -/
 private theorem prog_bv_mult_pow2_1_other_eq
     (xs ys z size n exponent u : Term) (pf pf2 pf3 : Proof) (hXs : xs ≠ Term.Stuck)
@@ -2174,8 +2054,7 @@ private theorem pos_program_canonical
   unfold posProgram BvMultPow2PosSupport.bvMultPow2PosIspowPrem
     BvMultPow2PosSupport.bvMultPow2PosExponentPrem
     BvMultPow2PosSupport.bvMultPow2PosUpperPrem
-  rw [prog_bv_mult_pow2_1_main_eq xs ys z size n exponent u
-    n exponent n u size n hXs hYs hZ hSize hN hExponent hU]
+  simp only [__eo_prog_bv_mult_pow2_1]
   simp [posSkeleton, guardedLhs, guardedPosRhs, guardedPosExtract,
     guardedBase, mul, op, bvMultPow2Const, bvMultPow2Zeros, __eo_requires,
     __eo_and, __eo_eq, native_ite, native_teq, native_not, native_and,
@@ -2214,9 +2093,7 @@ private theorem pos_program_normalize
   unfold posProgram BvMultPow2PosSupport.bvMultPow2PosIspowPrem
     BvMultPow2PosSupport.bvMultPow2PosExponentPrem posUpperPremRefs
     BvMultPow2PosSupport.bvMultPow2PosUpperPrem at hReq
-  rw [prog_bv_mult_pow2_1_main_eq xs ys z size n exponent u
-    nRef1 exponentRef nRef2 uRef sizeRef nRef3
-    hXs hYs hZ hSize hN hExponent hU] at hReq
+  simp only [__eo_prog_bv_mult_pow2_1] at hReq
   rcases pos_guard_refs
       (size := size) (n := n) (exponent := exponent) (u := u)
       (nRef1 := nRef1) (exponentRef := exponentRef) (nRef2 := nRef2)

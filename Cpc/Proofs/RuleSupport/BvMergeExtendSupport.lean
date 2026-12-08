@@ -402,24 +402,6 @@ theorem prog_bv_merge_sign_extend_1_k_stuck_eq
     __eo_prog_bv_merge_sign_extend_1 x i j Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_merge_sign_extend_1]
 
-/-- The arm of `__eo_prog_bv_merge_sign_extend_1` that applies the rule. -/
-theorem prog_bv_merge_sign_extend_1_main_eq
-    (x i j k k2 i2 j2 : Term) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck) (hJ : j ≠ Term.Stuck)
-    (hK : k ≠ Term.Stuck) :
-    __eo_prog_bv_merge_sign_extend_1 x i j k
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) k2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) i2)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) j2) (Term.Numeral 0))))) =
-      __eo_requires (__eo_and (__eo_and (__eo_eq k k2) (__eo_eq i i2)) (__eo_eq j j2))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.UOp1 UserOp1.sign_extend i)
-              (Term.Apply (Term.UOp1 UserOp1.sign_extend j) x)))
-          (Term.Apply (Term.UOp1 UserOp1.sign_extend k) x)) := by
-  simp only [__eo_prog_bv_merge_sign_extend_1]
-
 /-- `__eo_prog_bv_merge_sign_extend_1` is stuck when no earlier arm matches. -/
 theorem prog_bv_merge_sign_extend_1_other_eq
     (x i j k : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck)
@@ -440,8 +422,7 @@ theorem bv_merge_sign_extend_1_program_eq_term_of_ne_stuck
       bvMergeSignExtend1Term x i j k := by
   intro hXNe hINe hJNe hKNe
   unfold bvMergeSignExtend1Program bvMergeSignExtend1Prem
-  rw [prog_bv_merge_sign_extend_1_main_eq
-    x i j k k i j hXNe hINe hJNe hKNe]
+  simp only [__eo_prog_bv_merge_sign_extend_1]
   simp [bvMergeSignExtend1Term, bvMergeSignExtend1Lhs,
     bvMergeSignExtend1Rhs, __eo_requires, __eo_and, __eo_eq,
     native_ite, native_teq, native_not, SmtEval.native_not,
@@ -1003,30 +984,6 @@ theorem prog_bv_merge_sign_extend_2_k_stuck_eq
     __eo_prog_bv_merge_sign_extend_2 x i j Term.Stuck pf pf2 = Term.Stuck := by
   simp only [__eo_prog_bv_merge_sign_extend_2]
 
-/-- The arm of `__eo_prog_bv_merge_sign_extend_2` that applies the rule. -/
-theorem prog_bv_merge_sign_extend_2_main_eq
-    (x i j k j2 k2 i2 j3 : Term) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck)
-    (hJ : j ≠ Term.Stuck) (hK : k ≠ Term.Stuck) :
-    __eo_prog_bv_merge_sign_extend_2 x i j k
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.gt) j2) (Term.Numeral 0)))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) k2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) i2)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) j3) (Term.Numeral 0))))) =
-      __eo_requires
-        (__eo_and (__eo_and (__eo_and (__eo_eq j j2) (__eo_eq k k2)) (__eo_eq i i2)) (__eo_eq j j3))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.UOp1 UserOp1.sign_extend i)
-              (Term.Apply (Term.UOp1 UserOp1.zero_extend j) x)))
-          (Term.Apply (Term.UOp1 UserOp1.zero_extend k) x)) := by
-  simp only [__eo_prog_bv_merge_sign_extend_2]
-
 /-- `__eo_prog_bv_merge_sign_extend_2` is stuck when no earlier arm matches. -/
 theorem prog_bv_merge_sign_extend_2_other_eq
     (x i j k : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck)
@@ -1053,8 +1010,7 @@ theorem bv_merge_sign_extend_2_program_eq_term_of_ne_stuck
   intro hXNe hINe hJNe hKNe
   unfold bvMergeSignExtend2Program bvMergeSignExtend2PremPos
     bvMergeSignExtend2PremSum bvMergeSignExtend1Prem
-  rw [prog_bv_merge_sign_extend_2_main_eq
-    x i j k j k i j hXNe hINe hJNe hKNe]
+  simp only [__eo_prog_bv_merge_sign_extend_2]
   simp [bvMergeSignExtend2Term, bvMergeSignExtend2Lhs,
     bvMergeSignExtend2Rhs, __eo_requires, __eo_and, __eo_eq,
     native_ite, native_teq, native_not, SmtEval.native_not,

@@ -81,32 +81,6 @@ private abbrev mkConcl (t1 t2 t3 s1 : Term) : Term :=
 private abbrev concl (t1 t2 t3 s1 : Term) : Term :=
   Term.Apply (Term.Apply Term.eq (lhs t1 t2 t3 s1)) (rhs t1 t2)
 
-/-- The last arm of `__eo_prog_str_indexof_contains_concat_pre`, when no earlier arm matches. -/
-private theorem prog_str_indexof_contains_concat_pre_other_eq
-    (t t2 t3 s : Term) (hT : t ≠ Term.Stuck) (hT2 : t2 ≠ Term.Stuck) (hT3 : t3 ≠ Term.Stuck)
-    (hS : s ≠ Term.Stuck) :
-    __eo_prog_str_indexof_contains_concat_pre t t2 t3 s =
-      __eo_mk_apply
-        (__eo_mk_apply (Term.UOp UserOp.eq)
-          (__eo_mk_apply
-            (__eo_mk_apply
-              (__eo_mk_apply (Term.UOp UserOp.str_indexof)
-                (__eo_list_concat (Term.UOp UserOp.str_concat) t
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t2)
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) t3))))
-              t2)
-            (Term.Numeral 0)))
-        (__eo_mk_apply
-          (__eo_mk_apply
-            (__eo_mk_apply (Term.UOp UserOp.str_indexof)
-              (__eo_list_singleton_elim (Term.UOp UserOp.str_concat)
-                (__eo_list_concat (Term.UOp UserOp.str_concat) t
-                  (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) t2)
-                    (__eo_nil (Term.UOp UserOp.str_concat) (__eo_typeof t))))))
-            t2)
-          (Term.Numeral 0)) := by
-  simp only [__eo_prog_str_indexof_contains_concat_pre]
-
 private theorem seq_eval_of_type
     (M : SmtModel) (hM : model_wf M) (x : Term) (T : SmtType)
     (hxTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T) :
@@ -493,9 +467,9 @@ by
                           (CArgList.cons a4 CArgList.nil))))
                       CIndexList.nil =
                     StrIndexofContainsConcatPreProof.mkConcl
-                      a1 a2 a3 a4 :=
-                StrIndexofContainsConcatPreProof.prog_str_indexof_contains_concat_pre_other_eq
-                  a1 a2 a3 a4 hA1Ne hA2Ne hA3Ne hA4Ne
+                      a1 a2 a3 a4 := by
+                change __eo_prog_str_indexof_contains_concat_pre a1 a2 a3 a4 = _
+                simp only [__eo_prog_str_indexof_contains_concat_pre]
               have hMkNe :
                   StrIndexofContainsConcatPreProof.mkConcl
                       a1 a2 a3 a4 ≠ Term.Stuck := by

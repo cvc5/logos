@@ -1772,52 +1772,6 @@ private theorem bv_mk_bitwise_slicing_rec_bn_stuck_eq
     __bv_mk_bitwise_slicing_rec f c a b Term.Stuck start d = Term.Stuck := by
   simp only [__bv_mk_bitwise_slicing_rec]
 
-/-- The arm of `__bv_mk_bitwise_slicing_rec` for `binary 0 0`. -/
-private theorem bv_mk_bitwise_slicing_rec_binary_eq
-    (f c a bn start b : Term) (hF : f ≠ Term.Stuck) (hC : c ≠ Term.Stuck) (hA : a ≠ Term.Stuck)
-    (hBn : bn ≠ Term.Stuck) (hStart : start ≠ Term.Stuck) (hB : b ≠ Term.Stuck) :
-    __bv_mk_bitwise_slicing_rec f c a (Term.Binary 0 0) bn start b =
-      __eo_mk_apply
-        (__eo_mk_apply (Term.UOp UserOp.concat)
-          (__eo_mk_apply
-            (Term.Apply f (Term.Apply (Term.UOp2 UserOp2.extract start (Term.Numeral 0)) c))
-            (__eo_mk_apply
-              (Term.Apply f (Term.Apply (Term.UOp2 UserOp2.extract start (Term.Numeral 0)) a))
-              (__eo_nil f
-                (__eo_typeof (Term.Apply (Term.UOp2 UserOp2.extract start (Term.Numeral 0)) c))))))
-        (Term.Binary 0 0) := by
-  simp only [__bv_mk_bitwise_slicing_rec]
-
-/-- The arm of `__bv_mk_bitwise_slicing_rec` for `from_bools b bs`. -/
-private theorem bv_mk_bitwise_slicing_rec_from_bools_eq
-    (f c a bn start d b bs : Term) (hF : f ≠ Term.Stuck) (hC : c ≠ Term.Stuck)
-    (hA : a ≠ Term.Stuck) (hBn : bn ≠ Term.Stuck) (hStart : start ≠ Term.Stuck)
-    (hD : d ≠ Term.Stuck) :
-    __bv_mk_bitwise_slicing_rec f c a
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b) bs)
-      bn
-      start
-      d =
-      __eo_ite (__eo_eq b bn)
-        (__bv_mk_bitwise_slicing_rec f c a bs b start (__eo_add d (Term.Numeral (-1))))
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.concat)
-            (__eo_mk_apply
-              (__eo_mk_apply f
-                (__eo_mk_apply (__eo_mk_uop2 UserOp2.extract start (__eo_add d (Term.Numeral 1)))
-                  c))
-              (__eo_mk_apply
-                (__eo_mk_apply f
-                  (__eo_mk_apply (__eo_mk_uop2 UserOp2.extract start (__eo_add d (Term.Numeral 1)))
-                    a))
-                (__eo_nil f
-                  (__eo_typeof
-                    (__eo_mk_apply
-                      (__eo_mk_uop2 UserOp2.extract start (__eo_add d (Term.Numeral 1)))
-                      c))))))
-          (__bv_mk_bitwise_slicing_rec f c a bs b d (__eo_add d (Term.Numeral (-1))))) := by
-  simp only [__bv_mk_bitwise_slicing_rec]
-
 private theorem rec_inv_can_op_of_ne (op : BvOpSpec) (M : SmtModel) (W : Nat)
     (cn : Int) (a : Term) (an : Int)
     (hc0 : 0 ≤ cn) (ha0 : 0 ≤ an)
@@ -1834,13 +1788,11 @@ private theorem rec_inv_can_op_of_ne (op : BvOpSpec) (M : SmtModel) (W : Nat)
       BvConcatListCanonical M (__bv_mk_bitwise_slicing_rec (op.f)
         (Term.Binary ↑W cn) a bs bn (Term.Numeral ↑s) (Term.Numeral ((↑L : Int) - 1))) := by
   intro L bs hFB
+  have hfNe := op.hfne
   induction hFB with
   | nil =>
       intro bn hbn s hLs hsW hThisNe
-      rw [bv_mk_bitwise_slicing_rec_binary_eq (op.f) (Term.Binary ↑W cn) a
-        bn (Term.Numeral ↑s) (Term.Numeral ((↑(0:Nat) : Int) - 1))
-        op.hfne (by intro h; cases h) hane hbn (by intro h; cases h)
-        (by intro h; cases h)] at hThisNe ⊢
+      simp only [__bv_mk_bitwise_slicing_rec] at hThisNe ⊢
       have hMle : ((s + 1 - 0 : Nat) : Int) < 4294967296 := by
         have hConcatLeft := eo_mk_apply_left_ne_stuck_of_ne hThisNe
         have hSlice := eo_mk_apply_right_ne_stuck_of_ne hConcatLeft
@@ -1853,10 +1805,7 @@ private theorem rec_inv_can_op_of_ne (op : BvOpSpec) (M : SmtModel) (W : Nat)
   | cons b bs' L' hb hFB' ih =>
       intro bn hbn s hLs hsW hThisNe
       rw [show ((↑(L' + 1) : Int) - 1) = ↑L' from by push_cast; omega] at hThisNe ⊢
-      rw [bv_mk_bitwise_slicing_rec_from_bools_eq (op.f) (Term.Binary ↑W cn) a bn
-        (Term.Numeral ↑s) (Term.Numeral ↑L') b bs'
-        op.hfne (by intro h; cases h) hane hbn (by intro h; cases h)
-        (by intro h; cases h)] at hThisNe ⊢
+      simp only [__bv_mk_bitwise_slicing_rec] at hThisNe ⊢
       rw [show __eo_add (Term.Numeral ↑L') (Term.Numeral (-1)) =
           Term.Numeral ((↑L' : Int) - 1) from rfl, eo_eq_ne hb hbn] at hThisNe ⊢
       cases hbb : native_teq bn b
@@ -1904,10 +1853,8 @@ private theorem zero_width_rec_stuck_op (op : BvOpSpec)
     __bv_mk_bitwise_slicing_rec op.f (Term.Binary 0 0) a
         (Term.Binary 0 0) bn (Term.Numeral (-1)) (Term.Numeral (-1)) =
       Term.Stuck := by
-  rw [bv_mk_bitwise_slicing_rec_binary_eq op.f (Term.Binary 0 0) a
-    bn (Term.Numeral (-1)) (Term.Numeral (-1))
-    op.hfne (by intro h; cases h) hane hbn (by intro h; cases h)
-    (by intro h; cases h)]
+  have hfNe := op.hfne
+  simp only [__bv_mk_bitwise_slicing_rec]
   have hType :
       __eo_typeof
           (Term.Apply (Term.UOp2 UserOp2.extract (Term.Numeral (-1)) (Term.Numeral 0))

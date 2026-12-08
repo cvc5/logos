@@ -776,44 +776,6 @@ private theorem bv_zero_extend_ult_const_guard_refs
     (bv_extract_support_eq_true hNm2).symm,
     (bv_extract_support_eq_true hC2).symm⟩
 
-/-- The arm of `__eo_prog_bv_zero_extend_ult_const_1` that applies the rule. -/
-private theorem prog_bv_zero_extend_ult_const_1_main_eq
-    (x m c nm nm2 nm3 x2 nm4 c2 m2 nm5 nm6 c3 : Term) (hX : x ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
-    (hC : c ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck) (hNm2 : nm2 ≠ Term.Stuck) :
-    __eo_prog_bv_zero_extend_ult_const_1 x m c nm nm2
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm3)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-            (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm4) c2))
-          (Term.Apply (Term.UOp1 UserOp1.zero_extend m2)
-            (Term.Apply (Term.UOp2 UserOp2.extract nm5 (Term.Numeral 0))
-              (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm6) c3))))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and
-                (__eo_and (__eo_and (__eo_and (__eo_eq nm2 nm3) (__eo_eq x x2)) (__eo_eq nm nm4))
-                  (__eo_eq c c2))
-                (__eo_eq m m2))
-              (__eo_eq nm2 nm5))
-            (__eo_eq nm nm6))
-          (__eo_eq c c3))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.bvult) (Term.Apply (Term.UOp1 UserOp1.zero_extend m) x))
-              (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c)))
-          (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) x)
-            (Term.Apply (Term.UOp2 UserOp2.extract nm2 (Term.Numeral 0))
-              (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c)))) := by
-  simp only [__eo_prog_bv_zero_extend_ult_const_1]
-
 /-- `__eo_prog_bv_zero_extend_ult_const_1` is stuck when no earlier arm matches. -/
 private theorem prog_bv_zero_extend_ult_const_1_other_eq
     (x m c nm nm2 : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
@@ -860,46 +822,6 @@ private theorem bv_zero_extend_ult_const_1_premise_shape
         cases hP2
         exact hShape ⟨nm2Ref1, xRef, nmRef1, cRef1, mRef,
           nm2Ref2, nmRef2, cRef2, rfl, rfl⟩)
-
-/-- The arm of `__eo_prog_bv_zero_extend_ult_const_2` that applies the rule. -/
-private theorem prog_bv_zero_extend_ult_const_2_main_eq
-    (x m c nm nm2 nm3 x2 nm4 c2 m2 nm5 nm6 c3 : Term) (hX : x ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
-    (hC : c ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck) (hNm2 : nm2 ≠ Term.Stuck) :
-    __eo_prog_bv_zero_extend_ult_const_2 x m c nm nm2
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm3)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-            (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm4) c2))
-          (Term.Apply (Term.UOp1 UserOp1.zero_extend m2)
-            (Term.Apply (Term.UOp2 UserOp2.extract nm5 (Term.Numeral 0))
-              (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm6) c3))))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and
-                (__eo_and (__eo_and (__eo_and (__eo_eq nm2 nm3) (__eo_eq x x2)) (__eo_eq nm nm4))
-                  (__eo_eq c c2))
-                (__eo_eq m m2))
-              (__eo_eq nm2 nm5))
-            (__eo_eq nm nm6))
-          (__eo_eq c c3))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.bvult) (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c))
-              (Term.Apply (Term.UOp1 UserOp1.zero_extend m) x)))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.bvult)
-              (Term.Apply (Term.UOp2 UserOp2.extract nm2 (Term.Numeral 0))
-                (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c)))
-            x)) := by
-  simp only [__eo_prog_bv_zero_extend_ult_const_2]
 
 /-- `__eo_prog_bv_zero_extend_ult_const_2` is stuck when no earlier arm matches. -/
 private theorem prog_bv_zero_extend_ult_const_2_other_eq
@@ -961,8 +883,7 @@ private theorem bv_zero_extend_ult_const_1_program_canonical
     bvZeroExtendUltConstValuePrem bvZeroExtendUltConstValuePremRefs
     bvZeroExtendUltConstBvsize bvZeroExtendUltConstZero
     bvZeroExtendUltConstLow bvZeroExtendUltConstConst bvExtractTerm
-  rw [prog_bv_zero_extend_ult_const_1_main_eq
-    x m c nm nm2 nm2 x nm c m nm2 nm c hX hM hC hNm hNm2]
+  simp only [__eo_prog_bv_zero_extend_ult_const_1]
   simp [bvZeroExtendUltConstGuard, bvZeroExtendUltConst1Term,
     bvZeroExtendUltConst1Lhs, bvZeroExtendUltConst1Rhs,
     bvZeroExtendUltConstZero, bvZeroExtendUltConstConst,
@@ -983,8 +904,7 @@ private theorem bv_zero_extend_ult_const_2_program_canonical
     bvZeroExtendUltConstValuePrem bvZeroExtendUltConstValuePremRefs
     bvZeroExtendUltConstBvsize bvZeroExtendUltConstZero
     bvZeroExtendUltConstLow bvZeroExtendUltConstConst bvExtractTerm
-  rw [prog_bv_zero_extend_ult_const_2_main_eq
-    x m c nm nm2 nm2 x nm c m nm2 nm c hX hM hC hNm hNm2]
+  simp only [__eo_prog_bv_zero_extend_ult_const_2]
   simp [bvZeroExtendUltConstGuard, bvZeroExtendUltConst2Term,
     bvZeroExtendUltConst2Lhs, bvZeroExtendUltConst2Rhs,
     bvZeroExtendUltConstZero, bvZeroExtendUltConstConst,
@@ -1020,9 +940,7 @@ private theorem bvZeroExtendUltConst1Program_normalize
     bvZeroExtendUltConstValuePremRefs bvZeroExtendUltConstBvsize
     bvZeroExtendUltConstZero bvZeroExtendUltConstLow
     bvZeroExtendUltConstConst bvExtractTerm at hReq
-  rw [prog_bv_zero_extend_ult_const_1_main_eq
-    x m c nm nm2 nm2Ref1 xRef nmRef1 cRef1 mRef nm2Ref2
-    nmRef2 cRef2 hX hM hC hNm hNm2] at hReq
+  simp only [__eo_prog_bv_zero_extend_ult_const_1] at hReq
   rcases bv_zero_extend_ult_const_guard_refs
       (by simpa [bvZeroExtendUltConstGuard] using hReq) with
     ⟨hNm2Ref1, hXRef, hNmRef1, hCRef1, hMRef, hNm2Ref2,
@@ -1073,9 +991,7 @@ private theorem bvZeroExtendUltConst2Program_normalize
     bvZeroExtendUltConstValuePremRefs bvZeroExtendUltConstBvsize
     bvZeroExtendUltConstZero bvZeroExtendUltConstLow
     bvZeroExtendUltConstConst bvExtractTerm at hReq
-  rw [prog_bv_zero_extend_ult_const_2_main_eq
-    x m c nm nm2 nm2Ref1 xRef nmRef1 cRef1 mRef nm2Ref2
-    nmRef2 cRef2 hX hM hC hNm hNm2] at hReq
+  simp only [__eo_prog_bv_zero_extend_ult_const_2] at hReq
   rcases bv_zero_extend_ult_const_guard_refs
       (by simpa [bvZeroExtendUltConstGuard] using hReq) with
     ⟨hNm2Ref1, hXRef, hNmRef1, hCRef1, hMRef, hNm2Ref2,
@@ -3012,63 +2928,6 @@ private theorem bv_sign_extend_eq_const_guard_refs
     (bv_extract_support_eq_true hNmm1).symm,
     (bv_extract_support_eq_true hNm).symm⟩
 
-/-- The arm of `__eo_prog_bv_sign_extend_eq_const_1` that applies the rule. -/
-private theorem prog_bv_sign_extend_eq_const_1_main_eq
-    (x m c nm mp nm2 nmm mp2 m2 nm3 x2 nmm2 nm4 : Term) (hX : x ≠ Term.Stuck)
-    (hM : m ≠ Term.Stuck) (hC : c ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck) (hMp : mp ≠ Term.Stuck)
-    (hNm2 : nm2 ≠ Term.Stuck) (hNmm : nmm ≠ Term.Stuck) :
-    __eo_prog_bv_sign_extend_eq_const_1 x m c nm mp nm2 nmm
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) mp2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) m2)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0)))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm3)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-            (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nmm2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) nm4) (Term.Numeral 1)))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and (__eo_and (__eo_and (__eo_eq mp mp2) (__eo_eq m m2)) (__eo_eq nm2 nm3))
-              (__eo_eq x x2))
-            (__eo_eq nmm nmm2))
-          (__eo_eq nm nm4))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.sign_extend m) x))
-              (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c)))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.or)
-                  (Term.Apply
-                    (Term.Apply (Term.UOp UserOp.eq)
-                      (Term.Apply (Term.UOp2 UserOp2.extract nmm nm2)
-                        (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c)))
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv mp) (Term.Numeral 0))))
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.or)
-                    (Term.Apply
-                      (Term.Apply (Term.UOp UserOp.eq)
-                        (Term.Apply (Term.UOp2 UserOp2.extract nmm nm2)
-                          (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c)))
-                      (Term.Apply (Term.UOp UserOp.bvnot)
-                        (Term.Apply (Term.UOp1 UserOp1.int_to_bv mp) (Term.Numeral 0)))))
-                  (Term.Boolean false))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.and)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x)
-                  (Term.Apply (Term.UOp2 UserOp2.extract nm2 (Term.Numeral 0))
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c))))
-              (Term.Boolean true)))) := by
-  simp only [__eo_prog_bv_sign_extend_eq_const_1]
-
 /-- `__eo_prog_bv_sign_extend_eq_const_1` is stuck when no earlier arm matches. -/
 private theorem prog_bv_sign_extend_eq_const_1_other_eq
     (x m c nm mp nm2 nmm : Term) (pf pf2 pf3 : Proof) (hX : x ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
@@ -3135,9 +2994,7 @@ private theorem bv_sign_extend_eq_const_1_program_canonical
   unfold bvSignExtendEqConst1Program bvSignExtendEqConstMpPrem
     bvZeroExtendUltConstWidthPrem bvZeroExtendEqConstNmm1Prem
     bvZeroExtendUltConstBvsize
-  rw [prog_bv_sign_extend_eq_const_1_main_eq
-    x m c nm mp nm2 nmm1 mp m nm2 x nmm1 nm
-    hX hM hC hNm hMp hNm2 hNmm1]
+  simp only [__eo_prog_bv_sign_extend_eq_const_1]
   simp [bvSignExtendEqConstGuard, bvSignExtendEqConst1Term,
     bvSignExtendEqConst1Lhs, bvSignExtendEqConstRhs,
     bvSignExtendEqConstSign, bvSignExtendEqConstUpper,
@@ -3186,9 +3043,7 @@ private theorem bvSignExtendEqConst1Program_normalize
   unfold bvSignExtendEqConst1Program bvSignExtendEqConstMpPrem
     bvZeroExtendUltConstWidthPrem bvZeroExtendEqConstNmm1Prem
     bvZeroExtendUltConstBvsize at hReq
-  rw [prog_bv_sign_extend_eq_const_1_main_eq
-    x m c nm mp nm2 nmm1 mpRef mRef nm2Ref xRef nmm1Ref nmRef
-    hX hM hC hNm hMp hNm2 hNmm1] at hReq
+  simp only [__eo_prog_bv_sign_extend_eq_const_1] at hReq
   rcases bv_sign_extend_eq_const_guard_refs
       (by simpa [bvSignExtendEqConstGuard] using hReq) with
     ⟨hMpRef, hMRef, hNm2Ref, hXRef, hNmm1Ref, hNmRef⟩
@@ -3285,63 +3140,6 @@ def bvSignExtendEqConst2Program
   __eo_prog_bv_sign_extend_eq_const_2 x m c nm mp nm2 nmm1
     (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
 
-/-- The arm of `__eo_prog_bv_sign_extend_eq_const_2` that applies the rule. -/
-private theorem prog_bv_sign_extend_eq_const_2_main_eq
-    (x m c nm mp nm2 nmm mp2 m2 nm3 x2 nmm2 nm4 : Term) (hX : x ≠ Term.Stuck)
-    (hM : m ≠ Term.Stuck) (hC : c ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck) (hMp : mp ≠ Term.Stuck)
-    (hNm2 : nm2 ≠ Term.Stuck) (hNmm : nmm ≠ Term.Stuck) :
-    __eo_prog_bv_sign_extend_eq_const_2 x m c nm mp nm2 nmm
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) mp2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) m2)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0)))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm3)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-            (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nmm2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) nm4) (Term.Numeral 1)))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and (__eo_and (__eo_and (__eo_eq mp mp2) (__eo_eq m m2)) (__eo_eq nm2 nm3))
-              (__eo_eq x x2))
-            (__eo_eq nmm nmm2))
-          (__eo_eq nm nm4))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c))
-              (Term.Apply (Term.UOp1 UserOp1.sign_extend m) x)))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.or)
-                  (Term.Apply
-                    (Term.Apply (Term.UOp UserOp.eq)
-                      (Term.Apply (Term.UOp2 UserOp2.extract nmm nm2)
-                        (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c)))
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv mp) (Term.Numeral 0))))
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.or)
-                    (Term.Apply
-                      (Term.Apply (Term.UOp UserOp.eq)
-                        (Term.Apply (Term.UOp2 UserOp2.extract nmm nm2)
-                          (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c)))
-                      (Term.Apply (Term.UOp UserOp.bvnot)
-                        (Term.Apply (Term.UOp1 UserOp1.int_to_bv mp) (Term.Numeral 0)))))
-                  (Term.Boolean false))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.and)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x)
-                  (Term.Apply (Term.UOp2 UserOp2.extract nm2 (Term.Numeral 0))
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv nm) c))))
-              (Term.Boolean true)))) := by
-  simp only [__eo_prog_bv_sign_extend_eq_const_2]
-
 /-- `__eo_prog_bv_sign_extend_eq_const_2` is stuck when no earlier arm matches. -/
 private theorem prog_bv_sign_extend_eq_const_2_other_eq
     (x m c nm mp nm2 nmm : Term) (pf pf2 pf3 : Proof) (hX : x ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
@@ -3408,9 +3206,7 @@ private theorem bv_sign_extend_eq_const_2_program_canonical
   unfold bvSignExtendEqConst2Program bvSignExtendEqConstMpPrem
     bvZeroExtendUltConstWidthPrem bvZeroExtendEqConstNmm1Prem
     bvZeroExtendUltConstBvsize
-  rw [prog_bv_sign_extend_eq_const_2_main_eq
-    x m c nm mp nm2 nmm1 mp m nm2 x nmm1 nm
-    hX hM hC hNm hMp hNm2 hNmm1]
+  simp only [__eo_prog_bv_sign_extend_eq_const_2]
   simp [bvSignExtendEqConstGuard, bvSignExtendEqConst2Term,
     bvSignExtendEqConst2Lhs, bvSignExtendEqConstRhs,
     bvSignExtendEqConstSign, bvSignExtendEqConstUpper,
@@ -3459,9 +3255,7 @@ private theorem bvSignExtendEqConst2Program_normalize
   unfold bvSignExtendEqConst2Program bvSignExtendEqConstMpPrem
     bvZeroExtendUltConstWidthPrem bvZeroExtendEqConstNmm1Prem
     bvZeroExtendUltConstBvsize at hReq
-  rw [prog_bv_sign_extend_eq_const_2_main_eq
-    x m c nm mp nm2 nmm1 mpRef mRef nm2Ref xRef nmm1Ref nmRef
-    hX hM hC hNm hMp hNm2 hNmm1] at hReq
+  simp only [__eo_prog_bv_sign_extend_eq_const_2] at hReq
   rcases bv_sign_extend_eq_const_guard_refs
       (by simpa [bvSignExtendEqConstGuard] using hReq) with
     ⟨hMpRef, hMRef, hNm2Ref, hXRef, hNmm1Ref, hNmRef⟩

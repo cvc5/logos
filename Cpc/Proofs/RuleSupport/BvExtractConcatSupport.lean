@@ -1466,27 +1466,6 @@ private theorem bv_extract_concat1_guard_refs
   exact ⟨(bv_extract_support_eq_true hJ).symm,
     (bv_extract_support_eq_true hX).symm⟩
 
-/-- The arm of `__eo_prog_bv_extract_concat_1` that applies the rule. -/
-private theorem prog_bv_extract_concat_1_main_eq
-    (x xs y i j j2 x2 : Term) (hX : x ≠ Term.Stuck) (hXs : xs ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
-    (hI : i ≠ Term.Stuck) (hJ : j ≠ Term.Stuck) :
-    __eo_prog_bv_extract_concat_1 x xs y i j
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.leq) j2)
-              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-          (Term.Boolean true))) =
-      __eo_requires (__eo_and (__eo_eq j j2) (__eo_eq x x2)) (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_mk_apply (Term.UOp2 UserOp2.extract j i)
-              (__eo_list_concat (Term.UOp UserOp.concat) xs
-                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.concat) x) (Term.Binary 0 0))))))
-          (Term.Apply (Term.UOp2 UserOp2.extract j i) x)) := by
-  simp only [__eo_prog_bv_extract_concat_1]
-
 /-- `__eo_prog_bv_extract_concat_1` is stuck when no earlier arm matches. -/
 private theorem prog_bv_extract_concat_1_other_eq
     (x xs y i j : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hXs : xs ≠ Term.Stuck)
@@ -1530,8 +1509,7 @@ private theorem bv_extract_concat1_program_body_canonical
   unfold bvExtractConcat1Program bvExtractConcat1Prem
     bvExtractConcat1PremRaw bvExtractConcat1ProgramBody
     bvExtractConcat1Whole bvExtractConcat1Seed bvConcatTerm
-  rw [prog_bv_extract_concat_1_main_eq x xs y i j j x
-    hX hXs hY hI hJ]
+  simp only [__eo_prog_bv_extract_concat_1]
   simp [bvExtractTerm, __eo_requires, __eo_and, __eo_eq, native_ite,
     native_teq, native_not, SmtEval.native_not, SmtEval.native_and,
     hX, hJ]
@@ -1559,8 +1537,7 @@ theorem bvExtractConcat1Program_normalize
   have hReq := hProg
   rw [hP] at hReq
   unfold bvExtractConcat1Program bvExtractConcat1PremRaw at hReq
-  rw [prog_bv_extract_concat_1_main_eq x xs y i j
-    jRef xRef hX hXs hY hI hJ] at hReq
+  simp only [__eo_prog_bv_extract_concat_1] at hReq
   rcases bv_extract_concat1_guard_refs hReq with ⟨hJRef, hXRef⟩
   subst jRef
   subst xRef
@@ -1569,40 +1546,6 @@ theorem bvExtractConcat1Program_normalize
   rw [hPCanon]
   exact bv_extract_concat1_program_body_canonical x xs y i j
     hX hXs hY hI hJ
-
-/-- The arm of `__eo_prog_bv_extract_concat_4` that applies the rule. -/
-private theorem prog_bv_extract_concat_4_main_eq
-    (x y xs i j j2 x2 y2 xs2 x3 : Term) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
-    (hXs : xs ≠ Term.Stuck) (hI : i ≠ Term.Stuck) (hJ : j ≠ Term.Stuck) :
-    __eo_prog_bv_extract_concat_4 x y xs i j
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.lt) j2)
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.neg)
-                  (Term.Apply (Term.UOp UserOp._at_bvsize)
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.concat) x2)
-                      (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y2) xs2))))
-                (Term.Apply (Term.UOp UserOp._at_bvsize) x3))))
-          (Term.Boolean true))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and (__eo_and (__eo_and (__eo_eq j j2) (__eo_eq x x2)) (__eo_eq y y2))
-            (__eo_eq xs xs2))
-          (__eo_eq x x3))
-        (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_mk_apply (Term.UOp2 UserOp2.extract j i)
-              (__eo_mk_apply (Term.Apply (Term.UOp UserOp.concat) x)
-                (__eo_list_concat (Term.UOp UserOp.concat) xs
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y) (Term.Binary 0 0))))))
-          (__eo_mk_apply (Term.UOp2 UserOp2.extract j i)
-            (__eo_list_singleton_elim (Term.UOp UserOp.concat)
-              (__eo_list_concat (Term.UOp UserOp.concat) xs
-                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y) (Term.Binary 0 0)))))) := by
-  simp only [__eo_prog_bv_extract_concat_4]
 
 /-- `__eo_prog_bv_extract_concat_4` is stuck when no earlier arm matches. -/
 private theorem prog_bv_extract_concat_4_other_eq
@@ -1653,8 +1596,7 @@ private theorem bv_extract_concat4_program_body_canonical
   intro hX hY hXs hI hJ
   unfold bvExtractConcat4Program bvExtractConcat4Prem
     bvExtractConcat4PremRaw bvConcatTerm
-  rw [prog_bv_extract_concat_4_main_eq x y xs i j j x y xs x
-    hX hY hXs hI hJ]
+  simp only [__eo_prog_bv_extract_concat_4]
   simp [bvExtractConcat4ProgramBody, bvExtractConcat4Tail, bvConcatTerm,
     __eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
     native_not, SmtEval.native_not, SmtEval.native_and,
@@ -1683,8 +1625,7 @@ theorem bvExtractConcat4Program_normalize
   have hReq := hProg
   rw [hP] at hReq
   unfold bvExtractConcat4Program bvExtractConcat4PremRaw bvConcatTerm at hReq
-  rw [prog_bv_extract_concat_4_main_eq x y xs i j
-    jRef xRef yRef xsRef xRef' hX hY hXs hI hJ] at hReq
+  simp only [__eo_prog_bv_extract_concat_4] at hReq
   rcases bv_extract_concat4_guard_refs hReq with
     ⟨hJRef, hXRef, hYRef, hXsRef, hXRef'⟩
   subst jRef
@@ -2763,50 +2704,6 @@ private theorem bv_extract_concat3_guard_refs
     (bv_extract_support_eq_true hI2).symm,
     (bv_extract_support_eq_true hX3).symm⟩
 
-/-- The arm of `__eo_prog_bv_extract_concat_3` that applies the rule. -/
-private theorem prog_bv_extract_concat_3_main_eq
-    (x y xs i j u l i2 x2 u2 j2 x3 l2 i3 x4 : Term) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
-    (hXs : xs ≠ Term.Stuck) (hI : i ≠ Term.Stuck) (hJ : j ≠ Term.Stuck) (hU : u ≠ Term.Stuck)
-    (hL : l ≠ Term.Stuck) :
-    __eo_prog_bv_extract_concat_3 x y xs i j u l
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) i2)
-              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) u2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) j2)
-            (Term.Apply (Term.UOp UserOp._at_bvsize) x3))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) l2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) i3)
-            (Term.Apply (Term.UOp UserOp._at_bvsize) x4)))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and
-                (__eo_and (__eo_and (__eo_and (__eo_eq i i2) (__eo_eq x x2)) (__eo_eq u u2))
-                  (__eo_eq j j2))
-                (__eo_eq x x3))
-              (__eo_eq l l2))
-            (__eo_eq i i3))
-          (__eo_eq x x4))
-        (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_mk_apply (Term.UOp2 UserOp2.extract j i)
-              (__eo_list_concat (Term.UOp UserOp.concat) xs
-                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.concat) x) (Term.Binary 0 0))))))
-          (__eo_mk_apply (Term.UOp2 UserOp2.extract u l)
-            (__eo_list_singleton_elim (Term.UOp UserOp.concat)
-              (__eo_list_concat (Term.UOp UserOp.concat) xs
-                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y) (Term.Binary 0 0)))))) := by
-  simp only [__eo_prog_bv_extract_concat_3]
-
 /-- `__eo_prog_bv_extract_concat_3` is stuck when no earlier arm matches. -/
 private theorem prog_bv_extract_concat_3_other_eq
     (x y xs i j u l : Term) (pf pf2 pf3 : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
@@ -2877,8 +2774,7 @@ private theorem bv_extract_concat3_program_body_canonical
     bvExtractConcat3ProgramBody bvExtractConcat1Whole
     bvExtractConcat1Seed bvExtractConcat4TailElim bvExtractConcat4Tail
     bvConcatTerm
-  rw [prog_bv_extract_concat_3_main_eq
-    x y xs i j u l i x u j x l i x hX hY hXs hI hJ hU hL]
+  simp only [__eo_prog_bv_extract_concat_3]
   simp [__eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
     native_not, native_and, hX, hY, hXs, hI, hJ, hU, hL]
 
@@ -2913,9 +2809,7 @@ theorem bvExtractConcat3Program_normalize
   rw [hP1, hP2, hP3] at hReq
   unfold bvExtractConcat3Program bvExtractConcat3PremI
     bvExtractConcat3PremU bvExtractConcat3PremL at hReq
-  rw [prog_bv_extract_concat_3_main_eq
-    x y xs i j u l iRef xRef1 uRef jRef xRef2 lRef iRef2 xRef3
-    hX hY hXs hI hJ hU hL] at hReq
+  simp only [__eo_prog_bv_extract_concat_3] at hReq
   rcases bv_extract_concat3_guard_refs hReq with
     ⟨hIRef, hXRef1, hURef, hJRef, hXRef2, hLRef, hIRef2, hXRef3⟩
   subst iRef
@@ -2976,64 +2870,6 @@ private theorem bv_extract_concat2_guard_refs
     (bv_extract_support_eq_true hX3).symm,
     (bv_extract_support_eq_true hU2).symm,
     (bv_extract_support_eq_true hX4).symm⟩
-
-/-- The arm of `__eo_prog_bv_extract_concat_2` that applies the rule. -/
-private theorem prog_bv_extract_concat_2_main_eq
-    (x xs y i j u u2 i2 x2 j2 x3 u3 j3 x4 u4 x5 : Term) (hX : x ≠ Term.Stuck)
-    (hXs : xs ≠ Term.Stuck) (hY : y ≠ Term.Stuck) (hI : i ≠ Term.Stuck) (hJ : j ≠ Term.Stuck)
-    (hU : u ≠ Term.Stuck) (hU2 : u2 ≠ Term.Stuck) :
-    __eo_prog_bv_extract_concat_2 x xs y i j u u2
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.lt) i2)
-              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) j2)
-              (Term.Apply (Term.UOp UserOp._at_bvsize) x3)))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) u3)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) j3)
-            (Term.Apply (Term.UOp UserOp._at_bvsize) x4))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) u4)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x5))
-            (Term.Numeral 1)))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and
-                (__eo_and
-                  (__eo_and (__eo_and (__eo_and (__eo_eq i i2) (__eo_eq x x2)) (__eo_eq j j2))
-                    (__eo_eq x x3))
-                  (__eo_eq u u3))
-                (__eo_eq j j3))
-              (__eo_eq x x4))
-            (__eo_eq u2 u4))
-          (__eo_eq x x5))
-        (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_mk_apply (Term.UOp2 UserOp2.extract j i)
-              (__eo_list_concat (Term.UOp UserOp.concat) xs
-                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.concat) x) (Term.Binary 0 0))))))
-          (__eo_mk_apply
-            (__eo_mk_apply (Term.UOp UserOp.concat)
-              (__eo_mk_apply (Term.UOp2 UserOp2.extract u (Term.Numeral 0))
-                (__eo_list_singleton_elim (Term.UOp UserOp.concat)
-                  (__eo_list_concat (Term.UOp UserOp.concat) xs
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y) (Term.Binary 0 0))))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract u2 i) x))
-              (Term.Binary 0 0)))) := by
-  simp only [__eo_prog_bv_extract_concat_2]
 
 /-- `__eo_prog_bv_extract_concat_2` is stuck when no earlier arm matches. -/
 private theorem prog_bv_extract_concat_2_other_eq
@@ -3116,9 +2952,7 @@ private theorem bv_extract_concat2_program_body_canonical
     bvExtractConcat2ProgramBody bvExtractConcat1Whole
     bvExtractConcat1Seed bvExtractConcat4TailElim bvExtractConcat4Tail
     bvConcatTerm
-  rw [prog_bv_extract_concat_2_main_eq
-    x xs y i j u1 u2 i x j x u1 j x u2 x
-    hX hXs hY hI hJ hU1 hU2]
+  simp only [__eo_prog_bv_extract_concat_2]
   simp [__eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
     native_not, native_and, hX, hXs, hY, hI, hJ, hU1, hU2]
 
@@ -3154,9 +2988,7 @@ theorem bvExtractConcat2Program_normalize
   rw [hP1, hP2, hP3, hP4] at hReq
   unfold bvExtractConcat2Program bvExtractConcat2PremI
     bvExtractConcat2PremJ bvExtractConcat2PremU1 bvExtractConcat2PremU2 at hReq
-  rw [prog_bv_extract_concat_2_main_eq
-    x xs y i j u1 u2 iRef xRef1 jRef xRef2 u1Ref jRef2 xRef3
-    u2Ref xRef4 hX hXs hY hI hJ hU1 hU2] at hReq
+  simp only [__eo_prog_bv_extract_concat_2] at hReq
   rcases bv_extract_concat2_guard_refs x xs y i j u1 u2 iRef xRef1
       jRef xRef2 u1Ref jRef2 xRef3 u2Ref xRef4 _ hReq with
     ⟨hIRef, hXRef1, hJRef, hXRef2, hU1Ref, hJRef2, hXRef3,

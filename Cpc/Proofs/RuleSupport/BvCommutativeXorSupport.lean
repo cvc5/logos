@@ -1502,22 +1502,6 @@ theorem prog_bv_xor_duplicate_w_stuck_eq (x : Term) (pf : Proof) (hX : x ≠ Ter
     __eo_prog_bv_xor_duplicate x Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_xor_duplicate]
 
-/-- The arm of `__eo_prog_bv_xor_duplicate` that applies the rule. -/
-theorem prog_bv_xor_duplicate_main_eq
-    (x w w2 x2 : Term) (hX : x ≠ Term.Stuck) (hW : w ≠ Term.Stuck) :
-    __eo_prog_bv_xor_duplicate x w
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) x2))) =
-      __eo_requires (__eo_and (__eo_eq w w2) (__eo_eq x x2)) (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) x)
-              (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvxor) x)
-                (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof x)))))
-          (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) (Term.Numeral 0))) := by
-  simp only [__eo_prog_bv_xor_duplicate]
-
 /-- `__eo_prog_bv_xor_duplicate` is stuck when no earlier arm matches. -/
 theorem prog_bv_xor_duplicate_other_eq
     (x w : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hW : w ≠ Term.Stuck)
@@ -1535,7 +1519,7 @@ private theorem bvXorDuplicateProgram_eq_skeleton_of_ne_stuck
     bvXorDuplicateProgram x w = bvXorDuplicateProgramSkeleton x w := by
   intro hXNe hWNe
   unfold bvXorDuplicateProgram bvXorDuplicateProgramSkeleton
-  rw [prog_bv_xor_duplicate_main_eq x w w x hXNe hWNe]
+  simp only [__eo_prog_bv_xor_duplicate]
   simp [__eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
     native_not, native_and, hXNe, hWNe]
 

@@ -32,27 +32,6 @@ private def mergeThenElseLhs (c1 c2 t1 e1 : Term) : Term :=
 private def mergeThenElseRhs (c1 c2 t1 e1 : Term) : Term :=
   bvIte (mergeThenElseCond c1 c2) e1 t1
 
-/-- The last arm of `__eo_prog_bv_ite_merge_then_else`, when no earlier arm matches. -/
-private theorem prog_bv_ite_merge_then_else_other_eq
-    (c c2 t e : Term) (hC : c ≠ Term.Stuck) (hC2 : c2 ≠ Term.Stuck) (hT : t ≠ Term.Stuck)
-    (hE : e ≠ Term.Stuck) :
-    __eo_prog_bv_ite_merge_then_else c c2 t e =
-      Term.Apply
-        (Term.Apply (Term.UOp UserOp.eq)
-          (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.bvite) c) t)
-            (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.bvite) c2) t) e)))
-        (Term.Apply
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.bvite)
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.bvand) (Term.Apply (Term.UOp UserOp.bvnot) c))
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.bvand) (Term.Apply (Term.UOp UserOp.bvnot) c2))
-                  (Term.Binary 1 1))))
-            e)
-          t) := by
-  simp only [__eo_prog_bv_ite_merge_then_else]
-
 private theorem prog_bv_ite_merge_then_else_eq_of_ne_stuck
     (c1 c2 t1 e1 : Term) :
     c1 ≠ Term.Stuck ->
@@ -64,7 +43,7 @@ private theorem prog_bv_ite_merge_then_else_eq_of_ne_stuck
         (mergeThenElseLhs c1 c2 t1 e1))
         (mergeThenElseRhs c1 c2 t1 e1) := by
   intro hC1 hC2 hT1 hE1
-  rw [prog_bv_ite_merge_then_else_other_eq c1 c2 t1 e1 hC1 hC2 hT1 hE1]
+  simp only [__eo_prog_bv_ite_merge_then_else]
   rfl
 
 private theorem typeof_args_of_prog_bv_ite_merge_then_else_bool

@@ -3825,103 +3825,9 @@ private theorem mk_arith_mult_abs_comparison_rec_l1_arg2_stuck_eq (x : Term) (hX
     __eo_l_1___mk_arith_mult_abs_comparison_rec x Term.Stuck = Term.Stuck := by
   simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec]
 
-/-- The arm of `__eo_l_1___mk_arith_mult_abs_comparison_rec` for `and (and (eq _ _) (and _ _)) B`
-and `gt a b`. -/
-private theorem mk_arith_mult_abs_comparison_rec_l1_and_gt_eq (t u t2 z B a b : Term) :
-    __eo_l_1___mk_arith_mult_abs_comparison_rec
-      (Term.Apply
-        (Term.Apply (Term.UOp UserOp.and)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.abs) t))
-                (Term.Apply (Term.UOp UserOp.abs) u)))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.and)
-                (Term.Apply (Term.UOp UserOp.not)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.eq) t2) z)))
-              (Term.Boolean true))))
-        B)
-      (Term.Apply (Term.Apply (Term.UOp UserOp.gt) a) b) =
-      __eo_ite (__eo_eq t t2)
-        (__eo_requires (__eo_to_q z) (Term.Rational (native_mk_rational 0 1))
-          (__mk_arith_mult_abs_comparison_rec B
-            (__eo_mk_apply
-              (__eo_mk_apply (Term.UOp UserOp.gt)
-                (__eo_list_concat (Term.UOp UserOp.mult) a
-                  (__eo_mk_apply (Term.Apply (Term.UOp UserOp.mult) t)
-                    (__eo_nil (Term.UOp UserOp.mult) (__eo_typeof t)))))
-              (__eo_list_concat (Term.UOp UserOp.mult) b
-                (__eo_mk_apply (Term.Apply (Term.UOp UserOp.mult) u)
-                  (__eo_nil (Term.UOp UserOp.mult) (__eo_typeof u)))))))
-        (__eo_l_2___mk_arith_mult_abs_comparison_rec
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.and)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.abs) t))
-                    (Term.Apply (Term.UOp UserOp.abs) u)))
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.and)
-                    (Term.Apply (Term.UOp UserOp.not)
-                      (Term.Apply (Term.Apply (Term.UOp UserOp.eq) t2) z)))
-                  (Term.Boolean true))))
-            B)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.gt) a) b)) := by
-  simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec]
-
-/-- The last arm of `__eo_l_1___mk_arith_mult_abs_comparison_rec`, when no earlier arm matches. -/
-private theorem mk_arith_mult_abs_comparison_rec_l1_other_eq
-    (x c : Term) (hX : x ≠ Term.Stuck) (hC : c ≠ Term.Stuck)
-    (hXAnd : ∀ (t u t2 z B a b : Term),
-      x = Term.Apply
-        (Term.Apply (Term.UOp UserOp.and)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.abs) t))
-                (Term.Apply (Term.UOp UserOp.abs) u)))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.and)
-                (Term.Apply (Term.UOp UserOp.not)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.eq) t2) z)))
-              (Term.Boolean true))))
-        B →
-      c ≠ Term.Apply (Term.Apply (Term.UOp UserOp.gt) a) b) :
-    __eo_l_1___mk_arith_mult_abs_comparison_rec x c =
-      __eo_l_2___mk_arith_mult_abs_comparison_rec x c := by
-  simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec]
-
 /-- `__mk_arith_mult_abs_comparison_rec` is stuck when `arg2` is stuck. -/
 private theorem mk_arith_mult_abs_comparison_rec_arg2_stuck_eq (x : Term) (hX : x ≠ Term.Stuck) :
     __mk_arith_mult_abs_comparison_rec x Term.Stuck = Term.Stuck := by
-  simp only [__mk_arith_mult_abs_comparison_rec]
-
-/-- The arm of `__mk_arith_mult_abs_comparison_rec` for `and (apply (apply _ _) (abs _)) B` and
-`apply (apply r2 a) b`. -/
-private theorem mk_arith_mult_abs_comparison_rec_and_apply_eq (r t u B r2 a b : Term) :
-    __mk_arith_mult_abs_comparison_rec
-      (Term.Apply
-        (Term.Apply (Term.UOp UserOp.and)
-          (Term.Apply (Term.Apply r (Term.Apply (Term.UOp UserOp.abs) t))
-            (Term.Apply (Term.UOp UserOp.abs) u)))
-        B)
-      (Term.Apply (Term.Apply r2 a) b) =
-      __eo_ite (__eo_eq r r2)
-        (__mk_arith_mult_abs_comparison_rec B
-          (__eo_mk_apply
-            (__eo_mk_apply r
-              (__eo_list_concat (Term.UOp UserOp.mult) a
-                (__eo_mk_apply (Term.Apply (Term.UOp UserOp.mult) t)
-                  (__eo_nil (Term.UOp UserOp.mult) (__eo_typeof t)))))
-            (__eo_list_concat (Term.UOp UserOp.mult) b
-              (__eo_mk_apply (Term.Apply (Term.UOp UserOp.mult) u)
-                (__eo_nil (Term.UOp UserOp.mult) (__eo_typeof u))))))
-        (__eo_l_1___mk_arith_mult_abs_comparison_rec
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply (Term.Apply r (Term.Apply (Term.UOp UserOp.abs) t))
-                (Term.Apply (Term.UOp UserOp.abs) u)))
-            B)
-          (Term.Apply (Term.Apply r2 a) b)) := by
   simp only [__mk_arith_mult_abs_comparison_rec]
 
 /-- The last arm of `__mk_arith_mult_abs_comparison_rec`, when no earlier arm matches. -/
@@ -3967,7 +3873,7 @@ private theorem arith_mult_abs_comparison_rec_has_bool_type
           simpa using hTy)))
     (by
       intro t u tv z B a b ih hFType hAcc hTy
-      rw [mk_arith_mult_abs_comparison_rec_l1_and_gt_eq] at hTy ⊢
+      simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec] at hTy ⊢
       by_cases hSame : t = tv
       · subst tv
         by_cases hZero :
@@ -4051,8 +3957,7 @@ private theorem arith_mult_abs_comparison_rec_has_bool_type
             exact False.elim (false_of_typeof_stuck_bool (by simpa using hTy)))
     (by
       intro dv1 dv2 h1 h2 hnot hFType hAcc hTy
-      rw [mk_arith_mult_abs_comparison_rec_l1_other_eq dv1 dv2 h1 h2 hnot]
-        at hTy ⊢
+      simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec] at hTy ⊢
       exact l2_abs_comparison_has_bool_type M dv1 dv2 hFType hAcc hTy)
     (by
       intro x _hFType _hAcc hTy
@@ -4066,7 +3971,7 @@ private theorem arith_mult_abs_comparison_rec_has_bool_type
           simpa using hTy)))
     (by
       intro r t u B r2 a b ihRec ihL1 hFType hAcc hTy
-      rw [mk_arith_mult_abs_comparison_rec_and_apply_eq] at hTy ⊢
+      simp only [__mk_arith_mult_abs_comparison_rec] at hTy ⊢
       by_cases hSame : r = r2
       · subst r2
         simp [__eo_eq, __eo_ite, native_teq, native_ite] at hTy ⊢
@@ -4283,7 +4188,7 @@ private theorem facts_arith_mult_abs_comparison_rec
           simpa using hTy)))
     (by
       intro t u tv z B a b ih hFTrue hAcc hTy
-      rw [mk_arith_mult_abs_comparison_rec_l1_and_gt_eq] at hTy ⊢
+      simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec] at hTy ⊢
       by_cases hSame : t = tv
       · subst tv
         by_cases hZero :
@@ -4380,8 +4285,7 @@ private theorem facts_arith_mult_abs_comparison_rec
             exact False.elim (false_of_typeof_stuck_bool (by simpa using hTy)))
     (by
       intro dv1 dv2 h1 h2 hnot hFTrue hAcc hTy
-      rw [mk_arith_mult_abs_comparison_rec_l1_other_eq dv1 dv2 h1 h2 hnot]
-        at hTy ⊢
+      simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec] at hTy ⊢
       exact l2_abs_comparison_true M dv1 dv2 hFTrue hAcc hTy)
     (by
       intro x _hFTrue _hAcc hTy
@@ -4395,7 +4299,7 @@ private theorem facts_arith_mult_abs_comparison_rec
           simpa using hTy)))
     (by
       intro r t u B r2 a b ihRec ihL1 hFTrue hAcc hTy
-      rw [mk_arith_mult_abs_comparison_rec_and_apply_eq] at hTy ⊢
+      simp only [__mk_arith_mult_abs_comparison_rec] at hTy ⊢
       by_cases hSame : r = r2
       · subst r2
         simp [__eo_eq, __eo_ite, native_teq, native_ite] at hTy ⊢

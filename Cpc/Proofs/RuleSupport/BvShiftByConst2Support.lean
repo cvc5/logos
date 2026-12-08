@@ -735,42 +735,6 @@ private theorem bv_lshr_by_const_2_guard_refs
     support_eq_of_eo_eq_true amount amountRef2 hAmount2,
     support_eq_of_eo_eq_true x xRef2 hX2⟩
 
-/-- The arm of `__eo_prog_bv_shl_by_const_2` that applies the rule. -/
-private theorem prog_bv_shl_by_const_2_main_eq
-    (x amount sz w amount2 x2 amount3 x3 w2 x4 : Term) (hX : x ≠ Term.Stuck)
-    (hAmount : amount ≠ Term.Stuck) (hSz : sz ≠ Term.Stuck) (hW : w ≠ Term.Stuck) :
-    __eo_prog_bv_shl_by_const_2 x amount sz w
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) amount2)
-              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.lt) amount3)
-              (Term.Apply (Term.UOp UserOp.int_pow2) (Term.Apply (Term.UOp UserOp._at_bvsize) x3))))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) x4))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and (__eo_and (__eo_eq amount amount2) (__eo_eq x x2)) (__eo_eq amount amount3))
-              (__eo_eq x x3))
-            (__eo_eq w w2))
-          (__eo_eq x x4))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) x)
-              (Term.Apply (Term.UOp1 UserOp1.int_to_bv sz) amount)))
-          (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) (Term.Numeral 0))) := by
-  simp only [__eo_prog_bv_shl_by_const_2]
-
 /-- `__eo_prog_bv_shl_by_const_2` is stuck when no earlier arm matches. -/
 private theorem prog_bv_shl_by_const_2_other_eq
     (x amount sz w : Term) (pf pf2 pf3 : Proof) (hX : x ≠ Term.Stuck)
@@ -823,35 +787,6 @@ private theorem bv_shl_by_const_2_premise_shape
         exact hShape
           ⟨amountRef1, xRef1, amountRef2, xRef2, wRef, xRef3,
             rfl, rfl, rfl⟩)
-
-/-- The arm of `__eo_prog_bv_lshr_by_const_2` that applies the rule. -/
-private theorem prog_bv_lshr_by_const_2_main_eq
-    (x amount sz amount2 x2 amount3 x3 : Term) (hX : x ≠ Term.Stuck)
-    (hAmount : amount ≠ Term.Stuck) (hSz : sz ≠ Term.Stuck) :
-    __eo_prog_bv_lshr_by_const_2 x amount sz
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) amount2)
-              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.lt) amount3)
-              (Term.Apply (Term.UOp UserOp.int_pow2) (Term.Apply (Term.UOp UserOp._at_bvsize) x3))))
-          (Term.Boolean true))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and (__eo_and (__eo_eq amount amount2) (__eo_eq x x2)) (__eo_eq amount amount3))
-          (__eo_eq x x3))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.bvlshr) x)
-              (Term.Apply (Term.UOp1 UserOp1.int_to_bv sz) amount)))
-          (Term.Apply (Term.UOp1 UserOp1.int_to_bv sz) (Term.Numeral 0))) := by
-  simp only [__eo_prog_bv_lshr_by_const_2]
 
 /-- `__eo_prog_bv_lshr_by_const_2` is stuck when no earlier arm matches. -/
 private theorem prog_bv_lshr_by_const_2_other_eq
@@ -909,8 +844,7 @@ private theorem bv_shl_by_const_2_program_canonical
   unfold bvShlByConst2Program bvShiftByConst2GePrem
     bvShiftByConst2LtPrem bvShiftByConst2WidthPrem
     bvShiftByConst2Bvsize
-  rw [prog_bv_shl_by_const_2_main_eq x amount sz w
-    amount x amount x w x hX hAmount hSz hW]
+  simp only [__eo_prog_bv_shl_by_const_2]
   simp [bvShlByConst2Term, bvShlByConst2Lhs,
     bvShiftByConst2Zero, bvShiftByConst2Const,
     __eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
@@ -926,8 +860,7 @@ private theorem bv_lshr_by_const_2_program_canonical
   intro hX hAmount hSz
   unfold bvLshrByConst2Program bvShiftByConst2GePrem
     bvShiftByConst2LtPrem bvShiftByConst2Bvsize
-  rw [prog_bv_lshr_by_const_2_main_eq x amount sz
-    amount x amount x hX hAmount hSz]
+  simp only [__eo_prog_bv_lshr_by_const_2]
   simp [bvLshrByConst2Term, bvLshrByConst2Lhs,
     bvShiftByConst2Zero, bvShiftByConst2Const,
     __eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
@@ -960,9 +893,7 @@ private theorem bvShlByConst2Program_normalize
   unfold bvShlByConst2Program bvShiftByConst2GePrem
     bvShiftByConst2LtPrem bvShiftByConst2WidthPrem
     bvShiftByConst2Bvsize at hReq
-  rw [prog_bv_shl_by_const_2_main_eq x amount sz w
-    amountRef1 xRef1 amountRef2 xRef2 wRef xRef3
-    hX hAmount hSz hW] at hReq
+  simp only [__eo_prog_bv_shl_by_const_2] at hReq
   have hRefs := bv_shl_by_const_2_guard_refs
     (x := x) (amount := amount) (w := w)
     (amountRef1 := amountRef1) (xRef1 := xRef1)
@@ -1004,8 +935,7 @@ private theorem bvLshrByConst2Program_normalize
   rw [hP1, hP2] at hReq
   unfold bvLshrByConst2Program bvShiftByConst2GePrem
     bvShiftByConst2LtPrem bvShiftByConst2Bvsize at hReq
-  rw [prog_bv_lshr_by_const_2_main_eq x amount sz
-    amountRef1 xRef1 amountRef2 xRef2 hX hAmount hSz] at hReq
+  simp only [__eo_prog_bv_lshr_by_const_2] at hReq
   have hRefs := bv_lshr_by_const_2_guard_refs
     (x := x) (amount := amount)
     (amountRef1 := amountRef1) (xRef1 := xRef1)
@@ -1868,54 +1798,6 @@ private theorem bv_ashr_by_const_2_guard_refs
     support_eq_of_eo_eq_true rn rnRef hRn,
     support_eq_of_eo_eq_true x xRef4 hX4⟩
 
-/-- The arm of `__eo_prog_bv_ashr_by_const_2` that applies the rule. -/
-private theorem prog_bv_ashr_by_const_2_main_eq
-    (x amount sz nm rn amount2 x2 amount3 x3 nm2 x4 rn2 x5 : Term) (hX : x ≠ Term.Stuck)
-    (hAmount : amount ≠ Term.Stuck) (hSz : sz ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck)
-    (hRn : rn ≠ Term.Stuck) :
-    __eo_prog_bv_ashr_by_const_2 x amount sz nm rn
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) amount2)
-              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.lt) amount3)
-              (Term.Apply (Term.UOp UserOp.int_pow2) (Term.Apply (Term.UOp UserOp._at_bvsize) x3))))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x4))
-            (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) rn2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) x5))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and
-                (__eo_and
-                  (__eo_and (__eo_and (__eo_eq amount amount2) (__eo_eq x x2))
-                    (__eo_eq amount amount3))
-                  (__eo_eq x x3))
-                (__eo_eq nm nm2))
-              (__eo_eq x x4))
-            (__eo_eq rn rn2))
-          (__eo_eq x x5))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.bvashr) x)
-              (Term.Apply (Term.UOp1 UserOp1.int_to_bv sz) amount)))
-          (Term.Apply (Term.UOp1 UserOp1.repeat rn)
-            (Term.Apply (Term.UOp2 UserOp2.extract nm nm) x))) := by
-  simp only [__eo_prog_bv_ashr_by_const_2]
-
 /-- `__eo_prog_bv_ashr_by_const_2` is stuck when no earlier arm matches. -/
 private theorem prog_bv_ashr_by_const_2_other_eq
     (x amount sz nm rn : Term) (pf pf2 pf3 pf4 : Proof) (hX : x ≠ Term.Stuck)
@@ -1993,8 +1875,7 @@ private theorem bv_ashr_by_const_2_program_canonical
   unfold bvAshrByConst2Program bvShiftByConst2GePrem
     bvShiftByConst2LtPrem bvAshrByConst2NmPrem bvAshrByConst2RnPrem
     bvShiftByConst2WidthPrem bvShiftByConst2Bvsize
-  rw [prog_bv_ashr_by_const_2_main_eq x amount sz nm rn
-    amount x amount x nm x rn x hX hAmount hSz hNm hRn]
+  simp only [__eo_prog_bv_ashr_by_const_2]
   simp [bvAshrByConst2Term, bvAshrByConst2Lhs, bvAshrByConst2Rhs,
     bvShiftByConst2Const, bvExtractTerm, __eo_requires, __eo_and,
     __eo_eq, native_ite, native_teq, native_not, native_and,
@@ -2031,9 +1912,7 @@ private theorem bvAshrByConst2Program_normalize
   unfold bvAshrByConst2Program bvShiftByConst2GePrem
     bvShiftByConst2LtPrem bvAshrByConst2NmPrem bvAshrByConst2RnPrem
     bvShiftByConst2WidthPrem bvShiftByConst2Bvsize at hReq
-  rw [prog_bv_ashr_by_const_2_main_eq x amount sz nm rn
-    amountRef1 xRef1 amountRef2 xRef2 nmRef xRef3 rnRef xRef4
-    hX hAmount hSz hNm hRn] at hReq
+  simp only [__eo_prog_bv_ashr_by_const_2] at hReq
   have hRefs := bv_ashr_by_const_2_guard_refs
     (x := x) (amount := amount) (nm := nm) (rn := rn)
     (amountRef1 := amountRef1) (xRef1 := xRef1)

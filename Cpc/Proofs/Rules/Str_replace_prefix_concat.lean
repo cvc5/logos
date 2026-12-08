@@ -100,24 +100,6 @@ private abbrev lhs (t ts rs r : Term) := Term.Apply (Term.Apply (Term.Apply Term
 private abbrev rhs (rs r : Term) := __eo_list_singleton_elim Term.str_concat (mkConcat r rs)
 private abbrev conclusion (t ts rs r : Term) := Term.Apply (Term.Apply Term.eq (lhs t ts rs r)) (rhs rs r)
 
-/-- The last arm of `__eo_prog_str_replace_prefix_concat`, when no earlier arm matches. -/
-private theorem prog_str_replace_prefix_concat_other_eq
-    (t ts rs s : Term) (hT : t ≠ Term.Stuck) (hTs : ts ≠ Term.Stuck) (hRs : rs ≠ Term.Stuck)
-    (hS : s ≠ Term.Stuck) :
-    __eo_prog_str_replace_prefix_concat t ts rs s =
-      __eo_mk_apply
-        (__eo_mk_apply (Term.UOp UserOp.eq)
-          (__eo_mk_apply
-            (__eo_mk_apply
-              (__eo_mk_apply (Term.UOp UserOp.str_replace)
-                (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) t)
-                  (__eo_list_concat (Term.UOp UserOp.str_concat) ts rs)))
-              (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t) ts))
-            s))
-        (__eo_list_singleton_elim (Term.UOp UserOp.str_concat)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) rs)) := by
-  simp only [__eo_prog_str_replace_prefix_concat]
-
 private theorem program_info (t ts rs r : Term)
     (ht : t ≠ Term.Stuck) (hts : ts ≠ Term.Stuck) (hrs : rs ≠ Term.Stuck) (hr : r ≠ Term.Stuck)
     (h : __eo_prog_str_replace_prefix_concat t ts rs r ≠ Term.Stuck) :
@@ -126,7 +108,7 @@ private theorem program_info (t ts rs r : Term)
     __eo_is_list Term.str_concat (mkConcat r rs) = Term.Boolean true ∧
     joined ts rs ≠ Term.Stuck ∧
     __eo_prog_str_replace_prefix_concat t ts rs r = conclusion t ts rs r := by
-  rw [prog_str_replace_prefix_concat_other_eq t ts rs r ht hts hrs hr] at h ⊢
+  simp only [__eo_prog_str_replace_prefix_concat] at h ⊢
   have h1 := eo_mk_apply_fun_ne_stuck_of_ne_stuck _ _ h
   have h2 := eo_mk_apply_arg_ne_stuck_of_ne_stuck _ _ h1
   have h3 := eo_mk_apply_fun_ne_stuck_of_ne_stuck _ _ h2

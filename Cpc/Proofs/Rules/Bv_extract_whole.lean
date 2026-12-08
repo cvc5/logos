@@ -43,25 +43,6 @@ private theorem prog_bv_extract_whole_n_stuck_eq (x : Term) (pf : Proof) (hX : x
     __eo_prog_bv_extract_whole x Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_extract_whole]
 
-/-- The arm of `__eo_prog_bv_extract_whole` that applies the rule. -/
-private theorem prog_bv_extract_whole_main_eq
-    (x n n2 x2 : Term) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck) :
-    __eo_prog_bv_extract_whole x n
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) n2)
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-                (Term.Numeral 1))))
-          (Term.Boolean true))) =
-      __eo_requires (__eo_and (__eo_eq n n2) (__eo_eq x x2)) (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.UOp2 UserOp2.extract n (Term.Numeral 0)) x))
-          x) := by
-  simp only [__eo_prog_bv_extract_whole]
-
 /-- `__eo_prog_bv_extract_whole` is stuck when no earlier arm matches. -/
 private theorem prog_bv_extract_whole_other_eq
     (x n : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck)
@@ -85,7 +66,7 @@ private theorem prog_bv_extract_whole_eq_of_ne_stuck
       bvExtractWholeTerm x n := by
   intro hX hN
   unfold bvExtractWholePrem
-  rw [prog_bv_extract_whole_main_eq x n n x hX hN]
+  simp only [__eo_prog_bv_extract_whole]
   unfold bvExtractWholeTerm bvExtractWholeLhs
   cases n <;> cases x <;>
     simp [__eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
@@ -499,8 +480,7 @@ by
                         have h := hProgLocal
                         rw [hP1] at h
                         unfold bvExtractWholePrem at h
-                        rw [prog_bv_extract_whole_main_eq a1 a2 pn px hA1Ne hA2Ne]
-                          at h
+                        simp only [__eo_prog_bv_extract_whole] at h
                         simpa [bvExtractWholePrem, bvExtractWholeTerm,
                           bvExtractWholeLhs] using h
                       rcases RuleProofs.eqs_of_requires_and_eq_true_not_stuck

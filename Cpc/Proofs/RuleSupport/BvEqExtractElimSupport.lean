@@ -783,44 +783,6 @@ def bvEqExtractElim2Program
   __eo_prog_bv_eq_extract_elim2 x y j wm jp
     (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
 
-/-- The arm of `__eo_prog_bv_eq_extract_elim2` that applies the rule. -/
-private theorem prog_bv_eq_extract_elim2_main_eq
-    (x y j wm jp wm2 x2 jp2 j2 wm3 j3 : Term) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
-    (hJ : j ≠ Term.Stuck) (hWm : wm ≠ Term.Stuck) (hJp : jp ≠ Term.Stuck) :
-    __eo_prog_bv_eq_extract_elim2 x y j wm jp
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) wm2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-            (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) jp2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) j2)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0)))))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.gt) wm3) j3))
-          (Term.Boolean true))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and (__eo_and (__eo_and (__eo_eq wm wm2) (__eo_eq x x2)) (__eo_eq jp jp2))
-              (__eo_eq j j2))
-            (__eo_eq wm wm3))
-          (__eo_eq j j3))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.eq)
-                (Term.Apply (Term.UOp2 UserOp2.extract j (Term.Numeral 0)) x))
-              y))
-          (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract wm jp) x))
-              (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y) (Term.Binary 0 0))))) := by
-  simp only [__eo_prog_bv_eq_extract_elim2]
-
 /-- `__eo_prog_bv_eq_extract_elim2` is stuck when no earlier arm matches. -/
 private theorem prog_bv_eq_extract_elim2_other_eq
     (x y j wm jp : Term) (pf pf2 pf3 : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
@@ -883,8 +845,7 @@ private theorem bv_eq_extract_elim2_program_canonical
   intro hX hY hJ hWm hJp
   unfold bvEqExtractElim2Program bvEqExtractElimWidthMinusOnePrem
     bvEqExtractElimSuccessorPrem bvEqExtractElimHighRoomPrem
-  rw [prog_bv_eq_extract_elim2_main_eq
-    x y j wm jp wm x jp j wm j hX hY hJ hWm hJp]
+  simp only [__eo_prog_bv_eq_extract_elim2]
   simp [bvEqExtractElim2Term, bvEqExtractElim2LeftEq,
     bvEqExtractElim2RightEq, bvEqExtractElim2Rebuild,
     bvEqExtractElim2High, bvEqExtractElim2Slice, bvExtractTerm,
@@ -917,9 +878,7 @@ private theorem bv_eq_extract_elim2_program_normalize
   rw [hP1, hP2, hP3] at hReq
   unfold bvEqExtractElim2Program bvEqExtractElimWidthMinusOnePrem
     bvEqExtractElimSuccessorPrem bvEqExtractElimHighRoomPrem at hReq
-  rw [prog_bv_eq_extract_elim2_main_eq
-    x y j wm jp wmRef1 xRef jpRef jRef1 wmRef2 jRef2
-    hX hY hJ hWm hJp] at hReq
+  simp only [__eo_prog_bv_eq_extract_elim2] at hReq
   have hGuard := bv_extract_support_requires_guard hReq
   rcases bv_extract_support_and_true hGuard with ⟨hFirst5, hJRef2⟩
   rcases bv_extract_support_and_true hFirst5 with ⟨hFirst4, hWmRef2⟩
@@ -1685,43 +1644,6 @@ def bvEqExtractElim3Program
   __eo_prog_bv_eq_extract_elim3 x y i j im
     (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
 
-/-- The arm of `__eo_prog_bv_eq_extract_elim3` that applies the rule. -/
-private theorem prog_bv_eq_extract_elim3_main_eq
-    (x y i j im j2 x2 im2 i2 i3 : Term) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
-    (hI : i ≠ Term.Stuck) (hJ : j ≠ Term.Stuck) (hIm : im ≠ Term.Stuck) :
-    __eo_prog_bv_eq_extract_elim3 x y i j im
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) j2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-            (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) im2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) i2) (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.gt) i3) (Term.Numeral 0)))
-          (Term.Boolean true))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and (__eo_and (__eo_and (__eo_eq j j2) (__eo_eq x x2)) (__eo_eq im im2))
-            (__eo_eq i i2))
-          (__eo_eq i i3))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp2 UserOp2.extract j i) x))
-              y))
-          (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.concat) y)
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.concat)
-                  (Term.Apply (Term.UOp2 UserOp2.extract im (Term.Numeral 0)) x))
-                (Term.Binary 0 0))))) := by
-  simp only [__eo_prog_bv_eq_extract_elim3]
-
 /-- `__eo_prog_bv_eq_extract_elim3` is stuck when no earlier arm matches. -/
 private theorem prog_bv_eq_extract_elim3_other_eq
     (x y i j im : Term) (pf pf2 pf3 : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
@@ -1783,8 +1705,7 @@ private theorem bv_eq_extract_elim3_program_canonical
   intro hX hY hI hJ hIm
   unfold bvEqExtractElim3Program bvEqExtractElimWidthMinusOnePrem
     bvEqExtractElimPredecessorPrem bvEqExtractElimPositivePrem
-  rw [prog_bv_eq_extract_elim3_main_eq
-    x y i j im j x im i i hX hY hI hJ hIm]
+  simp only [__eo_prog_bv_eq_extract_elim3]
   simp [bvEqExtractElim3Term, bvEqExtractElim3LeftEq,
     bvEqExtractElim3RightEq, bvEqExtractElim3Rebuild,
     bvEqExtractElim3Low, bvEqExtractElim3Slice, bvExtractTerm,
@@ -1817,8 +1738,7 @@ private theorem bv_eq_extract_elim3_program_normalize
   rw [hP1, hP2, hP3] at hReq
   unfold bvEqExtractElim3Program bvEqExtractElimWidthMinusOnePrem
     bvEqExtractElimPredecessorPrem bvEqExtractElimPositivePrem at hReq
-  rw [prog_bv_eq_extract_elim3_main_eq
-    x y i j im jRef xRef imRef iRef1 iRef2 hX hY hI hJ hIm] at hReq
+  simp only [__eo_prog_bv_eq_extract_elim3] at hReq
   have hGuard := bv_extract_support_requires_guard hReq
   rcases bv_extract_support_and_true hGuard with ⟨hFirst4, hIRef2⟩
   rcases bv_extract_support_and_true hFirst4 with ⟨hFirst3, hIRef1⟩

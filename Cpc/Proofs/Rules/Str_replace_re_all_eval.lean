@@ -432,44 +432,6 @@ private theorem str_eval_replace_re_all_rec_string_eq
         (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) acc) (Term.String [])) := by
   simp only [__str_eval_replace_re_all_rec]
 
-/-- The arm of `__str_eval_replace_re_all_rec` for `str_concat s s2` and `numeral 0`. -/
-private theorem str_eval_replace_re_all_rec_str_concat_zero_eq
-    (acc r t s s2 : Term) (hAcc : acc ≠ Term.Stuck) (hR : r ≠ Term.Stuck) (hT : t ≠ Term.Stuck) :
-    __str_eval_replace_re_all_rec (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) s2) acc r
-      t
-      (Term.Numeral 0) =
-      __eo_ite
-        (__eo_eq
-          (__eo_ite
-            (__str_eval_str_in_re_rec (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) s2)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) r)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) (Term.UOp UserOp.re_all))
-                  (Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])))))
-            (__str_first_match_rec_smallest
-              (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) s2)
-              r
-              (Term.Numeral 0))
-            (Term.Numeral (-1)))
-          (Term.Numeral (-1)))
-        (__str_eval_replace_re_all_rec s2 (__eo_concat acc s) r t (Term.Numeral 0))
-        (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) acc)
-          (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) t)
-            (__str_eval_replace_re_all_rec s2 (Term.String []) r t
-              (__eo_add
-                (__eo_ite
-                  (__str_eval_str_in_re_rec
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) s2)
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) r)
-                      (Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) (Term.UOp UserOp.re_all))
-                        (Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])))))
-                  (__str_first_match_rec_smallest
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s) s2)
-                    r
-                    (Term.Numeral 0))
-                  (Term.Numeral (-1)))
-                (Term.Numeral (-1)))))) := by
-  simp only [__str_eval_replace_re_all_rec]
-
 /-- The arm of `__str_eval_replace_re_all_rec` for `str_concat s s2`. -/
 private theorem str_eval_replace_re_all_rec_str_concat_eq
     (acc r t skip s s2 : Term) (hAcc : acc ≠ Term.Stuck) (hR : r ≠ Term.Stuck)
@@ -681,10 +643,7 @@ private theorem str_eval_replace_re_all_rec_properties
                       (Term.Numeral 0) =
                     __eo_ite (__eo_eq v1 (Term.Numeral (-1 : native_Int)))
                       noMatch matchBranch := by
-                rw [str_eval_replace_re_all_rec_str_concat_zero_eq
-                  (Term.String acc) r t (Term.String [c])
-                  (substrWord cs 0 cs.length)
-                  (by simp) hRNe hTNe]
+                simp only [word, __str_eval_replace_re_all_rec]
                 rfl
               have hRawNeWord :
                   __str_eval_replace_re_all_rec word (Term.String acc) r t

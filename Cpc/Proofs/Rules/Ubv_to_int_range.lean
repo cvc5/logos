@@ -10,24 +10,6 @@ open Smtm
 set_option linter.unusedVariables false
 set_option maxHeartbeats 10000000
 
-/-- The arm of `__eo_prog_ubv_to_int_range` that applies the rule. -/
-private theorem prog_ubv_to_int_range_main_eq (b : Term) :
-    __eo_prog_ubv_to_int_range (Term.Apply (Term.UOp UserOp.ubv_to_int) b) =
-      __eo_mk_apply
-        (Term.Apply (Term.UOp UserOp.and)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.leq) (Term.Numeral 0))
-            (Term.Apply (Term.UOp UserOp.ubv_to_int) b)))
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.and)
-            (__eo_mk_apply
-              (Term.Apply (Term.UOp UserOp.lt) (Term.Apply (Term.UOp UserOp.ubv_to_int) b))
-              (__eo_ite (__eo_is_z (__bv_bitwidth (__eo_typeof b)))
-                (__eo_ite (__eo_is_neg (__bv_bitwidth (__eo_typeof b))) (Term.Numeral 0)
-                  (__eo_pow (Term.Numeral 2) (__bv_bitwidth (__eo_typeof b))))
-                (__eo_mk_apply (Term.UOp UserOp.int_pow2) (__bv_bitwidth (__eo_typeof b))))))
-          (Term.Boolean true)) := by
-  simp only [__eo_prog_ubv_to_int_range]
-
 /-- `__eo_prog_ubv_to_int_range` is stuck when no earlier arm matches. -/
 private theorem prog_ubv_to_int_range_other_eq
     (x : Term) (hXUbvToInt : ∀ (b : Term), x ≠ Term.Apply (Term.UOp UserOp.ubv_to_int) b) :
@@ -106,7 +88,7 @@ private theorem ubv_to_int_range_prog_eq
     rfl
   have hnot : ¬ ((native_nat_to_int w) < 0) := by
     simp [native_nat_to_int]
-  rw [prog_ubv_to_int_range_main_eq] at hNe ⊢
+  simp only [__eo_prog_ubv_to_int_range] at hNe ⊢
   simp only [hWidth] at hNe ⊢
   by_cases hB : native_nat_to_int w < 4294967296
   · have h0 : (0 : native_Int) ≤ native_nat_to_int w := by

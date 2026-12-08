@@ -588,80 +588,6 @@ def bvMultSltProgram
     __eo_prog_bv_mult_slt_mult_1 x y a n m tn an
       (Proof.pf P1) (Proof.pf P2) (Proof.pf P3) (Proof.pf P4)
 
-/-- The arm of `__eo_prog_bv_mult_slt_mult_1` that applies the rule. -/
-private theorem prog_bv_mult_slt_mult_1_main_eq
-    (x y a n m tn an tn2 x2 an2 a2 n2 tn3 m2 an3 : Term) (hX : x ≠ Term.Stuck)
-    (hY : y ≠ Term.Stuck) (hA : a ≠ Term.Stuck) (hN : n ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
-    (hTn : tn ≠ Term.Stuck) (hAn : an ≠ Term.Stuck) :
-    __eo_prog_bv_mult_slt_mult_1 x y a n m tn an
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) tn2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) an2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) a2)))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) n2) tn3))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) m2) an3))
-          (Term.Boolean true))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and
-                (__eo_and (__eo_and (__eo_and (__eo_eq tn tn2) (__eo_eq x x2)) (__eo_eq an an2))
-                  (__eo_eq a a2))
-                (__eo_eq n n2))
-              (__eo_eq tn tn3))
-            (__eo_eq m m2))
-          (__eo_eq an an3))
-        (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_mk_apply
-              (__eo_mk_apply (Term.UOp UserOp.bvslt)
-                (__eo_mk_apply
-                  (Term.Apply (Term.UOp UserOp.bvmul)
-                    (Term.Apply (Term.UOp1 UserOp1.sign_extend n) y))
-                  (__eo_mk_apply
-                    (Term.Apply (Term.UOp UserOp.bvmul)
-                      (Term.Apply (Term.UOp1 UserOp1.sign_extend m) a))
-                    (__eo_nil (Term.UOp UserOp.bvmul)
-                      (__eo_typeof (Term.Apply (Term.UOp1 UserOp1.sign_extend n) y))))))
-              (__eo_mk_apply
-                (Term.Apply (Term.UOp UserOp.bvmul)
-                  (Term.Apply (Term.UOp1 UserOp1.sign_extend n) x))
-                (__eo_mk_apply
-                  (Term.Apply (Term.UOp UserOp.bvmul)
-                    (Term.Apply (Term.UOp1 UserOp1.sign_extend m) a))
-                  (__eo_nil (Term.UOp UserOp.bvmul)
-                    (__eo_typeof (Term.Apply (Term.UOp1 UserOp1.sign_extend n) x)))))))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply (Term.UOp UserOp.not)
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.eq)
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.bvsub) y) x))
-                  (Term.Apply (Term.UOp1 UserOp1.int_to_bv tn) (Term.Numeral 0)))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.and)
-                (Term.Apply (Term.UOp UserOp.not)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a)
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv an) (Term.Numeral 0)))))
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.and)
-                  (Term.Apply
-                    (Term.Apply (Term.UOp UserOp.eq)
-                      (Term.Apply (Term.Apply (Term.UOp UserOp.bvslt) y) x))
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.bvsgt) a)
-                      (Term.Apply (Term.UOp1 UserOp1.int_to_bv an) (Term.Numeral 0)))))
-                (Term.Boolean true))))) := by
-  simp only [__eo_prog_bv_mult_slt_mult_1]
-
 /-- `__eo_prog_bv_mult_slt_mult_1` is stuck when no earlier arm matches. -/
 private theorem prog_bv_mult_slt_mult_1_other_eq
     (x y a n m tn an : Term) (pf pf2 pf3 pf4 : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
@@ -684,80 +610,6 @@ private theorem prog_bv_mult_slt_mult_1_other_eq
           (Term.Boolean true))) :
     __eo_prog_bv_mult_slt_mult_1 x y a n m tn an pf pf2 pf3 pf4 = Term.Stuck := by
   simp only [__eo_prog_bv_mult_slt_mult_1]
-
-/-- The arm of `__eo_prog_bv_mult_slt_mult_2` that applies the rule. -/
-private theorem prog_bv_mult_slt_mult_2_main_eq
-    (x y a n m tn an tn2 x2 an2 a2 n2 tn3 m2 an3 : Term) (hX : x ≠ Term.Stuck)
-    (hY : y ≠ Term.Stuck) (hA : a ≠ Term.Stuck) (hN : n ≠ Term.Stuck) (hM : m ≠ Term.Stuck)
-    (hTn : tn ≠ Term.Stuck) (hAn : an ≠ Term.Stuck) :
-    __eo_prog_bv_mult_slt_mult_2 x y a n m tn an
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) tn2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) an2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) a2)))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) n2) tn3))
-          (Term.Boolean true)))
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.geq) m2) an3))
-          (Term.Boolean true))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and
-                (__eo_and (__eo_and (__eo_and (__eo_eq tn tn2) (__eo_eq x x2)) (__eo_eq an an2))
-                  (__eo_eq a a2))
-                (__eo_eq n n2))
-              (__eo_eq tn tn3))
-            (__eo_eq m m2))
-          (__eo_eq an an3))
-        (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_mk_apply
-              (__eo_mk_apply (Term.UOp UserOp.bvslt)
-                (__eo_mk_apply
-                  (Term.Apply (Term.UOp UserOp.bvmul)
-                    (Term.Apply (Term.UOp1 UserOp1.zero_extend n) y))
-                  (__eo_mk_apply
-                    (Term.Apply (Term.UOp UserOp.bvmul)
-                      (Term.Apply (Term.UOp1 UserOp1.sign_extend m) a))
-                    (__eo_nil (Term.UOp UserOp.bvmul)
-                      (__eo_typeof (Term.Apply (Term.UOp1 UserOp1.zero_extend n) y))))))
-              (__eo_mk_apply
-                (Term.Apply (Term.UOp UserOp.bvmul)
-                  (Term.Apply (Term.UOp1 UserOp1.zero_extend n) x))
-                (__eo_mk_apply
-                  (Term.Apply (Term.UOp UserOp.bvmul)
-                    (Term.Apply (Term.UOp1 UserOp1.sign_extend m) a))
-                  (__eo_nil (Term.UOp UserOp.bvmul)
-                    (__eo_typeof (Term.Apply (Term.UOp1 UserOp1.zero_extend n) x)))))))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply (Term.UOp UserOp.not)
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.eq)
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.bvsub) y) x))
-                  (Term.Apply (Term.UOp1 UserOp1.int_to_bv tn) (Term.Numeral 0)))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.and)
-                (Term.Apply (Term.UOp UserOp.not)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a)
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv an) (Term.Numeral 0)))))
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.and)
-                  (Term.Apply
-                    (Term.Apply (Term.UOp UserOp.eq)
-                      (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) y) x))
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.bvsgt) a)
-                      (Term.Apply (Term.UOp1 UserOp1.int_to_bv an) (Term.Numeral 0)))))
-                (Term.Boolean true))))) := by
-  simp only [__eo_prog_bv_mult_slt_mult_2]
 
 /-- `__eo_prog_bv_mult_slt_mult_2` is stuck when no earlier arm matches. -/
 private theorem prog_bv_mult_slt_mult_2_other_eq
@@ -794,16 +646,14 @@ private theorem bv_mult_slt_program_canonical
   cases unsigned with
   | false =>
       unfold bvMultSltProgram bvMultSltSizePrem bvMultSltGePrem
-      rw [prog_bv_mult_slt_mult_1_main_eq x y a n m tn an
-        tn x an a n tn m an hX hY hA hN hM hTn hAn]
+      simp only [__eo_prog_bv_mult_slt_mult_1]
       simp [bvMultSltRawTerm, bvMultSltRhs, bvMultSltApp1,
         bvMultSltApp2, bvMultSltExt, __eo_requires, __eo_and,
         __eo_eq, native_ite, native_teq, native_not, native_and,
         hX, hY, hA, hN, hM, hTn, hAn]
   | true =>
       unfold bvMultSltProgram bvMultSltSizePrem bvMultSltGePrem
-      rw [prog_bv_mult_slt_mult_2_main_eq x y a n m tn an
-        tn x an a n tn m an hX hY hA hN hM hTn hAn]
+      simp only [__eo_prog_bv_mult_slt_mult_2]
       simp [bvMultSltRawTerm, bvMultSltRhs, bvMultSltApp1,
         bvMultSltApp2, bvMultSltExt, __eo_requires, __eo_and,
         __eo_eq, native_ite, native_teq, native_not, native_and,
@@ -933,9 +783,7 @@ private theorem bvMultSltProgram_normalize
   cases unsigned with
   | false =>
       unfold bvMultSltProgram bvMultSltSizePrem bvMultSltGePrem at hReq
-      rw [prog_bv_mult_slt_mult_1_main_eq x y a n m tn an
-        tnRef1 xRef anRef1 aRef nRef tnRef2 mRef anRef2
-        hX hY hA hN hM hTn hAn] at hReq
+      simp only [__eo_prog_bv_mult_slt_mult_1] at hReq
       have hRefs := bv_mult_slt_guard_refs
         (x := x) (a := a) (n := n) (m := m) (tn := tn) (an := an)
         (tnRef1 := tnRef1) (xRef := xRef) (anRef1 := anRef1)
@@ -958,9 +806,7 @@ private theorem bvMultSltProgram_normalize
           hX hY hA hN hM hTn hAn
   | true =>
       unfold bvMultSltProgram bvMultSltSizePrem bvMultSltGePrem at hReq
-      rw [prog_bv_mult_slt_mult_2_main_eq x y a n m tn an
-        tnRef1 xRef anRef1 aRef nRef tnRef2 mRef anRef2
-        hX hY hA hN hM hTn hAn] at hReq
+      simp only [__eo_prog_bv_mult_slt_mult_2] at hReq
       have hRefs := bv_mult_slt_guard_refs
         (x := x) (a := a) (n := n) (m := m) (tn := tn) (an := an)
         (tnRef1 := tnRef1) (xRef := xRef) (anRef1 := anRef1)

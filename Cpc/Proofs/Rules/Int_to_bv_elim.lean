@@ -528,23 +528,6 @@ private theorem intToBvExpanded_eval
           rw [hPayload]
           simp [native_mod_total]
 
-/-- The arm of `__eo_prog_int_to_bv_elim` that applies the rule. -/
-private theorem prog_int_to_bv_elim_main_eq (w n b : Term) :
-    __eo_prog_int_to_bv_elim
-      (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) n))
-        b) =
-      __eo_requires
-        (__eo_list_singleton_elim (Term.UOp UserOp.concat)
-          (__abconv_int_to_bv_elim n
-            (__eo_list_repeat (Term.UOp UserOp._at__at_TypedList_cons) (Term.Numeral 0) w)
-            (__eo_ite (__eo_is_z w)
-              (__eo_ite (__eo_is_neg w) (Term.Numeral 0) (__eo_pow (Term.Numeral 2) w))
-              (Term.Apply (Term.UOp UserOp.int_pow2) w))))
-        b
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) n))
-          b) := by
-  simp only [__eo_prog_int_to_bv_elim]
-
 /-- `__eo_prog_int_to_bv_elim` is stuck when no earlier arm matches. -/
 private theorem prog_int_to_bv_elim_other_eq
     (x : Term)
@@ -771,7 +754,7 @@ by
                       (Term.Apply
                         (Term.Apply (Term.UOp UserOp.eq) intToBv) rhs) =
                     orig := by
-                rw [prog_int_to_bv_elim_main_eq]
+                simp only [__eo_prog_int_to_bv_elim]
                 change __eo_requires expanded rhs orig = orig
                 simp [__eo_requires, hExpandedEq, hRhsNe, native_ite,
                   native_teq, native_not, SmtEval.native_not]

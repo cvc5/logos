@@ -675,24 +675,6 @@ private theorem ubv_to_int_expansion_eval_rel
   rw [hEvalExpanded, hEvalOrig]
   exact RuleProofs.smt_value_rel_refl _
 
-/-- The arm of `__eo_prog_ubv_to_int_elim` that applies the rule. -/
-private theorem prog_ubv_to_int_elim_main_eq (b m : Term) :
-    __eo_prog_ubv_to_int_elim
-      (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.ubv_to_int) b)) m) =
-      __eo_requires
-        (__eo_list_singleton_elim (Term.UOp UserOp.plus)
-          (__abconv_ubv_to_int_elim b
-            (__eo_requires (__eo_is_neg (__bv_bitwidth (__eo_typeof b))) (Term.Boolean false)
-              (__iota_rec
-                (__eo_list_repeat (Term.UOp UserOp._at__at_TypedList_cons) (Term.Numeral 0)
-                  (__bv_bitwidth (__eo_typeof b)))
-                (Term.Numeral 0)))
-            (Term.Numeral 1)))
-        m
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.ubv_to_int) b))
-          m) := by
-  simp only [__eo_prog_ubv_to_int_elim]
-
 /-- `__eo_prog_ubv_to_int_elim` is stuck when no earlier arm matches. -/
 private theorem prog_ubv_to_int_elim_other_eq
     (x : Term)
@@ -791,7 +773,7 @@ by
                   __eo_prog_ubv_to_int_elim
                       (Term.Apply (Term.Apply (Term.UOp UserOp.eq) lhs) m) =
                     orig := by
-                rw [prog_ubv_to_int_elim_main_eq]
+                simp only [__eo_prog_ubv_to_int_elim]
                 change __eo_requires expanded m orig = orig
                 simp [__eo_requires, hExpandedEq, hMNe, native_ite,
                   native_teq, native_not, SmtEval.native_not]

@@ -813,22 +813,6 @@ theorem prog_bv_rotate_left_eliminate_2_amount_stuck_eq
     __eo_prog_bv_rotate_left_eliminate_2 x Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_rotate_left_eliminate_2]
 
-/-- The arm of `__eo_prog_bv_rotate_left_eliminate_2` that applies the rule. -/
-theorem prog_bv_rotate_left_eliminate_2_main_eq
-    (x amount amount2 x2 : Term) (hX : x ≠ Term.Stuck) (hAmount : amount ≠ Term.Stuck) :
-    __eo_prog_bv_rotate_left_eliminate_2 x amount
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.mod) amount2)
-              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-          (Term.Numeral 0))) =
-      __eo_requires (__eo_and (__eo_eq amount amount2) (__eo_eq x x2)) (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.rotate_left amount) x))
-          x) := by
-  simp only [__eo_prog_bv_rotate_left_eliminate_2]
-
 /-- `__eo_prog_bv_rotate_left_eliminate_2` is stuck when no earlier arm matches. -/
 theorem prog_bv_rotate_left_eliminate_2_other_eq
     (x amount : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hAmount : amount ≠ Term.Stuck)
@@ -850,7 +834,7 @@ theorem bv_rotate_left_elim_program_eq_term_of_ne_stuck (x amount : Term) :
       bvRotateElimTerm .left x amount := by
   intro hX hAmount
   unfold bvRotateElimPrem
-  rw [prog_bv_rotate_left_eliminate_2_main_eq x amount amount x hX hAmount]
+  simp only [__eo_prog_bv_rotate_left_eliminate_2]
   simp [bvRotateElimPrem, bvRotateElimTerm, bvRotateElimLhs,
     __eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
     native_not, native_and, hX, hAmount]
@@ -868,22 +852,6 @@ theorem prog_bv_rotate_right_eliminate_2_x_stuck_eq (amount : Term) (pf : Proof)
 theorem prog_bv_rotate_right_eliminate_2_amount_stuck_eq
     (x : Term) (pf : Proof) (hX : x ≠ Term.Stuck) :
     __eo_prog_bv_rotate_right_eliminate_2 x Term.Stuck pf = Term.Stuck := by
-  simp only [__eo_prog_bv_rotate_right_eliminate_2]
-
-/-- The arm of `__eo_prog_bv_rotate_right_eliminate_2` that applies the rule. -/
-theorem prog_bv_rotate_right_eliminate_2_main_eq
-    (x amount amount2 x2 : Term) (hX : x ≠ Term.Stuck) (hAmount : amount ≠ Term.Stuck) :
-    __eo_prog_bv_rotate_right_eliminate_2 x amount
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.mod) amount2)
-              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-          (Term.Numeral 0))) =
-      __eo_requires (__eo_and (__eo_eq amount amount2) (__eo_eq x x2)) (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.rotate_right amount) x))
-          x) := by
   simp only [__eo_prog_bv_rotate_right_eliminate_2]
 
 /-- `__eo_prog_bv_rotate_right_eliminate_2` is stuck when no earlier arm matches. -/
@@ -907,7 +875,7 @@ theorem bv_rotate_right_elim_program_eq_term_of_ne_stuck (x amount : Term) :
       bvRotateElimTerm .right x amount := by
   intro hX hAmount
   unfold bvRotateElimPrem
-  rw [prog_bv_rotate_right_eliminate_2_main_eq x amount amount x hX hAmount]
+  simp only [__eo_prog_bv_rotate_right_eliminate_2]
   simp [bvRotateElimPrem, bvRotateElimTerm, bvRotateElimLhs,
     __eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
     native_not, native_and, hX, hAmount]

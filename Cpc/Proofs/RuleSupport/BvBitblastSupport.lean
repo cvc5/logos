@@ -1063,30 +1063,6 @@ private theorem eval_ite_bit {M : SmtModel}
   rw [hc, hx, hy]
   cases cb <;> cases xb <;> cases yb <;> rfl
 
-/-- The arm of `__bv_mk_bitblast_step_ite` for `from_bools bc (binary 0 0)`, `from_bools b a` and
-`from_bools b2 a2`. -/
-private theorem bv_mk_bitblast_step_ite_from_bools_eq (bc b a b2 a2 : Term) :
-    __bv_mk_bitblast_step_ite
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) bc) (Term.Binary 0 0))
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b) a)
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b2) a2) =
-      __eo_mk_apply
-        (Term.Apply (Term.UOp UserOp._at_from_bools)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.or) (Term.Apply (Term.UOp UserOp.not) bc))
-                (Term.Apply (Term.Apply (Term.UOp UserOp.or) b) (Term.Boolean false))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.and)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.or) bc)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.or) b2) (Term.Boolean false))))
-              (Term.Boolean true))))
-        (__bv_mk_bitblast_step_ite
-          (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) bc) (Term.Binary 0 0))
-          a
-          a2) := by
-  simp only [__bv_mk_bitblast_step_ite]
-
 private theorem bitblast_step_ite_eval {M : SmtModel}
     {cbit a b : Term} {cb : Bool} {xs ys : List Bool}
     (hc : __smtx_model_eval M (__eo_to_smt cbit) =
@@ -1110,7 +1086,7 @@ private theorem bitblast_step_ite_eval {M : SmtModel}
       | nil => simp at hlen
       | cons y ytail yb ys hy hyt =>
           have htail : xs.length = ys.length := by simpa using hlen
-          rw [bv_mk_bitblast_step_ite_from_bools_eq]
+          simp only [__bv_mk_bitblast_step_ite]
           rw [mk_apply_eq (by intro h; cases h)
             (BitListEval.ne_stuck (ih hyt htail))]
           exact BitListEval.cons _ _ _ _
@@ -1549,34 +1525,6 @@ theorem BitPairEval.second {M : SmtModel} {t : Term}
   rcases h with ⟨ct, bt, carry, bits, hc, hb⟩
   exact hb
 
-/-- The arm of `__bv_ripple_carry_adder_2` for `from_bools b a` and `from_bools b2 a2`. -/
-private theorem bv_ripple_carry_adder_2_from_bools_eq
-    (carry res b a b2 a2 : Term) (hCarry : carry ≠ Term.Stuck) (hRes : res ≠ Term.Stuck) :
-    __bv_ripple_carry_adder_2 (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b) a)
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b2) a2)
-      carry
-      res =
-      __bv_ripple_carry_adder_2 a a2
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.or)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.and) b)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.and) b2) (Term.Boolean true))))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.or)
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.and)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.xor) b) b2))
-                (Term.Apply (Term.Apply (Term.UOp UserOp.and) carry) (Term.Boolean true))))
-            (Term.Boolean false)))
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp._at_from_bools)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.xor)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.xor) b) b2))
-              carry))
-          res) := by
-  simp only [__bv_ripple_carry_adder_2]
-
 /-- The arm of `__bv_ripple_carry_adder_2` for `binary 0 0` and `binary 0 0`. -/
 private theorem bv_ripple_carry_adder_2_binary_eq
     (carry res : Term) (hCarry : carry ≠ Term.Stuck) (hRes : res ≠ Term.Stuck) :
@@ -1626,8 +1574,9 @@ private theorem ripple_carry_eval_acc {M : SmtModel}
                 (fullSum xb yb cb :: rs) :=
             BitListEval.cons (sumTerm x y carry) res
               (fullSum xb yb cb) rs hsum hr
-          rw [bv_ripple_carry_adder_2_from_bools_eq carry res x xtail y ytail
-            (term_ne_stuck_of_eval_boolean hc) hr.ne_stuck]
+          have hcNe := term_ne_stuck_of_eval_boolean hc
+          have hrNe := hr.ne_stuck
+          simp only [__bv_ripple_carry_adder_2]
           have hrec :=
             ih hytail hcarry hnewRes htail
           have hsimpa := hrec
@@ -1664,43 +1613,6 @@ private theorem bv_shift_add_multiplier_rec_step_zero_binary_eq
     (hCarry : carry ≠ Term.Stuck) :
     __bv_shift_add_multiplier_rec_step b a2 (Term.Numeral 0) (Term.Binary 0 0) carry =
       Term.Binary 0 0 := by
-  simp only [__bv_shift_add_multiplier_rec_step]
-
-/-- The arm of `__bv_shift_add_multiplier_rec_step` for `from_bools b2 a2`, `numeral 0` and
-`from_bools br ar`. -/
-private theorem bv_shift_add_multiplier_rec_step_from_bools_zero_from_bools_eq
-    (b carry b2 a2 br ar : Term) (hB : b ≠ Term.Stuck) (hCarry : carry ≠ Term.Stuck) :
-    __bv_shift_add_multiplier_rec_step b
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b2) a2)
-      (Term.Numeral 0)
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) br) ar)
-      carry =
-      __eo_mk_apply
-        (Term.Apply (Term.UOp UserOp._at_from_bools)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.xor)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.xor) br)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.and) b)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.and) b2) (Term.Boolean true)))))
-            carry))
-        (__bv_shift_add_multiplier_rec_step b a2 (Term.Numeral 0) ar
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.or)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.and) br)
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.and)
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.and) b)
-                      (Term.Apply (Term.Apply (Term.UOp UserOp.and) b2) (Term.Boolean true))))
-                  (Term.Boolean true))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.or)
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.and)
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.xor) br)
-                      (Term.Apply (Term.Apply (Term.UOp UserOp.and) b)
-                        (Term.Apply (Term.Apply (Term.UOp UserOp.and) b2) (Term.Boolean true)))))
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.and) carry) (Term.Boolean true))))
-              (Term.Boolean false)))) := by
   simp only [__bv_shift_add_multiplier_rec_step]
 
 /-- The arm of `__bv_shift_add_multiplier_rec_step` for `from_bools br ar`. -/
@@ -1766,9 +1678,9 @@ private theorem shift_add_step_eval {M : SmtModel}
               have hz : (↑(0 : Nat) : Int) = 0 := rfl
               rw [hz] at hrec ⊢
               rw [shiftAddStepBits]
-              rw [bv_shift_add_multiplier_rec_step_from_bools_zero_from_bools_eq b1 carry
-                y yt r rt (term_ne_stuck_of_eval_boolean hb)
-                (term_ne_stuck_of_eval_boolean hc)]
+              have hbNe := term_ne_stuck_of_eval_boolean hb
+              have hcNe := term_ne_stuck_of_eval_boolean hc
+              simp only [__bv_shift_add_multiplier_rec_step]
               dsimp [p, sumTerm, carryTerm] at hsum hrec ⊢
               rw [mk_apply_eq
                 (by intro h; cases h)
@@ -2342,24 +2254,6 @@ private theorem bv_bitblast_ult_rec_binary_eq (res : Term) (hRes : res ≠ Term.
     __bv_bitblast_ult_rec (Term.Binary 0 0) (Term.Binary 0 0) res = res := by
   simp only [__bv_bitblast_ult_rec]
 
-/-- The arm of `__bv_bitblast_ult_rec` for `from_bools b a` and `from_bools b2 a2`. -/
-private theorem bv_bitblast_ult_rec_from_bools_eq (res b a b2 a2 : Term) (hRes : res ≠ Term.Stuck) :
-    __bv_bitblast_ult_rec (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b) a)
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b2) a2)
-      res =
-      __bv_bitblast_ult_rec a a2
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.or)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) b) b2))
-              (Term.Apply (Term.Apply (Term.UOp UserOp.and) res) (Term.Boolean true))))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.or)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.UOp UserOp.not) b))
-                (Term.Apply (Term.Apply (Term.UOp UserOp.and) b2) (Term.Boolean true))))
-            (Term.Boolean false))) := by
-  simp only [__bv_bitblast_ult_rec]
-
 private theorem bitblast_ult_rec_eval {M : SmtModel}
     {a b previous : Term} {xs ys : List Bool} {pb : Bool}
     (ha : BitListEval M a xs) (hb : BitListEval M b ys)
@@ -2384,8 +2278,8 @@ private theorem bitblast_ult_rec_eval {M : SmtModel}
       | cons y ytail yb ys hy hytail =>
           have htail : xs.length = ys.length := by simpa using hlen
           have hstep := eval_ultStepTerm hx hy hp
-          rw [bv_bitblast_ult_rec_from_bools_eq previous x xtail y ytail
-            (term_ne_stuck_of_eval_boolean hp)]
+          have hpNe := term_ne_stuck_of_eval_boolean hp
+          simp only [__bv_bitblast_ult_rec]
           have hsimpa := ih hytail hstep htail
           try simp [ultBits] at hsimpa ⊢
           exact hsimpa
@@ -2447,25 +2341,6 @@ private theorem eval_ult_initial {M : SmtModel}
     rw [hx, hy]
     cases xb <;> cases yb <;> rfl
 
-/-- The arm of `__bv_bitblast_ult` for `from_bools b a` and `from_bools b2 a2`. -/
-private theorem bv_bitblast_ult_from_bools_eq
-    (orEqual b a b2 a2 : Term) (hOrEqual : orEqual ≠ Term.Stuck) :
-    __bv_bitblast_ult (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b) a)
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b2) a2)
-      orEqual =
-      __bv_bitblast_ult_rec a a2
-        (__eo_ite orEqual
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.or)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.UOp UserOp.not) b))
-                (Term.Apply (Term.Apply (Term.UOp UserOp.and) b2) (Term.Boolean true))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.or) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) b) b2))
-              (Term.Boolean false)))
-          (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.UOp UserOp.not) b))
-            (Term.Apply (Term.Apply (Term.UOp UserOp.and) b2) (Term.Boolean true)))) := by
-  simp only [__bv_bitblast_ult]
-
 theorem bitblast_ult_eval {M : SmtModel}
     {a b x y xtail ytail : Term} {xb yb orEqual : Bool}
     {xs ys : List Bool}
@@ -2494,8 +2369,7 @@ theorem bitblast_ult_eval {M : SmtModel}
   | cons _ _ _ _ hx hxt =>
       cases hb with
       | cons _ _ _ _ hy hyt =>
-          rw [bv_bitblast_ult_from_bools_eq _ x xtail y ytail
-            (by intro h; cases h)]
+          simp only [__bv_bitblast_ult]
           have hinit := eval_ult_initial
             (orEqual := orEqual) hx hy
           simpa [ultBits] using
@@ -2898,53 +2772,6 @@ private theorem eval_single_signed_formula {M : SmtModel}
   rw [hx, hy]
   cases sx <;> cases sy <;> rfl
 
-/-- The arm of `__bv_bitblast_slt_impl` for `from_bools b (binary 0 0)` and
-`from_bools b2 (binary 0 0)`. -/
-private theorem bv_bitblast_slt_impl_single_eq
-    (orEqual b b2 : Term) (hOrEqual : orEqual ≠ Term.Stuck) :
-    __bv_bitblast_slt_impl
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b) (Term.Binary 0 0))
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b2) (Term.Binary 0 0))
-      orEqual =
-      __eo_ite orEqual
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.or) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) b) b2))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.or)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.and) b)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.UOp UserOp.not) b2))
-                  (Term.Boolean true))))
-            (Term.Boolean false)))
-        (Term.Apply (Term.Apply (Term.UOp UserOp.and) b)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.UOp UserOp.not) b2))
-            (Term.Boolean true))) := by
-  simp only [__bv_bitblast_slt_impl]
-
-/-- The arm of `__bv_bitblast_slt_impl` for `from_bools b a` and `from_bools b2 a2`. -/
-private theorem bv_bitblast_slt_impl_from_bools_eq
-    (orEqual b a b2 a2 : Term) (hABinary : a = Term.Binary 0 0 → a2 ≠ Term.Binary 0 0)
-    (hOrEqual : orEqual ≠ Term.Stuck) :
-    __bv_bitblast_slt_impl (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b) a)
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b2) a2)
-      orEqual =
-      __eo_mk_apply
-        (__eo_mk_apply (Term.UOp UserOp.or)
-          (__eo_mk_apply
-            (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) b) b2))
-            (__eo_mk_apply
-              (__eo_mk_apply (Term.UOp UserOp.and)
-                (__bv_bitblast_ult (__eo_list_rev (Term.UOp UserOp._at_from_bools) a)
-                  (__eo_list_rev (Term.UOp UserOp._at_from_bools) a2)
-                  orEqual))
-              (Term.Boolean true))))
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.or)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.and) b)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.and) (Term.Apply (Term.UOp UserOp.not) b2))
-                (Term.Boolean true))))
-          (Term.Boolean false)) := by
-  simp only [__bv_bitblast_slt_impl]
-
 theorem bitblast_slt_impl_eval {M : SmtModel}
     {x xt y yt : Term} {sx sy orEqual : Bool}
     {xs ys : List Bool}
@@ -2976,8 +2803,7 @@ theorem bitblast_slt_impl_eval {M : SmtModel}
       | nil =>
         cases hyt with
         | nil =>
-          rw [bv_bitblast_slt_impl_single_eq
-            (Term.Boolean orEqual) x y (by intro h; cases h)]
+          simp only [__bv_bitblast_slt_impl]
           cases orEqual <;>
             simp only [__eo_ite, native_ite, native_teq,
              ]
@@ -3043,17 +2869,7 @@ theorem bitblast_slt_impl_eval {M : SmtModel}
           rw [← hyrTerm] at hult
           rw [← hxrList, ← hyrList] at hult
           have hultNe := term_ne_stuck_of_eval_boolean hult
-          rw [bv_bitblast_slt_impl_from_bools_eq
-            (Term.Boolean orEqual) x
-              (Term.Apply
-                (Term.Apply
-                  (Term.UOp UserOp._at_from_bools) x2) xt2)
-              y
-              (Term.Apply
-                (Term.Apply
-                  (Term.UOp UserOp._at_from_bools) y2) yt2)
-            (by intro h; cases h)
-            (by intro h; cases h)]
+          simp only [__bv_bitblast_slt_impl]
           simp only [__eo_mk_apply]
           exact eval_signed_formula hx hy hult
 
@@ -7854,24 +7670,6 @@ private theorem bv_mk_bitblast_step_shr_rec_step_binary_eq
     __bv_mk_bitblast_step_shr_rec_step (Term.Binary 0 0) a1c i b2 sbit = Term.Binary 0 0 := by
   simp only [__bv_mk_bitblast_step_shr_rec_step]
 
-/-- The arm of `__bv_mk_bitblast_step_shr_rec_step` for `from_bools b a`, `from_bools b1c a1c` and
-`numeral 0`. -/
-private theorem bv_mk_bitblast_step_shr_rec_step_from_bools_zero_eq
-    (b2 sbit b a b1c a1c : Term) (hB2 : b2 ≠ Term.Stuck) (hSbit : sbit ≠ Term.Stuck) :
-    __bv_mk_bitblast_step_shr_rec_step
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b) a)
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) b1c) a1c)
-      (Term.Numeral 0)
-      b2
-      sbit =
-      __eo_mk_apply
-        (Term.Apply (Term.UOp UserOp._at_from_bools)
-          (Term.Apply
-            (Term.Apply (Term.Apply (Term.UOp UserOp.ite) (Term.Apply (Term.UOp UserOp.not) b2)) b)
-            b1c))
-        (__bv_mk_bitblast_step_shr_rec_step a a1c (Term.Numeral 0) b2 sbit) := by
-  simp only [__bv_mk_bitblast_step_shr_rec_step]
-
 /-- The arm of `__bv_mk_bitblast_step_shr_rec_step` for `from_bools b a`, `binary 0 0` and
 `numeral 0`. -/
 private theorem bv_mk_bitblast_step_shr_rec_step_from_bools_binary_zero_eq
@@ -7961,10 +7759,9 @@ private theorem shr_rec_step_zero_eval {M : SmtModel}
                   (Term.Numeral 0) bit sign)
                 (shrMergeBits xs ys b sb) := by
             simpa using htail
-          rw [bv_mk_bitblast_step_shr_rec_step_from_bools_zero_eq bit sign
-            x xtail y ytail
-            (term_ne_stuck_of_eval_boolean hb)
-            (term_ne_stuck_of_eval_boolean hsign)]
+          have hbNe := term_ne_stuck_of_eval_boolean hb
+          have hsignNe := term_ne_stuck_of_eval_boolean hsign
+          simp only [__bv_mk_bitblast_step_shr_rec_step]
           rw [mk_apply_eq (by intro h; cases h) htail0.ne_stuck]
           cases b <;>
             simpa [shrMergeBits] using
@@ -9798,309 +9595,6 @@ private theorem bv_div_mod_impl_other_eq
         (__eo_l_1___bv_div_mod_impl a a2 zero xs) := by
   simp only [__bv_div_mod_impl]
 
-/-- The arm of `__eo_l_1___bv_div_mod_impl` for `typed_list_cons i xs`. -/
-private theorem bv_div_mod_impl_l1_typed_list_cons_eq
-    (a a2 zero i xs : Term) (hA : a ≠ Term.Stuck) (hA2 : a2 ≠ Term.Stuck)
-    (hZero : zero ≠ Term.Stuck) :
-    __eo_l_1___bv_div_mod_impl a a2 zero
-      (Term.Apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) i) xs) =
-      __eo_mk_apply
-        (__eo_mk_apply (Term.UOp UserOp._at__at_pair)
-          (__bv_bitblast_apply_ite
-            (__eo_mk_apply (Term.UOp UserOp.not)
-              (__pair_first
-                (__bv_ripple_carry_adder_2 a (__bv_bitblast_apply_unary (Term.UOp UserOp.not) a2)
-                  (Term.Boolean true)
-                  (Term.Binary 0 0))))
-            zero
-            (__eo_mk_apply
-              (__eo_mk_apply (Term.UOp UserOp._at_from_bools)
-                (__eo_mk_apply
-                  (__eo_mk_apply
-                    (__eo_mk_apply (Term.UOp UserOp.ite)
-                      (__eo_mk_apply (Term.UOp UserOp.not)
-                        (__pair_first
-                          (__bv_ripple_carry_adder_2
-                            (__pair_second
-                              (__bv_ripple_carry_adder_2
-                                (__bv_bitblast_concat
-                                  (Term.Apply
-                                    (Term.Apply (Term.UOp UserOp._at_from_bools)
-                                      (Term.Boolean false))
-                                    (Term.Binary 0 0))
-                                  (__bv_bitblast_subsequence (Term.Numeral 0)
-                                    (__eo_add
-                                      (__eo_add
-                                        (__eo_list_len (Term.UOp UserOp._at_from_bools)
-                                          (__pair_second
-                                            (__bv_div_mod_impl
-                                              (__bv_bitblast_concat
-                                                (__bv_bitblast_subsequence (Term.Numeral 1)
-                                                  (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                                                  a)
-                                                (Term.Apply
-                                                  (Term.Apply (Term.UOp UserOp._at_from_bools)
-                                                    (Term.Boolean false))
-                                                  (Term.Binary 0 0)))
-                                              a2
-                                              zero
-                                              xs)))
-                                        (Term.Numeral (-1)))
-                                      (Term.Numeral (-1)))
-                                    (__pair_second
-                                      (__bv_div_mod_impl
-                                        (__bv_bitblast_concat
-                                          (__bv_bitblast_subsequence (Term.Numeral 1)
-                                            (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                                            a)
-                                          (Term.Apply
-                                            (Term.Apply (Term.UOp UserOp._at_from_bools)
-                                              (Term.Boolean false))
-                                            (Term.Binary 0 0)))
-                                        a2
-                                        zero
-                                        xs))))
-                                zero
-                                (__eo_mk_apply
-                                  (__eo_mk_apply
-                                    (__eo_mk_apply (Term.UOp UserOp.ite)
-                                      (__eo_mk_apply
-                                        (__eo_mk_apply (Term.UOp UserOp.eq) (__bv_bitblast_head a))
-                                        (Term.Boolean true)))
-                                    (Term.Boolean true))
-                                  (Term.Boolean false))
-                                (Term.Binary 0 0)))
-                            (__bv_bitblast_apply_unary (Term.UOp UserOp.not) a2)
-                            (Term.Boolean true)
-                            (Term.Binary 0 0)))))
-                    (__bv_bitblast_head
-                      (__bv_bitblast_concat
-                        (Term.Apply
-                          (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                          (Term.Binary 0 0))
-                        (__bv_bitblast_subsequence (Term.Numeral 0)
-                          (__eo_add
-                            (__eo_add
-                              (__eo_list_len (Term.UOp UserOp._at_from_bools)
-                                (__pair_first
-                                  (__bv_div_mod_impl
-                                    (__bv_bitblast_concat
-                                      (__bv_bitblast_subsequence (Term.Numeral 1)
-                                        (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                                        a)
-                                      (Term.Apply
-                                        (Term.Apply (Term.UOp UserOp._at_from_bools)
-                                          (Term.Boolean false))
-                                        (Term.Binary 0 0)))
-                                    a2
-                                    zero
-                                    xs)))
-                              (Term.Numeral (-1)))
-                            (Term.Numeral (-1)))
-                          (__pair_first
-                            (__bv_div_mod_impl
-                              (__bv_bitblast_concat
-                                (__bv_bitblast_subsequence (Term.Numeral 1)
-                                  (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                                  a)
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                                  (Term.Binary 0 0)))
-                              a2
-                              zero
-                              xs))))))
-                  (Term.Boolean true)))
-              (__bv_bitblast_tail
-                (__bv_bitblast_concat
-                  (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                    (Term.Binary 0 0))
-                  (__bv_bitblast_subsequence (Term.Numeral 0)
-                    (__eo_add
-                      (__eo_add
-                        (__eo_list_len (Term.UOp UserOp._at_from_bools)
-                          (__pair_first
-                            (__bv_div_mod_impl
-                              (__bv_bitblast_concat
-                                (__bv_bitblast_subsequence (Term.Numeral 1)
-                                  (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                                  a)
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                                  (Term.Binary 0 0)))
-                              a2
-                              zero
-                              xs)))
-                        (Term.Numeral (-1)))
-                      (Term.Numeral (-1)))
-                    (__pair_first
-                      (__bv_div_mod_impl
-                        (__bv_bitblast_concat
-                          (__bv_bitblast_subsequence (Term.Numeral 1)
-                            (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                            a)
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                            (Term.Binary 0 0)))
-                        a2
-                        zero
-                        xs))))))))
-        (__bv_bitblast_apply_ite
-          (__eo_mk_apply (Term.UOp UserOp.not)
-            (__pair_first
-              (__bv_ripple_carry_adder_2 a (__bv_bitblast_apply_unary (Term.UOp UserOp.not) a2)
-                (Term.Boolean true)
-                (Term.Binary 0 0))))
-          a
-          (__bv_bitblast_apply_ite
-            (__eo_mk_apply (Term.UOp UserOp.not)
-              (__pair_first
-                (__bv_ripple_carry_adder_2
-                  (__pair_second
-                    (__bv_ripple_carry_adder_2
-                      (__bv_bitblast_concat
-                        (Term.Apply
-                          (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                          (Term.Binary 0 0))
-                        (__bv_bitblast_subsequence (Term.Numeral 0)
-                          (__eo_add
-                            (__eo_add
-                              (__eo_list_len (Term.UOp UserOp._at_from_bools)
-                                (__pair_second
-                                  (__bv_div_mod_impl
-                                    (__bv_bitblast_concat
-                                      (__bv_bitblast_subsequence (Term.Numeral 1)
-                                        (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                                        a)
-                                      (Term.Apply
-                                        (Term.Apply (Term.UOp UserOp._at_from_bools)
-                                          (Term.Boolean false))
-                                        (Term.Binary 0 0)))
-                                    a2
-                                    zero
-                                    xs)))
-                              (Term.Numeral (-1)))
-                            (Term.Numeral (-1)))
-                          (__pair_second
-                            (__bv_div_mod_impl
-                              (__bv_bitblast_concat
-                                (__bv_bitblast_subsequence (Term.Numeral 1)
-                                  (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                                  a)
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                                  (Term.Binary 0 0)))
-                              a2
-                              zero
-                              xs))))
-                      zero
-                      (__eo_mk_apply
-                        (__eo_mk_apply
-                          (__eo_mk_apply (Term.UOp UserOp.ite)
-                            (__eo_mk_apply
-                              (__eo_mk_apply (Term.UOp UserOp.eq) (__bv_bitblast_head a))
-                              (Term.Boolean true)))
-                          (Term.Boolean true))
-                        (Term.Boolean false))
-                      (Term.Binary 0 0)))
-                  (__bv_bitblast_apply_unary (Term.UOp UserOp.not) a2)
-                  (Term.Boolean true)
-                  (Term.Binary 0 0))))
-            (__pair_second
-              (__bv_ripple_carry_adder_2
-                (__bv_bitblast_concat
-                  (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                    (Term.Binary 0 0))
-                  (__bv_bitblast_subsequence (Term.Numeral 0)
-                    (__eo_add
-                      (__eo_add
-                        (__eo_list_len (Term.UOp UserOp._at_from_bools)
-                          (__pair_second
-                            (__bv_div_mod_impl
-                              (__bv_bitblast_concat
-                                (__bv_bitblast_subsequence (Term.Numeral 1)
-                                  (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                                  a)
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                                  (Term.Binary 0 0)))
-                              a2
-                              zero
-                              xs)))
-                        (Term.Numeral (-1)))
-                      (Term.Numeral (-1)))
-                    (__pair_second
-                      (__bv_div_mod_impl
-                        (__bv_bitblast_concat
-                          (__bv_bitblast_subsequence (Term.Numeral 1)
-                            (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                            a)
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                            (Term.Binary 0 0)))
-                        a2
-                        zero
-                        xs))))
-                zero
-                (__eo_mk_apply
-                  (__eo_mk_apply
-                    (__eo_mk_apply (Term.UOp UserOp.ite)
-                      (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__bv_bitblast_head a))
-                        (Term.Boolean true)))
-                    (Term.Boolean true))
-                  (Term.Boolean false))
-                (Term.Binary 0 0)))
-            (__pair_second
-              (__bv_ripple_carry_adder_2
-                (__pair_second
-                  (__bv_ripple_carry_adder_2
-                    (__bv_bitblast_concat
-                      (Term.Apply (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                        (Term.Binary 0 0))
-                      (__bv_bitblast_subsequence (Term.Numeral 0)
-                        (__eo_add
-                          (__eo_add
-                            (__eo_list_len (Term.UOp UserOp._at_from_bools)
-                              (__pair_second
-                                (__bv_div_mod_impl
-                                  (__bv_bitblast_concat
-                                    (__bv_bitblast_subsequence (Term.Numeral 1)
-                                      (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                                      a)
-                                    (Term.Apply
-                                      (Term.Apply (Term.UOp UserOp._at_from_bools)
-                                        (Term.Boolean false))
-                                      (Term.Binary 0 0)))
-                                  a2
-                                  zero
-                                  xs)))
-                            (Term.Numeral (-1)))
-                          (Term.Numeral (-1)))
-                        (__pair_second
-                          (__bv_div_mod_impl
-                            (__bv_bitblast_concat
-                              (__bv_bitblast_subsequence (Term.Numeral 1)
-                                (__eo_list_len (Term.UOp UserOp._at_from_bools) a)
-                                a)
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp._at_from_bools) (Term.Boolean false))
-                                (Term.Binary 0 0)))
-                            a2
-                            zero
-                            xs))))
-                    zero
-                    (__eo_mk_apply
-                      (__eo_mk_apply
-                        (__eo_mk_apply (Term.UOp UserOp.ite)
-                          (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__bv_bitblast_head a))
-                            (Term.Boolean true)))
-                        (Term.Boolean true))
-                      (Term.Boolean false))
-                    (Term.Binary 0 0)))
-                (__bv_bitblast_apply_unary (Term.UOp UserOp.not) a2)
-                (Term.Boolean true)
-                (Term.Binary 0 0))))) := by
-  simp only [__eo_l_1___bv_div_mod_impl]
-
 private theorem div_mod_impl_input_syntax
     {a divisor zero indices : Term} {start n : Nat}
     (hzero : BitListSyntax zero)
@@ -10138,8 +9632,7 @@ private theorem div_mod_impl_input_syntax
       · rw [eo_eq_false_of_ne haNe hzNe haz] at h
         simp only [__eo_ite, native_teq, native_ite,
          ] at h
-        rw [bv_div_mod_impl_l1_typed_list_cons_eq a divisor zero
-          (Term.Numeral (start : Int)) tail haNe hbNe hzNe] at h
+        simp only [__eo_l_1___bv_div_mod_impl] at h
         have hparts := mk_pair_first_ne_components h
         have hcond :=
           bitblast_apply_ite_cond_ne _ _ _ hparts.1
@@ -10547,9 +10040,10 @@ private theorem div_mod_impl_eval {M : SmtModel}
             unfold rOutBits
             split <;> omega
           refine ⟨qOutBits, rOutBits, ?_, hqOutLen, hrOutLen, ?_⟩
-          · rw [bv_div_mod_impl_l1_typed_list_cons_eq a divisor zero
-              (Term.Numeral (start : Int)) tail
-              ha.ne_stuck hb.ne_stuck hz.ne_stuck]
+          · have haNe := ha.ne_stuck
+            have hbNe := hb.ne_stuck
+            have hzNe := hz.ne_stuck
+            simp only [__eo_l_1___bv_div_mod_impl]
             change
               DivPairEval M
                 (__eo_mk_apply

@@ -1069,35 +1069,6 @@ private theorem bv_extract_extract_guard_refs
     (bv_extract_support_eq_true hI2).symm,
     (bv_extract_support_eq_true hK).symm⟩
 
-/-- The arm of `__eo_prog_bv_extract_extract` that applies the rule. -/
-private theorem prog_bv_extract_extract_main_eq
-    (x i j k l ll kk ll2 i2 l2 kk2 i3 k2 : Term) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck)
-    (hJ : j ≠ Term.Stuck) (hK : k ≠ Term.Stuck) (hL : l ≠ Term.Stuck) (hLl : ll ≠ Term.Stuck)
-    (hKk : kk ≠ Term.Stuck) :
-    __eo_prog_bv_extract_extract x i j k l ll kk
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) ll2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) i2)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) l2) (Term.Numeral 0)))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) kk2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) i3)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) k2) (Term.Numeral 0))))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and (__eo_and (__eo_and (__eo_eq ll ll2) (__eo_eq i i2)) (__eo_eq l l2))
-              (__eo_eq kk kk2))
-            (__eo_eq i i3))
-          (__eo_eq k k2))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.UOp2 UserOp2.extract l k)
-              (Term.Apply (Term.UOp2 UserOp2.extract j i) x)))
-          (Term.Apply (Term.UOp2 UserOp2.extract ll kk) x)) := by
-  simp only [__eo_prog_bv_extract_extract]
-
 /-- `__eo_prog_bv_extract_extract` is stuck when no earlier arm matches. -/
 private theorem prog_bv_extract_extract_other_eq
     (x i j k l ll kk : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck)
@@ -1151,8 +1122,7 @@ private theorem bv_extract_extract_program_canonical
       bvExtractExtractTerm x i j k l ll kk := by
   intro hX hI hJ hK hL hLl hKk
   unfold bvExtractExtractProgram bvExtractExtractPrem
-  rw [prog_bv_extract_extract_main_eq x i j k l ll kk
-    ll i l kk i k hX hI hJ hK hL hLl hKk]
+  simp only [__eo_prog_bv_extract_extract]
   simp [bvExtractExtractProgram, bvExtractExtractPrem, bvExtractExtractTerm,
     bvExtractExtractLhs, bvExtractExtractRhs, bvExtractTerm,
     __eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
@@ -1187,8 +1157,7 @@ theorem bvExtractExtractProgram_normalize
   have hReq := hProg
   rw [hP1, hP2] at hReq
   unfold bvExtractExtractProgram bvExtractExtractPrem at hReq
-  rw [prog_bv_extract_extract_main_eq x i j k l ll kk
-    llRef iRef1 lRef kkRef iRef2 kRef hX hI hJ hK hL hLl hKk] at hReq
+  simp only [__eo_prog_bv_extract_extract] at hReq
   rcases bv_extract_extract_guard_refs hReq with
     ⟨hLlRef, hIRef1, hLRef, hKkRef, hIRef2, hKRef⟩
   subst llRef

@@ -98,26 +98,6 @@ private theorem prog_bv_ult_one_n_stuck_eq (x : Term) (pf : Proof) (hX : x ≠ T
     __eo_prog_bv_ult_one x Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_ult_one]
 
-/-- The arm of `__eo_prog_bv_ult_one` that applies the rule. -/
-private theorem prog_bv_ult_one_main_eq
-    (x n x2 : Term) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck) :
-    __eo_prog_bv_ult_one x n
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.gt) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-              (Term.Numeral 0)))
-          (Term.Boolean true))) =
-      __eo_requires (__eo_eq x x2) (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) x)
-              (Term.Apply (Term.UOp1 UserOp1.int_to_bv n) (Term.Numeral 1))))
-          (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x)
-            (Term.Apply (Term.UOp1 UserOp1.int_to_bv n) (Term.Numeral 0)))) := by
-  simp only [__eo_prog_bv_ult_one]
-
 /-- `__eo_prog_bv_ult_one` is stuck when no earlier arm matches. -/
 private theorem prog_bv_ult_one_other_eq
     (x n : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck)
@@ -594,7 +574,7 @@ by
                         have h := hProgLocal
                         rw [hP1] at h
                         unfold bvUltOnePrem at h
-                        rw [prog_bv_ult_one_main_eq a1 a2 px hA1Ne hA2Ne] at h
+                        simp only [__eo_prog_bv_ult_one] at h
                         simpa [bvUltOnePrem, bvUltOneTerm] using h
                       have hPx : px = a1 :=
                         eq_of_requires_eq_true_not_stuck a1 px (bvUltOneTerm a1 a2) hReqNe

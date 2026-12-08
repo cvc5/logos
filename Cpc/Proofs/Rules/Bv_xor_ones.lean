@@ -56,27 +56,6 @@ private theorem prog_bv_xor_ones_w_stuck_eq
     __eo_prog_bv_xor_ones xs zs n Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_xor_ones]
 
-/-- The arm of `__eo_prog_bv_xor_ones` that applies the rule. -/
-private theorem prog_bv_xor_ones_main_eq
-    (xs zs n w n2 w2 : Term) (hXs : xs ≠ Term.Stuck) (hZs : zs ≠ Term.Stuck)
-    (hN : n ≠ Term.Stuck) (hW : w ≠ Term.Stuck) :
-    __eo_prog_bv_xor_ones xs zs n w
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) n2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) w2))
-            (Term.Numeral 1)))) =
-      __eo_requires (__eo_and (__eo_eq n n2) (__eo_eq w w2)) (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_list_concat (Term.UOp UserOp.bvxor) xs
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.bvxor) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) n))
-                zs)))
-          (__eo_mk_apply (Term.UOp UserOp.bvnot)
-            (__eo_list_singleton_elim (Term.UOp UserOp.bvxor)
-              (__eo_list_concat (Term.UOp UserOp.bvxor) xs zs)))) := by
-  simp only [__eo_prog_bv_xor_ones]
-
 /-- `__eo_prog_bv_xor_ones` is stuck when no earlier arm matches. -/
 private theorem prog_bv_xor_ones_other_eq
     (xs zs n w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hZs : zs ≠ Term.Stuck)
@@ -104,7 +83,7 @@ private theorem prog_bv_xor_ones_eq_term_of_ne_stuck
           (Proof.pf (bvAllOnesValuePrem n w)) =
         bvXorOnesSkeleton xs zs n w := by
     unfold bvAllOnesValuePrem
-    rw [prog_bv_xor_ones_main_eq xs zs n w n w hXs hZs hN hW]
+    simp only [__eo_prog_bv_xor_ones]
     simp [bvXorOnesSkeleton, BvXorOnesSupport.lhs,
       BvXorOnesSupport.insertedTail, BvXorOnesSupport.base,
       BvXorOnesSupport.baseList, bvAllOnesConst,
@@ -218,9 +197,7 @@ by
                               have hReqNe := hProgLocal
                               rw [hP1] at hReqNe
                               unfold bvAllOnesValuePrem at hReqNe
-                              rw [prog_bv_xor_ones_main_eq
-                                a1 a2 a3 a4 pn pw
-                                hA1Ne hA2Ne hA3Ne hA4Ne] at hReqNe
+                              simp only [__eo_prog_bv_xor_ones] at hReqNe
                               rcases RuleProofs.eqs_of_requires_and_eq_true_not_stuck
                                   a3 a4 pn pw _ hReqNe with
                                 ⟨hPn, hPw⟩

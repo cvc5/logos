@@ -1089,83 +1089,6 @@ theorem nil_bvmul_ne_of_bvUmuloExpanded_ne
       umulo_rec_res_stuck_eq]
 
 
-/-- The arm of `__eo_prog_bv_umulo_elim` that applies the rule. -/
-private theorem prog_bv_umulo_elim_main_eq (a b c : Term) :
-    __eo_prog_bv_umulo_elim
-      (Term.Apply
-        (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvumulo) a) b))
-        c) =
-      __eo_requires
-        (__eo_ite (__eo_eq (__bv_bitwidth (__eo_typeof a)) (Term.Numeral 1)) (Term.Boolean false)
-          (__eo_mk_apply
-            (__eo_mk_apply (Term.UOp UserOp.eq)
-              (__bv_umulo_elim_rec a b
-                (__eo_mk_apply
-                  (__eo_mk_uop2 UserOp2.extract
-                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1)))
-                    (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
-                  a)
-                (__eo_mk_apply
-                  (__eo_mk_apply (Term.UOp UserOp.bvor)
-                    (__eo_mk_apply
-                      (__eo_mk_uop2 UserOp2.extract (__bv_bitwidth (__eo_typeof a))
-                        (__bv_bitwidth (__eo_typeof a)))
-                      (__eo_mk_apply
-                        (Term.Apply (Term.UOp UserOp.bvmul)
-                          (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
-                            (Term.Apply (Term.Apply (Term.UOp UserOp.concat) a) (Term.Binary 0 0))))
-                        (__eo_mk_apply
-                          (Term.Apply (Term.UOp UserOp.bvmul)
-                            (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
-                              (Term.Apply (Term.Apply (Term.UOp UserOp.concat) b)
-                                (Term.Binary 0 0))))
-                          (__eo_nil (Term.UOp UserOp.bvmul)
-                            (__eo_typeof
-                              (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
-                                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) a)
-                                  (Term.Binary 0 0)))))))))
-                  (__eo_nil (Term.UOp UserOp.bvor)
-                    (__eo_typeof
-                      (__eo_mk_apply
-                        (__eo_mk_uop2 UserOp2.extract (__bv_bitwidth (__eo_typeof a))
-                          (__bv_bitwidth (__eo_typeof a)))
-                        (__eo_mk_apply
-                          (Term.Apply (Term.UOp UserOp.bvmul)
-                            (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
-                              (Term.Apply (Term.Apply (Term.UOp UserOp.concat) a)
-                                (Term.Binary 0 0))))
-                          (__eo_mk_apply
-                            (Term.Apply (Term.UOp UserOp.bvmul)
-                              (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
-                                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) b)
-                                  (Term.Binary 0 0))))
-                            (__eo_nil (Term.UOp UserOp.bvmul)
-                              (__eo_typeof
-                                (Term.Apply (Term.Apply (Term.UOp UserOp.concat) (Term.Binary 1 0))
-                                  (Term.Apply (Term.Apply (Term.UOp UserOp.concat) a)
-                                    (Term.Binary 0 0)))))))))))
-                (__eo_requires
-                  (__eo_is_neg
-                    (__eo_add
-                      (__eo_add (Term.Numeral 1)
-                        (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
-                      (Term.Numeral (-1))))
-                  (Term.Boolean false)
-                  (__iota_rec
-                    (__eo_list_repeat (Term.UOp UserOp._at__at_TypedList_cons) (Term.Numeral 0)
-                      (__eo_add
-                        (__eo_add (Term.Numeral 1)
-                          (__eo_add (__bv_bitwidth (__eo_typeof a)) (Term.Numeral (-1))))
-                        (Term.Numeral (-1))))
-                    (Term.Numeral 1)))
-                (__bv_bitwidth (__eo_typeof a))))
-            (Term.Binary 1 1)))
-        c
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvumulo) a) b))
-          c) := by
-  simp only [__eo_prog_bv_umulo_elim]
-
 /-- `__eo_prog_bv_umulo_elim` is stuck when no earlier arm matches. -/
 private theorem prog_bv_umulo_elim_other_eq
     (x : Term)
@@ -1268,7 +1191,7 @@ by
                   __eo_prog_bv_umulo_elim
                       (Term.Apply (Term.Apply (Term.UOp UserOp.eq) lhs) rhs) =
                     orig := by
-                rw [prog_bv_umulo_elim_main_eq]
+                simp only [__eo_prog_bv_umulo_elim]
                 change __eo_requires expanded rhs orig = orig
                 simp [__eo_requires, hExpandedEq, hRhsNe, native_ite,
                   native_teq, native_not, SmtEval.native_not]

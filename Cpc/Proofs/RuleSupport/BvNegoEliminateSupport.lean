@@ -51,27 +51,6 @@ theorem prog_bv_nego_eliminate_n_stuck_eq (x : Term) (pf : Proof) (hX : x ≠ Te
     __eo_prog_bv_nego_eliminate x Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_nego_eliminate]
 
-/-- The arm of `__eo_prog_bv_nego_eliminate` that applies the rule. -/
-theorem prog_bv_nego_eliminate_main_eq
-    (x n n2 x2 : Term) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck) :
-    __eo_prog_bv_nego_eliminate x n
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) n2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-            (Term.Numeral 1)))) =
-      __eo_requires (__eo_and (__eo_eq n n2) (__eo_eq x x2)) (Term.Boolean true)
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.bvnego) x))
-          (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.concat)
-                (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1)) (Term.Numeral 1)))
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.concat)
-                  (Term.Apply (Term.UOp1 UserOp1.int_to_bv n) (Term.Numeral 0)))
-                (Term.Binary 0 0))))) := by
-  simp only [__eo_prog_bv_nego_eliminate]
-
 /-- `__eo_prog_bv_nego_eliminate` is stuck when no earlier arm matches. -/
 theorem prog_bv_nego_eliminate_other_eq
     (x n : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck)
@@ -91,7 +70,7 @@ theorem prog_bv_nego_eliminate_eq_of_ne_stuck (x n : Term) :
       bvNegoTerm x n := by
   intro hX hN
   unfold bvNegoPrem
-  rw [prog_bv_nego_eliminate_main_eq x n n x hX hN]
+  simp only [__eo_prog_bv_nego_eliminate]
   unfold bvNegoTerm bvNegoMin
   cases x <;> cases n <;>
     simp [__eo_requires, __eo_and, __eo_eq, native_ite, native_teq,

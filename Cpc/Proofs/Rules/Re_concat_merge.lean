@@ -81,29 +81,6 @@ private theorem prog_re_concat_merge_ys_stuck_eq
     __eo_prog_re_concat_merge xs s t Term.Stuck = Term.Stuck := by
   simp only [__eo_prog_re_concat_merge]
 
-/-- The last arm of `__eo_prog_re_concat_merge`, when no earlier arm matches. -/
-private theorem prog_re_concat_merge_other_eq
-    (xs s t ys : Term) (hXs : xs ≠ Term.Stuck) (hS : s ≠ Term.Stuck) (hT : t ≠ Term.Stuck)
-    (hYs : ys ≠ Term.Stuck) :
-    __eo_prog_re_concat_merge xs s t ys =
-      __eo_mk_apply
-        (__eo_mk_apply (Term.UOp UserOp.eq)
-          (__eo_list_concat (Term.UOp UserOp.re_concat) xs
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.re_concat) (Term.Apply (Term.UOp UserOp.str_to_re) s))
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.re_concat) (Term.Apply (Term.UOp UserOp.str_to_re) t))
-                ys))))
-        (__eo_list_singleton_elim (Term.UOp UserOp.re_concat)
-          (__eo_list_concat (Term.UOp UserOp.re_concat) xs
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.re_concat)
-                (Term.Apply (Term.UOp UserOp.str_to_re)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s)
-                    (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t) (Term.String [])))))
-              ys))) := by
-  simp only [__eo_prog_re_concat_merge]
-
 private theorem eo_typeof_str_to_re_arg_seq_char_of_ne_stuck (T : Term)
     (h : __eo_typeof_str_to_re T ≠ Term.Stuck) :
     T = Term.Apply Term.Seq Term.Char := by
@@ -467,9 +444,9 @@ by
                       (CArgList.cons a1 (CArgList.cons a2
                         (CArgList.cons a3 (CArgList.cons a4 CArgList.nil))))
                       CIndexList.nil =
-                    ReConcatMergeProof.mkConcl a1 a2 a3 a4 :=
-                ReConcatMergeProof.prog_re_concat_merge_other_eq a1 a2 a3 a4
-                  hA1Ne hA2Ne hA3Ne hA4Ne
+                    ReConcatMergeProof.mkConcl a1 a2 a3 a4 := by
+                change __eo_prog_re_concat_merge a1 a2 a3 a4 = _
+                simp only [__eo_prog_re_concat_merge]
               have hMkNe : ReConcatMergeProof.mkConcl a1 a2 a3 a4 ≠
                   Term.Stuck := by simpa [hProgMk] using hProg
               have hEqFunNe :

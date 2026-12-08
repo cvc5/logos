@@ -82,43 +82,6 @@ private theorem prog_bv_sdivo_eliminate_wm_stuck_eq
     __eo_prog_bv_sdivo_eliminate x y w Term.Stuck pf pf2 = Term.Stuck := by
   simp only [__eo_prog_bv_sdivo_eliminate]
 
-/-- The arm of `__eo_prog_bv_sdivo_eliminate` that applies the rule. -/
-private theorem prog_bv_sdivo_eliminate_main_eq
-    (x y w wm wm2 x2 w2 y2 : Term) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
-    (hW : w ≠ Term.Stuck) (hWm : wm ≠ Term.Stuck) :
-    __eo_prog_bv_sdivo_eliminate x y w wm
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) wm2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-            (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) y2))) =
-      __eo_requires
-        (__eo_and (__eo_and (__eo_and (__eo_eq wm wm2) (__eo_eq x x2)) (__eo_eq w w2))
-          (__eo_eq y y2))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsdivo) x) y))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x)
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.concat)
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1)) (Term.Numeral 1)))
-                  (Term.Apply
-                    (Term.Apply (Term.UOp UserOp.concat)
-                      (Term.Apply (Term.UOp1 UserOp1.int_to_bv wm) (Term.Numeral 0)))
-                    (Term.Binary 0 0)))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.and)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.eq) y)
-                  (Term.Apply (Term.UOp UserOp.bvnot)
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) (Term.Numeral 0)))))
-              (Term.Boolean true)))) := by
-  simp only [__eo_prog_bv_sdivo_eliminate]
-
 /-- `__eo_prog_bv_sdivo_eliminate` is stuck when no earlier arm matches. -/
 private theorem prog_bv_sdivo_eliminate_other_eq
     (x y w wm : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
@@ -147,8 +110,7 @@ private theorem prog_bv_sdivo_eliminate_eq_of_ne_stuck
       bvSdivoTerm x y w wm := by
   intro hX hY hW hWm
   unfold bvSdivoPremMin bvSdivoPremWidth
-  rw [prog_bv_sdivo_eliminate_main_eq x y w wm wm x w y
-    hX hY hW hWm]
+  simp only [__eo_prog_bv_sdivo_eliminate]
   unfold bvSdivoTerm bvSdivoRhs bvSdivoDivisor bvNegoMin
   simp [__eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
     native_not, SmtEval.native_not, SmtEval.native_and, hX, hY, hW, hWm]

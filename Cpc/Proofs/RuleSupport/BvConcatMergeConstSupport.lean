@@ -114,47 +114,6 @@ private theorem bv_concat_merge_const_guard_refs
     support_eq_of_eo_eq_true w1 w1Ref hW1,
     support_eq_of_eo_eq_true w2 w2Ref hW2⟩
 
-/-- The arm of `__eo_prog_bv_concat_merge_const` that applies the rule. -/
-private theorem prog_bv_concat_merge_const_main_eq
-    (xs n w n2 w2 ww zs ww2 w3 w4 : Term) (hXs : xs ≠ Term.Stuck) (hN : n ≠ Term.Stuck)
-    (hW : w ≠ Term.Stuck) (hN2 : n2 ≠ Term.Stuck) (hW2 : w2 ≠ Term.Stuck) (hWw : ww ≠ Term.Stuck)
-    (hZs : zs ≠ Term.Stuck) :
-    __eo_prog_bv_concat_merge_const xs n w n2 w2 ww zs
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) ww2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) w3)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) w4) (Term.Numeral 0))))) =
-      __eo_requires (__eo_and (__eo_and (__eo_eq ww ww2) (__eo_eq w w3)) (__eo_eq w2 w4))
-        (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_list_concat (Term.UOp UserOp.concat) xs
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) n))
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.concat)
-                    (Term.Apply (Term.UOp1 UserOp1.int_to_bv w2) n2))
-                  zs))))
-          (__eo_list_singleton_elim (Term.UOp UserOp.concat)
-            (__eo_list_concat (Term.UOp UserOp.concat) xs
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.concat)
-                  (Term.Apply (Term.UOp1 UserOp1.int_to_bv ww)
-                    (Term.Apply
-                      (Term.Apply (Term.UOp UserOp.plus)
-                        (Term.Apply (Term.Apply (Term.UOp UserOp.mult) n)
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.mult)
-                              (Term.Apply (Term.UOp UserOp.int_pow2) w2))
-                            (Term.Numeral 1))))
-                      (Term.Apply
-                        (Term.Apply (Term.UOp UserOp.plus)
-                          (Term.Apply (Term.Apply (Term.UOp UserOp.mod) n2)
-                            (Term.Apply (Term.UOp UserOp.int_pow2) w2)))
-                        (Term.Numeral 0)))))
-                zs)))) := by
-  simp only [__eo_prog_bv_concat_merge_const]
-
 /-- `__eo_prog_bv_concat_merge_const` is stuck when no earlier arm matches. -/
 private theorem prog_bv_concat_merge_const_other_eq
     (xs n w n2 w2 ww zs : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hN : n ≠ Term.Stuck)
@@ -200,9 +159,7 @@ private theorem bv_concat_merge_const_program_canonical
   intro hXs hN1 hW1 hN2 hW2 hWw hZs
   unfold bvConcatMergeConstProgram bvConcatMergeConstPrem
     bvConcatMergeConstPremRaw
-  rw [prog_bv_concat_merge_const_main_eq
-    xs n1 w1 n2 w2 ww zs ww w1 w2
-    hXs hN1 hW1 hN2 hW2 hWw hZs]
+  simp only [__eo_prog_bv_concat_merge_const]
   simp [bvConcatMergeConstProgramBody, bvConcatMergeConstLhs,
     bvConcatMergeConstRhs, bvConcatMergeConstRhsList,
     bvConcatMergeConstLeftSeed, bvConcatMergeConstRightSeed,
@@ -239,9 +196,7 @@ theorem bvConcatMergeConstProgram_normalize
   have hReq := hProg
   rw [hP] at hReq
   unfold bvConcatMergeConstProgram bvConcatMergeConstPremRaw at hReq
-  rw [prog_bv_concat_merge_const_main_eq
-    xs n1 w1 n2 w2 ww zs wwRef w1Ref w2Ref
-    hXs hN1 hW1 hN2 hW2 hWw hZs] at hReq
+  simp only [__eo_prog_bv_concat_merge_const] at hReq
   rcases bv_concat_merge_const_guard_refs hReq with
     ⟨hWwRef, hW1Ref, hW2Ref⟩
   subst wwRef

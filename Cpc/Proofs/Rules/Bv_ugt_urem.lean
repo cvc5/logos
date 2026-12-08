@@ -70,31 +70,6 @@ private theorem prog_bv_ugt_urem_w_stuck_eq
     __eo_prog_bv_ugt_urem y a Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_ugt_urem]
 
-/-- The arm of `__eo_prog_bv_ugt_urem` that applies the rule. -/
-private theorem prog_bv_ugt_urem_main_eq
-    (y a w w2 x2 : Term) (hY : y ≠ Term.Stuck) (hA : a ≠ Term.Stuck) (hW : w ≠ Term.Stuck) :
-    __eo_prog_bv_ugt_urem y a w
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) x2))) =
-      __eo_requires (__eo_and (__eo_eq w w2) (__eo_eq y x2)) (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.bvugt)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.bvurem) y) a))
-              a))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.and)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a)
-                (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) (Term.Numeral 0))))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.and)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.bvugt) y)
-                  (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) (Term.Numeral 0))))
-              (Term.Boolean true)))) := by
-  simp only [__eo_prog_bv_ugt_urem]
-
 /-- `__eo_prog_bv_ugt_urem` is stuck when no earlier arm matches. -/
 private theorem prog_bv_ugt_urem_other_eq
     (y a w : Term) (pf : Proof) (hY : y ≠ Term.Stuck) (hA : a ≠ Term.Stuck) (hW : w ≠ Term.Stuck)
@@ -165,7 +140,7 @@ private theorem prog_bv_ugt_urem_canonical_eq_of_ne_stuck (y x w : Term) :
               (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) (Term.Numeral 0))))
             (Term.Boolean true))) := by
   intro hy hx hw
-  rw [prog_bv_ugt_urem_main_eq y x w w y hy hx hw]
+  simp only [__eo_prog_bv_ugt_urem]
   rw [RuleProofs.eo_eq_self_of_ne_stuck w hw,
     RuleProofs.eo_eq_self_of_ne_stuck y hy]
   simp [__eo_and, __eo_requires, native_ite, native_teq, native_and,
@@ -843,8 +818,7 @@ by
                           have hReqNe := by
                             have h := hProgLocal
                             rw [hP1] at h
-                            rw [prog_bv_ugt_urem_main_eq a1 a2 a3 pw px
-                              ha1 ha2 ha3] at h
+                            simp only [__eo_prog_bv_ugt_urem] at h
                             exact h
                           rcases bv_ugt_urem_guard_eqs_of_ne_stuck hReqNe with
                             ⟨hpw, hpx⟩

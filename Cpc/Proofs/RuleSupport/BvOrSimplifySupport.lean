@@ -690,26 +690,6 @@ theorem prog_bv_or_simplify_1_w_stuck_eq
     __eo_prog_bv_or_simplify_1 xs ys zs a Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_or_simplify_1]
 
-/-- The arm of `__eo_prog_bv_or_simplify_1` that applies the rule. -/
-theorem prog_bv_or_simplify_1_main_eq
-    (xs ys zs a w w2 x2 : Term) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
-    (hZs : zs ≠ Term.Stuck) (hA : a ≠ Term.Stuck) (hW : w ≠ Term.Stuck) :
-    __eo_prog_bv_or_simplify_1 xs ys zs a w
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) x2))) =
-      __eo_requires (__eo_and (__eo_eq w w2) (__eo_eq a x2)) (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_list_concat (Term.UOp UserOp.bvor) xs
-              (__eo_mk_apply
-                (Term.Apply (Term.UOp UserOp.bvor) (Term.Apply (Term.UOp UserOp.bvnot) a))
-                (__eo_list_concat (Term.UOp UserOp.bvor) ys
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.bvor) a) zs)))))
-          (Term.Apply (Term.UOp UserOp.bvnot)
-            (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) (Term.Numeral 0)))) := by
-  simp only [__eo_prog_bv_or_simplify_1]
-
 /-- `__eo_prog_bv_or_simplify_1` is stuck when no earlier arm matches. -/
 theorem prog_bv_or_simplify_1_other_eq
     (xs ys zs a w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
@@ -730,8 +710,7 @@ private theorem program1_eq_skeleton_of_ne_stuck
       orSkeleton1 xs ys zs x w := by
   intro hXs hYs hZs hX hW
   unfold bvAllOnesWidthPrem
-  rw [prog_bv_or_simplify_1_main_eq xs ys zs x w w x
-    hXs hYs hZs hX hW]
+  simp only [__eo_prog_bv_or_simplify_1]
   simp [orSkeleton1, guardedLhs, guardedInserted, guardedInner, allOnes,
     bvAllOnesConst, bvnot, bor, op, __eo_requires, __eo_and, __eo_eq,
     native_ite, native_teq, native_not, SmtEval.native_not,
@@ -771,27 +750,6 @@ theorem prog_bv_or_simplify_2_w_stuck_eq
     __eo_prog_bv_or_simplify_2 xs ys zs a Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_or_simplify_2]
 
-/-- The arm of `__eo_prog_bv_or_simplify_2` that applies the rule. -/
-theorem prog_bv_or_simplify_2_main_eq
-    (xs ys zs a w w2 x2 : Term) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
-    (hZs : zs ≠ Term.Stuck) (hA : a ≠ Term.Stuck) (hW : w ≠ Term.Stuck) :
-    __eo_prog_bv_or_simplify_2 xs ys zs a w
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) x2))) =
-      __eo_requires (__eo_and (__eo_eq w w2) (__eo_eq a x2)) (Term.Boolean true)
-        (__eo_mk_apply
-          (__eo_mk_apply (Term.UOp UserOp.eq)
-            (__eo_list_concat (Term.UOp UserOp.bvor) xs
-              (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvor) a)
-                (__eo_list_concat (Term.UOp UserOp.bvor) ys
-                  (Term.Apply
-                    (Term.Apply (Term.UOp UserOp.bvor) (Term.Apply (Term.UOp UserOp.bvnot) a))
-                    zs)))))
-          (Term.Apply (Term.UOp UserOp.bvnot)
-            (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) (Term.Numeral 0)))) := by
-  simp only [__eo_prog_bv_or_simplify_2]
-
 /-- `__eo_prog_bv_or_simplify_2` is stuck when no earlier arm matches. -/
 theorem prog_bv_or_simplify_2_other_eq
     (xs ys zs a w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
@@ -812,8 +770,7 @@ private theorem program2_eq_skeleton_of_ne_stuck
       orSkeleton2 xs ys zs x w := by
   intro hXs hYs hZs hX hW
   unfold bvAllOnesWidthPrem
-  rw [prog_bv_or_simplify_2_main_eq xs ys zs x w w x
-    hXs hYs hZs hX hW]
+  simp only [__eo_prog_bv_or_simplify_2]
   simp [orSkeleton2, guardedLhs, guardedInserted, guardedInner, allOnes,
     bvAllOnesConst, bvnot, bor, op, __eo_requires, __eo_and, __eo_eq,
     native_ite, native_teq, native_not, SmtEval.native_not,

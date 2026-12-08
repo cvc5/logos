@@ -1319,64 +1319,6 @@ theorem prog_bv_rotate_right_eliminate_1_l_stuck_eq
     __eo_prog_bv_rotate_right_eliminate_1 x amount u u2 Term.Stuck pf pf2 pf3 pf4 = Term.Stuck := by
   simp only [__eo_prog_bv_rotate_right_eliminate_1]
 
-/-- The arm of `__eo_prog_bv_rotate_right_eliminate_1` that applies the rule. -/
-theorem prog_bv_rotate_right_eliminate_1_main_eq
-    (x amount u u2 l amount2 x2 u3 amount3 x3 u4 x4 l2 amount4 x5 : Term) (hX : x ≠ Term.Stuck)
-    (hAmount : amount ≠ Term.Stuck) (hU : u ≠ Term.Stuck) (hU2 : u2 ≠ Term.Stuck)
-    (hL : l ≠ Term.Stuck) :
-    __eo_prog_bv_rotate_right_eliminate_1 x amount u u2 l
-      (Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.eq)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.mod) amount2)
-                  (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-              (Term.Numeral 0)))
-          (Term.Boolean false)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) u3)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.mod) amount3)
-                (Term.Apply (Term.UOp UserOp._at_bvsize) x3)))
-            (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) u4)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x4))
-            (Term.Numeral 1))))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) l2)
-          (Term.Apply (Term.Apply (Term.UOp UserOp.mod) amount4)
-            (Term.Apply (Term.UOp UserOp._at_bvsize) x5)))) =
-      __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and
-              (__eo_and
-                (__eo_and
-                  (__eo_and
-                    (__eo_and
-                      (__eo_and (__eo_and (__eo_eq amount amount2) (__eo_eq x x2)) (__eo_eq u u3))
-                      (__eo_eq amount amount3))
-                    (__eo_eq x x3))
-                  (__eo_eq u2 u4))
-                (__eo_eq x x4))
-              (__eo_eq l l2))
-            (__eo_eq amount amount4))
-          (__eo_eq x x5))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.rotate_right amount) x))
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.concat)
-              (Term.Apply (Term.UOp2 UserOp2.extract u (Term.Numeral 0)) x))
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.concat) (Term.Apply (Term.UOp2 UserOp2.extract u2 l) x))
-              (Term.Binary 0 0)))) := by
-  simp only [__eo_prog_bv_rotate_right_eliminate_1]
-
 /-- `__eo_prog_bv_rotate_right_eliminate_1` is stuck when no earlier arm matches. -/
 theorem prog_bv_rotate_right_eliminate_1_other_eq
     (x amount u u2 l : Term) (pf pf2 pf3 pf4 : Proof) (hX : x ≠ Term.Stuck)
@@ -1421,9 +1363,7 @@ theorem bv_rotate_right_decomp_program_eq_term_of_ne_stuck
   unfold bvRotateRightDecompProgram bvRotateNonzeroPrem
     bvRotateRightUpper1Prem bvRotateUpper2Prem bvRotateRightLowerPrem
     bvRotateRightUpper1Value bvRotateWidthMinusOneTerm bvRotateModTerm
-  rw [prog_bv_rotate_right_eliminate_1_main_eq
-    x amount u1 u2 l1 amount x u1 amount x u2 x l1 amount x
-    hX hAmount hU1 hU2 hL1]
+  simp only [__eo_prog_bv_rotate_right_eliminate_1]
   simp [bvRotateDecompTerm, bvRotateDecompRhs, bvRotateElimLhs,
     bvExtractTerm,
     __eo_requires, __eo_and, __eo_eq, native_ite, native_teq,

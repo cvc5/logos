@@ -34,6 +34,10 @@ The module paths are under `Cpc/Proofs/`, or `Cpc/Proofs/RuleSupport/` for the s
 - Expose the bodies of `__eo_typeof` and `__run_evaluate`, so that their equation lemmas can be
   made once and shared.
 - Split the `Stuck` checks out of the large program matches, so that their splitters are small.
+- Make each long arm of a match function a definition of its own. The match function and the
+  arm's theorem then both use it, and the theorem states `f pattern = f_arm args` without
+  restating the arm. For now, proofs unfold such an arm in place with `simp only [f]` (see the
+  `f.eq_N` item below). It may need changes to Ethos, so it waits.
 
 **Generated names in proofs** (from before the pass; code quality, not time):
 - **Done:** the arms of `__smtx_model_eval` and `__smtx_typeof` (1,960 uses). Proofs name them:
@@ -44,9 +48,14 @@ The module paths are under `Cpc/Proofs/`, or `Cpc/Proofs/RuleSupport/` for the s
   `SmtArms` in the import order.
 - **Done:** the other 822 uses of `f.eq_N`, of 174 functions in 137 proof modules. They broke
   the README's "no generated names" rule: an `eq_N` changes meaning when the generator reorders
-  the arms. (`f.eq_def` does not depend on the order of the arms, so its uses are fine.) Each
-  arm a proof rewrites with is now a named lemma with the statement of the `eq_N` it replaced,
-  proved by `simp only [f]`:
+  the arms. (`f.eq_def` does not depend on the order of the arms, so its uses are fine.) A proof
+  that used an arm with a long right side now unfolds the function in place with `simp only [f]`.
+  A step of `__eo_cmd_step_proven` is first changed to its program, as elsewhere. The other arms
+  are named lemmas with the statement of the `eq_N` they replaced, proved by `simp only [f]`.
+  Long arms keep a name in two cases. One is the 30 stuck fall-through arms: their hypothesis
+  that rules out the main pattern has to be stated somewhere. The other is 5 arms of recursive
+  functions, where a use needs exactly one unfolding step or passes a side-condition proof that
+  simp can't find. The named arms live:
   - for a function of `Cpc/Logos.lean`, in the module of its uses (private), or for one used in
     several modules, in a module that all of them import, so its equation lemmas are made once;
   - for the sequence and regular-expression functions of `Cpc/SmtModel.lean`, in

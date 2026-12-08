@@ -100,22 +100,6 @@ private abbrev pattern (t ts : Term) := mkConcat t ts
 private abbrev lhs (t ts rs : Term) := Term.Apply (Term.Apply (Term.Apply Term.str_indexof (source t ts rs)) (pattern t ts)) (Term.Numeral 0)
 private abbrev conclusion (t ts rs : Term) := Term.Apply (Term.Apply Term.eq (lhs t ts rs)) (Term.Numeral 0)
 
-/-- The last arm of `__eo_prog_str_indexof_prefix_concat`, when no earlier arm matches. -/
-private theorem prog_str_indexof_prefix_concat_other_eq
-    (t ts rs : Term) (hT : t ≠ Term.Stuck) (hTs : ts ≠ Term.Stuck) (hRs : rs ≠ Term.Stuck) :
-    __eo_prog_str_indexof_prefix_concat t ts rs =
-      __eo_mk_apply
-        (__eo_mk_apply (Term.UOp UserOp.eq)
-          (__eo_mk_apply
-            (__eo_mk_apply
-              (__eo_mk_apply (Term.UOp UserOp.str_indexof)
-                (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) t)
-                  (__eo_list_concat (Term.UOp UserOp.str_concat) ts rs)))
-              (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) t) ts))
-            (Term.Numeral 0)))
-        (Term.Numeral 0) := by
-  simp only [__eo_prog_str_indexof_prefix_concat]
-
 private theorem program_info (t ts rs : Term)
     (ht : t ≠ Term.Stuck) (hts : ts ≠ Term.Stuck) (hrs : rs ≠ Term.Stuck)
     (h : __eo_prog_str_indexof_prefix_concat t ts rs ≠ Term.Stuck) :
@@ -123,7 +107,7 @@ private theorem program_info (t ts rs : Term)
     __eo_is_list Term.str_concat rs = Term.Boolean true ∧
     joined ts rs ≠ Term.Stuck ∧
     __eo_prog_str_indexof_prefix_concat t ts rs = conclusion t ts rs := by
-  rw [prog_str_indexof_prefix_concat_other_eq t ts rs ht hts hrs] at h ⊢
+  simp only [__eo_prog_str_indexof_prefix_concat] at h ⊢
   have h1 := eo_mk_apply_fun_ne_stuck_of_ne_stuck _ _ h
   have h2 := eo_mk_apply_arg_ne_stuck_of_ne_stuck _ _ h1
   have h3 := eo_mk_apply_fun_ne_stuck_of_ne_stuck _ _ h2

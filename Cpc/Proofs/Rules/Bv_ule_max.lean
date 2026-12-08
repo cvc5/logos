@@ -40,29 +40,6 @@ private theorem prog_bv_ule_max_w_stuck_eq
     __eo_prog_bv_ule_max x n Term.Stuck pf pf2 = Term.Stuck := by
   simp only [__eo_prog_bv_ule_max]
 
-/-- The arm of `__eo_prog_bv_ule_max` that applies the rule. -/
-private theorem prog_bv_ule_max_main_eq
-    (x n w w2 x2 n2 x3 : Term) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck) (hW : w ≠ Term.Stuck) :
-    __eo_prog_bv_ule_max x n w
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) n2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg)
-              (Term.Apply (Term.UOp UserOp.int_pow2) (Term.Apply (Term.UOp UserOp._at_bvsize) x3)))
-            (Term.Numeral 1)))) =
-      __eo_requires
-        (__eo_and (__eo_and (__eo_and (__eo_eq w w2) (__eo_eq x x2)) (__eo_eq n n2)) (__eo_eq x x3))
-        (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.bvule) x)
-              (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) n)))
-          (Term.Boolean true)) := by
-  simp only [__eo_prog_bv_ule_max]
-
 /-- `__eo_prog_bv_ule_max` is stuck when no earlier arm matches. -/
 private theorem prog_bv_ule_max_other_eq
     (x n w : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck)
@@ -89,7 +66,7 @@ private theorem prog_bv_ule_max_eq_of_ne_stuck
       bvUleMaxTerm x n w := by
   intro hX hN hW
   unfold bvAllOnesWidthPrem bvUleMaxValuePrem
-  rw [prog_bv_ule_max_main_eq x n w w x n x hX hN hW]
+  simp only [__eo_prog_bv_ule_max]
   simp [bvUleMaxTerm, bvAllOnesConst, __eo_requires, __eo_and,
     __eo_eq, native_ite, native_teq, native_not, SmtEval.native_not,
     SmtEval.native_and, hX, hN, hW]
@@ -235,9 +212,7 @@ by
                                 have h := hProgLocal
                                 rw [hP1, hP2] at h
                                 unfold bvAllOnesWidthPrem bvUleMaxValuePrem at h
-                                rw [prog_bv_ule_max_main_eq
-                                  a1 a2 a3 pw px pn px'
-                                  hA1Ne hA2Ne hA3Ne] at h
+                                simp only [__eo_prog_bv_ule_max] at h
                                 simpa [bvUleMaxTerm, bvAllOnesConst] using h
                               rcases bv_ule_max_bound_vars
                                   a1 a2 a3 px pw px' pn hReqNe with

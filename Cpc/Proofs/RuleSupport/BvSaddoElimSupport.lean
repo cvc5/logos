@@ -797,80 +797,6 @@ theorem prog_bv_saddo_eliminate_wm_stuck_eq
     __eo_prog_bv_saddo_eliminate x y Term.Stuck pf = Term.Stuck := by
   simp only [__eo_prog_bv_saddo_eliminate]
 
-/-- The arm of `__eo_prog_bv_saddo_eliminate` that applies the rule. -/
-theorem prog_bv_saddo_eliminate_main_eq
-    (x y wm nm2 x2 : Term) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck) (hWm : wm ≠ Term.Stuck) :
-    __eo_prog_bv_saddo_eliminate x y wm
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
-            (Term.Numeral 1)))) =
-      __eo_requires (__eo_and (__eo_eq wm nm2) (__eo_eq x x2)) (Term.Boolean true)
-        (__eo_mk_apply
-          (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.bvsaddo) x) y))
-          (__eo_mk_apply
-            (__eo_mk_apply (Term.UOp UserOp.or)
-              (__eo_mk_apply
-                (Term.Apply (Term.UOp UserOp.and)
-                  (Term.Apply
-                    (Term.Apply (Term.UOp UserOp.and)
-                      (Term.Apply
-                        (Term.Apply (Term.UOp UserOp.eq)
-                          (Term.Apply (Term.UOp2 UserOp2.extract wm wm) x))
-                        (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1))
-                          (Term.Numeral 1))))
-                    (Term.Apply
-                      (Term.Apply (Term.UOp UserOp.and)
-                        (Term.Apply
-                          (Term.Apply (Term.UOp UserOp.eq)
-                            (Term.Apply (Term.UOp2 UserOp2.extract wm wm) y))
-                          (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1))
-                            (Term.Numeral 1))))
-                      (Term.Boolean true))))
-                (__eo_mk_apply
-                  (__eo_mk_apply (Term.UOp UserOp.and)
-                    (__eo_mk_apply
-                      (__eo_mk_apply (Term.UOp UserOp.eq)
-                        (__eo_mk_apply (Term.UOp2 UserOp2.extract wm wm)
-                          (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvadd) x)
-                            (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvadd) y)
-                              (__eo_nil (Term.UOp UserOp.bvadd) (__eo_typeof x))))))
-                      (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1)) (Term.Numeral 0))))
-                  (Term.Boolean true))))
-            (__eo_mk_apply
-              (__eo_mk_apply (Term.UOp UserOp.or)
-                (__eo_mk_apply
-                  (Term.Apply (Term.UOp UserOp.and)
-                    (Term.Apply
-                      (Term.Apply (Term.UOp UserOp.and)
-                        (Term.Apply
-                          (Term.Apply (Term.UOp UserOp.eq)
-                            (Term.Apply (Term.UOp2 UserOp2.extract wm wm) x))
-                          (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1))
-                            (Term.Numeral 0))))
-                      (Term.Apply
-                        (Term.Apply (Term.UOp UserOp.and)
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.eq)
-                              (Term.Apply (Term.UOp2 UserOp2.extract wm wm) y))
-                            (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1))
-                              (Term.Numeral 0))))
-                        (Term.Boolean true))))
-                  (__eo_mk_apply
-                    (__eo_mk_apply (Term.UOp UserOp.and)
-                      (__eo_mk_apply
-                        (__eo_mk_apply (Term.UOp UserOp.eq)
-                          (__eo_mk_apply (Term.UOp2 UserOp2.extract wm wm)
-                            (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvadd) x)
-                              (__eo_mk_apply (Term.Apply (Term.UOp UserOp.bvadd) y)
-                                (__eo_nil (Term.UOp UserOp.bvadd) (__eo_typeof x))))))
-                        (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral 1))
-                          (Term.Numeral 1))))
-                    (Term.Boolean true))))
-              (Term.Boolean false)))) := by
-  simp only [__eo_prog_bv_saddo_eliminate]
-
 /-- `__eo_prog_bv_saddo_eliminate` is stuck when no earlier arm matches. -/
 theorem prog_bv_saddo_eliminate_other_eq
     (x y wm : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
@@ -894,8 +820,7 @@ private theorem bv_saddo_program_eq_term_of_ne_stuck_and_nil
       __eo_nil (Term.UOp UserOp.bvadd) (__eo_typeof x) ≠ Term.Stuck := by
     simpa [bvSaddoNil] using hNilNe
   unfold bvSaddoProgram bvSdivPrem
-  rw [prog_bv_saddo_eliminate_main_eq x y nm nm x
-    hXNe hYNe hNmNe]
+  simp only [__eo_prog_bv_saddo_eliminate]
   simp [bvSaddoTerm, bvSaddoLhs, bvSaddoRhs, bvSaddoBranch,
     bvSaddoAnd, bvSaddoOr, bvSaddoSum, bvSaddoNil, bvSaddoBitEq,
     bvSaddoZeroBit, bvSdivSign, bvSdivExtract, bvSdivBitOne,
@@ -920,8 +845,7 @@ theorem bv_saddo_program_eq_term_of_type_bool (x y nm : Term) :
       simpa [bvSaddoNil] using hNil
     have hProgStuck : bvSaddoProgram x y nm = Term.Stuck := by
       unfold bvSaddoProgram bvSdivPrem
-      rw [prog_bv_saddo_eliminate_main_eq x y nm nm x
-        hXNe hYNe hNmNe]
+      simp only [__eo_prog_bv_saddo_eliminate]
       simp [bvSaddoNil, __eo_requires, __eo_and, __eo_eq, __eo_mk_apply,
         native_ite, native_teq, native_not, SmtEval.native_not,
         native_and, SmtEval.native_and, hXNe, hNmNe, hNil']

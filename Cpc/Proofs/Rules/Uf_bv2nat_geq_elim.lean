@@ -166,34 +166,6 @@ private theorem shape_of_prog_uf_bv2nat_geq_elim_not_stuck
   intro lw lx hp
   exact hC ⟨lw, lx, hp⟩
 
-/-- The arm of `__eo_prog_uf_bv2nat_geq_elim` that applies the rule. -/
-private theorem prog_uf_bv2nat_geq_elim_main_eq
-    (x n w w2 x2 : Term) (hX : x ≠ Term.Stuck) (hN : n ≠ Term.Stuck) (hW : w ≠ Term.Stuck) :
-    __eo_prog_uf_bv2nat_geq_elim x n w
-      (Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
-          (Term.Apply (Term.UOp UserOp._at_bvsize) x2))) =
-      __eo_requires (__eo_and (__eo_eq w w2) (__eo_eq x x2)) (Term.Boolean true)
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.geq) (Term.Apply (Term.UOp UserOp.ubv_to_int) x))
-              n))
-          (Term.Apply
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.ite)
-                (Term.Apply (Term.Apply (Term.UOp UserOp.geq) n)
-                  (Term.Apply (Term.UOp UserOp.int_pow2) w)))
-              (Term.Boolean false))
-            (Term.Apply
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.ite)
-                  (Term.Apply (Term.Apply (Term.UOp UserOp.lt) n) (Term.Numeral 0)))
-                (Term.Boolean true))
-              (Term.Apply (Term.Apply (Term.UOp UserOp.bvuge) x)
-                (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) n))))) := by
-  simp only [__eo_prog_uf_bv2nat_geq_elim]
-
 /-- When all args are non-stuck and the premise has the expected shape, the
     program reduces to the requires-guarded conclusion. -/
 private theorem prog_uf_bv2nat_geq_elim_eq (x1 n1 w1 lw lx : Term)
@@ -205,8 +177,7 @@ private theorem prog_uf_bv2nat_geq_elim_eq (x1 n1 w1 lw lx : Term)
           (Term.Apply (Term.UOp UserOp._at_bvsize) lx))) =
       __eo_requires (__eo_and (__eo_eq w1 lw) (__eo_eq x1 lx))
         (Term.Boolean true) (ufGeqElimConclusion x1 n1 w1) := by
-  rw [prog_uf_bv2nat_geq_elim_main_eq x1 n1 w1 lw lx
-    (fun hc => hX hc) (fun hc => hN hc) (fun hc => hW hc)]
+  simp only [__eo_prog_uf_bv2nat_geq_elim]
 
 /-! ## Typing inversion (factored into small lemmas) -/
 
