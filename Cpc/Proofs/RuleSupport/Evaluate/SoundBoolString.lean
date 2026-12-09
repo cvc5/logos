@@ -2949,30 +2949,8 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_core
     Term.Apply
       (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace) s) pat)
       repl
-  have hReplaceNN :
-      term_has_non_none_type
-        (SmtTerm.str_replace (__eo_to_smt s) (__eo_to_smt pat)
-          (__eo_to_smt repl)) := by
-    unfold term_has_non_none_type
-    have hsimpa := hATrans
-    try simp [RuleProofs.eo_has_smt_translation, whole] at hsimpa ⊢
-    exact hsimpa
-  rcases seq_triop_args_of_non_none (op := SmtTerm.str_replace)
-      (typeof_str_replace_eq (__eo_to_smt s) (__eo_to_smt pat)
-        (__eo_to_smt repl)) hReplaceNN with
-    ⟨T, hSTySeq, hPatTySeq, hReplTySeq⟩
-  have hSTrans : RuleProofs.eo_has_smt_translation s := by
-    unfold RuleProofs.eo_has_smt_translation
-    rw [hSTySeq]
-    simp
-  have hPatTrans : RuleProofs.eo_has_smt_translation pat := by
-    unfold RuleProofs.eo_has_smt_translation
-    rw [hPatTySeq]
-    simp
-  have hReplTrans : RuleProofs.eo_has_smt_translation repl := by
-    unfold RuleProofs.eo_has_smt_translation
-    rw [hReplTySeq]
-    simp
+  rcases EvaluateProofInternal.str_replace_args_seq_of_has_smt_translation hATrans with
+    ⟨T, hSTySeq, hPatTySeq, hReplTySeq, hSTrans, hPatTrans, hReplTrans⟩
   let runS := __run_evaluate s
   let runPat := __run_evaluate pat
   let runRepl := __run_evaluate repl
@@ -3511,30 +3489,8 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_all_core
     Term.Apply
       (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) s) pat)
       repl
-  have hReplaceNN :
-      term_has_non_none_type
-        (SmtTerm.str_replace_all (__eo_to_smt s) (__eo_to_smt pat)
-          (__eo_to_smt repl)) := by
-    unfold term_has_non_none_type
-    have hsimpa := hATrans
-    try simp [RuleProofs.eo_has_smt_translation, whole] at hsimpa ⊢
-    exact hsimpa
-  rcases seq_triop_args_of_non_none (op := SmtTerm.str_replace_all)
-      (typeof_str_replace_all_eq (__eo_to_smt s) (__eo_to_smt pat)
-        (__eo_to_smt repl)) hReplaceNN with
-    ⟨T, hSTySeq, hPatTySeq, hReplTySeq⟩
-  have hSTrans : RuleProofs.eo_has_smt_translation s := by
-    unfold RuleProofs.eo_has_smt_translation
-    rw [hSTySeq]
-    simp
-  have hPatTrans : RuleProofs.eo_has_smt_translation pat := by
-    unfold RuleProofs.eo_has_smt_translation
-    rw [hPatTySeq]
-    simp
-  have hReplTrans : RuleProofs.eo_has_smt_translation repl := by
-    unfold RuleProofs.eo_has_smt_translation
-    rw [hReplTySeq]
-    simp
+  rcases EvaluateProofInternal.str_replace_all_args_seq_of_has_smt_translation hATrans with
+    ⟨T, hSTySeq, hPatTySeq, hReplTySeq, hSTrans, hPatTrans, hReplTrans⟩
   -- The case evaluates its arguments first, and works on what they
   -- evaluate to.
   let runS := __run_evaluate s
@@ -3591,17 +3547,6 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_all_core
     hPatSameTy.symm.trans hPatTySeq
   have hRunReplTy : __smtx_typeof (__eo_to_smt runRepl) = SmtType.Seq T :=
     hReplSameTy.symm.trans hReplTySeq
-  have hEvalWhole :
-      __smtx_model_eval M (__eo_to_smt whole) =
-        __smtx_model_eval_str_replace_all
-          (__smtx_model_eval M (__eo_to_smt s))
-          (__smtx_model_eval M (__eo_to_smt pat))
-          (__smtx_model_eval M (__eo_to_smt repl)) := by
-    change
-      __smtx_model_eval M
-          (SmtTerm.str_replace_all (__eo_to_smt s) (__eo_to_smt pat)
-            (__eo_to_smt repl)) = _
-    simp [__smtx_model_eval]
   have hRelArgs :
       ∀ a b c : Term,
         __smtx_model_eval M (__eo_to_smt
@@ -3626,7 +3571,8 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_all_core
             (Term.Apply
               (Term.Apply (Term.UOp UserOp.str_replace_all) runS) runPat)
             runRepl))) := by
-    rw [hEvalWhole, hRelArgs]
+    rw [show __smtx_model_eval M (__eo_to_smt whole) = _ from hRelArgs s pat repl,
+      hRelArgs]
     exact EvaluateProofInternal.smt_value_rel_model_eval_str_replace_all_of_rel
       _ _ _ _ _ _ hSRel hPatRel hReplRel
   have hTyToRuns :
