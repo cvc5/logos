@@ -33,8 +33,8 @@ theorem eo_interprets_false (M : SmtModel) :
   rw [show __eo_to_smt (Term.Boolean false) = SmtTerm.Boolean false by
     rfl]
   refine smt_interprets.intro_false M (SmtTerm.Boolean false) ?_ ?_
-  · rw [__smtx_typeof.eq_1]
-  · rw [__smtx_model_eval.eq_1]
+  · rw [RuleProofs.typeof_boolean_eq]
+  · rw [RuleProofs.model_eval_boolean_eq]
 
 /-- Splits a Boolean EO term into the `true` and `false` cases. -/
 theorem eo_interprets_bool_cases
@@ -204,6 +204,17 @@ theorem eq_args_have_translation_of_translation (A B : Term) :
     all_goals
       simp [hA, hB, native_ite, native_Teq] at hEqNN
 
+/-- A non-`None` `ite` type has a Boolean condition and equal, non-`None` branch types. -/
+private theorem smtx_typeof_ite_ne_none {c t e : SmtType} :
+    __smtx_typeof_ite c t e ≠ SmtType.None ->
+    c = SmtType.Bool ∧ t = e ∧ t ≠ SmtType.None := by
+  intro h
+  cases c <;> simp [__smtx_typeof_ite] at h
+  by_cases hte : t = e
+  · subst hte
+    simpa [native_ite, native_Teq] using h
+  · simp [native_ite, native_Teq, hte] at h
+
 /-- A translated Boolean `ite` has translated subterms. -/
 theorem ite_args_have_translation_of_translation (C T E : Term) :
     RuleProofs.eo_has_smt_translation
@@ -222,12 +233,9 @@ theorem ite_args_have_translation_of_translation (C T E : Term) :
         SmtTerm.ite (__eo_to_smt C) (__eo_to_smt T) (__eo_to_smt E) by rfl] at hTrans
     rw [Smtm.typeof_ite_eq] at hTrans
     exact hTrans
+  rcases smtx_typeof_ite_ne_none hIteNN with ⟨hC, hTE, hT⟩
   unfold RuleProofs.eo_has_smt_translation
-  cases hC : __smtx_typeof (__eo_to_smt C) <;>
-    cases hT : __smtx_typeof (__eo_to_smt T) <;>
-    cases hE : __smtx_typeof (__eo_to_smt E) <;>
-    simp [__smtx_typeof_ite, hC, hT, hE, native_ite, native_Teq] at hIteNN ⊢
-  all_goals assumption
+  exact ⟨by simp [hC], hT, hTE ▸ hT⟩
 
 /-- A translated EO `ite` has a Boolean condition. -/
 theorem ite_cond_has_bool_type_of_translation (C T E : Term) :
@@ -245,11 +253,7 @@ theorem ite_cond_has_bool_type_of_translation (C T E : Term) :
         SmtTerm.ite (__eo_to_smt C) (__eo_to_smt T) (__eo_to_smt E) by rfl] at hTrans
     rw [Smtm.typeof_ite_eq] at hTrans
     exact hTrans
-  unfold RuleProofs.eo_has_bool_type
-  cases hC : __smtx_typeof (__eo_to_smt C) <;>
-    cases hT : __smtx_typeof (__eo_to_smt T) <;>
-    cases hE : __smtx_typeof (__eo_to_smt E) <;>
-    simp [__smtx_typeof_ite, hC, hT, hE, native_ite, native_Teq] at hIteNN ⊢
+  exact (smtx_typeof_ite_ne_none hIteNN).1
 
 /-- A translated EO `ite` has equal SMT types for its branches. -/
 theorem ite_branches_same_smt_type_of_translation (C T E : Term) :
@@ -267,11 +271,7 @@ theorem ite_branches_same_smt_type_of_translation (C T E : Term) :
         SmtTerm.ite (__eo_to_smt C) (__eo_to_smt T) (__eo_to_smt E) by rfl] at hTrans
     rw [Smtm.typeof_ite_eq] at hTrans
     exact hTrans
-  cases hC : __smtx_typeof (__eo_to_smt C) <;>
-    cases hT : __smtx_typeof (__eo_to_smt T) <;>
-    cases hE : __smtx_typeof (__eo_to_smt E) <;>
-    simp [__smtx_typeof_ite, hC, hT, hE, native_ite, native_Teq] at hIteNN ⊢
-  all_goals assumption
+  exact (smtx_typeof_ite_ne_none hIteNN).2.1
 
 /-- In a translated `ite`, a Boolean then-branch makes the else-branch Boolean. -/
 theorem ite_else_has_bool_type_of_then_bool (C T E : Term) :
@@ -362,7 +362,7 @@ theorem eo_interprets_not_false_of_true (M : SmtModel) (t : Term) :
       refine smt_interprets.intro_false M (SmtTerm.not (__eo_to_smt t)) ?_ ?_
       · rw [typeof_not_eq]
         simp [hTy, native_Teq, native_ite]
-      · rw [__smtx_model_eval.eq_7, hEval]
+      · rw [RuleProofs.model_eval_not_eq, hEval]
         simp [__smtx_model_eval_not, SmtEval.native_not]
 
 /-- A false antecedent makes an implication true. -/
@@ -381,7 +381,7 @@ theorem eo_interprets_imp_true_of_left_false
       refine smt_interprets.intro_true M (SmtTerm.imp (__eo_to_smt A) (__eo_to_smt B)) ?_ ?_
       · rw [typeof_imp_eq]
         simpa [hATy, hBBool, RuleProofs.eo_has_bool_type, native_Teq, native_ite]
-      · rw [__smtx_model_eval.eq_10, hAEval, hBEval]
+      · rw [RuleProofs.model_eval_imp_eq, hAEval, hBEval]
         cases b <;> simp [__smtx_model_eval_imp, __smtx_model_eval_or,
           __smtx_model_eval_not, SmtEval.native_or, SmtEval.native_not]
 
@@ -401,7 +401,7 @@ theorem eo_interprets_imp_true_of_right_true
       refine smt_interprets.intro_true M (SmtTerm.imp (__eo_to_smt A) (__eo_to_smt B)) ?_ ?_
       · rw [typeof_imp_eq]
         simpa [hABool, hBTy, RuleProofs.eo_has_bool_type, native_Teq, native_ite]
-      · rw [__smtx_model_eval.eq_10, hAEval, hBEval]
+      · rw [RuleProofs.model_eval_imp_eq, hAEval, hBEval]
         cases a <;> simp [__smtx_model_eval_imp, __smtx_model_eval_or,
           __smtx_model_eval_not, SmtEval.native_or, SmtEval.native_not]
 
@@ -501,7 +501,7 @@ theorem eo_interprets_xor_true_of_true_false (M : SmtModel) (A B : Term) :
           refine smt_interprets.intro_true M (SmtTerm.xor (__eo_to_smt A) (__eo_to_smt B)) ?_ ?_
           · rw [typeof_xor_eq]
             simp [hATy, hBTy, native_Teq, native_ite]
-          · rw [__smtx_model_eval.eq_11, hAEval, hBEval]
+          · rw [RuleProofs.model_eval_xor_eq, hAEval, hBEval]
             simp [__smtx_model_eval_xor, __smtx_model_eval_not, __smtx_model_eval_eq,
               native_veq, SmtEval.native_not]
 
@@ -521,7 +521,7 @@ theorem eo_interprets_xor_true_of_false_true (M : SmtModel) (A B : Term) :
           refine smt_interprets.intro_true M (SmtTerm.xor (__eo_to_smt A) (__eo_to_smt B)) ?_ ?_
           · rw [typeof_xor_eq]
             simp [hATy, hBTy, native_Teq, native_ite]
-          · rw [__smtx_model_eval.eq_11, hAEval, hBEval]
+          · rw [RuleProofs.model_eval_xor_eq, hAEval, hBEval]
             simp [__smtx_model_eval_xor, __smtx_model_eval_not, __smtx_model_eval_eq,
               native_veq, SmtEval.native_not]
 
@@ -541,7 +541,7 @@ theorem eo_interprets_xor_false_of_true_true (M : SmtModel) (A B : Term) :
           refine smt_interprets.intro_false M (SmtTerm.xor (__eo_to_smt A) (__eo_to_smt B)) ?_ ?_
           · rw [typeof_xor_eq]
             simp [hATy, hBTy, native_Teq, native_ite]
-          · rw [__smtx_model_eval.eq_11, hAEval, hBEval]
+          · rw [RuleProofs.model_eval_xor_eq, hAEval, hBEval]
             simp [__smtx_model_eval_xor, __smtx_model_eval_not, __smtx_model_eval_eq,
               native_veq, SmtEval.native_not]
 
@@ -561,7 +561,7 @@ theorem eo_interprets_xor_false_of_false_false (M : SmtModel) (A B : Term) :
           refine smt_interprets.intro_false M (SmtTerm.xor (__eo_to_smt A) (__eo_to_smt B)) ?_ ?_
           · rw [typeof_xor_eq]
             simp [hATy, hBTy, native_Teq, native_ite]
-          · rw [__smtx_model_eval.eq_11, hAEval, hBEval]
+          · rw [RuleProofs.model_eval_xor_eq, hAEval, hBEval]
             simp [__smtx_model_eval_xor, __smtx_model_eval_not, __smtx_model_eval_eq,
               native_veq, SmtEval.native_not]
 
@@ -818,19 +818,19 @@ private theorem andList_of_is_list_true {c : Term} :
       | Apply g x =>
           cases g with
           | UOp op =>
-              cases op with
-              | and =>
-                  unfold __eo_is_list at hList
-                  unfold __eo_is_ok at hList
-                  unfold __eo_get_nil_rec at hList
-                  unfold __eo_requires at hList
-                  simp [native_ite, native_teq, native_not, SmtEval.native_not] at hList
-                  exact AndList.cons x a
-                    (andList_of_is_list_true (is_list_true_of_get_nil_rec_ne_stuck hList))
-              | _ =>
-                  simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
-                    native_ite, native_teq, native_not,
-                    SmtEval.native_not] at hList
+              -- Only `and` heads an `and`-list; one `simp` rejects every other operator.
+              by_cases hOp : UserOp.and = op
+              · subst hOp
+                unfold __eo_is_list at hList
+                unfold __eo_is_ok at hList
+                unfold __eo_get_nil_rec at hList
+                unfold __eo_requires at hList
+                simp [native_ite, native_teq, native_not, SmtEval.native_not] at hList
+                exact AndList.cons x a
+                  (andList_of_is_list_true (is_list_true_of_get_nil_rec_ne_stuck hList))
+              · simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
+                  native_ite, native_teq, native_not,
+                  SmtEval.native_not, hOp] at hList
           | _ =>
               simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
                 native_ite, native_teq, native_not,
@@ -1015,19 +1015,19 @@ private theorem orList_of_is_list_true {c : Term} :
       | Apply g x =>
           cases g with
           | UOp op =>
-              cases op with
-              | or =>
-                  unfold __eo_is_list at hList
-                  unfold __eo_is_ok at hList
-                  unfold __eo_get_nil_rec at hList
-                  unfold __eo_requires at hList
-                  simp [native_ite, native_teq, native_not, SmtEval.native_not] at hList
-                  exact OrList.cons x a
-                    (orList_of_is_list_true (is_list_true_of_get_nil_rec_ne_stuck hList))
-              | _ =>
-                  simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
-                    native_ite, native_teq, native_not,
-                    SmtEval.native_not] at hList
+              -- Only `or` heads an `or`-list; one `simp` rejects every other operator.
+              by_cases hOp : UserOp.or = op
+              · subst hOp
+                unfold __eo_is_list at hList
+                unfold __eo_is_ok at hList
+                unfold __eo_get_nil_rec at hList
+                unfold __eo_requires at hList
+                simp [native_ite, native_teq, native_not, SmtEval.native_not] at hList
+                exact OrList.cons x a
+                  (orList_of_is_list_true (is_list_true_of_get_nil_rec_ne_stuck hList))
+              · simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
+                  native_ite, native_teq, native_not,
+                  SmtEval.native_not, hOp] at hList
           | _ =>
               simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
                 native_ite, native_teq, native_not,
@@ -1110,24 +1110,6 @@ theorem orList_of_list_nth_ne_stuck {c i : Term} :
   intro hNth
   exact orList_of_is_list_true (list_nth_nonstuck_is_list_true hNth)
 
-private theorem list_nth_rec_cons_ne_zero
-    (f x xs i : Term) :
-    i ≠ Term.Stuck ->
-    i ≠ Term.Numeral 0 ->
-    __eo_list_nth_rec (Term.Apply (Term.Apply f x) xs) i =
-      __eo_list_nth_rec xs (__eo_add i (Term.Numeral (-1 : native_Int))) := by
-  intro hStuck hZero
-  cases i with
-  | Stuck =>
-      exact False.elim (hStuck rfl)
-  | Numeral n =>
-      by_cases hN : n = 0
-      · subst hN
-        exact False.elim (hZero rfl)
-      · simp [__eo_list_nth_rec]
-  | _ =>
-      simp [__eo_list_nth_rec]
-
 private theorem list_nth_rec_cons_tail_ne_stuck
     (f x xs i : Term) :
     i ≠ Term.Stuck ->
@@ -1135,7 +1117,7 @@ private theorem list_nth_rec_cons_tail_ne_stuck
     __eo_list_nth_rec (Term.Apply (Term.Apply f x) xs) i ≠ Term.Stuck ->
     __eo_list_nth_rec xs (__eo_add i (Term.Numeral (-1 : native_Int))) ≠ Term.Stuck := by
   intro hStuck hZero hNth
-  rw [← list_nth_rec_cons_ne_zero f x xs i hStuck hZero]
+  rw [← TranslationProofs.eo_list_nth_rec_apply_eq i f x xs hStuck hZero]
   exact hNth
 
 private theorem andList_nth_rec_has_bool_type {c i : Term} :
@@ -1161,7 +1143,7 @@ private theorem andList_nth_rec_has_bool_type {c i : Term} :
         · have hTail : __eo_list_nth_rec xs (__eo_add i (Term.Numeral (-1 : native_Int))) ≠
               Term.Stuck :=
             list_nth_rec_cons_tail_ne_stuck (Term.UOp UserOp.and) x xs i hStuck hZero hNth
-          rw [list_nth_rec_cons_ne_zero (Term.UOp UserOp.and) x xs i hStuck hZero]
+          rw [TranslationProofs.eo_list_nth_rec_apply_eq i (Term.UOp UserOp.and) x xs hStuck hZero]
           exact ih hXsBool hTail
 
 /-- A non-stuck selection from a typed EO `and`-list is Boolean. -/
@@ -1204,7 +1186,7 @@ private theorem andList_nth_rec_true_of_true
             list_nth_rec_cons_tail_ne_stuck (Term.UOp UserOp.and) x xs i hStuck hZero hNth
           have hXsTrue : eo_interprets M xs true :=
             RuleProofs.eo_interprets_and_right M x xs hAndTrue
-          rw [list_nth_rec_cons_ne_zero (Term.UOp UserOp.and) x xs i hStuck hZero]
+          rw [TranslationProofs.eo_list_nth_rec_apply_eq i (Term.UOp UserOp.and) x xs hStuck hZero]
           exact ih hXsBool hXsTrue hTail
 
 /-- Selecting from a true EO `and`-list yields a true conjunct. -/
@@ -1243,7 +1225,7 @@ private theorem orList_nth_rec_has_bool_type {c i : Term} :
         · have hTail : __eo_list_nth_rec xs (__eo_add i (Term.Numeral (-1 : native_Int))) ≠
               Term.Stuck :=
             list_nth_rec_cons_tail_ne_stuck (Term.UOp UserOp.or) x xs i hStuck hZero hNth
-          rw [list_nth_rec_cons_ne_zero (Term.UOp UserOp.or) x xs i hStuck hZero]
+          rw [TranslationProofs.eo_list_nth_rec_apply_eq i (Term.UOp UserOp.or) x xs hStuck hZero]
           exact ih hXsBool hTail
 
 /-- A non-stuck selection from a typed EO `or`-list is Boolean. -/
@@ -1287,7 +1269,7 @@ private theorem orList_nth_rec_false_of_false
             list_nth_rec_cons_tail_ne_stuck (Term.UOp UserOp.or) x xs i hStuck hZero hNth
           have hXsFalse : eo_interprets M xs false :=
             eo_interprets_or_false_right M hM x xs hOrFalse
-          rw [list_nth_rec_cons_ne_zero (Term.UOp UserOp.or) x xs i hStuck hZero]
+          rw [TranslationProofs.eo_list_nth_rec_apply_eq i (Term.UOp UserOp.or) x xs hStuck hZero]
           exact ih hXsBool hXsFalse hTail
 
 /-- Selecting from a false EO `or`-list yields a false disjunct. -/
@@ -1875,7 +1857,7 @@ theorem eo_interprets_and_false_of_left_false
         have hBTy : __smtx_typeof (__eo_to_smt B) = SmtType.Bool := by
           simpa [RuleProofs.eo_has_bool_type] using hBBool
         simp [hATy, hBTy, native_Teq, native_ite]
-      · rw [__smtx_model_eval.eq_9, hAEval, hBEval]
+      · rw [RuleProofs.model_eval_and_eq, hAEval, hBEval]
         cases b <;> simp [__smtx_model_eval_and, SmtEval.native_and]
 
 /-- A false right side makes an EO conjunction false. -/
@@ -1898,7 +1880,7 @@ theorem eo_interprets_and_false_of_right_false
         have hATy : __smtx_typeof (__eo_to_smt A) = SmtType.Bool := by
           simpa [RuleProofs.eo_has_bool_type] using hABool
         simp [hATy, hBTy, native_Teq, native_ite]
-      · rw [__smtx_model_eval.eq_9, hAEval, hBEval]
+      · rw [RuleProofs.model_eval_and_eq, hAEval, hBEval]
         cases a <;> simp [__smtx_model_eval_and, SmtEval.native_and]
 
 private theorem andList_concat_rec_false_of_right_false
@@ -2179,9 +2161,9 @@ theorem orList_singleton_elim_true_iff
                       refine smt_interprets.intro_false M
                         (SmtTerm.or (__eo_to_smt x) (SmtTerm.Boolean false)) ?_ ?_
                       · rw [typeof_or_eq]
-                        rw [__smtx_typeof.eq_1]
+                        rw [RuleProofs.typeof_boolean_eq]
                         simp [hTy, native_Teq, native_ite]
-                      · rw [__smtx_model_eval.eq_8, hEval, __smtx_model_eval.eq_1]
+                      · rw [RuleProofs.model_eval_or_eq, hEval, RuleProofs.model_eval_boolean_eq]
                         simp [__smtx_model_eval_or, SmtEval.native_or]
                 exact False.elim
                   ((RuleProofs.eo_interprets_true_not_false M _ hOrTrue) hOrFalse)

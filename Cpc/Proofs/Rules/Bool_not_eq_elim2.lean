@@ -20,7 +20,7 @@ private theorem prog_bool_not_eq_elim2_eq_of_ne_stuck (x1 y1 : Term) :
         (Term.Apply Term.not (Term.Apply (Term.Apply Term.eq x1) y1)))
         (Term.Apply (Term.Apply Term.eq x1) (Term.Apply Term.not y1)) := by
   intro hX1 hY1
-  cases x1 <;> cases y1 <;> simp [__eo_prog_bool_not_eq_elim2] at hX1 hY1 ⊢
+  simp only [__eo_prog_bool_not_eq_elim2]
 
 private theorem eo_typeof_eq_bool_same (A B : Term) :
     __eo_typeof_eq A B = Term.Bool ->
@@ -168,8 +168,8 @@ private theorem facts___eo_prog_bool_not_eq_elim2_impl
       (Term.Apply (Term.Apply Term.eq x1) (Term.Apply Term.not y1)) =
       SmtTerm.eq (__eo_to_smt x1) (SmtTerm.not (__eo_to_smt y1)) by
       rfl]
-    rw [__smtx_model_eval.eq_7, smtx_eval_eq_term_eq,
-      smtx_eval_eq_term_eq, __smtx_model_eval.eq_7, hEvalX1, hEvalY1]
+    rw [RuleProofs.model_eval_not_eq, smtx_eval_eq_term_eq,
+      smtx_eval_eq_term_eq, RuleProofs.model_eval_not_eq, hEvalX1, hEvalY1]
     cases bx <;> cases bY <;> simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq,
       __smtx_model_eval_not, native_veq, SmtEval.native_not]
 

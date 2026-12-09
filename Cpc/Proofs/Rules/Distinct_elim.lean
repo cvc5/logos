@@ -17,8 +17,7 @@ private theorem smt_eval_and_assoc_bool
     __smtx_model_eval_and
       (__smtx_model_eval_and (SmtValue.Boolean a) (SmtValue.Boolean b))
       (SmtValue.Boolean c) := by
-  cases a <;> cases b <;> cases c <;>
-    simp [__smtx_model_eval_and, SmtEval.native_and]
+  simp [__smtx_model_eval_and, SmtEval.native_and, Bool.and_assoc]
 
 private theorem smt_eval_and_true_right_eq_of_boolean
     {v : SmtValue} {b : Bool} :
@@ -29,19 +28,14 @@ private theorem smt_eval_and_true_right_eq_of_boolean
   case Boolean bv =>
     cases bv <;> simp [SmtEval.native_and] at h ⊢
 
-private theorem smt_eval_eq_bool
-    (v₁ v₂ : SmtValue) :
-    ∃ b : Bool, __smtx_model_eval_eq v₁ v₂ = SmtValue.Boolean b := by
-  cases v₁ <;> cases v₂ <;> simp [__smtx_model_eval_eq, native_veq]
-
 private theorem smt_eval_not_eq_bool
     (M : SmtModel) (s t : SmtTerm) :
     ∃ b : Bool,
       __smtx_model_eval M
         (SmtTerm.not (SmtTerm.eq s t)) =
         SmtValue.Boolean b := by
-  rw [__smtx_model_eval.eq_7, smtx_eval_eq_term_eq]
-  rcases smt_eval_eq_bool (__smtx_model_eval M s) (__smtx_model_eval M t) with
+  rw [RuleProofs.model_eval_not_eq, smtx_eval_eq_term_eq]
+  rcases RuleProofs.eval_eq_boolean (__smtx_model_eval M s) (__smtx_model_eval M t) with
     ⟨b, hEq⟩
   rw [hEq]
   cases b <;> simp [__smtx_model_eval_not, SmtEval.native_not]
@@ -158,7 +152,7 @@ private theorem distinct_pairs_eval_bool
                     ⟨_hHeadTail, _hHeadNN, hTailNN, _hConsEq⟩
                   rcases distinct_pairs_eval_bool M s a hTailNN with
                     ⟨bt, hTail⟩
-                  rw [__eo_to_smt_distinct_pairs, __smtx_model_eval.eq_9]
+                  simp only [__eo_to_smt_distinct_pairs, RuleProofs.model_eval_and_eq]
                   rcases smt_eval_not_eq_bool M s (__eo_to_smt x) with
                     ⟨bh, hHead⟩
                   rw [hHead, hTail]
@@ -219,7 +213,7 @@ private theorem distinct_eval_bool
                   rcases distinct_pairs_eval_bool M (__eo_to_smt x) a hTailNN with
                     ⟨bp, hPairs⟩
                   rcases distinct_eval_bool M a hTailNN with ⟨bt, hTail⟩
-                  rw [__eo_to_smt_distinct, __smtx_model_eval.eq_9, hPairs, hTail]
+                  simp only [__eo_to_smt_distinct, RuleProofs.model_eval_and_eq, hPairs, hTail]
                   exact ⟨native_and bp bt, by simp [__smtx_model_eval_and]⟩
               | _ =>
                   simp [__eo_to_smt_typed_list_elem_type] at hNN
@@ -275,7 +269,7 @@ private theorem mk_distinct_elim_rec_eval
           cases op with
           | _at__at_TypedList_nil =>
               simp [__mk_distinct_elim_rec, __eo_to_smt_distinct_pairs,
-                __smtx_model_eval.eq_9, __smtx_model_eval.eq_1,
+                RuleProofs.model_eval_and_eq, RuleProofs.model_eval_boolean_eq,
                 hB, __smtx_model_eval_and]
               cases bb <;> simp [SmtEval.native_and]
           | _ =>
@@ -299,7 +293,7 @@ private theorem mk_distinct_elim_rec_eval
                           (__eo_to_smt (__mk_distinct_elim_rec x a b)) =
                           SmtValue.Boolean br := by
                     refine ⟨native_and bp bb, ?_⟩
-                    rw [hIH, __smtx_model_eval.eq_9, hPairs, hB]
+                    rw [hIH, RuleProofs.model_eval_and_eq, hPairs, hB]
                     simp [__smtx_model_eval_and]
                   have hRecNe :
                       __mk_distinct_elim_rec x a b ≠ Term.Stuck :=
@@ -307,7 +301,7 @@ private theorem mk_distinct_elim_rec_eval
                       (__mk_distinct_elim_rec x a b) hRecBool
                   simp [__mk_distinct_elim_rec, __eo_mk_apply
                     ]
-                  rw [__eo_to_smt_distinct_pairs, __smtx_model_eval.eq_9]
+                  simp only [__eo_to_smt_distinct_pairs, RuleProofs.model_eval_and_eq]
                   change
                     __smtx_model_eval M
                         (SmtTerm.and
@@ -321,8 +315,8 @@ private theorem mk_distinct_elim_rec_eval
                               (SmtTerm.eq (__eo_to_smt x) (__eo_to_smt y)))
                             (__eo_to_smt_distinct_pairs (__eo_to_smt x) a)))
                         (__smtx_model_eval M (__eo_to_smt b))
-                  rw [__smtx_model_eval.eq_9, hIH, __smtx_model_eval.eq_9,
-                    __smtx_model_eval.eq_9, hHead, hPairs, hB]
+                  rw [RuleProofs.model_eval_and_eq, hIH, RuleProofs.model_eval_and_eq,
+                    RuleProofs.model_eval_and_eq, hHead, hPairs, hB]
                   exact smt_eval_and_assoc_bool
               | _ =>
                   simp [__eo_to_smt_typed_list_elem_type] at hNN
@@ -395,8 +389,8 @@ private theorem mk_distinct_elim_eval
                       (__mk_distinct_elim
                         (Term.Apply (Term.UOp UserOp.distinct) a))
                       hXNe a hTailNN hB
-                  rw [__mk_distinct_elim, __eo_to_smt_distinct, hRec]
-                  rw [__smtx_model_eval.eq_9, __smtx_model_eval.eq_9,
+                  simp only [__mk_distinct_elim, __eo_to_smt_distinct, hRec]
+                  rw [RuleProofs.model_eval_and_eq, RuleProofs.model_eval_and_eq,
                     hTailEval]
               | _ =>
                   simp [__eo_to_smt_typed_list_elem_type] at hNN
@@ -449,49 +443,49 @@ private theorem singleton_elim_and_eval_eq
       | Apply g x =>
           cases g with
           | UOp op =>
-              cases op with
-              | and =>
-                  by_cases hNil :
-                      __eo_is_list_nil (Term.UOp UserOp.and) a =
-                        Term.Boolean true
-                  · have haTrue : a = Term.Boolean true := by
-                      cases a <;>
-                        simp [__eo_is_list_nil] at hNil ⊢
-                      case Boolean b =>
-                        cases b <;> simp at hNil ⊢
-                    subst a
-                    rcases hBool with ⟨bc, hBool⟩
-                    change
-                        __smtx_model_eval M
-                          (SmtTerm.and (__eo_to_smt x) (SmtTerm.Boolean true)) =
-                          SmtValue.Boolean bc at hBool
-                    rw [__smtx_model_eval.eq_9, __smtx_model_eval.eq_1] at hBool
-                    have hRight :=
-                      smt_eval_and_true_right_eq_of_boolean hBool
-                    simp [__eo_list_singleton_elim, hList,
-                      __eo_list_singleton_elim_2, __eo_is_list_nil,
-                      __eo_ite, native_ite, native_teq,
-                      __eo_requires, native_not, SmtEval.native_not]
-                    change
-                      __smtx_model_eval M (__eo_to_smt x) =
-                        __smtx_model_eval M
-                          (SmtTerm.and (__eo_to_smt x) (SmtTerm.Boolean true))
-                    rw [__smtx_model_eval.eq_9, __smtx_model_eval.eq_1]
-                    exact hRight
-                  · rw [__eo_list_singleton_elim, hList,
-                      __eo_list_singleton_elim_2]
+              -- Test the one operator that matters, not every `UserOp`.
+              by_cases hOp : UserOp.and = op
+              · subst hOp
+                by_cases hNil :
+                    __eo_is_list_nil (Term.UOp UserOp.and) a =
+                      Term.Boolean true
+                · have haTrue : a = Term.Boolean true := by
                     cases a <;>
-                      simp [__eo_is_list_nil, __eo_ite, __eo_is_list,
-                        __eo_get_nil_rec, __eo_is_ok, __eo_requires,
-                        native_ite, native_teq, native_not, SmtEval.native_not]
-                        at hNil hList ⊢
-                    all_goals
-                      rename_i bv
-                      cases bv <;> simp at hNil ⊢
-              | _ =>
-                  simp [__eo_is_list, __eo_get_nil_rec, __eo_requires,
-                    __eo_is_ok, native_ite, native_teq,
-                    native_not, SmtEval.native_not] at hList
+                      simp [__eo_is_list_nil] at hNil ⊢
+                    case Boolean b =>
+                      cases b <;> simp at hNil ⊢
+                  subst a
+                  rcases hBool with ⟨bc, hBool⟩
+                  change
+                      __smtx_model_eval M
+                        (SmtTerm.and (__eo_to_smt x) (SmtTerm.Boolean true)) =
+                        SmtValue.Boolean bc at hBool
+                  rw [RuleProofs.model_eval_and_eq, RuleProofs.model_eval_boolean_eq] at hBool
+                  have hRight :=
+                    smt_eval_and_true_right_eq_of_boolean hBool
+                  simp [__eo_list_singleton_elim, hList,
+                    __eo_list_singleton_elim_2, __eo_is_list_nil,
+                    __eo_ite, native_ite, native_teq,
+                    __eo_requires, native_not, SmtEval.native_not]
+                  change
+                    __smtx_model_eval M (__eo_to_smt x) =
+                      __smtx_model_eval M
+                        (SmtTerm.and (__eo_to_smt x) (SmtTerm.Boolean true))
+                  rw [RuleProofs.model_eval_and_eq, RuleProofs.model_eval_boolean_eq]
+                  exact hRight
+                · simp only [__eo_list_singleton_elim, hList,
+                    __eo_list_singleton_elim_2]
+                  cases a <;>
+                    simp [__eo_is_list_nil, __eo_ite, __eo_is_list,
+                      __eo_get_nil_rec, __eo_is_ok, __eo_requires,
+                      native_ite, native_teq, native_not, SmtEval.native_not]
+                      at hNil hList ⊢
+                  all_goals
+                    rename_i bv
+                    cases bv <;> simp at hNil ⊢
+              · simp [__eo_is_list, __eo_get_nil_rec, __eo_requires,
+                  __eo_is_ok, native_ite, native_teq,
+                  native_not, SmtEval.native_not, hOp] at hList
           | _ =>
               simp [__eo_is_list, __eo_get_nil_rec, __eo_requires,
                 __eo_is_ok, native_ite, native_teq,

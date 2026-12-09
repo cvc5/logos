@@ -2705,11 +2705,18 @@ private theorem eo_to_smt_quantifiers_skolemize_ne_numeral
   | zero =>
       intro h
       unfold __eo_to_smt_quantifiers_skolemize at h
-      split at h <;> simp_all
+      -- The recursive arm needs a successor count, which `contradiction` refutes.
+      split at h <;> first | cases h | contradiction
   | succ k ih =>
       intro h
       unfold __eo_to_smt_quantifiers_skolemize at h
-      split at h <;> first | exact ih _ _ h | simp_all
+      split at h
+      · cases h
+      · -- The recursive arm: its count equation `k + 1 = m + 1` gives `m = k`.
+        rename_i hk
+        cases hk
+        exact ih _ _ h
+      · cases h
 
 private theorem eo_to_smt_re_unfold_pos_component_ne_numeral
     (s r : SmtTerm) (k : native_Nat) (n : native_Int) :
@@ -2767,14 +2774,12 @@ private theorem eo_to_smt_tuple_select_ne_numeral
     (T : SmtType) (i t : SmtTerm) (n : native_Int) :
     __eo_to_smt_tuple_select T i t ≠ SmtTerm.Numeral n := by
   intro h
-  cases T <;> cases i <;> try (simp [__eo_to_smt_tuple_select] at h)
-  case Datatype.Numeral s dd k =>
-    cases dd with
-    | nil => simp at h
-    | cons s2 body rest =>
-        cases body <;> cases rest <;>
-          simp only at h
-        all_goals first | cases h | (split at h <;> cases h)
+  -- Splitting on the match, not on `T` and `i`, leaves only the tuple arm and the fall-through.
+  unfold __eo_to_smt_tuple_select at h
+  split at h
+  · simp only [native_ite] at h
+    split at h <;> cases h
+  · cases h
 
 private theorem eo_to_smt_updater_ne_numeral
     (sel t u : SmtTerm) (n : native_Int) :
@@ -2805,18 +2810,14 @@ private theorem eo_to_smt_tuple_update_ne_numeral
     (T : SmtType) (i t u : SmtTerm) (n : native_Int) :
     __eo_to_smt_tuple_update T i t u ≠ SmtTerm.Numeral n := by
   intro h
-  cases T <;> cases i <;> try (simp [__eo_to_smt_tuple_update] at h)
-  case Datatype.Numeral s dd k =>
-    cases dd with
-    | nil => simp at h
-    | cons s2 body rest =>
-        cases body <;> cases rest <;>
-          simp only at h
-        all_goals first
-          | cases h
-          | (split at h
-             next => exact eo_to_smt_updater_ne_numeral _ _ _ _ h
-             next => cases h)
+  -- Splitting on the match, not on `T` and `i`, leaves only the tuple arm and the fall-through.
+  unfold __eo_to_smt_tuple_update at h
+  split at h
+  · simp only [native_ite] at h
+    split at h
+    · exact eo_to_smt_updater_ne_numeral _ _ _ _ h
+    · cases h
+  · cases h
 
 private theorem eo_to_smt_tuple_prepend_rec_ne_numeral
     (dd : SmtDatatypeDecl) (tailD : SmtDatatype)
@@ -4919,7 +4920,12 @@ private theorem eo_typeof_update_of_non_stuck
     (hS : S ≠ Term.Stuck)
     (hT : T ≠ Term.Stuck) :
     __eo_typeof_update S D T = D := by
-  cases S <;> cases D <;> cases T <;> simp [__eo_typeof_update] at hS hT ⊢
+  -- No case split on `S` or `T` is needed: `simp` passes their `Stuck` arms by
+  -- discharging the side conditions with `hS` and `hT`. A stuck `D` gives `Stuck`.
+  by_cases hD : D = Term.Stuck
+  · subst hD
+    simp [__eo_typeof_update]
+  · simp [__eo_typeof_update]
 
 /-- Private EO-side helper for `tuple_select`. -/
 private theorem eo_typeof_tuple_select_of_non_stuck
@@ -4938,8 +4944,9 @@ private theorem eo_typeof_tuple_update_of_non_stuck
     (hU : U ≠ Term.Stuck) :
     __eo_typeof_tuple_update (Term.UOp UserOp.Int) i T U =
       __eo_requires U (__eo_list_nth (Term.UOp UserOp.Tuple) T i) T := by
-  cases i <;> cases T <;> cases U <;>
-    simp [__eo_typeof_tuple_update] at hi hT hU ⊢
+  -- No case split is needed: `simp` passes the `Stuck` arms by discharging their
+  -- side conditions with `hi`, `hT`, `hU`.
+  simp [__eo_typeof_tuple_update]
 
 /-- Private EO-side helper for `_at_witness_string_length`. -/
 private theorem eo_typeof_at_witness_string_length_of_non_stuck

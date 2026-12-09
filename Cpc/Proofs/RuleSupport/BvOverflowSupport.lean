@@ -166,20 +166,6 @@ theorem smtx_eval_bvor_term_eq
         (__smtx_model_eval M x) (__smtx_model_eval M y) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
-theorem smtx_eval_concat_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.concat x y) =
-      __smtx_model_eval_concat
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem smtx_eval_bvmul_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvmul x y) =
-      __smtx_model_eval_bvmul
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 theorem smtx_eval_bvumulo_term_eq
     (M : SmtModel) (x y : SmtTerm) :
     __smtx_model_eval M (SmtTerm.bvumulo x y) =
@@ -302,7 +288,7 @@ theorem eval_concat_term
       __smtx_model_eval_concat vx vy := by
   show __smtx_model_eval M (SmtTerm.concat (__eo_to_smt x) (__eo_to_smt y)) =
       __smtx_model_eval_concat vx vy
-  rw [smtx_eval_concat_term_eq]
+  rw [model_eval_concat_eq]
   rw [hx, hy]
 
 theorem eval_bvmul_term
@@ -314,7 +300,7 @@ theorem eval_bvmul_term
       __smtx_model_eval_bvmul vx vy := by
   show __smtx_model_eval M (SmtTerm.bvmul (__eo_to_smt x) (__eo_to_smt y)) =
       __smtx_model_eval_bvmul vx vy
-  rw [smtx_eval_bvmul_term_eq]
+  rw [model_eval_bvmul_eq]
   rw [hx, hy]
 
 theorem eval_bvumulo_term
@@ -631,7 +617,7 @@ theorem term_apply_ne_stuck0 (f x : Term) :
 theorem eo_mk_apply_of_ne_stuck0
     {f x : Term} (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) :
     __eo_mk_apply f x = Term.Apply f x := by
-  cases f <;> cases x <;> simp [__eo_mk_apply] at hf hx ⊢
+  simp only [__eo_mk_apply]
 
 def intRangeList : Nat -> Nat -> Term
   | _start, 0 =>
@@ -925,11 +911,7 @@ theorem scanRec_eq_or_scanPair (w a b start len : Nat)
   | zero =>
       simp [scanRec, scanPair]
   | succ len ih =>
-      simp [scanRec, scanPair, ih]
-      let tail :=
-        scanPair w a b (start + 1) len
-          (a.testBit (w - 1 - start) || up)
-      cases b.testBit start <;> cases up <;> cases rs <;> cases tail <;> rfl
+      simp [scanRec, scanPair, ih, Bool.or_left_comm]
 
 theorem scanRec_iff_overflow {w a b : Nat}
     (hw : 1 ≤ w) (haBound : a < 2 ^ w) (hbBound : b < 2 ^ w) :
@@ -989,7 +971,7 @@ theorem term_ne_stuck_of_eval_bv1
   intro ht
   subst t
   rw [eval_stuck] at h
-  cases b <;> cases h
+  cases h
 
 theorem term_ne_stuck_of_eval_binary
     (M : SmtModel) (t : Term) (w n : Int)
@@ -1008,8 +990,8 @@ theorem eval_binary (M : SmtModel) (w n : Int) :
 
 theorem eo_mk_apply_of_ne_stuck
     {f x : Term} (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) :
-    __eo_mk_apply f x = Term.Apply f x := by
-  cases f <;> cases x <;> simp [__eo_mk_apply] at hf hx ⊢
+    __eo_mk_apply f x = Term.Apply f x :=
+  eo_mk_apply_of_ne_stuck0 hf hx
 
 theorem index_term_eq (w start : Nat) (hstart : start < w) :
     __eo_add

@@ -73,8 +73,9 @@ abbrev negConclusion (r m a b : Term) : Term :=
 
 private theorem eo_mk_apply_eq_apply_of_ne_stuck (f x : Term)
     (h : __eo_mk_apply f x ≠ Term.Stuck) :
-    __eo_mk_apply f x = Term.Apply f x := by
-  cases f <;> cases x <;> simp [__eo_mk_apply] at h ⊢
+    __eo_mk_apply f x = Term.Apply f x :=
+  CnfSupport.mk_apply_eq_apply (CnfSupport.mk_apply_ne_stuck_left h)
+    (CnfSupport.mk_apply_ne_stuck_right h)
 
 private theorem eo_mk_apply_fun_ne_stuck_of_ne_stuck (f x : Term)
     (h : __eo_mk_apply f x ≠ Term.Stuck) :
@@ -110,14 +111,16 @@ private theorem arith_rel_inv_left_ne_stuck_of_ne_stuck (r x y : Term)
     x ≠ Term.Stuck := by
   intro hx
   subst x
-  cases r <;> cases y <;> simp [__arith_rel_inv] at h
+  simp [__arith_rel_inv] at h
 
 private theorem arith_rel_inv_right_ne_stuck_of_ne_stuck (r x y : Term)
     (h : __arith_rel_inv r x y ≠ Term.Stuck) :
     y ≠ Term.Stuck := by
   intro hy
   subst y
-  cases r <;> cases x <;> simp [__arith_rel_inv] at h
+  -- The `Stuck` arm on `y` needs `x ≠ Stuck` for simp's discharger.
+  have hx := arith_rel_inv_left_ne_stuck_of_ne_stuck r x Term.Stuck h
+  simp [__arith_rel_inv] at h
 
 private theorem mk_arith_mult_pos_unfold_of_rel
     (m r a b : Term)
@@ -638,12 +641,18 @@ private theorem typeof_plus_left_arith_of_nonstuck (T U : Term) :
     __eo_typeof_plus T U ≠ Term.Stuck ->
     T = Term.UOp UserOp.Int ∨ T = Term.UOp UserOp.Real := by
   intro h
-  cases T <;> cases U <;>
-    simp [__eo_typeof_plus, __eo_requires, __eo_eq, __is_arith_type,
-      native_teq, native_ite, native_not, SmtEval.native_not] at h ⊢
-  case UOp.UOp opT opU =>
-    cases opT <;> cases opU <;>
-      simp at h ⊢
+  -- A stuck operand makes the type stuck (the first two arms).
+  have hT : T ≠ Term.Stuck := by
+    rintro rfl
+    simp [__eo_typeof_plus] at h
+  have hU : U ≠ Term.Stuck := by
+    rintro rfl
+    simp [__eo_typeof_plus] at h
+  -- No case split on the operands is needed: `simp` passes the stuck arms by
+  -- discharging their side conditions with `hT` and `hU`.
+  simp [__eo_typeof_plus, __eo_requires, __eo_eq,
+    native_teq, native_ite, native_not, SmtEval.native_not] at h
+  exact RuleProofs.is_arith_type_true_cases T h.2.1
 
 private theorem scale_m_eo_arith_of_scale_not_stuck
     (m x : Term) :
@@ -760,7 +769,7 @@ private theorem scale_smt_type_of_eo_type
     have hOne : __smtx_typeof (__eo_to_smt (arithOne m)) = SmtType.Int := by
       rw [show arithOne m = Term.Numeral 1 by
         simp [arithOne, __eo_nil, __eo_nil_mult, __arith_mk_one, hM]]
-      rw [eo_to_smt_numeral_eq, __smtx_typeof.eq_2]
+      rw [eo_to_smt_numeral_eq, typeof_numeral_eq]
     have hxSmtInt : __smtx_typeof (__eo_to_smt x) = SmtType.Int := by
       rw [hxSmt, hmSmtInt]
     have hInner :
@@ -783,7 +792,7 @@ private theorem scale_smt_type_of_eo_type
     have hOne : __smtx_typeof (__eo_to_smt (arithOne m)) = SmtType.Real := by
       rw [show arithOne m = Term.Rational (native_mk_rational 1 1) by
         simp [arithOne, __eo_nil, __eo_nil_mult, __arith_mk_one, hM]]
-      rw [eo_to_smt_rational_eq, __smtx_typeof.eq_3]
+      rw [eo_to_smt_rational_eq, typeof_rational_eq]
     have hxSmtReal : __smtx_typeof (__eo_to_smt x) = SmtType.Real := by
       rw [hxSmt, hmSmtReal]
     have hInner :
@@ -954,7 +963,7 @@ private theorem eval_lt_of_denotes
       injection h
     rw [show __eo_to_smt (relTerm (Term.UOp UserOp.lt) a b) =
         SmtTerm.lt (__eo_to_smt a) (__eo_to_smt b) by rfl]
-    rw [__smtx_model_eval.eq_18, hEvalA, hEvalB]
+    rw [model_eval_lt_eq, hEvalA, hEvalB]
     simp [__smtx_model_eval_lt, hqa, hqb, native_to_real_lt_eq]
   · rcases smt_eval_real_of_type M hM a hTy.1 with ⟨ra, hEvalA⟩
     rcases smt_eval_real_of_type M hM b hTy.2 with ⟨rb, hEvalB⟩
@@ -974,7 +983,7 @@ private theorem eval_lt_of_denotes
       injection h
     rw [show __eo_to_smt (relTerm (Term.UOp UserOp.lt) a b) =
         SmtTerm.lt (__eo_to_smt a) (__eo_to_smt b) by rfl]
-    rw [__smtx_model_eval.eq_18, hEvalA, hEvalB]
+    rw [model_eval_lt_eq, hEvalA, hEvalB]
     simp [__smtx_model_eval_lt, hqa, hqb]
 
 private theorem eval_leq_of_denotes
@@ -1008,7 +1017,7 @@ private theorem eval_leq_of_denotes
       injection h
     rw [show __eo_to_smt (relTerm (Term.UOp UserOp.leq) a b) =
         SmtTerm.leq (__eo_to_smt a) (__eo_to_smt b) by rfl]
-    rw [__smtx_model_eval.eq_19, hEvalA, hEvalB]
+    rw [model_eval_leq_eq, hEvalA, hEvalB]
     simp [__smtx_model_eval_leq, hqa, hqb, native_to_real_leq_eq]
   · rcases smt_eval_real_of_type M hM a hTy.1 with ⟨ra, hEvalA⟩
     rcases smt_eval_real_of_type M hM b hTy.2 with ⟨rb, hEvalB⟩
@@ -1028,7 +1037,7 @@ private theorem eval_leq_of_denotes
       injection h
     rw [show __eo_to_smt (relTerm (Term.UOp UserOp.leq) a b) =
         SmtTerm.leq (__eo_to_smt a) (__eo_to_smt b) by rfl]
-    rw [__smtx_model_eval.eq_19, hEvalA, hEvalB]
+    rw [model_eval_leq_eq, hEvalA, hEvalB]
     simp [__smtx_model_eval_leq, hqa, hqb]
 
 private theorem eval_eq_of_denotes
@@ -1117,7 +1126,7 @@ private theorem eval_gt_of_denotes
       injection h
     rw [show __eo_to_smt (relTerm (Term.UOp UserOp.gt) a b) =
         SmtTerm.gt (__eo_to_smt a) (__eo_to_smt b) by rfl]
-    rw [__smtx_model_eval.eq_20, hEvalA, hEvalB]
+    rw [model_eval_gt_eq, hEvalA, hEvalB]
     simp [__smtx_model_eval_gt, __smtx_model_eval_lt, hqa, hqb,
       native_to_real_lt_eq]
   · rcases smt_eval_real_of_type M hM a hTy.1 with ⟨ra, hEvalA⟩
@@ -1138,7 +1147,7 @@ private theorem eval_gt_of_denotes
       injection h
     rw [show __eo_to_smt (relTerm (Term.UOp UserOp.gt) a b) =
         SmtTerm.gt (__eo_to_smt a) (__eo_to_smt b) by rfl]
-    rw [__smtx_model_eval.eq_20, hEvalA, hEvalB]
+    rw [model_eval_gt_eq, hEvalA, hEvalB]
     simp [__smtx_model_eval_gt, __smtx_model_eval_lt, hqa, hqb]
 
 private theorem eval_geq_of_denotes
@@ -1172,7 +1181,7 @@ private theorem eval_geq_of_denotes
       injection h
     rw [show __eo_to_smt (relTerm (Term.UOp UserOp.geq) a b) =
         SmtTerm.geq (__eo_to_smt a) (__eo_to_smt b) by rfl]
-    rw [__smtx_model_eval.eq_21, hEvalA, hEvalB]
+    rw [model_eval_geq_eq, hEvalA, hEvalB]
     simp [__smtx_model_eval_geq, __smtx_model_eval_leq, hqa, hqb,
       native_to_real_leq_eq]
   · rcases smt_eval_real_of_type M hM a hTy.1 with ⟨ra, hEvalA⟩
@@ -1193,7 +1202,7 @@ private theorem eval_geq_of_denotes
       injection h
     rw [show __eo_to_smt (relTerm (Term.UOp UserOp.geq) a b) =
         SmtTerm.geq (__eo_to_smt a) (__eo_to_smt b) by rfl]
-    rw [__smtx_model_eval.eq_21, hEvalA, hEvalB]
+    rw [model_eval_geq_eq, hEvalA, hEvalB]
     simp [__smtx_model_eval_geq, __smtx_model_eval_leq, hqa, hqb]
 
 private theorem rel_bool_of_pair_type
@@ -1255,13 +1264,13 @@ private theorem sign_pair_smt_type
     · exact smt_type_of_eo_int m hmTrans hMInt
     · rw [show arithZero m = Term.Numeral 0 by
         simp [arithZero, __arith_mk_zero, hMInt]]
-      rw [eo_to_smt_numeral_eq, __smtx_typeof.eq_2]
+      rw [eo_to_smt_numeral_eq, typeof_numeral_eq]
   · right
     constructor
     · exact smt_type_of_eo_real m hmTrans hMReal
     · rw [show arithZero m = Term.Rational (native_mk_rational 0 1) by
         simp [arithZero, __arith_mk_zero, hMReal]]
-      rw [eo_to_smt_rational_eq, __smtx_typeof.eq_3]
+      rw [eo_to_smt_rational_eq, typeof_rational_eq]
 
 private theorem neg_conclusion_bool_of_pair_type
     (r m a b : Term) :
@@ -1677,13 +1686,24 @@ private theorem prog_arith_mult_neg_mk_ne_stuck
   simp [__eo_prog_arith_mult_neg] at hProg
   exact eo_mk_apply_arg_ne_stuck_of_ne_stuck _ _ hProg
 
+/-- `__mk_arith_mult_pos` is stuck when no earlier arm matches. -/
+private theorem mk_arith_mult_pos_other_eq
+    (m c : Term) (hM : m ≠ Term.Stuck)
+    (hCEq : ∀ (a b : Term), c ≠ Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b)
+    (hCLt : ∀ (a b : Term), c ≠ Term.Apply (Term.Apply (Term.UOp UserOp.lt) a) b)
+    (hCLeq : ∀ (a b : Term), c ≠ Term.Apply (Term.Apply (Term.UOp UserOp.leq) a) b)
+    (hCGeq : ∀ (a b : Term), c ≠ Term.Apply (Term.Apply (Term.UOp UserOp.geq) a) b)
+    (hCGt : ∀ (a b : Term), c ≠ Term.Apply (Term.Apply (Term.UOp UserOp.gt) a) b) :
+    __mk_arith_mult_pos m c = Term.Stuck := by
+  simp only [__mk_arith_mult_pos]
+
 private theorem mk_arith_mult_pos_stuck_of_not_rel
     (m r a b : Term) :
     m ≠ Term.Stuck ->
     ¬ arithRelOp r ->
     __mk_arith_mult_pos m (relTerm r a b) = Term.Stuck := by
   intro hM hRel
-  rw [__mk_arith_mult_pos.eq_7]
+  rw [mk_arith_mult_pos_other_eq]
   · exact hM
   all_goals
     intro a' b' hEq
@@ -1710,13 +1730,10 @@ private theorem arith_rel_inv_stuck_of_not_rel
     ¬ arithRelOp r ->
     __arith_rel_inv r x y = Term.Stuck := by
   intro hRel
-  cases r <;> simp [arithRelOp] at hRel ⊢
-  case UOp op =>
-    cases op <;> simp at hRel ⊢
-    all_goals
-      cases x <;> cases y <;> simp [__arith_rel_inv] at hRel ⊢
-  all_goals
-    cases x <;> cases y <;> simp [__arith_rel_inv] at hRel ⊢
+  -- One goal per arm: the stuck and catch-all arms are `Stuck` by definition,
+  -- and each relation arm contradicts `hRel`.
+  unfold __arith_rel_inv
+  split <;> first | rfl | simp [arithRelOp] at hRel
 
 private theorem arith_rel_inv_rel_of_ne_stuck
     (r x y : Term) :
@@ -1785,9 +1802,13 @@ private theorem neg_mk_ne_stuck_args
 private theorem eo_typeof_lt_bool_operands_not_stuck (A B : Term)
     (h : __eo_typeof_lt A B = Term.Bool) :
     A ≠ Term.Stuck ∧ B ≠ Term.Stuck := by
-  cases A <;> cases B <;>
-    simp [__eo_typeof_lt, __eo_requires, __eo_eq, __is_arith_type, native_teq,
-      native_ite, native_not, SmtEval.native_not] at h ⊢
+  have hA : A ≠ Term.Stuck := by
+    rintro rfl
+    simp [__eo_typeof_lt] at h
+  refine ⟨hA, ?_⟩
+  -- With `hA` in context, simp takes the `Stuck` arm on `B`.
+  rintro rfl
+  simp [__eo_typeof_lt] at h
 
 private theorem pos_conclusion_scale_not_stuck
     (r m a b : Term) :
@@ -1997,9 +2018,14 @@ private theorem get_nil_ne_of_is_list_true (f xs : Term) :
     __eo_is_list f xs = Term.Boolean true ->
     __eo_get_nil_rec f xs ≠ Term.Stuck := by
   intro h hs
-  cases f <;> cases xs <;>
-    simp [__eo_is_list, __eo_is_ok, hs, native_teq, native_not,
-      SmtEval.native_not] at h
+  by_cases hf : f = Term.Stuck
+  · subst f
+    simp [__eo_is_list] at h
+  by_cases hxs : xs = Term.Stuck
+  · subst xs
+    simp [__eo_is_list] at h
+  simp [__eo_is_list, __eo_is_ok, hs, native_teq, native_not,
+    SmtEval.native_not] at h
 
 private theorem list_concat_rec_nil_of_ne_stuck {b : Term}
     (hb : b ≠ Term.Stuck) :
@@ -2036,15 +2062,8 @@ private theorem eo_type_real_of_smt_type_real (t : Term)
   exact TranslationProofs.eo_to_smt_type_eq_real hEoSmt
 
 private theorem eq_of_eo_eq_true {a b : Term} :
-    __eo_eq a b = Term.Boolean true -> a = b := by
-  intro h
-  have hba : b = a := by
-    cases a <;> cases b <;> simpa [__eo_eq, native_teq] using h
-  exact hba.symm
-
-private theorem eo_eq_self_of_ne_stuck {t : Term} (h : t ≠ Term.Stuck) :
-    __eo_eq t t = Term.Boolean true := by
-  cases t <;> simp [__eo_eq, native_teq] at h ⊢
+    __eo_eq a b = Term.Boolean true -> a = b := fun h =>
+  (support_eq_of_eo_eq_true a b h).symm
 
 private theorem bool_of_false_eval
     {M : SmtModel} {t : Term} {b : Bool} :
@@ -2088,7 +2107,7 @@ private theorem MultListEval.type_int
     __smtx_typeof (__eo_to_smt xs) = SmtType.Int := by
   induction h with
   | nil =>
-      rw [eo_to_smt_numeral_eq, __smtx_typeof.eq_2]
+      rw [eo_to_smt_numeral_eq, typeof_numeral_eq]
   | cons hxTy _ _ ih =>
       change __smtx_typeof (SmtTerm.mult _ _) = SmtType.Int
       rw [typeof_mult_eq]
@@ -2100,10 +2119,10 @@ private theorem MultListEval.eval
     __smtx_model_eval M (__eo_to_smt xs) = SmtValue.Numeral n := by
   induction h with
   | nil =>
-      rw [eo_to_smt_numeral_eq, __smtx_model_eval.eq_2]
+      rw [eo_to_smt_numeral_eq, model_eval_numeral_eq]
   | cons _ hxEval _ ih =>
       change __smtx_model_eval M (SmtTerm.mult _ _) = _
-      rw [__smtx_model_eval.eq_17, hxEval, ih]
+      rw [model_eval_mult_eq, hxEval, ih]
       simp [__smtx_model_eval_mult, native_zmult]
 
 private theorem get_nil_ne_of_is_list_true (f xs : Term) :
@@ -2209,7 +2228,7 @@ private theorem model_eval_abs_int
     __smtx_model_eval M (__eo_to_smt (absTerm x)) =
       SmtValue.Numeral (intAbs n) := by
   rw [show __eo_to_smt (absTerm x) = SmtTerm.abs (__eo_to_smt x) by rfl]
-  rw [__smtx_model_eval.eq_25, hx]
+  rw [model_eval_abs_eq, hx]
   unfold __smtx_model_eval_abs
   by_cases hneg : n < 0
   · have hNat := intAbs_neg_case n hneg
@@ -2322,7 +2341,7 @@ private theorem abs_gt_factor
     rw [show __eo_to_smt
         (relTerm (Term.UOp UserOp.gt) (absTerm t) (absTerm u)) =
         SmtTerm.gt (__eo_to_smt (absTerm t)) (__eo_to_smt (absTerm u)) by rfl]
-    rw [__smtx_model_eval.eq_20, htAbs, huAbs]
+    rw [model_eval_gt_eq, htAbs, huAbs]
     simp [__smtx_model_eval_gt, __smtx_model_eval_lt]
   have hLtBool := bool_of_true_eval hTrue hRelEval
   exact ⟨nt, nu, MultListEval.singleton M t nt hTy.1 htEval,
@@ -2374,10 +2393,10 @@ private theorem eval_zero_of_to_q_zero_and_smt_int
   case Numeral n =>
     have hn : n = 0 := numeral_zero_of_to_real_zero hToQ
     subst n
-    rw [eo_to_smt_numeral_eq, __smtx_model_eval.eq_2]
+    rw [eo_to_smt_numeral_eq, model_eval_numeral_eq]
   case Rational q =>
     subst q
-    rw [eo_to_smt_rational_eq, __smtx_typeof.eq_3] at hTy
+    rw [eo_to_smt_rational_eq, typeof_rational_eq] at hTy
     simp at hTy
 
 private theorem eq_rhs_smt_int_of_bool_left_int (t z : Term)
@@ -2483,8 +2502,8 @@ private theorem MultListProduct.smt_type
     (h : MultListProduct M xs v) :
     __smtx_typeof (__eo_to_smt xs) = v.smtType := by
   induction h with
-  | nilInt => rw [eo_to_smt_numeral_eq, __smtx_typeof.eq_2]
-  | nilReal => rw [eo_to_smt_rational_eq, __smtx_typeof.eq_3]
+  | nilInt => rw [eo_to_smt_numeral_eq, typeof_numeral_eq]
+  | nilReal => rw [eo_to_smt_rational_eq, typeof_rational_eq]
   | cons hxTy _ _ ih =>
       change __smtx_typeof (SmtTerm.mult _ _) = _
       rw [typeof_mult_eq, hxTy, ih, ArithProduct.smtType_mul]
@@ -2494,11 +2513,11 @@ private theorem MultListProduct.eval
     (h : MultListProduct M xs v) :
     __smtx_model_eval M (__eo_to_smt xs) = v.smtValue := by
   induction h with
-  | nilInt => rw [eo_to_smt_numeral_eq, __smtx_model_eval.eq_2]
-  | nilReal => rw [eo_to_smt_rational_eq, __smtx_model_eval.eq_3]
+  | nilInt => rw [eo_to_smt_numeral_eq, model_eval_numeral_eq]
+  | nilReal => rw [eo_to_smt_rational_eq, model_eval_rational_eq]
   | cons _ hxEval _ ih =>
       change __smtx_model_eval M (SmtTerm.mult _ _) = _
-      rw [__smtx_model_eval.eq_17, hxEval, ih]
+      rw [model_eval_mult_eq, hxEval, ih]
       exact ArithProduct.modelEval_mul _ _
 
 private theorem MultListProduct.is_list
@@ -2582,7 +2601,7 @@ private theorem model_eval_abs_arith
     (hx : __smtx_model_eval M (__eo_to_smt x) = v.smtValue) :
     __smtx_model_eval M (__eo_to_smt (absTerm x)) = v.abs.smtValue := by
   rw [show __eo_to_smt (absTerm x) = SmtTerm.abs (__eo_to_smt x) by rfl]
-  rw [__smtx_model_eval.eq_25, hx]
+  rw [model_eval_abs_eq, hx]
   cases v <;> simp [__smtx_model_eval_abs, ArithValue.abs,
     ArithValue.smtValue]
 
@@ -2650,7 +2669,7 @@ private theorem eval_gt_abs_values (M : SmtModel) (t u : Term)
   rw [show __eo_to_smt
       (relTerm (Term.UOp UserOp.gt) (absTerm t) (absTerm u)) =
       SmtTerm.gt (__eo_to_smt (absTerm t)) (__eo_to_smt (absTerm u)) by rfl]
-  rw [__smtx_model_eval.eq_20, ht, hu]
+  rw [model_eval_gt_eq, ht, hu]
   cases vt <;> cases vu <;>
     simp [__smtx_model_eval_gt, __smtx_model_eval_lt, ArithValue.abs,
       ArithValue.smtValue, ArithValue.ltBool, ArithValue.kind] at hKind ⊢
@@ -2755,7 +2774,7 @@ private theorem eval_zero_of_to_q_zero_and_smt_arith
       cases z <;> simp [__eo_to_q] at hToQ
       case Rational r =>
         subst r
-        rw [eo_to_smt_rational_eq, __smtx_model_eval.eq_3]
+        rw [eo_to_smt_rational_eq, model_eval_rational_eq]
         simp [ArithValue.zero, ArithValue.kind, ArithValue.smtValue,
           native_mk_real]
 
@@ -2972,10 +2991,10 @@ private theorem MultListFactors.smt_type_of_all_kind
     __smtx_typeof (__eo_to_smt xs) = (ArithValue.one k).smtType := by
   induction h with
   | nilInt =>
-      rw [eo_to_smt_numeral_eq, __smtx_typeof.eq_2]
+      rw [eo_to_smt_numeral_eq, typeof_numeral_eq]
       rfl
   | nilReal =>
-      rw [eo_to_smt_rational_eq, __smtx_typeof.eq_3]
+      rw [eo_to_smt_rational_eq, typeof_rational_eq]
       rfl
   | @cons x xs k vx vxs hxTy _ _ ih =>
       rcases hAll with ⟨hv, hvs⟩
@@ -2991,16 +3010,16 @@ private theorem MultListFactors.eval_of_all_kind
     __smtx_model_eval M (__eo_to_smt xs) = (factorProduct k vs).smtValue := by
   induction h with
   | nilInt =>
-      rw [eo_to_smt_numeral_eq, __smtx_model_eval.eq_2]
+      rw [eo_to_smt_numeral_eq, model_eval_numeral_eq]
       rfl
   | nilReal =>
-      rw [eo_to_smt_rational_eq, __smtx_model_eval.eq_3]
+      rw [eo_to_smt_rational_eq, model_eval_rational_eq]
       simp [factorProduct, ArithValue.one, ArithValue.smtValue,
         native_mk_rational_one]
   | @cons x xs k vx vxs _ hxEval _ ih =>
       rcases hAll with ⟨hv, hvs⟩
       change __smtx_model_eval M (SmtTerm.mult _ _) = _
-      rw [__smtx_model_eval.eq_17, hxEval, ih hvs]
+      rw [model_eval_mult_eq, hxEval, ih hvs]
       simpa [factorProduct] using
         ArithValue.modelEval_mul_of_same_kind
           (hv.trans (factorProduct_kind hvs).symm)
@@ -3032,30 +3051,32 @@ private theorem eo_typeof_lt_bool_abs_args (A B : Term) :
     intro hb
     rw [hb] at h
     cases __eo_typeof_abs A <;> simp [__eo_typeof_lt] at h
+  -- Mixed `Int`/`Real` operands evaluate to a failed type check.
   rcases eo_typeof_abs_nonstuck_arg_arith A hANe with rfl | rfl <;>
-    rcases eo_typeof_abs_nonstuck_arg_arith B hBNe with rfl | rfl <;>
-      simp [__eo_typeof_abs, __eo_typeof_lt, __eo_requires, __eo_eq,
-        __is_arith_type, native_ite, native_teq, native_not,
-        SmtEval.native_not] at h ⊢
+    rcases eo_typeof_abs_nonstuck_arg_arith B hBNe with rfl | rfl
+  · exact Or.inl ⟨rfl, rfl⟩
+  · exact absurd h (by decide)
+  · exact absurd h (by decide)
+  · exact Or.inr ⟨rfl, rfl⟩
 
 private theorem eo_abs_rel_args_of_typeof_bool (r a b : Term)
     (hr : r = Term.UOp UserOp.gt ∨ r = Term.UOp UserOp.eq)
     (hTy : __eo_typeof (relTerm r (absTerm a) (absTerm b)) = Term.Bool) :
     (__eo_typeof a = Term.Int ∧ __eo_typeof b = Term.Int) ∨
       (__eo_typeof a = Term.Real ∧ __eo_typeof b = Term.Real) := by
+  -- The type of an applied relation unfolds definitionally; `simp [__eo_typeof]`
+  -- would make that function's (private, very large) equation lemmas.
   rcases hr with rfl | rfl
-  · exact eo_typeof_lt_bool_abs_args (__eo_typeof a) (__eo_typeof b)
-      (by simpa [relTerm, absTerm, __eo_typeof, __eo_typeof_abs, __eo_typeof_lt] using hTy)
-  · have hEq : __eo_typeof_abs (__eo_typeof a) =
+  · exact eo_typeof_lt_bool_abs_args (__eo_typeof a) (__eo_typeof b) hTy
+  · change __eo_typeof_eq (__eo_typeof_abs (__eo_typeof a))
+        (__eo_typeof_abs (__eo_typeof b)) = Term.Bool at hTy
+    have hEq : __eo_typeof_abs (__eo_typeof a) =
         __eo_typeof_abs (__eo_typeof b) :=
-      RuleProofs.eo_typeof_eq_bool_operands_eq _ _
-        (by simpa [relTerm, absTerm, __eo_typeof, __eo_typeof_abs, __eo_typeof_eq] using hTy)
+      RuleProofs.eo_typeof_eq_bool_operands_eq _ _ hTy
     have hANe : __eo_typeof_abs (__eo_typeof a) ≠ Term.Stuck :=
-      (RuleProofs.eo_typeof_eq_bool_operands_not_stuck _ _
-        (by simpa [relTerm, absTerm, __eo_typeof, __eo_typeof_abs, __eo_typeof_eq] using hTy)).1
+      (RuleProofs.eo_typeof_eq_bool_operands_not_stuck _ _ hTy).1
     have hBNe : __eo_typeof_abs (__eo_typeof b) ≠ Term.Stuck :=
-      (RuleProofs.eo_typeof_eq_bool_operands_not_stuck _ _
-        (by simpa [relTerm, absTerm, __eo_typeof, __eo_typeof_abs, __eo_typeof_eq] using hTy)).2
+      (RuleProofs.eo_typeof_eq_bool_operands_not_stuck _ _ hTy).2
     rcases eo_typeof_abs_nonstuck_arg_arith (__eo_typeof a) hANe with ha | ha <;>
       rcases eo_typeof_abs_nonstuck_arg_arith (__eo_typeof b) hBNe with hb | hb
     · exact Or.inl ⟨ha, hb⟩
@@ -3072,7 +3093,7 @@ private theorem model_eval_abs_arith
     (hx : __smtx_model_eval M (__eo_to_smt x) = v.smtValue) :
     __smtx_model_eval M (__eo_to_smt (absTerm x)) = v.abs.smtValue := by
   rw [show __eo_to_smt (absTerm x) = SmtTerm.abs (__eo_to_smt x) by rfl]
-  rw [__smtx_model_eval.eq_25, hx]
+  rw [model_eval_abs_eq, hx]
   cases v <;> simp [__smtx_model_eval_abs, ArithValue.abs,
     ArithValue.smtValue]
 
@@ -3144,7 +3165,7 @@ private theorem eval_gt_abs_values (M : SmtModel) (t u : Term)
   rw [show __eo_to_smt
       (relTerm (Term.UOp UserOp.gt) (absTerm t) (absTerm u)) =
       SmtTerm.gt (__eo_to_smt (absTerm t)) (__eo_to_smt (absTerm u)) by rfl]
-  rw [__smtx_model_eval.eq_20, ht, hu]
+  rw [model_eval_gt_eq, ht, hu]
   cases vt <;> cases vu <;>
     simp [__smtx_model_eval_gt, __smtx_model_eval_lt, ArithValue.abs,
       ArithValue.smtValue, ArithValue.ltBool, ArithValue.kind] at hKind ⊢
@@ -3261,20 +3282,20 @@ private theorem eval_zero_of_to_q_zero_and_smt_arith
       case Numeral m =>
         have hm : m = 0 := numeral_zero_of_to_real_zero hToQ
         subst m
-        rw [eo_to_smt_numeral_eq, __smtx_model_eval.eq_2]
+        rw [eo_to_smt_numeral_eq, model_eval_numeral_eq]
         simp [ArithValue.zero, ArithValue.kind, ArithValue.smtValue]
       case Rational q =>
         subst q
-        rw [eo_to_smt_rational_eq, __smtx_typeof.eq_3] at hTy
+        rw [eo_to_smt_rational_eq, typeof_rational_eq] at hTy
         simp [ArithValue.smtType] at hTy
   | real q =>
       cases z <;> simp [__eo_to_q] at hToQ
       case Numeral n =>
-        rw [eo_to_smt_numeral_eq, __smtx_typeof.eq_2] at hTy
+        rw [eo_to_smt_numeral_eq, typeof_numeral_eq] at hTy
         simp [ArithValue.smtType] at hTy
       case Rational r =>
         subst r
-        rw [eo_to_smt_rational_eq, __smtx_model_eval.eq_3]
+        rw [eo_to_smt_rational_eq, model_eval_rational_eq]
         simp [ArithValue.zero, ArithValue.kind, ArithValue.smtValue]
 
 private theorem eq_rhs_smt_type_of_bool_left_arith (t z : Term) (v : ArithValue)
@@ -3361,7 +3382,7 @@ private theorem AbsCmpAcc.final_true
         rw [show __eo_to_smt
             (relTerm (Term.UOp UserOp.gt) (absTerm a) (absTerm b)) =
             SmtTerm.gt (__eo_to_smt (absTerm a)) (__eo_to_smt (absTerm b)) by rfl]
-        rw [__smtx_model_eval.eq_20, hAbsA, hAbsB]
+        rw [model_eval_gt_eq, hAbsA, hAbsB]
         simp [__smtx_model_eval_gt, __smtx_model_eval_lt,
           (native_zlt_intAbs_true_iff nb na).mpr hLt])
   | eq a b na nb ha hb hEq =>
@@ -3806,6 +3827,29 @@ private theorem l2_abs_comparison_has_bool_type
               (by simpa [relTerm, __eo_l_2___mk_arith_mult_abs_comparison_rec]
                 using hTy))
 
+/-- `__eo_l_1___mk_arith_mult_abs_comparison_rec` is stuck when `arg2` is stuck. -/
+private theorem mk_arith_mult_abs_comparison_rec_l1_arg2_stuck_eq (x : Term) (hX : x ≠ Term.Stuck) :
+    __eo_l_1___mk_arith_mult_abs_comparison_rec x Term.Stuck = Term.Stuck := by
+  simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec]
+
+/-- `__mk_arith_mult_abs_comparison_rec` is stuck when `arg2` is stuck. -/
+private theorem mk_arith_mult_abs_comparison_rec_arg2_stuck_eq (x : Term) (hX : x ≠ Term.Stuck) :
+    __mk_arith_mult_abs_comparison_rec x Term.Stuck = Term.Stuck := by
+  simp only [__mk_arith_mult_abs_comparison_rec]
+
+/-- The last arm of `__mk_arith_mult_abs_comparison_rec`, when no earlier arm matches. -/
+private theorem mk_arith_mult_abs_comparison_rec_other_eq
+    (x c : Term) (hX : x ≠ Term.Stuck) (hC : c ≠ Term.Stuck)
+    (hXAnd : ∀ (r t u B r2 a b : Term),
+      x = Term.Apply
+        (Term.Apply (Term.UOp UserOp.and)
+          (Term.Apply (Term.Apply r (Term.Apply (Term.UOp UserOp.abs) t))
+            (Term.Apply (Term.UOp UserOp.abs) u)))
+        B →
+      c ≠ Term.Apply (Term.Apply r2 a) b) :
+    __mk_arith_mult_abs_comparison_rec x c = __eo_l_1___mk_arith_mult_abs_comparison_rec x c := by
+  simp only [__mk_arith_mult_abs_comparison_rec]
+
 private theorem arith_mult_abs_comparison_rec_has_bool_type
     (M : SmtModel) (hM : model_wf M)
     (F rel : Term) :
@@ -3832,11 +3876,11 @@ private theorem arith_mult_abs_comparison_rec_has_bool_type
       intro x hx _hFType _hAcc hTy
       exact False.elim (false_of_typeof_stuck_bool
         (by
-          rw [__eo_l_1___mk_arith_mult_abs_comparison_rec.eq_2 x hx] at hTy
+          rw [mk_arith_mult_abs_comparison_rec_l1_arg2_stuck_eq x hx] at hTy
           simpa using hTy)))
     (by
       intro t u tv z B a b ih hFType hAcc hTy
-      rw [__eo_l_1___mk_arith_mult_abs_comparison_rec.eq_3] at hTy ⊢
+      simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec] at hTy ⊢
       by_cases hSame : t = tv
       · subst tv
         by_cases hZero :
@@ -3920,8 +3964,7 @@ private theorem arith_mult_abs_comparison_rec_has_bool_type
             exact False.elim (false_of_typeof_stuck_bool (by simpa using hTy)))
     (by
       intro dv1 dv2 h1 h2 hnot hFType hAcc hTy
-      rw [__eo_l_1___mk_arith_mult_abs_comparison_rec.eq_4 dv1 dv2 h1 h2 hnot]
-        at hTy ⊢
+      simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec] at hTy ⊢
       exact l2_abs_comparison_has_bool_type M dv1 dv2 hFType hAcc hTy)
     (by
       intro x _hFType _hAcc hTy
@@ -3931,11 +3974,11 @@ private theorem arith_mult_abs_comparison_rec_has_bool_type
       intro x hx _hFType _hAcc hTy
       exact False.elim (false_of_typeof_stuck_bool
         (by
-          rw [__mk_arith_mult_abs_comparison_rec.eq_2 x hx] at hTy
+          rw [mk_arith_mult_abs_comparison_rec_arg2_stuck_eq x hx] at hTy
           simpa using hTy)))
     (by
       intro r t u B r2 a b ihRec ihL1 hFType hAcc hTy
-      rw [__mk_arith_mult_abs_comparison_rec.eq_3] at hTy ⊢
+      simp only [__mk_arith_mult_abs_comparison_rec] at hTy ⊢
       by_cases hSame : r = r2
       · subst r2
         simp [__eo_eq, __eo_ite, native_teq, native_ite] at hTy ⊢
@@ -4010,7 +4053,7 @@ private theorem arith_mult_abs_comparison_rec_has_bool_type
             exact False.elim (false_of_typeof_stuck_bool (by simpa using hTy)))
     (by
       intro dv1 dv2 h1 h2 hnot ihL1 hFType hAcc hTy
-      rw [__mk_arith_mult_abs_comparison_rec.eq_4 dv1 dv2 h1 h2 hnot]
+      rw [mk_arith_mult_abs_comparison_rec_other_eq dv1 dv2 h1 h2 hnot]
         at hTy ⊢
       exact ihL1 hFType hAcc hTy)
     F rel
@@ -4148,11 +4191,11 @@ private theorem facts_arith_mult_abs_comparison_rec
       intro x hx _hFTrue _hAcc hTy
       exact False.elim (false_of_typeof_stuck_bool
         (by
-          rw [__eo_l_1___mk_arith_mult_abs_comparison_rec.eq_2 x hx] at hTy
+          rw [mk_arith_mult_abs_comparison_rec_l1_arg2_stuck_eq x hx] at hTy
           simpa using hTy)))
     (by
       intro t u tv z B a b ih hFTrue hAcc hTy
-      rw [__eo_l_1___mk_arith_mult_abs_comparison_rec.eq_3] at hTy ⊢
+      simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec] at hTy ⊢
       by_cases hSame : t = tv
       · subst tv
         by_cases hZero :
@@ -4194,7 +4237,7 @@ private theorem facts_arith_mult_abs_comparison_rec
               rw [htTy]
               cases nt <;> simp [ArithValue.smtType])
           have hEqSelf : __eo_eq t t = Term.Boolean true :=
-            eo_eq_self_of_ne_stuck htNe
+            RuleProofs.eo_eq_self_of_ne_stuck t htNe
           -- state this in the folded shape: v4.33 keeps `__eo_eq` folded in the
           -- `ite` guard, and the unfolded `match` form is a distinct (dependent)
           -- matcher that no longer converts.
@@ -4249,8 +4292,7 @@ private theorem facts_arith_mult_abs_comparison_rec
             exact False.elim (false_of_typeof_stuck_bool (by simpa using hTy)))
     (by
       intro dv1 dv2 h1 h2 hnot hFTrue hAcc hTy
-      rw [__eo_l_1___mk_arith_mult_abs_comparison_rec.eq_4 dv1 dv2 h1 h2 hnot]
-        at hTy ⊢
+      simp only [__eo_l_1___mk_arith_mult_abs_comparison_rec] at hTy ⊢
       exact l2_abs_comparison_true M dv1 dv2 hFTrue hAcc hTy)
     (by
       intro x _hFTrue _hAcc hTy
@@ -4260,11 +4302,11 @@ private theorem facts_arith_mult_abs_comparison_rec
       intro x hx _hFTrue _hAcc hTy
       exact False.elim (false_of_typeof_stuck_bool
         (by
-          rw [__mk_arith_mult_abs_comparison_rec.eq_2 x hx] at hTy
+          rw [mk_arith_mult_abs_comparison_rec_arg2_stuck_eq x hx] at hTy
           simpa using hTy)))
     (by
       intro r t u B r2 a b ihRec ihL1 hFTrue hAcc hTy
-      rw [__mk_arith_mult_abs_comparison_rec.eq_3] at hTy ⊢
+      simp only [__mk_arith_mult_abs_comparison_rec] at hTy ⊢
       by_cases hSame : r = r2
       · subst r2
         simp [__eo_eq, __eo_ite, native_teq, native_ite] at hTy ⊢
@@ -4347,7 +4389,7 @@ private theorem facts_arith_mult_abs_comparison_rec
             exact False.elim (false_of_typeof_stuck_bool (by simpa using hTy)))
     (by
       intro dv1 dv2 h1 h2 hnot ihL1 hFTrue hAcc hTy
-      rw [__mk_arith_mult_abs_comparison_rec.eq_4 dv1 dv2 h1 h2 hnot]
+      rw [mk_arith_mult_abs_comparison_rec_other_eq dv1 dv2 h1 h2 hnot]
         at hTy ⊢
       exact ihL1 hFTrue hAcc hTy)
     F rel

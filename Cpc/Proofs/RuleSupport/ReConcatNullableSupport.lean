@@ -50,7 +50,7 @@ theorem eo_eq_eq_true {t s : Term} (h : __eo_eq t s = Term.Boolean true) : s = t
 
 theorem mk_apply_ne_stuck_eq {a w : Term} (ha : a ≠ Term.Stuck) (hw : w ≠ Term.Stuck) :
     __eo_mk_apply a w = Term.Apply a w := by
-  cases a <;> cases w <;> simp_all [__eo_mk_apply]
+  simp only [__eo_mk_apply]
 
 end RuleProofs
 end
@@ -190,7 +190,7 @@ theorem list_concat_rec_ne_stuck :
   | case4 nil z hns hzs hncons =>
       intro hList hX
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec; split <;> simp_all
+        simp only [__eo_list_concat_rec]
       rw [hEq]; exact hX
 
 theorem list_concat_rec_rel_right (M : SmtModel) :
@@ -234,9 +234,9 @@ theorem list_concat_rec_rel_right (M : SmtModel) :
   | case4 nil z hns hzs hncons =>
       intro hList hX X' hX' hXX
       have hEqz : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec; split <;> simp_all
+        simp only [__eo_list_concat_rec]
       have hEqz' : __eo_list_concat_rec nil X' = X' := by
-        unfold __eo_list_concat_rec; split <;> simp_all
+        simp only [__eo_list_concat_rec]
       rw [hEqz, hEqz']; exact hXX
 
 /-- The only nil of `re_concat` is `(str.to_re "")`. -/
@@ -282,7 +282,7 @@ theorem list_concat_rec_is_list :
   | case4 nil z hns hzs hncons =>
       intro hList hz2
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec; split <;> simp_all
+        simp only [__eo_list_concat_rec]
       rw [hEq]; exact hz2
 
 /-! ## Evaluation of `re_concat` / `re_mult re_allchar` terms -/
@@ -314,23 +314,12 @@ abbrev tReConcat (p q : Term) : Term :=
 
 /-! ## Typing facts threaded through `re_concat` list operations -/
 
-/-- A non-stuck `__eo_typeof_re_concat` forces both type arguments to be `RegLan`. -/
-theorem typeof_re_concat_args_reglan (T U : Term)
-    (h : __eo_typeof_re_concat T U ≠ Term.Stuck) :
-    T = Term.UOp UserOp.RegLan ∧ U = Term.UOp UserOp.RegLan := by
-  cases T with
-  | UOp opT =>
-      cases opT <;> cases U with
-      | UOp opU => cases opU <;> simp [__eo_typeof_re_concat] at h ⊢
-      | _ => simp [__eo_typeof_re_concat] at h
-  | _ => cases U <;> simp [__eo_typeof_re_concat] at h
-
 /-- Term-level inversion: a non-stuck `re_concat` application has `RegLan` arguments. -/
 theorem eo_typeof_re_concat_term_args (p q : Term)
     (h : __eo_typeof (tReConcat p q) ≠ Term.Stuck) :
     __eo_typeof p = Term.UOp UserOp.RegLan ∧ __eo_typeof q = Term.UOp UserOp.RegLan := by
   have h' : __eo_typeof_re_concat (__eo_typeof p) (__eo_typeof q) ≠ Term.Stuck := h
-  exact typeof_re_concat_args_reglan _ _ h'
+  exact RuleProofs.eo_typeof_re_concat_args_reglan_of_ne_stuck _ _ h'
 
 /-- If the type of a `re_concat` list-concatenation is non-stuck, so is the type of the
 right-hand tail. -/
@@ -361,7 +350,7 @@ theorem list_concat_rec_tail_typeof_ne_stuck :
   | case4 nil z hns hzs hncons =>
       intro hList hNe
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec; split <;> simp_all
+        simp only [__eo_list_concat_rec]
       rw [hEq] at hNe
       exact hNe
 
@@ -385,19 +374,11 @@ theorem reConcat_list_concat_rec_smt_typeof_reglan :
       subst f
       have hTailList :=
         eo_is_list_tail_true_of_cons_self (Term.UOp UserOp.re_concat) x y hList
-      have hConsReg :
-          __smtx_typeof (__eo_to_smt (ReUnfoldNegSupport.mkReConcat x y)) = SmtType.RegLan := by
-        have hNN' :
-            __smtx_typeof (SmtTerm.re_concat (__eo_to_smt x) (__eo_to_smt y)) ≠ SmtType.None :=
-          hNN
-        change __smtx_typeof (SmtTerm.re_concat (__eo_to_smt x) (__eo_to_smt y)) = SmtType.RegLan
-        rw [typeof_re_concat_eq] at hNN' ⊢
-        cases hb1 : native_Teq (__smtx_typeof (__eo_to_smt x)) SmtType.RegLan <;>
-          cases hb2 : native_Teq (__smtx_typeof (__eo_to_smt y)) SmtType.RegLan <;>
-          simp only [hb1, hb2, native_ite] at hNN' ⊢ <;>
-          first | rfl | exact absurd rfl hNN'
-      obtain ⟨hxReg, hyReg⟩ :=
-        ReUnfoldNegSupport.smtx_typeof_re_concat_args_of_reglan x y hConsReg
+      have hNN' :
+          __smtx_typeof (SmtTerm.re_concat (__eo_to_smt x) (__eo_to_smt y)) ≠ SmtType.None :=
+        hNN
+      obtain ⟨hxReg, hyReg⟩ := reglan_binop_args_of_non_none
+        (typeof_re_concat_eq (__eo_to_smt x) (__eo_to_smt y)) hNN'
       have hLYne : __eo_list_concat_rec y z ≠ Term.Stuck :=
         list_concat_rec_ne_stuck y z hTailList hz
       have hYNN : __smtx_typeof (__eo_to_smt y) ≠ SmtType.None := by
@@ -411,7 +392,7 @@ theorem reConcat_list_concat_rec_smt_typeof_reglan :
   | case4 nil z hns hzs hncons =>
       intro hList hNN hzReglan
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec; split <;> simp_all
+        simp only [__eo_list_concat_rec]
       rw [hEq]
       exact hzReglan
 

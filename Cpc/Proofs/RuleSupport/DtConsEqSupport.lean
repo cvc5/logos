@@ -4225,6 +4225,23 @@ theorem is_cons_app_apply_head_type_ne_result_of_not_tuple
           apply hNe
           simpa [hTo] using hEq
 
+/-- The base arm of `__mk_dt_cons_eq` avoids `Stuck` only for two equal terms
+that pass the constructor guard, so each is its own constructor root. -/
+private theorem mk_dt_cons_eq_base_root (c c2 : Term) :
+    __eo_requires (__eo_eq c c2) (Term.Boolean true)
+      (__eo_requires
+        (__eo_ite (__eo_is_eq c (Term.UOp UserOp.tuple)) (Term.Boolean true)
+          (__eo_ite (__eo_is_eq c (Term.UOp UserOp.tuple_unit)) (Term.Boolean true)
+            (__eo_is_ok (__eo_dt_selectors c))))
+        (Term.Boolean true) (Term.Boolean true)) ≠ Term.Stuck ->
+    c2 = c ∧ CtorSpineRoot c c := by
+  intro hReq
+  have hGuard : dtConsDistinctBaseGuard c = Term.Boolean true := by
+    rw [eo_requires_result_eq_of_ne_stuck hReq] at hReq
+    exact eo_requires_arg_eq_of_ne_stuck hReq
+  exact ⟨eo_eq_eq_of_true (eo_requires_arg_eq_of_ne_stuck hReq),
+    dtConsDistinct_base_guard_root c hGuard⟩
+
 private theorem mk_dt_cons_eq_same_ctor_spine
     (t s : Term) :
     __mk_dt_cons_eq t s ≠ Term.Stuck ->
@@ -4254,24 +4271,22 @@ private theorem mk_dt_cons_eq_same_ctor_spine
       list_concat_nonstuck_left hConcat
     rcases mk_dt_cons_eq_same_ctor_spine f g hLeft with ⟨root, hf, hg⟩
     exact ⟨root, CtorSpineRoot.app a hf, CtorSpineRoot.app b hg⟩
-  · rename_i c c2
-    have hReq' := h
-    simp_all (maxSteps := 1000000)
-      [__mk_dt_cons_eq, __eo_requires, __eo_eq, __eo_ite, __eo_is_eq,
-      __eo_is_ok, __eo_dt_selectors, __eo_dt_selectors_main, native_ite,
-      native_teq, native_and, native_not, SmtEval.native_and,
-      SmtEval.native_not]
-    rcases hReq'.1 with hTuple | hUnit | hSelectors
-    · subst t
-      exact ⟨Term.UOp UserOp.tuple, CtorSpineRoot.tuple⟩
-    · subst t
-      exact ⟨Term.UOp UserOp.tuple_unit, CtorSpineRoot.tupleUnit⟩
-    · cases t <;> simp at hSelectors
-      case DtCons =>
-        exact ⟨_, CtorSpineRoot.dtCons _ _ _⟩
+  · rcases mk_dt_cons_eq_base_root t s (by simpa [__mk_dt_cons_eq] using h) with
+      ⟨rfl, hRoot⟩
+    exact ⟨_, hRoot, hRoot⟩
 termination_by sizeOf t + sizeOf s
 decreasing_by
   all_goals subst_vars; simp_wf; omega
+
+/-- A constructor spine is spine-equal to itself, with the same root. -/
+private theorem ctorSpineEq_self_of_root {t root : Term} :
+    CtorSpineRoot t root -> CtorSpineEq t t root := by
+  intro h
+  induction h with
+  | tuple => exact CtorSpineEq.tuple
+  | tupleUnit => exact CtorSpineEq.tupleUnit
+  | dtCons s d i => exact CtorSpineEq.dtCons s d i
+  | app x _ ih => exact CtorSpineEq.app x x ih
 
 private theorem mk_dt_cons_eq_ctor_spine_eq
     (t s : Term) :
@@ -4300,21 +4315,9 @@ private theorem mk_dt_cons_eq_ctor_spine_eq
       list_concat_nonstuck_left hConcat
     rcases mk_dt_cons_eq_ctor_spine_eq f g hLeft with ⟨root, hfg⟩
     exact ⟨root, CtorSpineEq.app a b hfg⟩
-  · rename_i c c2
-    have hReq' := h
-    simp_all (maxSteps := 1000000)
-      [__mk_dt_cons_eq, __eo_requires, __eo_eq, __eo_ite, __eo_is_eq,
-      __eo_is_ok, __eo_dt_selectors, __eo_dt_selectors_main, native_ite,
-      native_teq, native_and, native_not, SmtEval.native_and,
-      SmtEval.native_not]
-    rcases hReq'.1 with hTuple | hUnit | hSelectors
-    · subst t
-      exact ⟨Term.UOp UserOp.tuple, CtorSpineEq.tuple⟩
-    · subst t
-      exact ⟨Term.UOp UserOp.tuple_unit, CtorSpineEq.tupleUnit⟩
-    · cases t <;> simp at hSelectors
-      case DtCons =>
-        exact ⟨_, CtorSpineEq.dtCons _ _ _⟩
+  · rcases mk_dt_cons_eq_base_root t s (by simpa [__mk_dt_cons_eq] using h) with
+      ⟨rfl, hRoot⟩
+    exact ⟨_, ctorSpineEq_self_of_root hRoot⟩
 termination_by sizeOf t + sizeOf s
 decreasing_by
   all_goals subst_vars; simp_wf; omega
@@ -4377,7 +4380,7 @@ private theorem eval_and_bool_components
         (∃ byy : Bool, __smtx_model_eval M (__eo_to_smt y) = SmtValue.Boolean byy) := by
   intro hEval
   rcases hEval with ⟨b, hEval⟩
-  rw [eo_to_smt_and_eq, __smtx_model_eval.eq_9] at hEval
+  rw [eo_to_smt_and_eq, RuleProofs.model_eval_and_eq] at hEval
   cases hx : __smtx_model_eval M (__eo_to_smt x) <;>
     cases hy : __smtx_model_eval M (__eo_to_smt y) <;>
     simp [hx, hy, __smtx_model_eval_and, SmtEval.native_and] at hEval
@@ -4404,7 +4407,7 @@ private theorem concat_rec_eval_eq_and
       rw [and_concat_rec_true c2]
       rw [hEval2]
       cases b2 <;>
-        simp [__smtx_model_eval.eq_1,
+        simp [RuleProofs.model_eval_boolean_eq,
           __smtx_model_eval_and, SmtEval.native_and]
   | cons x xs hXs ih =>
       have hComps := eval_and_bool_components M x xs hEval1
@@ -4420,10 +4423,10 @@ private theorem concat_rec_eval_eq_and
           __smtx_model_eval M
               (__eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.and) x) xs)) =
             SmtValue.Boolean (native_and bx bxs) := by
-        rw [eo_to_smt_and_eq, __smtx_model_eval.eq_9, hEvalX, hEvalXs]
+        rw [eo_to_smt_and_eq, RuleProofs.model_eval_and_eq, hEvalX, hEvalXs]
         simp [__smtx_model_eval_and, SmtEval.native_and]
       rw [and_concat_rec_cons x xs c2 hTailNe]
-      rw [eo_to_smt_and_eq, __smtx_model_eval.eq_9]
+      rw [eo_to_smt_and_eq, RuleProofs.model_eval_and_eq]
       rw [ih hC2 ⟨bxs, hEvalXs⟩ ⟨b2, hEval2⟩]
       rw [hEvalX, hEvalXs, hEval2, hEvalAndXs]
       cases bx <;> cases bxs <;> cases b2 <;>
@@ -4475,8 +4478,8 @@ private theorem singleton_elim_eval_eq
                   (__eo_to_smt
                     (Term.Apply (Term.Apply (Term.UOp UserOp.and) x) (Term.Boolean true))) =
                 __smtx_model_eval M (__eo_to_smt x) := by
-            rw [eo_to_smt_and_eq, __smtx_model_eval.eq_9, hEvalX]
-            simp [__smtx_model_eval.eq_1,
+            rw [eo_to_smt_and_eq, RuleProofs.model_eval_and_eq, hEvalX]
+            simp [RuleProofs.model_eval_boolean_eq,
               __smtx_model_eval_and, SmtEval.native_and]
           rw [hSingleton]
           exact hEvalAndTrue.symm
@@ -4556,7 +4559,7 @@ private theorem mk_dt_cons_eq_base_eval_eq
     RuleProofs.smt_value_rel_refl (__smtx_model_eval M (__eo_to_smt c))
   rw [hBaseTrue]
   rw [eo_to_smt_true_eq]
-  rw [__smtx_model_eval.eq_1, hRefl]
+  rw [RuleProofs.model_eval_boolean_eq, hRefl]
 
 private theorem mk_apply_and_preserves_andList
     (x xs : Term) :
@@ -4659,7 +4662,7 @@ private theorem mk_dt_cons_eq_eval_eq
         exact False.elim (hTail hTailEq)
       all_goals simp [__eo_mk_apply]
     rw [hMkApply]
-    rw [eo_to_smt_and_eq, __smtx_model_eval.eq_9, hEqABEval, hTailEval]
+    rw [eo_to_smt_and_eq, RuleProofs.model_eval_and_eq, hEqABEval, hTailEval]
     have hTupleEval := tuple_prepend_eval_eq_and M hM a as b bs hBool
     have hHeadEval :
         __smtx_model_eval_eq
@@ -4730,15 +4733,15 @@ private theorem mk_dt_cons_eq_eval_eq
     have hRightEvalBool :
         ∃ br' : Bool, __smtx_model_eval M (__eo_to_smt right) = SmtValue.Boolean br' := by
       refine ⟨br, ?_⟩
-      rw [eo_to_smt_and_eq, __smtx_model_eval.eq_9, hEqABEval]
-      rw [eo_to_smt_true_eq, __smtx_model_eval.eq_1]
+      rw [eo_to_smt_and_eq, RuleProofs.model_eval_and_eq, hEqABEval]
+      rw [eo_to_smt_true_eq, RuleProofs.model_eval_boolean_eq]
       simp [__smtx_model_eval_and, SmtEval.native_and]
     have hApplyEval :=
       dtCons_ctor_spine_eq_apply_eval_eq_and M hM a b hSpDt hBool
     rw [hApplyEval, hArgEval]
     rw [concat_eval_eq_and M hLeftList hRightList hLeftEvalBool hRightEvalBool]
-    rw [hLeftEval, eo_to_smt_and_eq, __smtx_model_eval.eq_9, hEqABEval]
-    rw [eo_to_smt_true_eq, __smtx_model_eval.eq_1]
+    rw [hLeftEval, eo_to_smt_and_eq, RuleProofs.model_eval_and_eq, hEqABEval]
+    rw [eo_to_smt_true_eq, RuleProofs.model_eval_boolean_eq]
     simp [__smtx_model_eval_and, SmtEval.native_and]
   · subst_vars
     exact mk_dt_cons_eq_base_eval_eq M _ _ (by simpa [__mk_dt_cons_eq] using h)

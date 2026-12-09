@@ -51,18 +51,6 @@ private theorem eo_to_smt_to_int_eq (x : Term) :
     __eo_to_smt (toIntTerm x) = SmtTerm.to_int (__eo_to_smt x) := by
   rfl
 
-private theorem smtx_eval_plus_term_eq (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.plus x y) =
-      __smtx_model_eval_plus
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_geq_term_eq (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.geq x y) =
-      __smtx_model_eval_geq
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem smtx_typeof_of_eo_type
     (a T : Term) (S : SmtType)
     (hTrans : RuleProofs.eo_has_smt_translation a)
@@ -106,16 +94,6 @@ private theorem requires_guard_true_of_not_stuck (A B : Term) :
     SmtEval.native_not] at h
   exact h.1
 
-private theorem eo_and_eq_true (A B : Term) :
-    __eo_and A B = Term.Boolean true ->
-    A = Term.Boolean true ∧ B = Term.Boolean true := by
-  intro h
-  cases A <;> cases B <;>
-    simp [__eo_and, __eo_requires, __eo_eq, native_and, native_ite,
-      native_teq, native_not, SmtEval.native_not] at h ⊢
-  · exact h
-  · split at h <;> cases h
-
 private theorem eqs_of_eo_and4_eq_true
     (x1 y1 x2 y2 x3 y3 x4 y4 : Term)
     (h : __eo_and
@@ -123,9 +101,9 @@ private theorem eqs_of_eo_and4_eq_true
           (__eo_eq x3 y3))
         (__eo_eq x4 y4) = Term.Boolean true) :
     y1 = x1 ∧ y2 = x2 ∧ y3 = x3 ∧ y4 = x4 := by
-  rcases eo_and_eq_true _ _ h with ⟨h123, h4⟩
-  rcases eo_and_eq_true _ _ h123 with ⟨h12, h3⟩
-  rcases eo_and_eq_true _ _ h12 with ⟨h1, h2⟩
+  rcases RuleProofs.eo_and_eq_true_args _ _ h with ⟨h123, h4⟩
+  rcases RuleProofs.eo_and_eq_true_args _ _ h123 with ⟨h12, h3⟩
+  rcases RuleProofs.eo_and_eq_true_args _ _ h12 with ⟨h1, h2⟩
   exact ⟨RuleProofs.eq_of_eo_eq_true x1 y1 h1,
     RuleProofs.eq_of_eo_eq_true x2 y2 h2,
     RuleProofs.eq_of_eo_eq_true x3 y3 h3,
@@ -141,8 +119,12 @@ private theorem prog_arith_int_geq_tighten_info
       c0 = c ∧ c1 = c ∧ cc0 = cc ∧ c2 = c ∧
       __eo_prog_arith_int_geq_tighten t c cc
         (Proof.pf P1) (Proof.pf P2) = conclusionTerm t c cc := by
-  unfold __eo_prog_arith_int_geq_tighten at hProg
-  split at hProg <;> try contradiction
+  -- Name the program's value, so that the one split below gives both the
+  -- premise shapes and the value, without making its equation lemmas.
+  generalize hE : __eo_prog_arith_int_geq_tighten t c cc
+    (Proof.pf P1) (Proof.pf P2) = e at hProg ⊢
+  unfold __eo_prog_arith_int_geq_tighten at hE
+  split at hE <;> subst hE <;> try contradiction
   next h1 h2 h3 heq1 heq2 =>
     rename_i tArg cArg ccArg _ _ _ _ _ c0 c1 cc0 c2
     injection heq1 with hP1Eq
@@ -154,10 +136,9 @@ private theorem prog_arith_int_geq_tighten_info
       ?_⟩
     · simpa [nonIntPremise, eqTerm, toRealTerm, toIntTerm] using hP1Eq
     · simpa [ccPremise, ccRhs, eqTerm, plusTerm, toIntTerm] using hP2Eq
-    · rw [hP1Eq, hP2Eq, hc0, hc1, hcc0, hc2]
-      simp [__eo_prog_arith_int_geq_tighten, __eo_requires, __eo_and,
-        __eo_eq, native_ite, native_teq, native_not, SmtEval.native_not,
-        native_and, conclusionTerm, geqTerm, toRealTerm, eqTerm]
+    · -- The guard holds, so `__eo_requires` returns the conclusion.
+      rw [hGuard]
+      rfl
 
 /-- Since `to_real` accepts `Int` only, a well-typed conclusion forces `t : Int`. -/
 private theorem eo_typeof_int_of_to_real_ne_stuck {A : Term}
@@ -166,6 +147,20 @@ private theorem eo_typeof_int_of_to_real_ne_stuck {A : Term}
   cases A <;> simp [__eo_typeof_to_real] at h ⊢
   case UOp op =>
     cases op <;> simp [__eo_typeof_to_real] at h ⊢
+
+/-- An arithmetic comparison is well typed only between operands of the same
+type. -/
+private theorem eo_typeof_lt_operands_eq {A B : Term}
+    (h : __eo_typeof_lt A B ≠ Term.Stuck) :
+    B = A := by
+  have hA : A ≠ Term.Stuck := by
+    rintro rfl
+    simp [__eo_typeof_lt] at h
+  have hB : B ≠ Term.Stuck := by
+    rintro rfl
+    simp [__eo_typeof_lt, hA] at h
+  simp [__eo_typeof_lt, hA, hB] at h
+  exact support_eq_of_eo_eq_true _ _ (support_eo_requires_cond_eq_of_non_stuck h)
 
 /-- Recovers the argument types of the conclusion from its `Bool` type.
 
@@ -185,27 +180,16 @@ private theorem arg_types_of_result_bool
     rw [hSt] at hTy
     simp [__eo_typeof_lt, __eo_typeof_eq] at hTy
   rw [hTInt] at hTy
-  have hCReal : __eo_typeof c = Term.Real := by
-    cases hc : __eo_typeof c with
-    | UOp op =>
-        cases op <;> simp [__eo_typeof_eq, __eo_typeof_lt, __eo_typeof_to_real,
-          __eo_requires, __is_arith_type, __eo_eq, native_ite, native_teq,
-          native_not, SmtEval.native_not, hc] at hTy ⊢
-    | _ =>
-        simp [__eo_typeof_eq, __eo_typeof_lt, __eo_typeof_to_real,
-          __eo_requires, __is_arith_type, __eo_eq, native_ite, native_teq,
-          native_not, SmtEval.native_not, hc] at hTy
-  rw [hCReal] at hTy
-  refine ⟨hTInt, hCReal, ?_⟩
-  cases hcc : __eo_typeof cc with
-  | UOp op =>
-      cases op <;> simp [__eo_typeof_eq, __eo_typeof_lt, __eo_typeof_to_real,
-        __eo_requires, __is_arith_type, __eo_eq, native_ite, native_teq,
-        native_not, SmtEval.native_not, hcc] at hTy ⊢
-  | _ =>
-      simp [__eo_typeof_eq, __eo_typeof_lt, __eo_typeof_to_real,
-        __eo_requires, __is_arith_type, __eo_eq, native_ite, native_teq,
-        native_not, SmtEval.native_not, hcc] at hTy
+  change __eo_typeof_eq (__eo_typeof_lt Term.Real (__eo_typeof c))
+      (__eo_typeof_lt Term.Int (__eo_typeof cc)) = Term.Bool at hTy
+  -- The left `geq` is well typed since the equality is, and the right one
+  -- has the same type as the left one.
+  have hLhs : __eo_typeof_lt Term.Real (__eo_typeof c) ≠ Term.Stuck := by
+    intro hSt
+    rw [hSt] at hTy
+    simp [__eo_typeof_eq] at hTy
+  have hRhs := support_eo_typeof_eq_bool_operands_eq _ _ hTy ▸ hLhs
+  exact ⟨hTInt, eo_typeof_lt_operands_eq hLhs, eo_typeof_lt_operands_eq hRhs⟩
 
 private theorem geq_to_real_ty
     (t c : Term)
@@ -321,8 +305,8 @@ private theorem facts___eo_prog_arith_int_geq_tighten_impl
       __smtx_model_eval_eq
         (SmtValue.Real (native_int_to_real (native_real_to_int cq)))
         (SmtValue.Real cq) = SmtValue.Boolean false := by
-    rw [eo_to_smt_to_real_eq, smtx_eval_to_real_term_eq,
-      eo_to_smt_to_int_eq, smtx_eval_to_int_term_eq, hCEval] at hPremFalse
+    rw [eo_to_smt_to_real_eq, model_eval_to_real_eq,
+      eo_to_smt_to_int_eq, model_eval_to_int_eq, hCEval] at hPremFalse
     simpa [__smtx_model_eval_to_int, __smtx_model_eval_to_real] using hPremFalse
   have hCNonInt : native_int_to_real (native_real_to_int cq) ≠ cq := by
     intro hEq
@@ -335,10 +319,10 @@ private theorem facts___eo_prog_arith_int_geq_tighten_impl
         (SmtTerm.plus (SmtTerm.to_int (__eo_to_smt c))
           (SmtTerm.plus (SmtTerm.Numeral 1) (SmtTerm.Numeral 0))) =
       SmtValue.Numeral (native_real_to_int cq + 1)
-    rw [smtx_eval_plus_term_eq, smtx_eval_to_int_term_eq,
-      smtx_eval_plus_term_eq, hCEval]
+    rw [model_eval_plus_eq, model_eval_to_int_eq,
+      model_eval_plus_eq, hCEval]
     simp [__smtx_model_eval_to_int, __smtx_model_eval_plus,
-      __smtx_model_eval.eq_2, native_zplus]
+      model_eval_numeral_eq, native_zplus]
   have hRelCc := RuleProofs.eo_interprets_eq_rel M cc (ccRhs c) hPremCc
   have hCcEq : cci = native_real_to_int cq + 1 := by
     unfold RuleProofs.smt_value_rel at hRelCc
@@ -350,7 +334,7 @@ private theorem facts___eo_prog_arith_int_geq_tighten_impl
     change __smtx_model_eval M
         (SmtTerm.geq (SmtTerm.to_real (__eo_to_smt t)) (__eo_to_smt c)) =
       SmtValue.Boolean (native_rleq cq (native_int_to_real ti))
-    rw [smtx_eval_geq_term_eq, smtx_eval_to_real_term_eq, hTEval, hCEval]
+    rw [model_eval_geq_eq, model_eval_to_real_eq, hTEval, hCEval]
     simp [__smtx_model_eval_to_real, __smtx_model_eval_geq,
       __smtx_model_eval_leq]
   have hEvalRhs :
@@ -359,7 +343,7 @@ private theorem facts___eo_prog_arith_int_geq_tighten_impl
     change __smtx_model_eval M
         (SmtTerm.geq (__eo_to_smt t) (__eo_to_smt cc)) =
       SmtValue.Boolean (native_zleq cci ti)
-    rw [smtx_eval_geq_term_eq, hTEval, hCCEval]
+    rw [model_eval_geq_eq, hTEval, hCCEval]
     simp [__smtx_model_eval_geq, __smtx_model_eval_leq]
   have hBoolEq :
       native_rleq cq (native_int_to_real ti) = native_zleq cci ti := by

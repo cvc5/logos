@@ -113,11 +113,11 @@ by
                                                 bvRotateRightLowerPrem
                                                 bvRotateWidthMinusOneTerm
                                                 bvRotateModTerm at hReqNe
-                                              rw [__eo_prog_bv_rotate_right_eliminate_1.eq_6
-                                                x amount u1 u2 l1 pa1 px1 pu1 pa2
-                                                px2 pu2 px3 pl1 pa3 px4
-                                                hXNe hAmountNe hU1Ne hU2Ne hL1Ne]
-                                                at hReqNe
+                                              -- `simp` passes the program's `Stuck` arms with
+                                              -- `hXNe` … `hL1Ne` from the context, leaving its
+                                              -- main arm's `__eo_requires`.
+                                              unfold __eo_prog_bv_rotate_right_eliminate_1 at hReqNe
+                                              simp only at hReqNe
                                               rcases bv_rotate_right_decomp_guard_eqs
                                                   x amount u1 u2 l1 pa1 px1 pu1 pa2
                                                   px2 pu2 px3 pl1 pa3 px4 _

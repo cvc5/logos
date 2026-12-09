@@ -63,28 +63,9 @@ theorem smtx_typeof_of_eo_int
   exact TranslationProofs.eo_to_smt_well_typed_and_typeof_implies_smt_type
     a Term.Int (__eo_to_smt a) rfl hTrans hTy
 
-theorem smtx_eval_mod_total_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.mod_total x y) =
-      __smtx_model_eval_mod_total
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem smtx_eval_plus_term_eq (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.plus x y) =
-      __smtx_model_eval_plus
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem smtx_eval_mult_term_eq (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.mult x y) =
-      __smtx_model_eval_mult
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem native_to_real_eq_intCast (n : native_Int) :
     native_to_real n = (n : Rat) := by
-  rw [native_to_real, native_mk_rational]
+  simp only [native_to_real, native_mk_rational]
   change (n : Rat) / (1 : Rat) = (n : Rat)
   change (n : Rat) * ((1 : Rat)⁻¹) = (n : Rat)
   rw [Rat.inv_def]
@@ -122,16 +103,6 @@ private theorem mult_nil_numeral_one (n : native_Int)
       using h
   exact Rat.intCast_inj.mp hRat.symm
 
-private theorem is_list_true_of_get_nil_ne_stuck (f x : Term) :
-    __eo_get_nil_rec f x ≠ Term.Stuck ->
-    __eo_is_list f x = Term.Boolean true := by
-  exact eo_is_list_true_of_get_nil_rec_ne_stuck f x
-
-private theorem get_nil_ne_stuck_of_is_list_true (f x : Term) :
-    __eo_is_list f x = Term.Boolean true ->
-    __eo_get_nil_rec f x ≠ Term.Stuck := by
-  exact eo_get_nil_rec_ne_stuck_of_is_list_true f x
-
 private theorem plus_args_int_of_type_int (x y : Term)
     (hTy : __smtx_typeof (__eo_to_smt (plusTerm x y)) = SmtType.Int) :
     __smtx_typeof (__eo_to_smt x) = SmtType.Int ∧
@@ -139,10 +110,11 @@ private theorem plus_args_int_of_type_int (x y : Term)
   change __smtx_typeof (SmtTerm.plus (__eo_to_smt x) (__eo_to_smt y)) =
     SmtType.Int at hTy
   rw [typeof_plus_eq] at hTy
-  cases hx : __smtx_typeof (__eo_to_smt x) <;>
-    cases hy : __smtx_typeof (__eo_to_smt y) <;>
-    simp [__smtx_typeof_arith_overload_op_2, native_Teq, native_ite,
-      hx, hy] at hTy ⊢
+  unfold __smtx_typeof_arith_overload_op_2 at hTy
+  split at hTy
+  next hx hy => exact ⟨hx, hy⟩
+  next => cases hTy
+  next => cases hTy
 
 private theorem mult_args_int_of_type_int (x y : Term)
     (hTy : __smtx_typeof (__eo_to_smt (multTerm x y)) = SmtType.Int) :
@@ -151,10 +123,11 @@ private theorem mult_args_int_of_type_int (x y : Term)
   change __smtx_typeof (SmtTerm.mult (__eo_to_smt x) (__eo_to_smt y)) =
     SmtType.Int at hTy
   rw [typeof_mult_eq] at hTy
-  cases hx : __smtx_typeof (__eo_to_smt x) <;>
-    cases hy : __smtx_typeof (__eo_to_smt y) <;>
-    simp [__smtx_typeof_arith_overload_op_2, native_Teq, native_ite,
-      hx, hy] at hTy ⊢
+  unfold __smtx_typeof_arith_overload_op_2 at hTy
+  split at hTy
+  next hx hy => exact ⟨hx, hy⟩
+  next => cases hTy
+  next => cases hTy
 
 inductive AddListEval (M : SmtModel) : Term -> native_Int -> Prop
   | nil : AddListEval M (Term.Numeral 0) 0
@@ -175,14 +148,14 @@ inductive MulListEval (M : SmtModel) : Term -> native_Int -> Prop
 theorem AddListEval.ne_stuck
     {M : SmtModel} {xs : Term} {n : native_Int}
     (h : AddListEval M xs n) : xs ≠ Term.Stuck := by
-  intro hs
-  cases h <;> cases hs
+  rintro rfl
+  cases h
 
 theorem MulListEval.ne_stuck
     {M : SmtModel} {xs : Term} {n : native_Int}
     (h : MulListEval M xs n) : xs ≠ Term.Stuck := by
-  intro hs
-  cases h <;> cases hs
+  rintro rfl
+  cases h
 
 theorem AddListEval.type_int
     {M : SmtModel} {xs : Term} {n : native_Int}
@@ -191,7 +164,7 @@ theorem AddListEval.type_int
   induction h with
   | nil =>
       change __smtx_typeof (SmtTerm.Numeral 0) = SmtType.Int
-      rw [__smtx_typeof.eq_2]
+      rw [typeof_numeral_eq]
   | cons hxTy _ _ ih =>
       change __smtx_typeof (SmtTerm.plus _ _) = SmtType.Int
       rw [typeof_plus_eq]
@@ -204,7 +177,7 @@ theorem MulListEval.type_int
   induction h with
   | nil =>
       change __smtx_typeof (SmtTerm.Numeral 1) = SmtType.Int
-      rw [__smtx_typeof.eq_2]
+      rw [typeof_numeral_eq]
   | cons hxTy _ _ ih =>
       change __smtx_typeof (SmtTerm.mult _ _) = SmtType.Int
       rw [typeof_mult_eq]
@@ -217,10 +190,10 @@ theorem AddListEval.eval
   induction h with
   | nil =>
       change __smtx_model_eval M (SmtTerm.Numeral 0) = SmtValue.Numeral 0
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
   | cons _ hxEval _ ih =>
       change __smtx_model_eval M (SmtTerm.plus _ _) = _
-      rw [smtx_eval_plus_term_eq, hxEval, ih]
+      rw [model_eval_plus_eq, hxEval, ih]
       simp [__smtx_model_eval_plus, native_zplus]
 
 theorem MulListEval.eval
@@ -230,10 +203,10 @@ theorem MulListEval.eval
   induction h with
   | nil =>
       change __smtx_model_eval M (SmtTerm.Numeral 1) = SmtValue.Numeral 1
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
   | cons _ hxEval _ ih =>
       change __smtx_model_eval M (SmtTerm.mult _ _) = _
-      rw [smtx_eval_mult_term_eq, hxEval, ih]
+      rw [model_eval_mult_eq, hxEval, ih]
       simp [__smtx_model_eval_mult, native_zmult]
 
 theorem AddListEval.is_list
@@ -245,7 +218,7 @@ theorem AddListEval.is_list
       decide +kernel
   | cons _ _ _ ih =>
       unfold __eo_is_list __eo_is_ok
-      have hne := get_nil_ne_stuck_of_is_list_true plusOp _ ih
+      have hne := eo_get_nil_rec_ne_stuck_of_is_list_true plusOp _ ih
       simp [plusTerm, plusOp, __eo_get_nil_rec, __eo_requires, hne,
         native_ite, native_teq, native_not, SmtEval.native_not]
 
@@ -258,7 +231,7 @@ theorem MulListEval.is_list
       decide +kernel
   | cons _ _ _ ih =>
       unfold __eo_is_list __eo_is_ok
-      have hne := get_nil_ne_stuck_of_is_list_true multOp _ ih
+      have hne := eo_get_nil_rec_ne_stuck_of_is_list_true multOp _ ih
       simp [multTerm, multOp, __eo_get_nil_rec, __eo_requires, hne,
         native_ite, native_teq, native_not, SmtEval.native_not]
 
@@ -300,27 +273,16 @@ theorem AddListEval.of_type_and_list
   | Apply f xs =>
       cases f with
       | Apply op x =>
-          cases op with
-          | UOp u =>
-              cases u <;>
-                try (simp [plusOp, plusTerm, __eo_is_list, __eo_get_nil_rec,
-                  __eo_requires, __eo_is_ok, native_ite, native_teq,
-                  native_not, SmtEval.native_not] at hList)
-              case plus =>
-                have hTailList :=
-                  is_list_true_of_get_nil_ne_stuck plusOp xs hList
-                have hArgsTy := plus_args_int_of_type_int x xs hTy
-                rcases smt_eval_int_of_type M hM x hArgsTy.1 with
-                  ⟨nx, hxEval⟩
-                rcases AddListEval.of_type_and_list M hM
-                    hTailList hArgsTy.2 with
-                  ⟨nxs, hXs⟩
-                exact ⟨nx + nxs, AddListEval.cons hArgsTy.1 hxEval hXs⟩
-          | _ =>
-              simp [plusOp, plusTerm, __eo_is_list, __eo_get_nil_rec,
-                __eo_requires, __eo_is_list_nil, __eo_is_list_nil_plus,
-                __eo_to_q, __eo_is_eq, __eo_is_ok, native_ite,
-                native_teq, native_not, SmtEval.native_not, native_and] at hList
+          have hOp := eo_is_list_cons_head_eq_of_true plusOp op x xs hList
+          subst hOp
+          have hTailList := eo_is_list_tail_true_of_cons_self plusOp x xs hList
+          have hArgsTy := plus_args_int_of_type_int x xs hTy
+          rcases smt_eval_int_of_type M hM x hArgsTy.1 with
+            ⟨nx, hxEval⟩
+          rcases AddListEval.of_type_and_list M hM
+              hTailList hArgsTy.2 with
+            ⟨nxs, hXs⟩
+          exact ⟨nx + nxs, AddListEval.cons hArgsTy.1 hxEval hXs⟩
       | _ =>
           simp [plusOp, plusTerm, __eo_is_list, __eo_get_nil_rec,
             __eo_requires, __eo_is_list_nil, __eo_is_list_nil_plus,
@@ -328,7 +290,7 @@ theorem AddListEval.of_type_and_list
             native_teq, native_not, SmtEval.native_not, native_and] at hList
   | Rational q =>
       change __smtx_typeof (SmtTerm.Rational q) = SmtType.Int at hTy
-      rw [__smtx_typeof.eq_3] at hTy
+      rw [typeof_rational_eq] at hTy
       simp at hTy
   | _ =>
       simp [plusOp, __eo_is_list, __eo_get_nil_rec, __eo_requires,
@@ -352,27 +314,16 @@ theorem MulListEval.of_type_and_list
   | Apply f xs =>
       cases f with
       | Apply op x =>
-          cases op with
-          | UOp u =>
-              cases u <;>
-                try (simp [multOp, multTerm, __eo_is_list, __eo_get_nil_rec,
-                  __eo_requires, __eo_is_ok, native_ite, native_teq,
-                  native_not, SmtEval.native_not] at hList)
-              case mult =>
-                have hTailList :=
-                  is_list_true_of_get_nil_ne_stuck multOp xs hList
-                have hArgsTy := mult_args_int_of_type_int x xs hTy
-                rcases smt_eval_int_of_type M hM x hArgsTy.1 with
-                  ⟨nx, hxEval⟩
-                rcases MulListEval.of_type_and_list M hM
-                    hTailList hArgsTy.2 with
-                  ⟨nxs, hXs⟩
-                exact ⟨nx * nxs, MulListEval.cons hArgsTy.1 hxEval hXs⟩
-          | _ =>
-              simp [multOp, multTerm, __eo_is_list, __eo_get_nil_rec,
-                __eo_requires, __eo_is_list_nil, __eo_is_list_nil_mult,
-                __eo_to_q, __eo_is_eq, __eo_is_ok, native_ite,
-                native_teq, native_not, SmtEval.native_not, native_and] at hList
+          have hOp := eo_is_list_cons_head_eq_of_true multOp op x xs hList
+          subst hOp
+          have hTailList := eo_is_list_tail_true_of_cons_self multOp x xs hList
+          have hArgsTy := mult_args_int_of_type_int x xs hTy
+          rcases smt_eval_int_of_type M hM x hArgsTy.1 with
+            ⟨nx, hxEval⟩
+          rcases MulListEval.of_type_and_list M hM
+              hTailList hArgsTy.2 with
+            ⟨nxs, hXs⟩
+          exact ⟨nx * nxs, MulListEval.cons hArgsTy.1 hxEval hXs⟩
       | _ =>
           simp [multOp, multTerm, __eo_is_list, __eo_get_nil_rec,
             __eo_requires, __eo_is_list_nil, __eo_is_list_nil_mult,
@@ -380,7 +331,7 @@ theorem MulListEval.of_type_and_list
             native_teq, native_not, SmtEval.native_not, native_and] at hList
   | Rational q =>
       change __smtx_typeof (SmtTerm.Rational q) = SmtType.Int at hTy
-      rw [__smtx_typeof.eq_3] at hTy
+      rw [typeof_rational_eq] at hTy
       simp at hTy
   | _ =>
       simp [multOp, __eo_is_list, __eo_get_nil_rec, __eo_requires,
@@ -496,7 +447,7 @@ private theorem plus_singleton_elim_many (x y ys : Term)
     (hYs : __eo_is_list plusOp ys = Term.Boolean true) :
     __eo_list_singleton_elim plusOp (plusTerm x (plusTerm y ys)) =
       plusTerm x (plusTerm y ys) := by
-  have hYsNe := get_nil_ne_stuck_of_is_list_true plusOp ys hYs
+  have hYsNe := eo_get_nil_rec_ne_stuck_of_is_list_true plusOp ys hYs
   simp [plusTerm, plusOp, __eo_list_singleton_elim, __eo_requires,
     __eo_list_singleton_elim_2, __eo_is_list, __eo_get_nil_rec,
     __eo_is_list_nil, __eo_is_list_nil_plus, __eo_to_q, __eo_is_eq,
@@ -507,7 +458,7 @@ private theorem mult_singleton_elim_many (x y ys : Term)
     (hYs : __eo_is_list multOp ys = Term.Boolean true) :
     __eo_list_singleton_elim multOp (multTerm x (multTerm y ys)) =
       multTerm x (multTerm y ys) := by
-  have hYsNe := get_nil_ne_stuck_of_is_list_true multOp ys hYs
+  have hYsNe := eo_get_nil_rec_ne_stuck_of_is_list_true multOp ys hYs
   simp [multTerm, multOp, __eo_list_singleton_elim, __eo_requires,
     __eo_list_singleton_elim_2, __eo_is_list, __eo_get_nil_rec,
     __eo_is_list_nil, __eo_is_list_nil_mult, __eo_to_q, __eo_is_eq,
@@ -526,9 +477,9 @@ theorem AddListEval.singleton_elim_eval
       rw [plus_singleton_elim_nil]
       constructor
       · change __smtx_typeof (SmtTerm.Numeral 0) = SmtType.Int
-        rw [__smtx_typeof.eq_2]
+        rw [typeof_numeral_eq]
       · change __smtx_model_eval M (SmtTerm.Numeral 0) = SmtValue.Numeral 0
-        rw [__smtx_model_eval.eq_2]
+        rw [model_eval_numeral_eq]
   | cons hxTy hxEval hTail ih =>
       cases hTail with
       | nil =>
@@ -554,9 +505,9 @@ theorem MulListEval.singleton_elim_eval
       rw [mult_singleton_elim_nil]
       constructor
       · change __smtx_typeof (SmtTerm.Numeral 1) = SmtType.Int
-        rw [__smtx_typeof.eq_2]
+        rw [typeof_numeral_eq]
       · change __smtx_model_eval M (SmtTerm.Numeral 1) = SmtValue.Numeral 1
-        rw [__smtx_model_eval.eq_2]
+        rw [model_eval_numeral_eq]
   | cons hxTy hxEval hTail ih =>
       cases hTail with
       | nil =>

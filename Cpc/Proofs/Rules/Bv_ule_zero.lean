@@ -4,6 +4,8 @@ public import Cpc.Proofs.RuleSupport.Support
 import all Cpc.Proofs.RuleSupport.Support
 public import Cpc.Proofs.TypePreservation.BitVecCmp
 import all Cpc.Proofs.TypePreservation.BitVecCmp
+public import Cpc.Proofs.RuleSupport.TypeInversionSupport
+import all Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -24,7 +26,8 @@ private theorem prog_bv_ule_zero_eq_of_ne_stuck (x1 n1 : Term) :
         (Term.Apply (Term.Apply Term.eq x1)
           (Term.Apply (Term.UOp1 UserOp1.int_to_bv n1) (Term.Numeral 0))) := by
   intro hX1 hN1
-  cases x1 <;> cases n1 <;> simp [__eo_prog_bv_ule_zero] at hX1 hN1 ⊢
+  -- `simp only` discharges the `Stuck` arms' side conditions from `hX1` and `hN1`.
+  simp only [__eo_prog_bv_ule_zero]
 
 private theorem typeof_args_of_prog_bv_ule_zero_bool (x1 n1 : Term) :
     __eo_typeof (__eo_prog_bv_ule_zero x1 n1) = Term.Bool ->
@@ -51,50 +54,19 @@ private theorem typeof_args_of_prog_bv_ule_zero_bool (x1 n1 : Term) :
           (__eo_typeof_eq (__eo_typeof x1)
             (__eo_typeof_int_to_bv (__eo_typeof n1) n1 (Term.UOp UserOp.Int))) =
         Term.Bool at hTy
-      cases hXTy : __eo_typeof x1 with
-      | Apply f w =>
-          cases f with
-          | UOp op =>
-              cases op
-              · exfalso
-                simpa [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_int_to_bv,
-                  __eo_requires, __eo_eq, native_ite, native_teq, native_not,
-                  hXTy] using hTy
-              · exfalso
-                simpa [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_int_to_bv,
-                  __eo_requires, __eo_eq, native_ite, native_teq, native_not,
-                  hXTy] using hTy
-              · cases hNTy : __eo_typeof n1 with
-                | UOp nop =>
-                    cases nop
-                    · have hEq : n1 = w :=
-                        bv_width_eq_of_typeof_bvult_at_bv_right_eq_bool
-                          w n1 hN1 hNTy (by simpa [hXTy] using hTy)
-                      subst n1
-                      exact ⟨w, by simpa [hXTy], rfl, hN1⟩
-                    all_goals
-                      exfalso
-                      simpa [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_int_to_bv,
-                        __eo_requires, __eo_eq, native_ite, native_teq, native_not,
-                        hXTy, hNTy] using hTy
-                | _ =>
-                    exfalso
-                    simpa [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_int_to_bv,
-                      __eo_requires, __eo_eq, native_ite, native_teq, native_not,
-                      hXTy, hNTy] using hTy
-              all_goals
-                exfalso
-                simpa [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_int_to_bv,
-                  __eo_requires, __eo_eq, native_ite, native_teq, native_not,
-                  hXTy] using hTy
-          | _ =>
-              simp [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_int_to_bv,
-                __eo_requires, __eo_eq, native_ite, native_teq, native_not,
-                hXTy] at hTy
-      | _ =>
-          simp [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_int_to_bv,
-            __eo_requires, __eo_eq, native_ite, native_teq, native_not,
-            hXTy] at hTy
+      -- No case split on the types is needed: the `bvule` side's type check
+      -- is not stuck, so both of its operands are bit-vectors of one width.
+      obtain ⟨w, hXTy, hBvTy, hW⟩ :=
+        RuleProofs.eo_typeof_bvult_args_of_ne_stuck _ _
+          (RuleProofs.eo_typeof_eq_bool_same _ _ hTy).2
+      -- Only an `Int`-typed width avoids the stuck arm of
+      -- `__eo_typeof_int_to_bv`.
+      have hNTy : __eo_typeof n1 = Term.UOp UserOp.Int := by
+        by_contra hNTy
+        simp [__eo_typeof_int_to_bv, hNTy] at hBvTy
+      rw [hXTy] at hTy
+      exact ⟨w, hXTy,
+        bv_width_eq_of_typeof_bvult_at_bv_right_eq_bool w n1 hN1 hNTy hTy, hW⟩
 
 private theorem smt_bitvec_type_of_eo_bitvec_type_with_width
     (x1 w : Term) :
@@ -163,7 +135,7 @@ private theorem eo_has_bool_type_bvule_zero_lhs
       (SmtTerm.bvule (__eo_to_smt x1)
         (__eo_to_smt (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral n)) (Term.Numeral 0)))) =
     SmtType.Bool
-  rw [__smtx_typeof.eq_57]
+  rw [typeof_bvule_eq]
   simp [__smtx_typeof_bv_op_2_ret, hSmtTy, hZeroTy, native_nateq, native_ite]
 
 private theorem eo_has_bool_type_eq_bv_zero
@@ -277,7 +249,7 @@ private theorem eval_bvule_zero_matches_eq_zero
     __smtx_model_eval M
       (SmtTerm.eq (__eo_to_smt x1)
         (__eo_to_smt (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral n)) (Term.Numeral 0))))
-  rw [__smtx_model_eval.eq_58, smtx_eval_eq_term_eq, hEvalX1, hZeroEval]
+  rw [model_eval_bvule_eq, smtx_eval_eq_term_eq, hEvalX1, hZeroEval]
   by_cases hPayloadZero : payload = 0
   · subst payload
     simp [__smtx_model_eval_bvule, __smtx_model_eval_bvuge,

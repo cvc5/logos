@@ -16,14 +16,10 @@ set_option maxHeartbeats 10000000
 private theorem nth_arg_types (A B : Term)
     (h : __eo_typeof_seq_nth A B ≠ Term.Stuck) :
     ∃ T, A = Term.Apply Term.Seq T ∧ B = Term.Int := by
-  cases A <;> simp [__eo_typeof_seq_nth] at h ⊢
-  case Apply f t =>
-    cases f <;> simp at h ⊢
-    case UOp op =>
-      cases op <;> simp at h ⊢
-      case Seq =>
-        cases B <;> simp at h ⊢
-        case UOp op => cases op <;> simp at h ⊢
+  unfold __eo_typeof_seq_nth at h
+  split at h
+  · exact ⟨_, rfl, rfl⟩
+  · exact absurd rfl h
 
 private theorem unit_arg_type (A T : Term)
     (h : __eo_typeof_seq_unit A = Term.Apply Term.Seq T) : A = T := by
@@ -74,9 +70,13 @@ private theorem nthConcatProgram (t ts x ys n P : Term)
     P = nthConcatPremise t ts n ∧
       __eo_prog_seq_nth_concat_unit_gen t ts x ys n (Proof.pf P) =
         nthConcatConclusion t ts x ys n := by
-  unfold __eo_prog_seq_nth_concat_unit_gen at h
-  split at h <;> try contradiction
+  -- Split a copy of the program once, so that this module makes only its splitter, not its
+  -- equation lemmas: the main arm gives the program's value, the other arms are `Stuck`.
+  generalize hR : __eo_prog_seq_nth_concat_unit_gen t ts x ys n (Proof.pf P) = R at h ⊢
+  unfold __eo_prog_seq_nth_concat_unit_gen at hR
+  split at hR <;> try (subst hR; contradiction)
   next he =>
+    subst hR
     cases he
     have hg := support_eo_requires_cond_eq_of_non_stuck h
     have hn' := RuleProofs.eq_of_eo_eq_true _ _ (StrEqReplSupport.eo_and_eq_true_right hg)
@@ -89,10 +89,16 @@ private theorem nthConcatProgram (t ts x ys n P : Term)
     have ht2 := RuleProofs.eq_of_eo_eq_true _ _ (StrEqReplSupport.eo_and_eq_true_left hg)
     subst_vars
     refine ⟨rfl, ?_⟩
-    simp_all [__eo_prog_seq_nth_concat_unit_gen, __eo_requires, __eo_eq, __eo_and,
-      native_ite, native_teq, native_and, SmtEval.native_not, __eo_mk_apply,
-      nthConcatConclusion, nthConcatLhs, nthConcatTail, mkConcat]
-    all_goals repeat (first | (split <;> simp_all [__eo_mk_apply]) | assumption)
+    have hReq := eo_requires_eq_result_of_ne_stuck _ _ _ h
+    rw [hReq] at h ⊢
+    -- The body is not stuck, so neither is any `__eo_mk_apply` in it.
+    have hEq := eo_mk_apply_fun_ne_stuck_of_ne_stuck _ _ h
+    have hNth := eo_mk_apply_arg_ne_stuck_of_ne_stuck _ _ hEq
+    have hNthFun := eo_mk_apply_fun_ne_stuck_of_ne_stuck _ _ hNth
+    have hConcat := eo_mk_apply_arg_ne_stuck_of_ne_stuck _ _ hNthFun
+    rw [eo_mk_apply_eq_apply_of_ne_stuck _ _ h, eo_mk_apply_eq_apply_of_ne_stuck _ _ hEq,
+      eo_mk_apply_eq_apply_of_ne_stuck _ _ hNth, eo_mk_apply_eq_apply_of_ne_stuck _ _ hNthFun,
+      eo_mk_apply_eq_apply_of_ne_stuck _ _ hConcat]
 
 private theorem nthConcatPremiseTypes (t ts n : Term)
     (hBool : RuleProofs.eo_has_bool_type (nthConcatPremise t ts n)) :
@@ -136,11 +142,6 @@ private theorem nthConcatEvalNth (M : SmtModel) (x i : SmtTerm) :
       __smtx_seq_nth M (__smtx_model_eval M x) (__smtx_model_eval M i) := by
   rw [__smtx_model_eval.eq_def]
 
-private theorem nthConcatEvalConcat (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_concat x y) =
-      __smtx_model_eval_str_concat (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def]
-
 private theorem nthConcatEvalUnit (M : SmtModel) (x : SmtTerm) :
     __smtx_model_eval M (SmtTerm.seq_unit x) =
       SmtValue.Seq (SmtSeq.cons (__smtx_model_eval M x)
@@ -154,13 +155,8 @@ private theorem seq_value_nth_pack_append_cons (T : SmtType) (pre : List SmtValu
   | nil => rfl
   | cons a pre ih =>
     simp only [List.cons_append, native_pack_seq, List.length_cons]
-    rw [__smtx_seq_value_nth.eq_3 _ _ _ _ (by exact Int.ofNat_ne_zero.mpr (Nat.succ_ne_zero _))]
+    rw [smtx_seq_value_nth_cons_eq _ _ _ _ (by exact Int.ofNat_ne_zero.mpr (Nat.succ_ne_zero _))]
     simpa [native_zplus, native_zneg, Int.add_assoc] using ih
-
-private theorem nthConcatEvalPlus (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.plus a b) =
-      __smtx_model_eval_plus (__smtx_model_eval M a) (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def]
 
 private theorem nthConcatFacts (M : SmtModel) (hM : model_wf M) (t ts x ys n : Term)
     (hx : RuleProofs.eo_has_smt_translation x)
@@ -218,8 +214,8 @@ private theorem nthConcatFacts (M : SmtModel) (hM : model_wf M) (t ts x ys n : T
           (SmtTerm.plus (__eo_to_smt n) (SmtTerm.Numeral 0)))) = SmtValue.Boolean true at he
       have hZero : __smtx_model_eval M (SmtTerm.Numeral 0) = SmtValue.Numeral 0 := by
         rw [__smtx_model_eval.eq_def]
-      simp only [smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq, nthConcatEvalConcat,
-        nthConcatEvalPlus, hst, hss, hni, hZero] at he
+      simp only [smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq, model_eval_str_concat_eq,
+        model_eval_plus_eq, hst, hss, hni, hZero] at he
       simp [__smtx_model_eval_eq, __smtx_model_eval_str_len, __smtx_model_eval_str_concat,
         __smtx_model_eval_plus, native_seq_concat, native_seq_len,
         Smtm.native_unpack_pack_seq, native_veq, native_zplus, native_nat_to_int,
@@ -229,7 +225,7 @@ private theorem nthConcatFacts (M : SmtModel) (hM : model_wf M) (t ts x ys n : T
   have hZeval : __smtx_model_eval M (__eo_to_smt z) =
       SmtValue.Seq (native_pack_seq (__smtx_typeof_value xv) (xv :: native_unpack_seq sy)) := by
     change __smtx_model_eval M (SmtTerm.str_concat (SmtTerm.seq_unit (__eo_to_smt x)) (__eo_to_smt ys)) = _
-    rw [nthConcatEvalConcat, nthConcatEvalUnit, hsy]
+    rw [model_eval_str_concat_eq, nthConcatEvalUnit, hsy]
     rfl
   -- Appending the encoded list has the same value as sequence concatenation.
   have hFlatRel := smt_value_rel_list_concat_rec_str_concat M hM ts z T hList hts hZ
@@ -238,7 +234,7 @@ private theorem nthConcatFacts (M : SmtModel) (hM : model_wf M) (t ts x ys n : T
       SmtValue.Seq (native_pack_seq (__smtx_elem_typeof_seq_value ss)
         (native_unpack_seq ss ++ xv :: native_unpack_seq sy)) := by
     change __smtx_model_eval M (SmtTerm.str_concat (__eo_to_smt ts) (__eo_to_smt z)) = _
-    rw [nthConcatEvalConcat, hss, hZeval]
+    rw [model_eval_str_concat_eq, hss, hZeval]
     simp [__smtx_model_eval_str_concat, native_seq_concat, Smtm.native_unpack_pack_seq]
   rw [hRhsEval] at hFlatRel
   have hFlatEq := (RuleProofs.smt_value_rel_iff_eq _ _ (by
@@ -248,7 +244,7 @@ private theorem nthConcatFacts (M : SmtModel) (hM : model_wf M) (t ts x ys n : T
     change __smtx_model_eval M (SmtTerm.seq_nth
       (SmtTerm.str_concat (__eo_to_smt t) (__eo_to_smt (nthConcatTail ts x ys)))
       (__eo_to_smt n)) = xv
-    simp only [nthConcatEvalNth, nthConcatEvalConcat, hst, hFlatEq, hni, hi]
+    simp only [nthConcatEvalNth, model_eval_str_concat_eq, hst, hFlatEq, hni, hi]
     simp [__smtx_model_eval_str_concat, native_seq_concat, Smtm.native_unpack_pack_seq,
       __smtx_seq_nth, ← List.append_assoc]
     simpa only [List.length_append, Int.natCast_add] using

@@ -71,26 +71,23 @@ private theorem prog_uf_bv2nat_int2bv_extend_eq
             (__eo_eq w1 lw3))
           (__eo_eq t1 lt3))
         (Term.Boolean true) (ufBv2natInt2bvExtendConclusion w1 t1 n1) := by
-  cases w1 <;> cases t1 <;> cases n1 <;>
-    simp [__eo_prog_uf_bv2nat_int2bv_extend, ufBv2natInt2bvExtendConclusion,
-      intToBvTerm, ubvToIntTerm, zeroBvTerm, concatTerm] at hW hT hN ⊢
+  -- The `≠ Stuck` facts rule out the three `Stuck` arms, so `simp` takes the
+  -- premise-matching arm without a case split on the arguments.
+  simp [__eo_prog_uf_bv2nat_int2bv_extend, ufBv2natInt2bvExtendConclusion,
+    intToBvTerm, ubvToIntTerm, zeroBvTerm, concatTerm, hW, hT, hN]
 
 private theorem args_ne_stuck_of_prog_not_stuck
     (w1 t1 n1 p1 p2 : Term)
     (h : __eo_prog_uf_bv2nat_int2bv_extend w1 t1 n1
       (Proof.pf p1) (Proof.pf p2) ≠ Term.Stuck) :
     w1 ≠ Term.Stuck ∧ t1 ≠ Term.Stuck ∧ n1 ≠ Term.Stuck := by
-  constructor
-  · intro hW
-    subst w1
-    simp [__eo_prog_uf_bv2nat_int2bv_extend] at h
-  constructor
-  · intro hT
-    subst t1
-    cases w1 <;> simp [__eo_prog_uf_bv2nat_int2bv_extend] at h
-  · intro hN
-    subst n1
-    cases w1 <;> cases t1 <;> simp [__eo_prog_uf_bv2nat_int2bv_extend] at h
+  -- Each earlier fact discharges the side conditions of the next `Stuck` arm.
+  have hW : w1 ≠ Term.Stuck := by
+    intro hW; subst w1; simp [__eo_prog_uf_bv2nat_int2bv_extend] at h
+  have hT : t1 ≠ Term.Stuck := by
+    intro hT; subst t1; simp [__eo_prog_uf_bv2nat_int2bv_extend, hW] at h
+  refine ⟨hW, hT, ?_⟩
+  intro hN; subst n1; simp [__eo_prog_uf_bv2nat_int2bv_extend, hW, hT] at h
 
 private theorem shape_of_prog_uf_bv2nat_int2bv_extend_not_stuck
     (w1 t1 n1 p1 p2 : Term)
@@ -135,28 +132,30 @@ private theorem eo_eq_self_true_of_ne_stuck (x : Term)
 private theorem eo_and_eq_true_left {x y : Term}
     (h : __eo_and x y = Term.Boolean true) :
     x = Term.Boolean true := by
-  cases x <;> cases y <;> simp [__eo_and, native_and] at h ⊢
-  case Boolean.Boolean b c =>
-    cases b <;> cases c <;> simp [__eo_and, native_and] at h ⊢
-  case Binary.Binary w1 n1 w2 n2 =>
-    unfold __eo_requires at h
-    cases hEq : native_teq (Term.Numeral w1) (Term.Numeral w2) <;>
-      simp [native_ite, hEq] at h
-    cases hOk : native_not (native_teq (Term.Numeral w1) Term.Stuck) <;>
-      simp [native_ite, hOk] at h
+  unfold __eo_and at h
+  split at h
+  · simp only [native_and, Term.Boolean.injEq, Bool.and_eq_true] at h
+    rw [h.1]
+  · -- `Binary` operands: the guarded result is a `Binary` or `Stuck`.
+    simp only [__eo_requires, native_ite] at h
+    split at h
+    · split at h <;> cases h
+    · cases h
+  · cases h
 
 private theorem eo_and_eq_true_right {x y : Term}
     (h : __eo_and x y = Term.Boolean true) :
     y = Term.Boolean true := by
-  cases x <;> cases y <;> simp [__eo_and, native_and] at h ⊢
-  case Boolean.Boolean b c =>
-    cases b <;> cases c <;> simp [__eo_and, native_and] at h ⊢
-  case Binary.Binary w1 n1 w2 n2 =>
-    unfold __eo_requires at h
-    cases hEq : native_teq (Term.Numeral w1) (Term.Numeral w2) <;>
-      simp [native_ite, hEq] at h
-    cases hOk : native_not (native_teq (Term.Numeral w1) Term.Stuck) <;>
-      simp [native_ite, hOk] at h
+  unfold __eo_and at h
+  split at h
+  · simp only [native_and, Term.Boolean.injEq, Bool.and_eq_true] at h
+    rw [h.2]
+  · -- `Binary` operands: the guarded result is a `Binary` or `Stuck`.
+    simp only [__eo_requires, native_ite] at h
+    split at h
+    · split at h <;> cases h
+    · cases h
+  · cases h
 
 private theorem eqs_of_requires5_and_eq_true_not_stuck
     (x1 y1 x2 y2 x3 y3 x4 y4 x5 y5 B : Term) :
@@ -230,7 +229,10 @@ private theorem typeof_int_to_bv_stuck_of_width_ty_ne_int (A w B : Term)
     (hA : A ≠ Term.UOp UserOp.Int) :
     __eo_typeof_int_to_bv A w B = Term.Stuck := by
   unfold __eo_typeof_int_to_bv
-  split <;> simp_all
+  split
+  · rfl
+  · exact absurd rfl hA
+  · rfl
 
 private theorem int_to_bv_type_bitvec_inv (A w m : Term)
     (h : __eo_typeof_int_to_bv A w (Term.UOp UserOp.Int) =
@@ -668,7 +670,7 @@ private theorem eval_lhs_extend
   rw [smtx_eval_int_to_bv_term_eq, smtx_eval_ubv_to_int_term_eq, hEvalT]
   have hEvalW :
       __smtx_model_eval M (SmtTerm.Numeral wi) = SmtValue.Numeral wi := by
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   rw [hEvalW]
   simp [__smtx_model_eval_ubv_to_int, __smtx_model_eval_int_to_bv, hPayloadMod]
 
@@ -745,7 +747,7 @@ private theorem eval_rhs_extend
     rw [hEvalT]
     have hBin0Eval :
         __smtx_model_eval M (SmtTerm.Binary 0 0) = SmtValue.Binary 0 0 := by
-      rw [__smtx_model_eval.eq_5]
+      rw [model_eval_binary_eq]
     rw [hBin0Eval]
     change
       SmtValue.Binary (native_zplus ti 0)

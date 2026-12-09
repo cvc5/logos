@@ -249,13 +249,8 @@ theorem smtx_typeof_seq_of_eo_typeof
 
 theorem concat_clash_eo_and_true_split (a b : Term)
     (h : __eo_and a b = Term.Boolean true) :
-    a = Term.Boolean true ∧ b = Term.Boolean true := by
-  cases a <;> cases b <;>
-    simp_all [__eo_and, native_and, SmtEval.native_and]
-  all_goals
-    simp [__eo_requires, native_ite, native_teq, native_not] at h
-  all_goals
-    split at h <;> exact Term.noConfusion h
+    a = Term.Boolean true ∧ b = Term.Boolean true :=
+  RuleProofs.eo_and_eq_true_args a b h
 
 theorem concat_clash_requires_guard_eq (x y z : Term)
     (h : __eo_requires x y z ≠ Term.Stuck) : x = y := by
@@ -754,7 +749,11 @@ theorem concat_clash_rev_tail_smt_types
   have hConcatEoTy :
       __eo_typeof_str_concat (__eo_typeof head) (__eo_typeof nil) ≠
         Term.Stuck := by
-    simpa [hZEQ, __eo_typeof, __eo_typeof_str_concat, mkConcat] using hZEoTy
+    -- The type of a `str_concat` application is `__eo_typeof_str_concat` by
+    -- definition, so `exact` suffices; `simp [__eo_typeof]` would generate the
+    -- equation lemma of the whole `__eo_typeof`.
+    rw [hZEQ] at hZEoTy
+    exact hZEoTy
   rcases eo_typeof_str_concat_args_of_ne_stuck _ _ hConcatEoTy with
     ⟨U, hHeadEoTy, hNilEoTy⟩
   have hNilTrans : RuleProofs.eo_has_smt_translation nil := by

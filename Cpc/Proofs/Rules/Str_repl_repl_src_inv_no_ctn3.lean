@@ -47,8 +47,11 @@ private theorem prog_str_repl_repl_src_inv_no_ctn3_info
       __eo_prog_str_repl_repl_src_inv_no_ctn3 x y z w u
           (Proof.pf P) (Proof.pf Q) =
         replSrcInvNoCtn3Conclusion x y z w u := by
-  unfold __eo_prog_str_repl_repl_src_inv_no_ctn3 at hProg
-  split at hProg <;> try contradiction
+  -- Split the program in `hProg` and in the goal at once, so that the main arm's
+  -- result needs none of the program's equation lemmas.
+  revert hProg
+  unfold __eo_prog_str_repl_repl_src_inv_no_ctn3
+  split <;> intro hProg <;> try contradiction
   next heqP heqQ =>
     cases heqP
     cases heqQ
@@ -56,7 +59,7 @@ private theorem prog_str_repl_repl_src_inv_no_ctn3_info
         _ _ _ _ _ _ _ _ _ hProg with ⟨hX0, hZ0, hX1, hW0⟩
     subst_vars
     refine ⟨_, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
-    simp [__eo_prog_str_repl_repl_src_inv_no_ctn3, __eo_requires,
+    simp [__eo_requires,
       __eo_eq, __eo_and, SmtEval.native_ite, native_teq, native_and,
       SmtEval.native_not, replSrcInvNoCtn3Conclusion,
       replSrcInvNoCtn3Lhs, replSrcInvNoCtn3Rhs, replSrcInvNoCtn3Inner]
@@ -235,8 +238,8 @@ private theorem facts___eo_prog_str_repl_repl_src_inv_no_ctn3_impl
       __smtx_model_eval M
         (SmtTerm.str_replace (__eo_to_smt x) (__eo_to_smt y)
           (__eo_to_smt u))
-    rw [smtx_eval_str_replace_term_eq, smtx_eval_str_replace_term_eq,
-      smtx_eval_str_replace_term_eq, hXEval, hYEval, hZEval, hWEval,
+    rw [model_eval_str_replace_eq, model_eval_str_replace_eq,
+      model_eval_str_replace_eq, hXEval, hYEval, hZEval, hWEval,
       hUEval]
     simp [__smtx_model_eval_str_replace, Smtm.native_unpack_pack_seq,
       native_seq_replace_src_inv_no_contains3 _ _ _ _ _

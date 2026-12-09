@@ -33,44 +33,16 @@ private abbrev selfEmpConclusion (x pat emp : Term) : Term :=
   Term.Apply (Term.Apply Term.eq (selfEmpLhs x pat emp))
     (selfEmpRhs x emp)
 
-private theorem eo_typeof_eq_nonstuck_bool (A B : Term)
-    (h : __eo_typeof_eq A B ≠ Term.Stuck) :
-    __eo_typeof_eq A B = Term.Bool := by
-  cases A <;> cases B <;>
-    simp [__eo_typeof_eq, __eo_requires, __eo_eq, native_ite, native_teq,
-      native_not] at h ⊢
-  all_goals assumption
-
 private theorem eo_typeof_str_replace_args_of_ne_stuck
     (A B C : Term)
     (h : __eo_typeof_str_replace A B C ≠ Term.Stuck) :
     ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U ∧
       C = Term.Apply Term.Seq U := by
-  cases A <;> simp [__eo_typeof_str_replace] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_replace] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_replace] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_replace] at h ⊢
-        case Apply g y =>
-          cases g <;> simp [__eo_typeof_str_replace] at h ⊢
-          case UOp opg =>
-            cases opg <;> simp [__eo_typeof_str_replace] at h ⊢
-            case Seq =>
-              cases C <;> simp [__eo_typeof_str_replace] at h ⊢
-              case Apply k z =>
-                cases k <;> simp [__eo_typeof_str_replace] at h ⊢
-                case UOp opk =>
-                  cases opk <;> simp [__eo_typeof_str_replace] at h ⊢
-                  case Seq =>
-                    have hEq :=
-                      RuleProofs.eqs_of_requires_and_eq_true_not_stuck
-                        x x y z (Term.Apply Term.Seq x) h
-                    rcases hEq with ⟨hy, hz⟩
-                    subst y
-                    subst z
-                    simp
+  unfold __eo_typeof_str_replace at h
+  split at h
+  · rcases RuleProofs.eqs_of_requires_and_eq_true_not_stuck _ _ _ _ _ h with ⟨rfl, rfl⟩
+    exact ⟨_, rfl, rfl, rfl⟩
+  · exact absurd rfl h
 
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -92,18 +64,6 @@ private theorem smtx_typeof_of_eo_seq
   simpa using hTyRaw.trans
     (TranslationProofs.smtx_typeof_guard_of_non_none
       (__eo_to_smt_type T) (SmtType.Seq (__eo_to_smt_type T)) hComponentNN)
-
-private theorem smtx_eval_str_replace_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_replace x y z) =
-      __smtx_model_eval_str_replace
-        (__smtx_model_eval M x) (__smtx_model_eval M y)
-        (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_numeral_term_eq (M : SmtModel) (n : native_Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_def]
 
 private theorem native_seq_replace_self_eq_nil_iff
     (xs pat : List SmtValue) :
@@ -265,7 +225,7 @@ private theorem facts___eo_prog_str_eq_repl_self_emp_impl
                 (SmtTerm.Numeral 0)) =
             SmtValue.Boolean true at hEval
           rw [smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq, hEmpEval,
-            smtx_eval_numeral_term_eq] at hEval
+            model_eval_numeral_eq] at hEval
           simpa [__smtx_model_eval_str_len, __smtx_model_eval_eq,
             native_veq] using hEval
     exact list_eq_nil_of_native_seq_len_zero _ hLenZero
@@ -318,7 +278,7 @@ private theorem facts___eo_prog_str_eq_repl_self_emp_impl
             (__eo_to_smt x))
           (__eo_to_smt emp)) =
       __smtx_model_eval M (SmtTerm.eq (__eo_to_smt x) (__eo_to_smt emp))
-    rw [smtx_eval_eq_term_eq, smtx_eval_str_replace_term_eq,
+    rw [smtx_eval_eq_term_eq, model_eval_str_replace_eq,
       smtx_eval_eq_term_eq, hXEval, hPatEval, hEmpEval]
     simp [__smtx_model_eval_str_replace, __smtx_model_eval_eq, native_veq,
       hSeqEqIff]
@@ -403,7 +363,7 @@ by
                             change __eo_typeof_eq
                                 (__eo_typeof (selfEmpValue a1 a2))
                                 (__eo_typeof a3) = Term.Bool
-                            exact eo_typeof_eq_nonstuck_bool _ _ hOuterLeftTy
+                            exact StrEqReplSupport.eo_typeof_eq_nonstuck_bool _ _ hOuterLeftTy
                           have hValueTy :
                               __eo_typeof (selfEmpValue a1 a2) ≠
                                 Term.Stuck := by

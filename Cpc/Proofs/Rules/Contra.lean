@@ -47,20 +47,19 @@ theorem typed___eo_prog_contra_impl (x1 x2 : Term) :
                 have hContraFalse :
                     __eo_prog_contra (Proof.pf x1) (Proof.pf (Term.Apply Term.not x1)) =
                       Term.Boolean false := by
-                  rw [__eo_prog_contra, hEqTerm]
+                  simp only [__eo_prog_contra, hEqTerm]
                   simp [__eo_requires, native_teq, native_ite, native_not, SmtEval.native_not]
                 rw [hContraFalse]
                 unfold RuleProofs.eo_has_bool_type
                 rw [show __eo_to_smt (Term.Boolean false) = SmtTerm.Boolean false by
                   rfl]
-                rw [__smtx_typeof.eq_1]
+                rw [RuleProofs.typeof_boolean_eq]
               · have hEqNe : __eo_eq x1 a ≠ Term.Boolean true :=
                   eo_eq_ne_true_of_ne x1 a hEq
                 have hContraStuck :
                     __eo_prog_contra (Proof.pf x1) (Proof.pf (Term.Apply Term.not a)) =
                       Term.Stuck := by
-                  rw [__eo_prog_contra]
-                  simp [__eo_requires, native_teq, native_ite, hEqNe]
+                  simp [__eo_prog_contra, __eo_requires, native_teq, native_ite, hEqNe]
                 exact False.elim (hProg hContraStuck)
           | _ =>
               simp [__eo_prog_contra] at hProg
@@ -99,8 +98,7 @@ theorem correct___eo_prog_contra (M : SmtModel) (x1 x2 : Term) :
                 have hContraStuck :
                     __eo_prog_contra (Proof.pf x1) (Proof.pf (Term.Apply Term.not a)) =
                       Term.Stuck := by
-                  rw [__eo_prog_contra]
-                  simp [__eo_requires, native_teq, native_ite, hEqNe]
+                  simp [__eo_prog_contra, __eo_requires, native_teq, native_ite, hEqNe]
                 exact hProgNotStuck hContraStuck
           | _ =>
               simp [__eo_prog_contra] at hProgNotStuck

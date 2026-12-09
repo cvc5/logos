@@ -66,8 +66,7 @@ private theorem list_concat_nil_eq_of_ne_stuck (f a b : Term)
   have h2 := eo_requires_result_ne_stuck_of_ne_stuck _ _ _
     (eo_requires_result_ne_stuck_of_ne_stuck _ _ _ h)
   have hEq := support_eo_requires_cond_eq_of_non_stuck h2
-  unfold __eo_eq at hEq
-  split at hEq <;> simp_all [native_teq]
+  exact (support_eq_of_eo_eq_true _ _ hEq).symm
 
 private theorem list_concat_eq_rec_of_nil_eq (f a b : Term)
     (hA : __eo_is_list f a = Term.Boolean true)
@@ -103,12 +102,6 @@ private theorem list_concat_lists_of_ne_stuck
     __eo_is_list f a = Term.Boolean true ∧
       __eo_is_list f b = Term.Boolean true :=
   eo_list_concat_lists_of_ne_stuck f a b
-
-private theorem smtx_typeof_bvxor_term_eq
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvxor x y) =
-      __smtx_typeof_bv_op_2 (__smtx_typeof x) (__smtx_typeof y) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
 
 private theorem smtx_eval_bvxor_term_eq
     (M : SmtModel) (x y : SmtTerm) :
@@ -157,20 +150,8 @@ theorem typeof_bvand_arg_types_of_ne_stuck
     ∃ width,
       A = Term.Apply (Term.UOp UserOp.BitVec) width ∧
         B = Term.Apply (Term.UOp UserOp.BitVec) width := by
-  cases A <;> cases B <;> simp [__eo_typeof_bvand] at h ⊢
-  case Apply.Apply f n g m =>
-    cases f <;> cases g <;> simp [__eo_typeof_bvand] at h ⊢
-    case UOp.UOp opA opB =>
-      cases opA <;> cases opB <;> simp [__eo_typeof_bvand] at h ⊢
-      have hReq :
-          __eo_requires (__eo_eq n m) (Term.Boolean true)
-              (Term.Apply (Term.UOp UserOp.BitVec) n) ≠
-            Term.Stuck := by
-        simpa [__eo_typeof_bvand] using h
-      have hm : m = n :=
-        support_eq_of_eo_eq_true n m
-          (support_eo_requires_cond_eq_of_non_stuck hReq)
-      exact hm.symm
+  obtain ⟨width, hA, hB, -⟩ := RuleProofs.eo_typeof_bvand_args_of_ne_stuck A B h
+  exact ⟨width, hA, hB⟩
 
 theorem typeof_bvxor_args_of_result_bitvec
     (x y width : Term) :
@@ -225,7 +206,8 @@ private theorem mk_apply_eq_apply_of_ne_stuck
     x ≠ Term.Stuck ->
     __eo_mk_apply f x = Term.Apply f x := by
   intro hF hX
-  cases f <;> cases x <;> simp_all [__eo_mk_apply]
+  -- `simp only` discharges the `Stuck` arms from `hF` and `hX`.
+  simp only [__eo_mk_apply]
 
 private theorem list_concat_rec_right_type
     (a z width : Term) :
@@ -261,8 +243,7 @@ private theorem list_concat_rec_right_type
           (__eo_list_concat_rec xs z) width hTy).2
   | case4 nil z hNil hZ hNot =>
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec
-        split <;> simp_all
+        simp only [__eo_list_concat_rec]
       simpa [hEq] using hTy
 
 private theorem list_smt_type_or_nil_of_concat_type
@@ -311,7 +292,7 @@ private theorem list_smt_type_or_nil_of_concat_type
               __smtx_typeof_bv_op_2
                 (__smtx_typeof (__eo_to_smt x))
                 (__smtx_typeof (__eo_to_smt xs)) by
-            rw [__smtx_typeof.eq_44]) hNonNone with
+            rw [typeof_bvxor_eq]) hNonNone with
         ⟨smtWidth, hXTy, hXsTy⟩
       have hXTrans : RuleProofs.eo_has_smt_translation x := by
         rw [RuleProofs.eo_has_smt_translation, hXTy]
@@ -333,14 +314,16 @@ private theorem list_smt_type_or_nil_of_concat_type
       apply Or.inl
       change __smtx_typeof
           (SmtTerm.bvxor (__eo_to_smt x) (__eo_to_smt xs)) = _
-      rw [__smtx_typeof.eq_44]
+      rw [typeof_bvxor_eq]
       simp [__smtx_typeof_bv_op_2, hXTy, hXsTy,
         native_nateq, native_ite]
   | case4 nil z hNil hZ hNot =>
       apply Or.inr
       intro tail
-      unfold __eo_list_concat_rec
-      split <;> simp_all
+      by_cases hTail : tail = Term.Stuck
+      · subst tail
+        simp only [__eo_list_concat_rec]
+      · simp only [__eo_list_concat_rec]
 
 theorem inferred_argument_types
     (xs zs n w : Term) :
@@ -371,11 +354,7 @@ theorem inferred_argument_types
         Term.Apply (Term.UOp UserOp.BitVec) width := by
     have hRhsNe := hSides.2
     change __eo_typeof_bvnot (__eo_typeof (base xs zs)) ≠ Term.Stuck at hRhsNe
-    cases hb : __eo_typeof (base xs zs) <;>
-      simp [__eo_typeof_bvnot, hb] at hRhsNe ⊢
-    case Apply f width =>
-      cases f <;> simp [__eo_typeof_bvnot, hb] at hRhsNe ⊢
-      case UOp op => cases op <;> simp [__eo_typeof_bvnot, hb] at hRhsNe ⊢
+    exact RuleProofs.eo_typeof_bvnot_arg_bitvec_of_ne_stuck _ hRhsNe
   rcases hBaseTy with ⟨width, hBaseTy⟩
   have hRhsTy : __eo_typeof (rhs xs zs) =
       Term.Apply (Term.UOp UserOp.BitVec) width := by
@@ -468,7 +447,7 @@ private theorem common_types
           (__eo_to_smt
             (bvAllOnesConst n (Term.Numeral W)))
           (__eo_to_smt zs)) = _
-    rw [smtx_typeof_bvxor_term_eq]
+    rw [typeof_bvxor_eq]
     simp [__smtx_typeof_bv_op_2, hConstTy, hZsTy, width,
       native_nateq, native_ite]
   have hLhsRecTy := BvNaryXorSupport.listConcatRecSmtType
@@ -517,7 +496,7 @@ theorem typed_term
       __smtx_typeof (__eo_to_smt (rhs xs zs)) =
         SmtType.BitVec (native_int_to_nat W) := by
     change __smtx_typeof (SmtTerm.bvnot (__eo_to_smt (base xs zs))) = _
-    rw [smtx_typeof_bvnot_term_eq]
+    rw [typeof_bvnot_eq]
     simp [__smtx_typeof_bv_op_1, hTypes.2.2.2.2, native_ite]
   exact RuleProofs.eo_has_bool_type_eq_of_same_smt_type
     (lhs xs zs n w) (rhs xs zs)
@@ -555,7 +534,7 @@ theorem typed_term_of_type_or_nil
           (SmtTerm.bvxor
             (__eo_to_smt (bvAllOnesConst n (Term.Numeral W)))
             (__eo_to_smt zs)) = _
-      rw [smtx_typeof_bvxor_term_eq]
+      rw [typeof_bvxor_eq]
       simp [__smtx_typeof_bv_op_2, hConstTy, hZsTy, width,
         native_nateq, native_ite]
     have hInsertedList :
@@ -596,7 +575,7 @@ theorem typed_term_of_type_or_nil
         __smtx_typeof (__eo_to_smt (rhs xs zs)) =
           SmtType.BitVec width := by
       change __smtx_typeof (SmtTerm.bvnot (__eo_to_smt (base xs zs))) = _
-      rw [smtx_typeof_bvnot_term_eq]
+      rw [typeof_bvnot_eq]
       simp [__smtx_typeof_bv_op_1, hBaseTy, native_ite]
     exact RuleProofs.eo_has_bool_type_eq_of_same_smt_type
       (lhs xs zs n (Term.Numeral W)) (rhs xs zs)
@@ -702,7 +681,7 @@ theorem facts_term
       hXsCan hZsCan]
     rw [← hBaseConcatEval']
     rw [← hSingletonEval]
-    rw [← smtx_eval_bvnot_term_eq]
+    rw [← model_eval_bvnot_eq]
     change __smtx_model_eval M
         (SmtTerm.bvnot
           (__eo_to_smt
@@ -801,7 +780,7 @@ theorem facts_term_of_type_or_nil
               (__eo_list_singleton_elim (Term.UOp UserOp.bvxor) zs)))
       rw [smtx_eval_bvxor_term_eq, hMaxEvalNat, hZsEval]
       rw [bvxor_all_ones_eval_eq_bvnot width pz hZsCan]
-      rw [smtx_eval_bvnot_term_eq, hSingletonEval, hZsEval]
+      rw [model_eval_bvnot_eq, hSingletonEval, hZsEval]
     apply RuleProofs.eo_interprets_eq_of_rel M
     · exact hBool
     · change RuleProofs.smt_value_rel

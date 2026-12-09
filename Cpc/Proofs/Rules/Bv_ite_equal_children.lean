@@ -20,7 +20,7 @@ private theorem prog_bv_ite_equal_children_eq_of_ne_stuck (c1 x1 : Term) :
       Term.Apply (Term.Apply (Term.UOp UserOp.eq)
         (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.bvite) c1) x1) x1)) x1 := by
   intro hC1 hX1
-  cases c1 <;> cases x1 <;> simp [__eo_prog_bv_ite_equal_children] at hC1 hX1 ⊢
+  simp only [__eo_prog_bv_ite_equal_children]
 
 private theorem typeof_bvite_same_not_stuck_implies_args (cTy xTy : Term) :
     __eo_typeof_bvite cTy xTy xTy ≠ Term.Stuck ->
@@ -31,26 +31,11 @@ private theorem typeof_bvite_same_not_stuck_implies_args (cTy xTy : Term) :
     intro hXTy
     subst xTy
     exact hNotStuck rfl
+  -- Any other condition type falls through to the last, catch-all arm.
   have hCTy :
       cTy = Term.Apply (Term.UOp UserOp.BitVec) (Term.Numeral 1) := by
-    by_cases hCTy : cTy = Term.Apply (Term.UOp UserOp.BitVec) (Term.Numeral 1)
-    · exact hCTy
-    · exfalso
-      apply hNotStuck
-      cases xTy <;> try rfl
-      all_goals
-        cases cTy <;> try rfl
-        rename_i f w
-        cases f <;> try rfl
-        rename_i op
-        cases op <;> try rfl
-        cases w <;> try rfl
-        rename_i n
-        by_cases hn : n = 1
-        · subst n
-          exact False.elim (hCTy rfl)
-        · simp [__eo_typeof_bvite, __eo_requires, __eo_eq, native_ite,
-            native_teq, native_not, hn]
+    by_contra hCTy
+    simp [__eo_typeof_bvite, hXTyNN, hCTy] at hNotStuck
   exact ⟨hCTy, hXTyNN⟩
 
 private theorem typeof_args_of_prog_bv_ite_equal_children_bool (c1 x1 : Term) :
@@ -67,11 +52,10 @@ private theorem typeof_args_of_prog_bv_ite_equal_children_bool (c1 x1 : Term) :
     exact False.elim (hStuckTy hTy)
   · by_cases hX1 : x1 = Term.Stuck
     · subst x1
-      cases c1 <;> simp [__eo_prog_bv_ite_equal_children] at hC1 hTy
-      all_goals
-        have hStuckTy : __eo_typeof Term.Stuck ≠ Term.Bool := by
-          decide +kernel
-        exact False.elim (hStuckTy hTy)
+      simp only [__eo_prog_bv_ite_equal_children] at hTy
+      have hStuckTy : __eo_typeof Term.Stuck ≠ Term.Bool := by
+        decide +kernel
+      exact False.elim (hStuckTy hTy)
     · rw [prog_bv_ite_equal_children_eq_of_ne_stuck c1 x1 hC1 hX1] at hTy
       change __eo_typeof_eq
           (__eo_typeof_bvite (__eo_typeof c1) (__eo_typeof x1) (__eo_typeof x1))
@@ -150,14 +134,10 @@ private theorem typed___eo_prog_bv_ite_equal_children_impl (c1 x1 : Term) :
       rw [smt_typeof_bvite_same c1 x1 hC1Trans hX1Trans hResultTy]
       exact hX1Trans)
 
-private theorem smtx_model_eval_eq_boolean (v1 v2 : SmtValue) :
-    ∃ b : Bool, __smtx_model_eval_eq v1 v2 = SmtValue.Boolean b := by
-  cases v1 <;> cases v2 <;> simp [__smtx_model_eval_eq]
-
 private theorem smtx_model_eval_ite_same_of_eq_cond
     (v1 v2 x : SmtValue) :
     __smtx_model_eval_ite (__smtx_model_eval_eq v1 v2) x x = x := by
-  rcases smtx_model_eval_eq_boolean v1 v2 with ⟨b, hb⟩
+  rcases RuleProofs.eval_eq_boolean v1 v2 with ⟨b, hb⟩
   cases b <;> simp [hb, __smtx_model_eval_ite]
 
 private theorem eval_bvite_same

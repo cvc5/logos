@@ -2,6 +2,8 @@ module
 
 public import Cpc.Proofs.RuleSupport.ArithModOverModSupport
 import all Cpc.Proofs.RuleSupport.ArithModOverModSupport
+public import Cpc.Proofs.RuleSupport.TypeInversionSupport
+import all Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -42,7 +44,7 @@ private theorem smtx_eval_mod_total_int
   change __smtx_model_eval M
       (SmtTerm.mod_total (__eo_to_smt r) (__eo_to_smt c)) =
     SmtValue.Numeral (native_mod_total nr nc)
-  rw [smtx_eval_mod_total_term_eq, hR, hC]
+  rw [model_eval_mod_total_eq, hR, hC]
   simp [__smtx_model_eval_mod_total]
 
 private theorem prog_arith_mod_over_mod_info
@@ -96,23 +98,40 @@ private theorem typeof_mod_total_args_int_of_ne_stuck (x c : Term)
     (h : __eo_typeof (modTotalTerm x c) ≠ Term.Stuck) :
     __eo_typeof x = Term.Int ∧ __eo_typeof c = Term.Int := by
   change __eo_typeof_div (__eo_typeof x) (__eo_typeof c) ≠ Term.Stuck at h
-  cases hx : __eo_typeof x <;>
-    cases hc : __eo_typeof c <;>
-    simp [__eo_typeof_div, hx, hc] at h ⊢
-  case UOp.UOp opx opc =>
-    cases opx <;> cases opc <;> simp [__eo_typeof_div] at h ⊢
+  -- Only the `Int, Int` arm avoids `Stuck`: split on the arms rather than on
+  -- both argument types and their operators.
+  unfold __eo_typeof_div at h
+  split at h
+  next hx hc => exact ⟨hx, hc⟩
+  next => contradiction
 
 private theorem typeof_plus_arg_types_of_ne_stuck {A B : Term}
     (h : __eo_typeof_plus A B ≠ Term.Stuck) :
     (A = Term.Int ∧ B = Term.Int) ∨
       (A = Term.Real ∧ B = Term.Real) := by
-  cases A <;> cases B <;>
-    simp [__eo_typeof_plus, __eo_requires, __is_arith_type, __eo_eq,
-      native_ite, native_teq, native_not, SmtEval.native_not] at h ⊢
-  case UOp.UOp opA opB =>
-    cases opA <;> cases opB <;>
-      simp [__eo_typeof_plus, __eo_requires, __is_arith_type, __eo_eq,
-        native_ite, native_teq, native_not, SmtEval.native_not] at h ⊢
+  -- A stuck argument makes the type stuck (the first two arms). In the general
+  -- arm, the two checks give `B = A` and an arithmetic `A`, so no split on
+  -- both arguments and their operators is needed.
+  have hA : A ≠ Term.Stuck := by
+    rintro rfl
+    simp [__eo_typeof_plus] at h
+  have hB : B ≠ Term.Stuck := by
+    rintro rfl
+    simp [__eo_typeof_plus] at h
+  have hReq :
+      __eo_requires (__eo_eq A B) (Term.Boolean true)
+        (__eo_requires (__is_arith_type A) (Term.Boolean true) A) ≠
+        Term.Stuck := by
+    simpa [__eo_typeof_plus, hA, hB] using h
+  obtain rfl : B = A :=
+    support_eq_of_eo_eq_true A B (support_eo_requires_cond_eq_of_non_stuck hReq)
+  have hInner :
+      __eo_requires (__is_arith_type B) (Term.Boolean true) B ≠ Term.Stuck := by
+    simpa [__eo_requires, __eo_eq, hA, native_ite, native_teq, native_not]
+      using hReq
+  rcases RuleProofs.is_arith_type_true_cases B
+      (support_eo_requires_cond_eq_of_non_stuck hInner) with rfl | rfl <;>
+    simp
 
 private theorem typeof_plus_args_int_of_result_int (x y : Term)
     (h : __eo_typeof (plusTerm x y) = Term.Int) :
@@ -146,7 +165,8 @@ private theorem mk_apply_right_stuck (f : Term) :
 private theorem mk_apply_eq_apply_of_ne_stuck (f x : Term)
     (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) :
     __eo_mk_apply f x = Term.Apply f x := by
-  cases f <;> cases x <;> simp_all [__eo_mk_apply]
+  -- `simp only` discharges the `Stuck` arms from `hf` and `hx`.
+  simp only [__eo_mk_apply]
 
 private theorem plus_list_concat_rec_right_type_ne_stuck (a z : Term)
     (hList : __eo_is_list plusOp a = Term.Boolean true)
@@ -181,8 +201,7 @@ private theorem plus_list_concat_rec_right_type_ne_stuck (a z : Term)
       exact ih hTailList hTailTyNe
   | case4 nil z hNil hZ hNot =>
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec
-        split <;> simp_all
+        simp only [__eo_list_concat_rec]
       simpa [hEq] using hTyNe
 
 private theorem plus_list_type_or_nil_of_concat_type (a z : Term)
@@ -227,8 +246,14 @@ private theorem plus_list_type_or_nil_of_concat_type (a z : Term)
   | case4 nil z hNil hZ hNot =>
       apply Or.inr
       intro tail
+      -- `tail` may be `Stuck`, so split on the arms: those for a stuck or
+      -- cons `nil` contradict `hNil` and `hNot`.
       unfold __eo_list_concat_rec
-      split <;> simp_all
+      split
+      · exact absurd rfl hNil
+      · rfl
+      · exact absurd rfl (hNot _ _ _)
+      · rfl
 
 private theorem list_concat_left_is_list_of_ne_stuck {f a b : Term}
     (hConcat : __eo_list_concat f a b ≠ Term.Stuck) :
@@ -263,9 +288,8 @@ private theorem list_concat_nil_eq_of_ne_stuck (f a b : Term)
           (Term.Boolean true) (__eo_list_concat_rec a b))) ≠ Term.Stuck at h
   have h2 := eo_requires_result_ne_stuck_of_ne_stuck _ _ _
     (eo_requires_result_ne_stuck_of_ne_stuck _ _ _ h)
-  have hEq := support_eo_requires_cond_eq_of_non_stuck h2
-  unfold __eo_eq at hEq
-  split at hEq <;> simp_all [native_teq]
+  exact (support_eq_of_eo_eq_true _ _
+    (support_eo_requires_cond_eq_of_non_stuck h2)).symm
 
 private theorem list_concat_eq_rec_of_nil_eq (f a b : Term)
     (hA : __eo_is_list f a = Term.Boolean true)
@@ -389,13 +413,9 @@ private theorem plus_arg_types_of_result_bool
     change __eo_typeof_plus (__eo_typeof (modTotalTerm r c))
       (__eo_typeof ss) ≠ Term.Stuck at hTailTyNe
     rw [hModTy] at hTailTyNe
-    cases hs : __eo_typeof ss <;>
-      simp [__eo_typeof_plus, __eo_requires, __is_arith_type, __eo_eq,
-        native_ite, native_teq, native_not, hs] at hTailTyNe ⊢
-    case UOp op =>
-      cases op <;>
-        simp [__eo_typeof_plus, __eo_requires, __is_arith_type, __eo_eq,
-          native_ite, native_teq, native_not] at hTailTyNe ⊢
+    rcases typeof_plus_arg_types_of_ne_stuck hTailTyNe with ⟨_, hSs⟩ | ⟨hReal, _⟩
+    · exact hSs
+    · cases hReal
   have hTsType := plus_list_type_or_nil_of_concat_type ts
     (plusTerm (modTotalTerm r c) ss) hTsTrans hLists.1
     (by simp [plusTerm]) hConcatTy

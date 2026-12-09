@@ -19,11 +19,10 @@ set_option maxHeartbeats 10000000
 private theorem eo_typeof_re_mult_eq_reglan_of_ne_stuck (T : Term)
     (h : __eo_typeof_re_mult T ≠ Term.Stuck) :
     T = Term.RegLan := by
-  cases T with
-  | UOp op =>
-      cases op <;> simp [__eo_typeof_re_mult] at h ⊢
-  | _ =>
-      simp [__eo_typeof_re_mult] at h
+  unfold __eo_typeof_re_mult at h
+  split at h
+  · rfl
+  · exact absurd rfl h
 
 private theorem native_str_in_re_re_union_local
     (str : native_String) (r s : SmtRegLan) :
@@ -73,7 +72,7 @@ private theorem smt_value_rel_re_opt_elim (r : SmtRegLan) :
     intro str _hValid
     rw [native_str_in_re_re_union_local, native_str_in_re_re_union_local,
       native_str_in_re_re_union_local, native_str_in_re_re_none_local]
-    cases native_str_in_re str r <;> cases native_str_in_re str eps <;> rfl
+    rw [Bool.or_false, Bool.or_comm]
   simpa [eps, hExt]
 
 private theorem typed___eo_prog_re_opt_elim_impl
@@ -93,7 +92,7 @@ private theorem typed___eo_prog_re_opt_elim_impl
     exact hTyRaw
   have hEpsTy : __smtx_typeof (__eo_to_smt eps) = SmtType.RegLan := by
     change __smtx_typeof (SmtTerm.str_to_re (SmtTerm.String [])) = SmtType.RegLan
-    rw [typeof_str_to_re_eq, __smtx_typeof.eq_4]
+    rw [typeof_str_to_re_eq, typeof_string_eq]
     decide +kernel
   have hInnerTy :
       __smtx_typeof (__eo_to_smt (Term.Apply (Term.Apply Term.re_union a1) Term.re_none)) =
@@ -101,7 +100,7 @@ private theorem typed___eo_prog_re_opt_elim_impl
     change __smtx_typeof (SmtTerm.re_union (__eo_to_smt a1) SmtTerm.re_none) =
       SmtType.RegLan
     rw [typeof_re_union_eq]
-    simp [hA1SmtTy, __smtx_typeof.eq_105, native_ite, native_Teq]
+    simp [hA1SmtTy, typeof_re_none_eq, native_ite, native_Teq]
   have hRhsTy : __smtx_typeof (__eo_to_smt rhs) = SmtType.RegLan := by
     change __smtx_typeof
         (SmtTerm.re_union (__eo_to_smt eps)

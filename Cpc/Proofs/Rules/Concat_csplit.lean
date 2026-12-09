@@ -203,7 +203,7 @@ private theorem sc_string_length_one_of_seq_type
     exact_mod_cast hInt
   case Binary w n =>
     change __smtx_typeof (SmtTerm.Binary w n) = SmtType.Seq T at hTy
-    rw [__smtx_typeof.eq_5] at hTy
+    rw [typeof_binary_eq] at hTy
     cases hCond :
         native_and (native_zleq 0 w)
           (native_zeq n (native_mod_total n (native_int_pow2 w))) <;>
@@ -221,7 +221,7 @@ private theorem sc_eval_length_one_of_seq_type
   refine ⟨native_pack_string str, ?_, ?_⟩
   · change __smtx_model_eval M (SmtTerm.String str) =
       SmtValue.Seq (native_pack_string str)
-    rw [__smtx_model_eval.eq_4]
+    rw [model_eval_string_eq]
   · simp [native_pack_string, _root_.native_unpack_pack_seq, hLen]
 
 private theorem length_ne_zero_of_not_len_eq_eval
@@ -329,87 +329,13 @@ private theorem eo_prog_concat_csplit_premise_shapes_of_ne_stuck
         Term.Stuck) :
     ∃ t s u,
       x1 = mkEq t s ∧ x2 = mkNot (mkEq (mkStrLen u) (Term.Numeral 0)) := by
-  cases x1 with
-  | Apply lhs1 rhs1 =>
-      cases lhs1 with
-      | Apply op1 t =>
-          cases op1 with
-          | UOp u1 =>
-              cases u1 with
-              | eq =>
-                  cases x2 with
-                  | Apply notOp eqTerm =>
-                      cases notOp with
-                      | UOp notU =>
-                          cases notU with
-                          | not =>
-                              cases eqTerm with
-                              | Apply lhs2 zero =>
-                                  cases lhs2 with
-                                  | Apply op2 lenTerm =>
-                                      cases op2 with
-                                      | UOp eqU =>
-                                          cases eqU with
-                                          | eq =>
-                                              cases lenTerm with
-                                              | Apply lenOp u =>
-                                                  cases lenOp with
-                                                  | UOp lenU =>
-                                                      cases lenU with
-                                                      | str_len =>
-                                                          cases zero with
-                                                          | Numeral z =>
-                                                              by_cases hz : z = 0
-                                                              · subst z
-                                                                exact
-                                                                  ⟨t, rhs1, u,
-                                                                    rfl, rfl⟩
-                                                              · cases rev <;>
-                                                                  simp [__eo_prog_concat_csplit, hz]
-                                                                    at hProg
-                                                          | _ =>
-                                                              cases rev <;>
-                                                                simp [__eo_prog_concat_csplit]
-                                                                  at hProg
-                                                      | _ =>
-                                                          cases rev <;>
-                                                            simp [__eo_prog_concat_csplit]
-                                                              at hProg
-                                                  | _ =>
-                                                      cases rev <;>
-                                                        simp [__eo_prog_concat_csplit]
-                                                          at hProg
-                                              | _ =>
-                                                  cases rev <;>
-                                                    simp [__eo_prog_concat_csplit]
-                                                      at hProg
-                                          | _ =>
-                                              cases rev <;>
-                                                simp [__eo_prog_concat_csplit] at hProg
-                                      | _ =>
-                                          cases rev <;>
-                                            simp [__eo_prog_concat_csplit] at hProg
-                                  | _ =>
-                                      cases rev <;>
-                                        simp [__eo_prog_concat_csplit] at hProg
-                              | _ =>
-                                  cases rev <;>
-                                    simp [__eo_prog_concat_csplit] at hProg
-                          | _ =>
-                              cases rev <;>
-                                simp [__eo_prog_concat_csplit] at hProg
-                      | _ =>
-                          cases rev <;> simp [__eo_prog_concat_csplit] at hProg
-                  | _ =>
-                      cases rev <;> simp [__eo_prog_concat_csplit] at hProg
-              | _ =>
-                  cases rev <;> simp [__eo_prog_concat_csplit] at hProg
-          | _ =>
-              cases rev <;> simp [__eo_prog_concat_csplit] at hProg
-      | _ =>
-          cases rev <;> simp [__eo_prog_concat_csplit] at hProg
-  | _ =>
-      cases rev <;> simp [__eo_prog_concat_csplit] at hProg
+  -- Only the premise shapes of the program's main arm avoid the stuck arms.
+  unfold __eo_prog_concat_csplit at hProg
+  split at hProg <;> try contradiction
+  next heqEq heqNot =>
+    cases heqEq
+    cases heqNot
+    exact ⟨_, _, _, rfl, rfl⟩
 
 private theorem list_nth_zero_eq_cons_of_ne_stuck (f a x : Term)
     (hNthEq : __eo_list_nth f a (Term.Numeral 0) = x)
@@ -434,7 +360,7 @@ private theorem list_nth_zero_eq_cons_of_ne_stuck (f a x : Term)
     eo_requires_eq_result_of_ne_stuck (__eo_is_list f a)
       (Term.Boolean true) (__eo_list_nth_rec a (Term.Numeral 0)) hReq
   have hRecEq : __eo_list_nth_rec a (Term.Numeral 0) = x := by
-    rw [__eo_list_nth] at hNthEq
+    simp only [__eo_list_nth] at hNthEq
     rw [hReqEq] at hNthEq
     exact hNthEq
   cases a with
@@ -654,36 +580,20 @@ private theorem eo_is_list_nil_str_concat_of_list_true_not_concat
     (hNotConcat : ¬ ∃ head tail : Term, x = mkConcat head tail) :
     __eo_is_list_nil (Term.UOp UserOp.str_concat) x =
       Term.Boolean true := by
-  cases x with
-  | Stuck =>
-      simp [__eo_is_list] at hList
-  | Apply f a =>
-      cases f with
-      | Apply g b =>
-          by_cases hg : g = Term.UOp UserOp.str_concat
-          · subst g
-            exact False.elim (hNotConcat ⟨b, a, rfl⟩)
-          · simp [__eo_is_list, __eo_get_nil_rec, __eo_is_ok,
-              __eo_requires, native_ite, SmtEval.native_not, native_teq] at hList
-            exact False.elim (hg hList.1.symm)
-      | _ =>
-          simp [__eo_is_list, __eo_get_nil_rec, __eo_is_ok,
-            __eo_is_list_nil, __eo_is_list_nil_str_concat, __eo_requires,
-            native_ite, SmtEval.native_not, native_teq, __eo_eq] at hList
-  | String s =>
-      simpa [__eo_is_list, __eo_get_nil_rec, __eo_is_ok,
-        __eo_is_list_nil, __eo_is_list_nil_str_concat, __eo_requires,
-        native_ite, SmtEval.native_not, native_teq, __eo_eq] using hList
-  | UOp1 op A =>
-      -- a list that is not a cons is its own nil
-      have hNe := eo_get_nil_rec_ne_stuck_of_is_list_true _ _ hList
-      rw [eo_get_nil_rec_eq_requires_of_not_cons _ _ (by simp) (by simp)
-        (by intro _ _ _ h; cases h)] at hNe
-      exact eo_requires_eq_of_ne_stuck _ _ _ hNe
-  | _ =>
-      simp [__eo_is_list, __eo_get_nil_rec, __eo_is_ok,
-        __eo_is_list_nil, __eo_is_list_nil_str_concat, __eo_requires,
-        native_ite, SmtEval.native_not, native_teq, __eo_eq] at hList ⊢
+  have hX : x ≠ Term.Stuck := by
+    rintro rfl
+    simp [__eo_is_list] at hList
+  by_cases hCons : ∃ g b a, x = Term.Apply (Term.Apply g b) a
+  · rcases hCons with ⟨g, b, a, rfl⟩
+    have hg : g = Term.UOp UserOp.str_concat :=
+      eo_is_list_cons_head_eq_of_true _ g b a hList
+    subst g
+    exact False.elim (hNotConcat ⟨b, a, rfl⟩)
+  · -- a list that is not a cons is its own nil
+    have hNe := eo_get_nil_rec_ne_stuck_of_is_list_true _ _ hList
+    rw [eo_get_nil_rec_eq_requires_of_not_cons _ _ (by simp) hX
+      (fun g a y h => hCons ⟨g, a, y, h⟩)] at hNe
+    exact eo_requires_eq_of_ne_stuck _ _ _ hNe
 
 private theorem str_nary_intro_rev_cons_seq_types_of_head_seq
     (x head tail : Term) (T : SmtType)

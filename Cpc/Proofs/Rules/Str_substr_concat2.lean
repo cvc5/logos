@@ -139,7 +139,7 @@ private theorem prog_str_substr_concat2_info
       __str_nary_elim (substrConcat2Tail s2 s3) ≠ Term.Stuck ∧
       __eo_prog_str_substr_concat2 s1 s2 s3 n m (Proof.pf P) =
         substrConcat2Conclusion s1 s2 s3 n m := by
-  unfold __eo_prog_str_substr_concat2 at hProg
+  unfold __eo_prog_str_substr_concat2 at hProg ⊢
   split at hProg <;> try contradiction
   next heq =>
     cases heq
@@ -149,23 +149,17 @@ private theorem prog_str_substr_concat2_info
     have hBodyNe := eo_requires_result_ne_stuck_of_ne_stuck
       _ _ _ hProg
     have hRhsNe := CnfSupport.mk_apply_ne_stuck_right hBodyNe
+    have hMNe := CnfSupport.mk_apply_ne_stuck_right hRhsNe
     have hRhsFn2Ne := CnfSupport.mk_apply_ne_stuck_left hRhsNe
     have hRhsFn1Ne := CnfSupport.mk_apply_ne_stuck_left hRhsFn2Ne
     have hElimNe := CnfSupport.mk_apply_ne_stuck_right hRhsFn1Ne
     refine ⟨_, _, rfl, rfl, rfl, hElimNe, ?_⟩
-    simp_all [__eo_prog_str_substr_concat2, __eo_requires,
+    simp [__eo_requires,
       __eo_eq, __eo_and, SmtEval.native_ite, native_teq, native_and,
       SmtEval.native_not, substrConcat2Conclusion,
       substrConcat2Lhs, substrConcat2Rhs,
       substrConcat2Concat, substrConcat2Tail, substrConcat2Offset,
-      __eo_mk_apply, __eo_list_singleton_elim]
-
-private theorem smtx_eval_neg_term_eq_local
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.neg x y) =
-      __smtx_model_eval__
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
+      CnfSupport.mk_apply_eq_apply, hElimNe, hMNe]
 
 private theorem typed___eo_prog_str_substr_concat2_impl
     (s1 s2 s3 n m P : Term)
@@ -370,7 +364,7 @@ private theorem facts___eo_prog_str_substr_concat2_impl
     change __smtx_model_eval M
         (SmtTerm.str_concat (__eo_to_smt s2) (__eo_to_smt s3)) =
       SmtValue.Seq tailSeq
-    rw [smtx_eval_str_concat_term_eq, hS2Eval, hS3Eval]
+    rw [model_eval_str_concat_eq, hS2Eval, hS3Eval]
     simp [tailSeq, __smtx_model_eval_str_concat, native_seq_concat]
   have hElimTy :
       __smtx_typeof (__eo_to_smt (__str_nary_elim tail)) =
@@ -409,7 +403,7 @@ private theorem facts___eo_prog_str_substr_concat2_impl
                 (SmtTerm.str_len (__eo_to_smt s1)))
               (SmtTerm.Boolean true)) =
           SmtValue.Boolean true at hEval
-        rw [smtx_eval_eq_term_eq, smtx_eval_geq_term_eq, hNEval,
+        rw [smtx_eval_eq_term_eq, model_eval_geq_eq, hNEval,
           smtx_eval_str_len_term_eq, hS1Eval,
           smtx_eval_boolean_term_eq] at hEval
         have hLeBool :
@@ -432,8 +426,8 @@ private theorem facts___eo_prog_str_substr_concat2_impl
           (SmtTerm.neg (__eo_to_smt n)
             (SmtTerm.str_len (__eo_to_smt s1)))
           (__eo_to_smt m))
-    rw [smtx_eval_str_substr_term_eq, smtx_eval_str_concat_term_eq,
-      smtx_eval_str_substr_term_eq, smtx_eval_neg_term_eq_local,
+    rw [model_eval_str_substr_eq, model_eval_str_concat_eq,
+      model_eval_str_substr_eq, model_eval_neg_eq,
       smtx_eval_str_len_term_eq, hS1Eval, hTailEval, hElimEval,
       hNEval, hMEval]
     rw [hElimSeqEq]

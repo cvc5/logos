@@ -215,13 +215,16 @@ theorem eo_and_true
   __eo_and x y = Term.Boolean true ->
   x = Term.Boolean true ∧ y = Term.Boolean true := by
   intro h
-  cases x <;> cases y <;>
-    simp [__eo_and, __eo_requires, native_teq, native_ite, native_not,
-      SmtEval.native_not, SmtEval.native_and] at h
-  case Binary.Binary w1 n1 w2 n2 =>
-    by_cases hw : w1 = w2 <;> simp [hw] at h
-  case Boolean.Boolean b1 b2 =>
-    cases b1 <;> cases b2 <;> simp at h ⊢
+  -- Only the Boolean arm of `__eo_and` can give `true`: split on its arms, not on
+  -- every pair of `Term` constructors.
+  unfold __eo_and at h
+  split at h
+  · rename_i b1 b2
+    cases b1 <;> cases b2 <;> simp [SmtEval.native_and] at h ⊢
+  · rename_i w1 n1 w2 n2
+    by_cases hw : w1 = w2 <;>
+      simp [__eo_requires, native_teq, native_ite, native_not, SmtEval.native_not, hw] at h
+  · cases h
 
 theorem eo_eq_true_eq
     {x y : Term} :
@@ -289,8 +292,7 @@ theorem native_to_real_add
     (n1 n2 : native_Int) :
   native_to_real (native_zplus n1 n2) =
     native_qplus (native_to_real n1) (native_to_real n2) := by
-  rw [native_to_real, native_to_real, native_to_real, native_qplus, native_zplus,
-    native_mk_rational, native_mk_rational, native_mk_rational]
+  simp only [native_to_real, native_qplus, native_zplus, native_mk_rational]
   rw [← Rat.divInt_eq_div, ← Rat.divInt_eq_div, ← Rat.divInt_eq_div]
   simp
 
@@ -304,8 +306,7 @@ theorem native_to_real_mul
     (n1 n2 : native_Int) :
   native_to_real (native_zmult n1 n2) =
     native_qmult (native_to_real n1) (native_to_real n2) := by
-  rw [native_to_real, native_to_real, native_to_real, native_qmult, native_zmult,
-    native_mk_rational, native_mk_rational, native_mk_rational]
+  simp only [native_to_real, native_qmult, native_zmult, native_mk_rational]
   simp
 
 theorem arith_atom_denote_real_of_to_real
@@ -321,7 +322,7 @@ theorem arith_atom_denote_real_of_to_real
   rcases int_value_canonical hEvalTy with ⟨n, hEval⟩
   unfold arith_atom_denote_real
   rw [eo_to_smt_to_real_eq]
-  rw [__smtx_model_eval.eq_22, hEval]
+  rw [model_eval_to_real_eq, hEval]
   simp [__smtx_model_eval_to_real, __smtx_to_real_coerce]
 
 theorem arith_atom_denote_real_of_neg
@@ -373,7 +374,7 @@ theorem arith_atom_denote_real_of_neg
     rcases int_value_canonical hEval1TyInt with ⟨n1, hEval1⟩
     rcases int_value_canonical hEval2TyInt with ⟨n2, hEval2⟩
     unfold arith_atom_denote_real
-    rw [eo_to_smt_neg_eq, __smtx_model_eval.eq_16, hEval1, hEval2]
+    rw [eo_to_smt_neg_eq, model_eval_neg_eq, hEval1, hEval2]
     simp only [__smtx_to_real_coerce, __smtx_model_eval_plus, __smtx_model_eval_uneg,
       __smtx_model_eval__] <;> simp
   · have hEval1Ty :
@@ -403,7 +404,7 @@ theorem arith_atom_denote_real_of_neg
     rcases real_value_canonical hEval1TyReal with ⟨q1, hEval1⟩
     rcases real_value_canonical hEval2TyReal with ⟨q2, hEval2⟩
     unfold arith_atom_denote_real
-    rw [eo_to_smt_neg_eq, __smtx_model_eval.eq_16, hEval1, hEval2]
+    rw [eo_to_smt_neg_eq, model_eval_neg_eq, hEval1, hEval2]
     simp only [__smtx_to_real_coerce, __smtx_model_eval_plus, __smtx_model_eval_uneg,
       __smtx_model_eval__] <;> simp
 
@@ -456,7 +457,7 @@ theorem arith_atom_denote_real_of_mult
     rcases int_value_canonical hEval2TyInt with ⟨n2, hEval2⟩
     unfold arith_atom_denote_real
     rw [eo_to_smt_mult_eq]
-    rw [__smtx_model_eval.eq_17, hEval1, hEval2]
+    rw [model_eval_mult_eq, hEval1, hEval2]
     simp only [__smtx_to_real_coerce,
       __smtx_model_eval_mult] <;> simp
   · have hEval1Ty :
@@ -487,7 +488,7 @@ theorem arith_atom_denote_real_of_mult
     rcases real_value_canonical hEval2TyReal with ⟨q2, hEval2⟩
     unfold arith_atom_denote_real
     rw [eo_to_smt_mult_eq]
-    rw [__smtx_model_eval.eq_17, hEval1, hEval2]
+    rw [model_eval_mult_eq, hEval1, hEval2]
     simp only [__smtx_to_real_coerce,
       __smtx_model_eval_mult] <;> simp
 
@@ -517,11 +518,11 @@ theorem arith_atom_denote_real_of_to_q
   cases t <;> simp [__eo_to_q] at h
   · cases h
     unfold arith_atom_denote_real
-    rw [eo_to_smt_numeral_eq, __smtx_model_eval.eq_2]
+    rw [eo_to_smt_numeral_eq, model_eval_numeral_eq]
     simp [__smtx_to_real_coerce]
   · cases h
     unfold arith_atom_denote_real
-    rw [eo_to_smt_rational_eq, __smtx_model_eval.eq_3]
+    rw [eo_to_smt_rational_eq, model_eval_rational_eq]
     simp [__smtx_to_real_coerce]
 
 def arith_poly_norm_rel_const_sign (t : Term) : Term :=
@@ -1304,20 +1305,20 @@ theorem arith_rel_eval_bools_of_diff_type
     refine ⟨q, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · unfold arith_atom_denote_real
       rw [show __eo_to_smt diff = SmtTerm.neg (__eo_to_smt x1) (__eo_to_smt x2) by rfl]
-      rw [__smtx_model_eval.eq_16, hEval1, hEval2]
+      rw [model_eval_neg_eq, hEval1, hEval2]
       simp [__smtx_to_real_coerce, __smtx_model_eval__, q]
-    · rw [eo_to_smt_lt_eq, __smtx_model_eval.eq_18, hEval1, hEval2]
+    · rw [eo_to_smt_lt_eq, model_eval_lt_eq, hEval1, hEval2]
       exact congrArg SmtValue.Boolean (native_to_real_sub_lt_zero_eq _ _).symm
-    · rw [eo_to_smt_leq_eq, __smtx_model_eval.eq_19, hEval1, hEval2]
+    · rw [eo_to_smt_leq_eq, model_eval_leq_eq, hEval1, hEval2]
       exact congrArg SmtValue.Boolean (native_to_real_sub_leq_zero_eq _ _).symm
     · rw [eo_to_smt_eq_eq, smtx_eval_eq_term_eq, hEval1, hEval2]
       simp only [__smtx_model_eval_eq, native_veq]
       rw [show decide (SmtValue.Numeral n1 = SmtValue.Numeral n2) = native_zeq n1 n2 by
         simp [native_zeq]]
       exact congrArg SmtValue.Boolean (native_to_real_sub_eq_zero_eq n1 n2).symm
-    · rw [eo_to_smt_gt_eq, __smtx_model_eval.eq_20, hEval1, hEval2]
+    · rw [eo_to_smt_gt_eq, model_eval_gt_eq, hEval1, hEval2]
       exact congrArg SmtValue.Boolean (native_to_real_sub_gt_zero_eq _ _).symm
-    · rw [eo_to_smt_geq_eq, __smtx_model_eval.eq_21, hEval1, hEval2]
+    · rw [eo_to_smt_geq_eq, model_eval_geq_eq, hEval1, hEval2]
       exact congrArg SmtValue.Boolean (native_to_real_sub_geq_zero_eq _ _).symm
   · have hDiffTyReal :
         __smtx_typeof (__eo_to_smt diff) = SmtType.Real := by
@@ -1336,11 +1337,11 @@ theorem arith_rel_eval_bools_of_diff_type
     refine ⟨q, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · unfold arith_atom_denote_real
       rw [show __eo_to_smt diff = SmtTerm.neg (__eo_to_smt x1) (__eo_to_smt x2) by rfl]
-      rw [__smtx_model_eval.eq_16, hEval1, hEval2]
+      rw [model_eval_neg_eq, hEval1, hEval2]
       simp [__smtx_to_real_coerce, __smtx_model_eval__, q]
-    · rw [eo_to_smt_lt_eq, __smtx_model_eval.eq_18, hEval1, hEval2]
+    · rw [eo_to_smt_lt_eq, model_eval_lt_eq, hEval1, hEval2]
       exact congrArg SmtValue.Boolean (native_qsub_lt_zero_eq _ _).symm
-    · rw [eo_to_smt_leq_eq, __smtx_model_eval.eq_19, hEval1, hEval2]
+    · rw [eo_to_smt_leq_eq, model_eval_leq_eq, hEval1, hEval2]
       exact congrArg SmtValue.Boolean (native_qsub_leq_zero_eq _ _).symm
     · rw [eo_to_smt_eq_eq, smtx_eval_eq_term_eq, hEval1, hEval2]
       simp only [__smtx_model_eval_eq, native_veq]
@@ -1350,9 +1351,9 @@ theorem arith_rel_eval_bools_of_diff_type
         SmtValue.Boolean (native_req q (native_mk_real 0 1))
       rw [show native_req q (native_mk_real 0 1) = native_req q1 q2 by
         exact native_qsub_eq_zero_eq q1 q2]
-    · rw [eo_to_smt_gt_eq, __smtx_model_eval.eq_20, hEval1, hEval2]
+    · rw [eo_to_smt_gt_eq, model_eval_gt_eq, hEval1, hEval2]
       exact congrArg SmtValue.Boolean (native_qsub_gt_zero_eq _ _).symm
-    · rw [eo_to_smt_geq_eq, __smtx_model_eval.eq_21, hEval1, hEval2]
+    · rw [eo_to_smt_geq_eq, model_eval_geq_eq, hEval1, hEval2]
       exact congrArg SmtValue.Boolean (native_qsub_geq_zero_eq _ _).symm
 
 theorem arith_atom_denote_real_of_scaled_factor

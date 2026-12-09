@@ -23,8 +23,9 @@ private theorem prog_bool_not_ite_elim_eq_of_ne_stuck (c1 x1 y1 : Term) :
         (Term.Apply (Term.Apply (Term.Apply Term.ite c1)
           (Term.Apply Term.not x1)) (Term.Apply Term.not y1)) := by
   intro hC1 hX1 hY1
-  cases c1 <;> cases x1 <;> cases y1 <;>
-    simp [__eo_prog_bool_not_ite_elim] at hC1 hX1 hY1 ⊢
+  -- No case split is needed: `simp` discharges the `≠ Stuck` side conditions
+  -- of the equation lemma for the main arm from `hC1`, `hX1`, `hY1`.
+  simp [__eo_prog_bool_not_ite_elim]
 
 private theorem eo_typeof_eq_bool_same (A B : Term) :
     __eo_typeof_eq A B = Term.Bool ->
@@ -83,18 +84,18 @@ private theorem typeof_args_of_prog_bool_not_ite_elim_bool (c1 x1 y1 : Term) :
     exact False.elim (hStuckTy hTy)
   · by_cases hX1 : x1 = Term.Stuck
     · subst x1
-      cases c1 <;> simp [__eo_prog_bool_not_ite_elim] at hC1 hTy
-      all_goals
+      -- No case split here or below: `simp` discharges the side conditions of the program's
+      -- `Stuck` arms from `hC1` and `hX1`.
+      simp only [__eo_prog_bool_not_ite_elim] at hTy
+      have hStuckTy : __eo_typeof Term.Stuck ≠ Term.Bool := by
+        decide +kernel
+      exact False.elim (hStuckTy hTy)
+    · by_cases hY1 : y1 = Term.Stuck
+      · subst y1
+        simp only [__eo_prog_bool_not_ite_elim] at hTy
         have hStuckTy : __eo_typeof Term.Stuck ≠ Term.Bool := by
           decide +kernel
         exact False.elim (hStuckTy hTy)
-    · by_cases hY1 : y1 = Term.Stuck
-      · subst y1
-        cases c1 <;> cases x1 <;> simp [__eo_prog_bool_not_ite_elim] at hC1 hX1 hTy
-        all_goals
-          have hStuckTy : __eo_typeof Term.Stuck ≠ Term.Bool := by
-            decide +kernel
-          exact False.elim (hStuckTy hTy)
       · rw [prog_bool_not_ite_elim_eq_of_ne_stuck c1 x1 y1 hC1 hX1 hY1] at hTy
         change __eo_typeof_eq
           (__eo_typeof_not
@@ -219,7 +220,7 @@ private theorem facts___eo_prog_bool_not_ite_elim_impl
         SmtTerm.ite (__eo_to_smt c1) (SmtTerm.not (__eo_to_smt x1))
           (SmtTerm.not (__eo_to_smt y1)) by
         rfl]
-    simp only [__smtx_model_eval.eq_7, smtx_eval_ite_term_eq, hEvalC1, hEvalX1,
+    simp only [RuleProofs.model_eval_not_eq, smtx_eval_ite_term_eq, hEvalC1, hEvalX1,
       hEvalY1]
     cases bc <;> cases bx <;> cases bY <;>
       simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq, __smtx_model_eval_ite,

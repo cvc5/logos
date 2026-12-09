@@ -4,6 +4,8 @@ public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
 public import Cpc.Proofs.TypePreservation.BitVec
 import all Cpc.Proofs.TypePreservation.BitVec
+public import Cpc.Proofs.RuleSupport.TypeInversionSupport
+import all Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 public section
 
@@ -78,7 +80,14 @@ private theorem eo_typeof_extract_body_of_ne_stuck
                   (Term.Numeral 1))))) ≠
         Term.Stuck := by
   unfold __eo_typeof_extract at h
-  split at h <;> simp_all
+  -- The two `Stuck` arms and the catch-all leave `h : Term.Stuck ≠ Term.Stuck`.
+  split at h
+  · exact absurd rfl h
+  · exact absurd rfl h
+  · rename_i hW hHi hLo
+    cases hW
+    exact ⟨hHi, hLo, h⟩
+  · exact absurd rfl h
 
 private theorem numeral_nonneg_of_gt_neg_one
     (t : Term)
@@ -602,10 +611,10 @@ private theorem bvExtractNotProgram_eq_term_of_ne_stuck
     x ≠ Term.Stuck -> i ≠ Term.Stuck -> j ≠ Term.Stuck ->
     bvExtractNotProgram x i j = bvExtractNotTerm x j i := by
   intro hXNe hINe hJNe
-  cases x <;> cases i <;> cases j <;>
-    simp [bvExtractNotProgram, bvExtractNotTerm, bvExtractNotLhs,
-      bvExtractNotRhs, bvExtractTerm, __eo_prog_bv_extract_not]
-      at hXNe hINe hJNe ⊢
+  -- No case split on the arguments is needed: `simp` passes the program's
+  -- `Stuck` arms by discharging their side conditions with `hXNe`, `hINe`, `hJNe`.
+  simp [bvExtractNotProgram, bvExtractNotTerm, bvExtractNotLhs,
+    bvExtractNotRhs, bvExtractTerm, __eo_prog_bv_extract_not]
 
 theorem bvExtractNotProgram_eq_term_of_type_bool
     (x i j : Term) :
@@ -1015,15 +1024,8 @@ theorem bv_extract_support_requires_guard
 
 theorem bv_extract_support_and_true {a b : Term} :
     __eo_and a b = Term.Boolean true ->
-    a = Term.Boolean true ∧ b = Term.Boolean true := by
-  intro h
-  cases a <;> cases b <;>
-    simp [__eo_and, __eo_requires, native_teq, native_ite, native_not,
-      SmtEval.native_not, SmtEval.native_and] at h ⊢
-  case Binary.Binary w1 n1 w2 n2 =>
-    by_cases hw : w1 = w2 <;> simp [hw] at h
-  case Boolean.Boolean b1 b2 =>
-    cases b1 <;> cases b2 <;> simp at h ⊢
+    a = Term.Boolean true ∧ b = Term.Boolean true :=
+  RuleProofs.eo_and_eq_true_args a b
 
 theorem bv_extract_support_eq_true {a b : Term} :
     __eo_eq a b = Term.Boolean true -> a = b := by
@@ -1067,6 +1069,23 @@ private theorem bv_extract_extract_guard_refs
     (bv_extract_support_eq_true hI2).symm,
     (bv_extract_support_eq_true hK).symm⟩
 
+/-- `__eo_prog_bv_extract_extract` is stuck when no earlier arm matches. -/
+private theorem prog_bv_extract_extract_other_eq
+    (x i j k l ll kk : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck)
+    (hJ : j ≠ Term.Stuck) (hK : k ≠ Term.Stuck) (hL : l ≠ Term.Stuck) (hLl : ll ≠ Term.Stuck)
+    (hKk : kk ≠ Term.Stuck)
+    (hPf : ∀ (ll2 i2 l2 kk2 i3 k2 : Term),
+      pf = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) ll2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) i2)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) l2) (Term.Numeral 0)))) →
+      pf2 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) kk2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) i3)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) k2) (Term.Numeral 0))))) :
+    __eo_prog_bv_extract_extract x i j k l ll kk pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_extract_extract]
+
 private theorem bv_extract_extract_premise_shape
     (x i j k l ll kk P1 P2 : Term) :
     x ≠ Term.Stuck -> i ≠ Term.Stuck -> j ≠ Term.Stuck ->
@@ -1085,7 +1104,7 @@ private theorem bv_extract_extract_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_extract_extract.eq_9 x i j k l ll kk
+    exact prog_bv_extract_extract_other_eq x i j k l ll kk
       (Proof.pf P1) (Proof.pf P2) hX hI hJ hK hL hLl hKk (by
         intro llRef iRef1 lRef kkRef iRef2 kRef hP1 hP2
         cases hP1
@@ -1103,8 +1122,7 @@ private theorem bv_extract_extract_program_canonical
       bvExtractExtractTerm x i j k l ll kk := by
   intro hX hI hJ hK hL hLl hKk
   unfold bvExtractExtractProgram bvExtractExtractPrem
-  rw [__eo_prog_bv_extract_extract.eq_8 x i j k l ll kk
-    ll i l kk i k hX hI hJ hK hL hLl hKk]
+  simp only [__eo_prog_bv_extract_extract]
   simp [bvExtractExtractProgram, bvExtractExtractPrem, bvExtractExtractTerm,
     bvExtractExtractLhs, bvExtractExtractRhs, bvExtractTerm,
     __eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
@@ -1139,8 +1157,7 @@ theorem bvExtractExtractProgram_normalize
   have hReq := hProg
   rw [hP1, hP2] at hReq
   unfold bvExtractExtractProgram bvExtractExtractPrem at hReq
-  rw [__eo_prog_bv_extract_extract.eq_8 x i j k l ll kk
-    llRef iRef1 lRef kkRef iRef2 kRef hX hI hJ hK hL hLl hKk] at hReq
+  simp only [__eo_prog_bv_extract_extract] at hReq
   rcases bv_extract_extract_guard_refs hReq with
     ⟨hLlRef, hIRef1, hLRef, hKkRef, hIRef2, hKRef⟩
   subst llRef

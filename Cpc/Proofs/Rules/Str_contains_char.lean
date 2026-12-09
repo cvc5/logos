@@ -60,9 +60,11 @@ private theorem term_apply_ne_stuck (f a : Term) :
 
 private theorem seq_empty_seq_ne_stuck (T : Term) :
     __seq_empty (Term.Apply Term.Seq T) ≠ Term.Stuck := by
-  cases T <;> simp [__seq_empty, Term.Seq]
-  case UOp op =>
-    cases op <;> simp [__seq_empty, Term.Seq]
+  -- Only `T = Char` matters: it picks the empty string, any other `T` the `seq_empty` arm.
+  by_cases hChar : T = Term.Char
+  · subst T
+    simp [__seq_empty]
+  · simp [__seq_empty, hChar]
 
 private theorem eo_typeof_seq_empty_seq_of_ne_stuck
     (T : Term)
@@ -75,9 +77,8 @@ private theorem eo_typeof_seq_empty_seq_of_ne_stuck
   · have hDefault :
         __seq_empty (Term.Apply Term.Seq T) =
           Term.seq_empty (Term.Apply Term.Seq T) := by
-      cases T <;> simp [__seq_empty] at hChar ⊢
-      case UOp op =>
-        cases op <;> simp [__seq_empty] at hChar ⊢
+      -- `hChar` rules out the empty-string arm: no case split on `T` and its operator.
+      simp [__seq_empty, hChar]
     rw [hDefault] at h
     rw [hDefault]
     change
@@ -139,7 +140,8 @@ private theorem contains_char_type_arg_eq
 private theorem mk_apply_eq (f a : Term)
     (hF : f ≠ Term.Stuck) (hA : a ≠ Term.Stuck) :
     __eo_mk_apply f a = Term.Apply f a := by
-  cases f <;> cases a <;> simp [__eo_mk_apply] at hF hA ⊢
+  -- `simp only` discharges the `Stuck` arms' side conditions from `hF` and `hA`.
+  simp only [__eo_mk_apply]
 
 private theorem generated_conclusion_eq
     (x y T : Term) (hY : y ≠ Term.Stuck) :
@@ -198,21 +200,14 @@ private theorem eo_typeof_str_contains_args_of_ne_stuck
     (A B : Term)
     (h : __eo_typeof_str_contains A B ≠ Term.Stuck) :
     ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U := by
-  cases A <;> simp [__eo_typeof_str_contains] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_contains] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_contains] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_contains] at h ⊢
-        case Apply g y =>
-          cases g <;> simp [__eo_typeof_str_contains] at h ⊢
-          case UOp opg =>
-            cases opg <;> simp [__eo_typeof_str_contains] at h ⊢
-            case Seq =>
-              have hyx : y = x :=
-                RuleProofs.eq_of_requires_eq_true_not_stuck x y Term.Bool h
-              exact hyx
+  -- Only the `Seq, Seq` arm avoids `Stuck`: split on the arms rather than on each
+  -- argument and its operator.
+  unfold __eo_typeof_str_contains at h
+  split at h
+  next x y =>
+    have hyx : y = x := RuleProofs.eq_of_requires_eq_true_not_stuck x y Term.Bool h
+    exact ⟨x, rfl, by rw [hyx]⟩
+  next => exact absurd rfl h
 
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -254,10 +249,6 @@ private theorem smtx_eval_str_contains_term_eq
 
 private theorem smtx_eval_boolean_term_eq (M : SmtModel) (b : native_Bool) :
     __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by
-  rw [__smtx_model_eval.eq_def]
-
-private theorem smtx_eval_numeral_term_eq (M : SmtModel) (n : native_Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
   rw [__smtx_model_eval.eq_def]
 
 private theorem native_seq_indexof_rec_nil
@@ -494,7 +485,7 @@ private theorem facts___eo_prog_str_contains_char_impl
                 (SmtTerm.Numeral 1)) =
             SmtValue.Boolean true at hEval
           rw [smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq, hXEval,
-            smtx_eval_numeral_term_eq] at hEval
+            model_eval_numeral_eq] at hEval
           simpa [__smtx_model_eval_str_len, __smtx_model_eval_eq,
             native_veq] using hEval
     have hLenInt : ((native_unpack_seq sx).length : Int) = 1 := by

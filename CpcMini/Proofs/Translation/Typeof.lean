@@ -836,6 +836,7 @@ private theorem eo_datatype_decl_lookup_valid
         simpa [__eo_dd_lookup, hEq, native_ite] using hTail
       · simpa [__eo_dd_lookup, hEq, native_ite] using hD
 termination_by dd _ _ => sizeOf dd
+decreasing_by simp +arith
 
 /-- Resolving a valid declaration lookup removes all in-scope references. -/
 private theorem eo_datatype_decl_resolve_valid
@@ -1214,7 +1215,7 @@ private theorem eo_to_smt_typeof_matches_translation_and_valid :
                 unfold term_has_non_none_type
                 simpa [hTranslate] using hNN
               have hArgs := bool_binop_args_bool_of_non_none
-                (op := SmtTerm.and) (__smtx_typeof.eq_7 (__eo_to_smt y) (__eo_to_smt x)) hApplyNN
+                (op := SmtTerm.and) (typeof_and_eq (__eo_to_smt y) (__eo_to_smt x)) hApplyNN
               have h1NN : __smtx_typeof (__eo_to_smt y) ≠ SmtType.None := by
                 rw [hArgs.1]
                 simp
@@ -1247,7 +1248,7 @@ private theorem eo_to_smt_typeof_matches_translation_and_valid :
                   unfold term_has_non_none_type
                   simpa [hTranslate] using hNN
                 have hArgs := bool_binop_args_bool_of_non_none
-                  (op := SmtTerm.imp) (__smtx_typeof.eq_9 (__eo_to_smt y) (__eo_to_smt x)) hApplyNN
+                  (op := SmtTerm.imp) (typeof_imp_eq (__eo_to_smt y) (__eo_to_smt x)) hApplyNN
                 have h1NN : __smtx_typeof (__eo_to_smt y) ≠ SmtType.None := by
                   rw [hArgs.1]
                   simp

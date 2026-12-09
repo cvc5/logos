@@ -89,10 +89,9 @@ private theorem zero_smt_type (w : Nat) :
 
 private theorem zero_is_list (w : Nat) :
     __eo_is_list op (zero w) = Term.Boolean true := by
-  simp [op, zero, __eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
-    __eo_is_list_nil_bvxor, __eo_to_z, __eo_is_eq, __eo_is_ok,
-    __eo_requires, native_ite, native_and, native_not, native_teq,
-    native_zeq, __eo_and, __eo_is_bin, __eo_is_bin_internal]
+  -- Closed by evaluation: `simp [__eo_is_list_nil]` would make all of that
+  -- function's equation lemmas in this module.
+  rfl
 
 @[simp] private theorem zero_concat_rec (w : Nat) (tail : Term) :
     __eo_list_concat_rec (zero w) tail = tail := by
@@ -557,12 +556,6 @@ theorem program3_eq_term
     (ne_stuck_of_bitvec_smt_type zs w hZsTy)
     (ne_stuck_of_bitvec_smt_type x w hXTy)
 
-private theorem smtx_typeof_bvxor_term_eq
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvxor x y) =
-      __smtx_typeof_bv_op_2 (__smtx_typeof x) (__smtx_typeof y) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
 private theorem smtx_eval_bvxor_term_eq
     (M : SmtModel) (x y : SmtTerm) :
     __smtx_model_eval M (SmtTerm.bvxor x y) =
@@ -578,7 +571,7 @@ private theorem bvxor_smt_type
   intro hXTy hYTy
   change __smtx_typeof
       (SmtTerm.bvxor (__eo_to_smt x) (__eo_to_smt y)) = _
-  rw [smtx_typeof_bvxor_term_eq]
+  rw [typeof_bvxor_eq]
   simp [__smtx_typeof_bv_op_2, hXTy, hYTy, native_nateq, native_ite]
 
 private theorem bvnot_smt_type
@@ -587,7 +580,7 @@ private theorem bvnot_smt_type
     __smtx_typeof (__eo_to_smt (bvnot x)) = SmtType.BitVec w := by
   intro hXTy
   change __smtx_typeof (SmtTerm.bvnot (__eo_to_smt x)) = _
-  rw [smtx_typeof_bvnot_term_eq]
+  rw [typeof_bvnot_eq]
   simp [__smtx_typeof_bv_op_1, hXTy, native_ite]
 
 private theorem typeof_bvand_arg_types_of_ne_stuck
@@ -679,7 +672,8 @@ private theorem mk_apply_eq_apply_of_args_ne_stuck
     x ≠ Term.Stuck ->
     __eo_mk_apply f x = Term.Apply f x := by
   intro hF hX
-  cases f <;> cases x <;> simp_all [__eo_mk_apply]
+  -- `simp only` discharges the `Stuck` arms from `hF` and `hX`.
+  simp only [__eo_mk_apply]
 
 private theorem list_concat_rec_right_type
     (a z width : Term) :
@@ -711,8 +705,7 @@ private theorem list_concat_rec_right_type
           (__eo_list_concat_rec xs z) width (by simpa [xor, op] using hTy)).2
   | case4 nil z hNil hZ hNot =>
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec
-        split <;> simp_all
+        simp only [__eo_list_concat_rec]
       simpa [hEq] using hTy
 
 private theorem list_concat_rec_right_type_ne_stuck
@@ -750,8 +743,7 @@ private theorem list_concat_rec_right_type_ne_stuck
       exact ih hTailList hTailTyNe
   | case4 nil z hNil hZ hNot =>
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec
-        split <;> simp_all
+        simp only [__eo_list_concat_rec]
       simpa [hEq] using hTyNe
 
 private theorem list_concat_rec_result_type
@@ -819,8 +811,7 @@ private theorem list_concat_rec_result_type
         native_teq, native_not, hWidthNe]
   | case4 nil z hNil hZ hNot =>
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec
-        split <;> simp_all
+        simp only [__eo_list_concat_rec]
       simpa [hEq] using hZTy
 
 private theorem list_smt_type_or_nil_of_concat_type
@@ -865,7 +856,7 @@ private theorem list_smt_type_or_nil_of_concat_type
               __smtx_typeof_bv_op_2
                 (__smtx_typeof (__eo_to_smt x))
                 (__smtx_typeof (__eo_to_smt xs)) by
-            rw [__smtx_typeof.eq_44]) hNonNone with
+            rw [typeof_bvxor_eq]) hNonNone with
         ⟨smtWidth, hXTy, hXsTy⟩
       have hXTrans : RuleProofs.eo_has_smt_translation x := by
         rw [RuleProofs.eo_has_smt_translation, hXTy]
@@ -887,14 +878,16 @@ private theorem list_smt_type_or_nil_of_concat_type
       apply Or.inl
       change __smtx_typeof
           (SmtTerm.bvxor (__eo_to_smt x) (__eo_to_smt xs)) = _
-      rw [__smtx_typeof.eq_44]
+      rw [typeof_bvxor_eq]
       simp [__smtx_typeof_bv_op_2, hXTy, hXsTy,
         native_nateq, native_ite]
   | case4 nil z hNil hZ hNot =>
       apply Or.inr
       intro tail
-      unfold __eo_list_concat_rec
-      split <;> simp_all
+      by_cases hTail : tail = Term.Stuck
+      · subst tail
+        simp only [__eo_list_concat_rec]
+      · simp only [__eo_list_concat_rec]
 
 private theorem smt_bitvec_type_of_eo_bitvec_type_with_width
     (x w : Term) :
@@ -1686,7 +1679,7 @@ private theorem facts_term2_core
         __smtx_model_eval_bvnot
           (SmtValue.Binary (native_nat_to_int w) nx) := by
     change __smtx_model_eval M (SmtTerm.bvnot (__eo_to_smt x)) = _
-    rw [smtx_eval_bvnot_term_eq, hXEval]
+    rw [model_eval_bvnot_eq, hXEval]
   have hEvalEq :
       __smtx_model_eval M
           (__eo_to_smt (lhs xs ys zs x (bvnot x))) =
@@ -1695,7 +1688,7 @@ private theorem facts_term2_core
     rw [hEvals.1]
     change _ = __smtx_model_eval M
       (SmtTerm.bvnot (__eo_to_smt (base xs ys zs)))
-    rw [smtx_eval_bvnot_term_eq, hEvals.2, hNotXEval,
+    rw [model_eval_bvnot_eq, hEvals.2, hNotXEval,
       hXsEval, hYsEval, hZsEval, hXEval]
     exact bvxor_not_cancel_nested_eval w nxs nx nys nzs
       hXsCan hXCan hYsCan hZsCan
@@ -1755,7 +1748,7 @@ private theorem facts_term3_core
         __smtx_model_eval_bvnot
           (SmtValue.Binary (native_nat_to_int w) nx) := by
     change __smtx_model_eval M (SmtTerm.bvnot (__eo_to_smt x)) = _
-    rw [smtx_eval_bvnot_term_eq, hXEval]
+    rw [model_eval_bvnot_eq, hXEval]
   have hEvalEq :
       __smtx_model_eval M
           (__eo_to_smt (lhs xs ys zs (bvnot x) x)) =
@@ -1764,7 +1757,7 @@ private theorem facts_term3_core
     rw [hEvals.1]
     change _ = __smtx_model_eval M
       (SmtTerm.bvnot (__eo_to_smt (base xs ys zs)))
-    rw [smtx_eval_bvnot_term_eq, hEvals.2, hNotXEval,
+    rw [model_eval_bvnot_eq, hEvals.2, hNotXEval,
       hXsEval, hYsEval, hZsEval, hXEval]
     exact bvxor_not_cancel_nested_eval_rev w nxs nx nys nzs
       hXsCan hXCan hYsCan hZsCan

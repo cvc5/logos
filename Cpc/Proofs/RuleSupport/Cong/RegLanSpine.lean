@@ -98,8 +98,8 @@ theorem congTrueSpine_re_exp_eq_true
       RuleProofs.smt_value_rel
         (__smtx_model_eval M (SmtTerm.re_exp I X))
         (__smtx_model_eval M (SmtTerm.re_exp I Y))
-    rw [__smtx_model_eval.eq_111, __smtx_model_eval.eq_111, hI,
-      __smtx_model_eval.eq_2, hXEval, hYEval]
+    rw [model_eval_re_exp_eq, model_eval_re_exp_eq, hI,
+      model_eval_numeral_eq, hXEval, hYEval]
     exact smt_value_rel_re_exp_reglan_congr k hExt
 
 theorem congTrueSpine_re_loop_eq_true
@@ -150,8 +150,8 @@ theorem congTrueSpine_re_loop_eq_true
       RuleProofs.smt_value_rel
         (__smtx_model_eval M (SmtTerm.re_loop L H X))
         (__smtx_model_eval M (SmtTerm.re_loop L H Y))
-    rw [__smtx_model_eval.eq_119, __smtx_model_eval.eq_119, hL, hH,
-      __smtx_model_eval.eq_2, __smtx_model_eval.eq_2, hXEval, hYEval]
+    rw [model_eval_re_loop_eq, model_eval_re_loop_eq, hL, hH,
+      model_eval_numeral_eq, model_eval_numeral_eq, hXEval, hYEval]
     exact smt_value_rel_re_loop_reglan_congr loN hiN hExt
 
 private theorem congTrueSpine_reglan_binop_eq_true
@@ -284,7 +284,7 @@ theorem congTrueSpine_re_concat_eq_true
     SmtTerm.re_concat native_re_concat
     (by intro a b; rfl)
     (by intro a b; exact typeof_re_concat_eq a b)
-    (by intro a b; rw [__smtx_model_eval.eq_115]; rfl)
+    (by intro a b; rw [model_eval_re_concat_eq]; rfl)
     (by
       intro r₁ r₁' r₂ r₂' h₁ h₂ str _hValid
       exact native_str_in_re_re_concat_congr str r₁ r₁' r₂ r₂' h₁ h₂)
@@ -323,7 +323,7 @@ theorem congTrueSpine_re_union_eq_true
     SmtTerm.re_union native_re_union
     (by intro a b; rfl)
     (by intro a b; exact typeof_re_union_eq a b)
-    (by intro a b; rw [__smtx_model_eval.eq_117]; rfl)
+    (by intro a b; rw [model_eval_re_union_eq]; rfl)
     (by
       intro r₁ r₁' r₂ r₂' h₁ h₂ str hValid
       rw [native_str_in_re_re_union, native_str_in_re_re_union,
@@ -363,7 +363,7 @@ theorem congTrueSpine_re_inter_eq_true
     SmtTerm.re_inter native_re_inter
     (by intro a b; rfl)
     (by intro a b; exact typeof_re_inter_eq a b)
-    (by intro a b; rw [__smtx_model_eval.eq_116]; rfl)
+    (by intro a b; rw [model_eval_re_inter_eq]; rfl)
     (by
       intro r₁ r₁' r₂ r₂' h₁ h₂ str hValid
       rw [native_str_in_re_re_inter, native_str_in_re_re_inter,
@@ -403,7 +403,7 @@ theorem congTrueSpine_re_diff_eq_true
     SmtTerm.re_diff native_re_diff
     (by intro a b; rfl)
     (by intro a b; exact typeof_re_diff_eq a b)
-    (by intro a b; rw [__smtx_model_eval.eq_118]; rfl)
+    (by intro a b; rw [model_eval_re_diff_eq]; rfl)
     (by
       intro r₁ r₁' r₂ r₂' h₁ h₂ str hValid
       rw [native_str_in_re_re_diff, native_str_in_re_re_diff,
@@ -829,10 +829,16 @@ private def arrayDeqDiffType : SmtType -> SmtType -> SmtType
 private theorem typeof_arrayDeqDiffTerm_eq (a b : SmtTerm) :
     __smtx_typeof (arrayDeqDiffTerm a b) =
       arrayDeqDiffType (__smtx_typeof a) (__smtx_typeof b) := by
-  unfold arrayDeqDiffTerm
-  cases hA : __smtx_typeof a <;> cases hB : __smtx_typeof b <;>
-    simp [__eo_to_smt_array_deq_diff, typeof_map_diff_eq,
-      __smtx_typeof_map_diff, arrayDeqDiffType, hA, hB]
+  unfold arrayDeqDiffTerm __eo_to_smt_array_deq_diff
+  split
+  · next hA hB =>
+    simp [typeof_map_diff_eq, __smtx_typeof_map_diff, arrayDeqDiffType, hA, hB]
+  · next hNe =>
+    rw [TranslationProofs.smtx_typeof_none]
+    unfold arrayDeqDiffType
+    split
+    · next hA hB => exact (hNe _ _ _ _ hA hB).elim
+    · rfl
 
 private theorem array_deq_diff_args_non_reg_of_non_none
     (a b : SmtTerm) :
@@ -896,11 +902,13 @@ theorem congTrueSpine_array_deq_diff_eq_true
       array_deq_diff_args_non_reg_of_non_none
       (by
         intro a b a' b' ha hb hea heb
-        unfold arrayDeqDiffTerm
-        cases hA : __smtx_typeof a <;> cases hB : __smtx_typeof b <;>
-          rw [← ha, ← hb] <;>
-          simp [__eo_to_smt_array_deq_diff, smtx_model_eval_map_diff_term_eq,
-            hA, hB, hea, heb] at ha hb hea heb ⊢)
+        unfold arrayDeqDiffTerm __eo_to_smt_array_deq_diff
+        rw [← ha, ← hb]
+        -- Variables, so that `split` reduces both sides' matches at once.
+        generalize __smtx_typeof a = A, __smtx_typeof b = B
+        split
+        · simp [smtx_model_eval_map_diff_term_eq, hea, heb]
+        · rfl)
       x₁ x₂ rhs
 
 private def setsDeqDiffTerm (a b : SmtTerm) : SmtTerm :=
@@ -914,10 +922,16 @@ private def setsDeqDiffType : SmtType -> SmtType -> SmtType
 private theorem typeof_setsDeqDiffTerm_eq (a b : SmtTerm) :
     __smtx_typeof (setsDeqDiffTerm a b) =
       setsDeqDiffType (__smtx_typeof a) (__smtx_typeof b) := by
-  unfold setsDeqDiffTerm
-  cases hA : __smtx_typeof a <;> cases hB : __smtx_typeof b <;>
-    simp [__eo_to_smt_sets_deq_diff, typeof_map_diff_eq,
-      __smtx_typeof_map_diff, setsDeqDiffType, hA, hB]
+  unfold setsDeqDiffTerm __eo_to_smt_sets_deq_diff
+  split
+  · next hA hB =>
+    simp [typeof_map_diff_eq, __smtx_typeof_map_diff, setsDeqDiffType, hA, hB]
+  · next hNe =>
+    rw [TranslationProofs.smtx_typeof_none]
+    unfold setsDeqDiffType
+    split
+    · next hA hB => exact (hNe _ _ hA hB).elim
+    · rfl
 
 private theorem sets_deq_diff_args_non_reg_of_non_none
     (a b : SmtTerm) :
@@ -980,11 +994,13 @@ theorem congTrueSpine_sets_deq_diff_eq_true
       sets_deq_diff_args_non_reg_of_non_none
       (by
         intro a b a' b' ha hb hea heb
-        unfold setsDeqDiffTerm
-        cases hA : __smtx_typeof a <;> cases hB : __smtx_typeof b <;>
-          rw [← ha, ← hb] <;>
-          simp [__eo_to_smt_sets_deq_diff, smtx_model_eval_map_diff_term_eq,
-            hA, hB, hea, heb] at ha hb hea heb ⊢)
+        unfold setsDeqDiffTerm __eo_to_smt_sets_deq_diff
+        rw [← ha, ← hb]
+        -- Variables, so that `split` reduces both sides' matches at once.
+        generalize __smtx_typeof a = A, __smtx_typeof b = B
+        split
+        · simp [smtx_model_eval_map_diff_term_eq, hea, heb]
+        · rfl)
       x₁ x₂ rhs
 
 private theorem smtx_model_eval_seq_diff_term_eq
@@ -1099,8 +1115,8 @@ theorem congTrueSpine_strings_stoi_result_eq_true
         intro a b
         simp only [stringsStoiResultTerm, stringsStoiResultEval,
           smtx_model_eval_ite_term_eq, smtx_model_eval_eq_term_eq,
-          __smtx_model_eval.eq_2, __smtx_model_eval.eq_83,
-          __smtx_model_eval.eq_97])
+          model_eval_numeral_eq, model_eval_str_substr_eq,
+          model_eval_str_to_int_eq])
       x₁ x₂ rhs
 
 theorem congTypeSpine_strings_stoi_result_eq_has_bool_type
@@ -1200,8 +1216,8 @@ theorem congTrueSpine_strings_itos_result_eq_true
         intro a b
         simp only [stringsItosResultTerm, stringsItosResultEval,
           smtx_model_eval_ite_term_eq, smtx_model_eval_eq_term_eq,
-          __smtx_model_eval.eq_2, __smtx_model_eval.eq_83,
-          __smtx_model_eval.eq_97, __smtx_model_eval.eq_98])
+          model_eval_numeral_eq, model_eval_str_substr_eq,
+          model_eval_str_to_int_eq, model_eval_str_from_int_eq])
       x₁ x₂ rhs
 
 theorem congTypeSpine_strings_itos_result_eq_has_bool_type
@@ -1475,7 +1491,7 @@ theorem congTrueSpine_str_replace_re_eq_true
         (__smtx_model_eval M (SmtTerm.str_replace_re X₁ X₂ X₃))
         (__smtx_model_eval M (SmtTerm.str_replace_re Y₁ Y₂ Y₃)) =
           SmtValue.Boolean true
-    rw [__smtx_model_eval.eq_102, __smtx_model_eval.eq_102,
+    rw [model_eval_str_replace_re_eq, model_eval_str_replace_re_eq,
       hX₁Eval, hY₁Eval, hX₂Eval, hY₂Eval, hX₃Eval, hY₃Eval]
     simp [__smtx_model_eval_str_replace_re, __smtx_model_eval_eq,
       native_veq, hSxUnpack, hSrUnpack,
@@ -1599,7 +1615,7 @@ theorem congTrueSpine_str_replace_re_all_eq_true
         (__smtx_model_eval M (SmtTerm.str_replace_re_all X₁ X₂ X₃))
         (__smtx_model_eval M (SmtTerm.str_replace_re_all Y₁ Y₂ Y₃)) =
           SmtValue.Boolean true
-    rw [__smtx_model_eval.eq_103, __smtx_model_eval.eq_103,
+    rw [model_eval_str_replace_re_all_eq, model_eval_str_replace_re_all_eq,
       hX₁Eval, hY₁Eval, hX₂Eval, hY₂Eval, hX₃Eval, hY₃Eval]
     simp [__smtx_model_eval_str_replace_re_all, __smtx_model_eval_eq,
       native_veq, hSxUnpack, hSrUnpack,
@@ -1710,7 +1726,7 @@ theorem congTrueSpine_str_indexof_re_eq_true
         (__smtx_model_eval M (SmtTerm.str_indexof_re X₁ X₂ X₃))
         (__smtx_model_eval M (SmtTerm.str_indexof_re Y₁ Y₂ Y₃)) =
           SmtValue.Boolean true
-    rw [__smtx_model_eval.eq_104, __smtx_model_eval.eq_104,
+    rw [model_eval_str_indexof_re_eq, model_eval_str_indexof_re_eq,
       hX₁Eval, hY₁Eval, hX₂Eval, hY₂Eval, hX₃Eval, hY₃Eval]
     simp [__smtx_model_eval_str_indexof_re, __smtx_model_eval_eq,
       native_veq, hSxUnpack,
@@ -1768,11 +1784,11 @@ theorem congTrueSpine_strings_stoi_non_digit_eq_true
       (by
         intro a
         rw [stringsStoiNonDigitTerm, stringsStoiNonDigitEval,
-          stringsStoiNonDigitRegex, __smtx_model_eval.eq_104,
-          __smtx_model_eval.eq_116, __smtx_model_eval.eq_113,
-          __smtx_model_eval.eq_114,
-          __smtx_model_eval.eq_4, __smtx_model_eval.eq_4,
-          __smtx_model_eval.eq_2]
+          stringsStoiNonDigitRegex, model_eval_str_indexof_re_eq,
+          model_eval_re_inter_eq, model_eval_re_comp_eq,
+          model_eval_re_range_eq,
+          model_eval_string_eq, model_eval_string_eq,
+          model_eval_numeral_eq]
         rfl)
       x rhs
 
@@ -1820,7 +1836,8 @@ theorem congTypeSpine_dt_sel_eq_has_bool_type
         __smtx_typeof
           (SmtTerm.Apply (__eo_to_smt (Term.DtSel s d i j))
             (__eo_to_smt y))
-    cases __eo_to_smt (Term.DtSel s d i j) <;>
+    rw [TranslationProofs.eo_to_smt_term_dt_sel]
+    cases TranslationProofs.__eo_reserved_datatype_name s <;>
       simp [__smtx_typeof, hArgTy]
   exact RuleProofs.eo_has_bool_type_eq_of_same_smt_type
     (Term.Apply (Term.DtSel s d i j) x)
@@ -1879,7 +1896,8 @@ theorem congTrueSpine_dt_sel_eq_true
     rw [TranslationProofs.eo_to_smt_term_dt_sel]
     cases hRes : TranslationProofs.__eo_reserved_datatype_name s
     · simp [native_ite]
-      rw [__smtx_model_eval, __smtx_model_eval, hEvalArg]
+      simp only [__smtx_model_eval]
+      rw [hEvalArg]
       exact (RuleProofs.smt_value_rel_iff_model_eval_eq_true _ _).mp
         (RuleProofs.smt_value_rel_refl _)
     · simp [native_ite, __smtx_model_eval]
@@ -1990,28 +2008,14 @@ private theorem eo_to_smt_exists_type_congr_body :
         __smtx_typeof (__eo_to_smt_exists xs a) =
           __smtx_typeof (__eo_to_smt_exists xs b) := by
   intro xs a b hTy
-  cases xs <;> try rfl
-  case __eo_List_nil =>
-    exact hTy
-  case Apply f tail =>
-    cases f <;> try rfl
-    case Apply f' head =>
-      cases f' <;> try rfl
-      case __eo_List_cons =>
-        cases head <;> try rfl
-        case Var name T =>
-          cases name <;> try rfl
-          case String s =>
-            change
-              __smtx_typeof
-                  (SmtTerm.exists s (__eo_to_smt_type T)
-                    (__eo_to_smt_exists tail a)) =
-                __smtx_typeof
-                  (SmtTerm.exists s (__eo_to_smt_type T)
-                    (__eo_to_smt_exists tail b))
-            rw [smtx_typeof_exists_term_eq, smtx_typeof_exists_term_eq]
-            rw [eo_to_smt_exists_type_congr_body tail a b hTy]
+  unfold __eo_to_smt_exists
+  split
+  · exact hTy
+  · rw [smtx_typeof_exists_term_eq, smtx_typeof_exists_term_eq,
+      eo_to_smt_exists_type_congr_body _ a b hTy]
+  · rfl
 termination_by xs a b _ => xs
+decreasing_by all_goals (subst_vars; simp +arith)
 
 theorem exists_translation_arg_is_cons
     (xs body : Term) :
@@ -2021,31 +2025,17 @@ theorem exists_translation_arg_is_cons
       xs = Term.Apply (Term.Apply Term.__eo_List_cons head) tail := by
   intro hTrans
   unfold RuleProofs.eo_has_smt_translation at hTrans
-  cases xs
-  all_goals
-    try
-      exfalso
-      apply hTrans
-      change __smtx_typeof SmtTerm.None = SmtType.None
-      exact TranslationProofs.smtx_typeof_none
-  case Apply f tail =>
-    cases f
-    all_goals
-      try
-        exfalso
-        apply hTrans
-        change __smtx_typeof SmtTerm.None = SmtType.None
-        exact TranslationProofs.smtx_typeof_none
-    case Apply f' head =>
-      cases f'
-      all_goals
-        try
-          exfalso
-          apply hTrans
-          change __smtx_typeof SmtTerm.None = SmtType.None
-          exact TranslationProofs.smtx_typeof_none
-      case __eo_List_cons =>
-        exact ⟨head, tail, rfl⟩
+  by_cases hNil : xs = Term.__eo_List_nil
+  · subst hNil
+    exact absurd TranslationProofs.smtx_typeof_none hTrans
+  · -- Past the empty-list arm, the translation is `__eo_to_smt_exists`: the simp discharger
+    -- proves the arm's side condition from `hNil`.
+    simp only [__eo_to_smt] at hTrans
+    unfold __eo_to_smt_exists at hTrans
+    split at hTrans
+    · exact absurd rfl hNil
+    · exact ⟨_, _, rfl⟩
+    · exact absurd TranslationProofs.smtx_typeof_none hTrans
 
 theorem forall_translation_arg_is_cons
     (xs body : Term) :
@@ -2055,34 +2045,18 @@ theorem forall_translation_arg_is_cons
       xs = Term.Apply (Term.Apply Term.__eo_List_cons head) tail := by
   intro hTrans
   unfold RuleProofs.eo_has_smt_translation at hTrans
-  cases xs
-  all_goals
-    try
-      exfalso
-      apply hTrans
-      change __smtx_typeof (SmtTerm.not SmtTerm.None) = SmtType.None
-      rw [typeof_not_eq, TranslationProofs.smtx_typeof_none]
-      rfl
-  case Apply f tail =>
-    cases f
-    all_goals
-      try
-        exfalso
-        apply hTrans
-        change __smtx_typeof (SmtTerm.not SmtTerm.None) = SmtType.None
-        rw [typeof_not_eq, TranslationProofs.smtx_typeof_none]
-        rfl
-    case Apply f' head =>
-      cases f'
-      all_goals
-        try
-          exfalso
-          apply hTrans
-          change __smtx_typeof (SmtTerm.not SmtTerm.None) = SmtType.None
-          rw [typeof_not_eq, TranslationProofs.smtx_typeof_none]
-          rfl
-      case __eo_List_cons =>
-        exact ⟨head, tail, rfl⟩
+  by_cases hNil : xs = Term.__eo_List_nil
+  · subst hNil
+    exact absurd TranslationProofs.smtx_typeof_none hTrans
+  · -- Past the empty-list arm, the translation is `__eo_to_smt_exists`: the simp discharger
+    -- proves the arm's side condition from `hNil`.
+    simp only [__eo_to_smt] at hTrans
+    unfold __eo_to_smt_exists at hTrans
+    split at hTrans
+    · exact absurd rfl hNil
+    · exact ⟨_, _, rfl⟩
+    · rw [typeof_not_eq, TranslationProofs.smtx_typeof_none] at hTrans
+      exact absurd rfl hTrans
 
 theorem exists_arg_not_eq_bool_of_translation
     (xs ys body : Term) :
@@ -2532,16 +2506,12 @@ private theorem regl_typeof_var_int :
   rw [__smtx_typeof.eq_def] <;> simp [__smtx_typeof_guard_wf, native_ite,
     __smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec]
 
-private theorem regl_typeof_numeral (n : native_Int) :
-    __smtx_typeof (SmtTerm.Numeral n) = SmtType.Int := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
 private theorem regl_substr_arg_seq {a xv : SmtTerm} {T : SmtType}
     (hxv : __smtx_typeof xv = SmtType.Int)
     (h : __smtx_typeof
         (SmtTerm.str_substr a (SmtTerm.Numeral 0) xv) = SmtType.Seq T) :
     __smtx_typeof a = SmtType.Seq T := by
-  rw [typeof_str_substr_eq, regl_typeof_numeral, hxv] at h
+  rw [typeof_str_substr_eq, typeof_numeral_eq, hxv] at h
   cases hTa : __smtx_typeof a <;>
     rw [hTa] at h <;>
     simp [__smtx_typeof_str_substr] at h
@@ -2578,20 +2548,6 @@ private theorem regl_eval_replace_all_term_eq
     (M : SmtModel) (a b c : SmtTerm) :
     __smtx_model_eval M (SmtTerm.str_replace_all a b c) =
       __smtx_model_eval_str_replace_all (__smtx_model_eval M a)
-        (__smtx_model_eval M b) (__smtx_model_eval M c) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem regl_eval_replace_re_all_term_eq
-    (M : SmtModel) (a b c : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_replace_re_all a b c) =
-      __smtx_model_eval_str_replace_re_all (__smtx_model_eval M a)
-        (__smtx_model_eval M b) (__smtx_model_eval M c) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem regl_eval_substr_term_eq
-    (M : SmtModel) (a b c : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_substr a b c) =
-      __smtx_model_eval_str_substr (__smtx_model_eval M a)
         (__smtx_model_eval M b) (__smtx_model_eval M c) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
@@ -2974,7 +2930,7 @@ theorem congTrueSpine_strings_replace_all_result_eq_true
               (SmtTerm.str_len (__eo_to_smt y₁)))
             (__eo_to_smt y₂) (__eo_to_smt y₃))) = SmtValue.Boolean true
     rw [regl_eval_replace_all_term_eq, regl_eval_replace_all_term_eq,
-      regl_eval_substr_term_eq, regl_eval_substr_term_eq,
+      model_eval_str_substr_eq, model_eval_str_substr_eq,
       smtx_eval_str_len_term_eq, smtx_eval_str_len_term_eq,
       regl_eval_occur_index_term_eq, regl_eval_occur_index_term_eq,
       hE₁, hE₂, hE₃, hE₄]
@@ -3128,7 +3084,7 @@ theorem congTrueSpine_strings_replace_re_all_result_eq_true
     rcases smt_eval_seq_of_smt_type_seq M hM subX SmtType.Char hSubTy' with
       ⟨ss, hSubXEval⟩
     have hSubEvalEq : __smtx_model_eval M subX = __smtx_model_eval M subY := by
-      rw [regl_eval_substr_term_eq, regl_eval_substr_term_eq,
+      rw [model_eval_str_substr_eq, model_eval_str_substr_eq,
         smtx_eval_str_len_term_eq, smtx_eval_str_len_term_eq,
         regl_eval_occur_index_re_term_eq, regl_eval_occur_index_re_term_eq,
         hX₁Eval, hY₁Eval, hX₂Eval, hY₂Eval, hX₄Eval, hY₄Eval,
@@ -3171,7 +3127,7 @@ theorem congTrueSpine_strings_replace_re_all_result_eq_true
                 (__eo_to_smt y₂) (__eo_to_smt y₄))
               (SmtTerm.str_len (__eo_to_smt y₁)))
             (__eo_to_smt y₂) (__eo_to_smt y₃))) = SmtValue.Boolean true
-    rw [regl_eval_replace_re_all_term_eq, regl_eval_replace_re_all_term_eq,
+    rw [model_eval_str_replace_re_all_eq, model_eval_str_replace_re_all_eq,
       hSubXEval, hSubYEval, hX₂Eval, hY₂Eval, hX₃Eval, hY₃Eval,
       hRAValCongr]
     exact (RuleProofs.smt_value_rel_iff_model_eval_eq_true _ _).mp

@@ -346,10 +346,10 @@ private theorem rotateLeftRec_eq
         (↑((BitVec.ofInt W p).rotateLeft n).toNat) := by
   induction n generalizing p with
   | zero =>
-      rw [__smtx_rotate_left_rec, rotateLeft_zero,
-        ofInt_toNat_canonical W p hp0 hp1, Int.toNat_of_nonneg hp0]
+      simp only [__smtx_rotate_left_rec]
+      rw [rotateLeft_zero, ofInt_toNat_canonical W p hp0 hp1, Int.toNat_of_nonneg hp0]
   | succ n ih =>
-      rw [__smtx_rotate_left_rec]
+      simp only [__smtx_rotate_left_rec]
       change __smtx_rotate_left_rec n (leftStep (↑W) p) = _
       rw [leftStep_eq_rotateLeft_one W p hp0 hp1]
       let y := (BitVec.ofInt W p).rotateLeft 1
@@ -376,12 +376,11 @@ private theorem rotateRightRec_eq
         (↑((BitVec.ofInt W p).rotateLeft (n * (W - 1))).toNat) := by
   induction n generalizing p with
   | zero =>
-      rw [__smtx_rotate_right_rec]
-      simp only [Nat.zero_mul]
+      simp only [__smtx_rotate_right_rec, Nat.zero_mul]
       rw [rotateLeft_zero, ofInt_toNat_canonical W p hp0 hp1,
         Int.toNat_of_nonneg hp0]
   | succ n ih =>
-      rw [__smtx_rotate_right_rec]
+      simp only [__smtx_rotate_right_rec]
       change __smtx_rotate_right_rec n (rightStep (↑W) p) = _
       rw [rightStep_eq_rotateRight_one W p hp0 hp1]
       let y := (BitVec.ofInt W p).rotateRight 1
@@ -521,7 +520,13 @@ private theorem eo_typeof_rotate_requires_of_ne_stuck
         (Term.Apply (Term.UOp UserOp.BitVec) w) ≠
       Term.Stuck := by
   unfold __eo_typeof_rotate_left at h
-  split at h <;> simp_all
+  -- The `Stuck` arm and the catch-all leave `h : Term.Stuck ≠ Term.Stuck`.
+  split at h
+  · exact absurd rfl h
+  · rename_i hW _
+    cases hW
+    exact h
+  · exact absurd rfl h
 
 theorem bv_rotate_elim_args_type_of_bool
     (k : BvRotateElimKind) (x amount : Term) :
@@ -688,14 +693,14 @@ private theorem bv_rotate_elim_prem_mod_eq_zero
     change __smtx_model_eval M
         (SmtTerm.mod (SmtTerm.Numeral i)
           (__eo_to_smt (Term.Apply (Term.UOp UserOp._at_bvsize) x))) = _
-    rw [__smtx_model_eval.eq_28, hSizeEval]
+    rw [model_eval_mod_eq, hSizeEval]
     simp [__smtx_model_eval, __smtx_model_eval_eq, __smtx_model_eval_ite,
       __smtx_model_eval_mod_total, native_veq, hwNe]
   have hZeroEval :
       __smtx_model_eval M (__eo_to_smt (Term.Numeral 0)) =
         SmtValue.Numeral 0 := by
     change __smtx_model_eval M (SmtTerm.Numeral 0) = SmtValue.Numeral 0
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   rw [hModEval, hZeroEval] at hEq
   have hModInt : i % w = 0 := by
     simpa [__smtx_model_eval_eq, native_veq, native_mod_total] using hEq
@@ -760,7 +765,7 @@ private theorem eval_bv_rotate_elim_lhs_eq
           (SmtTerm.rotate_left (SmtTerm.Numeral i) (__eo_to_smt x)) =
         __smtx_model_eval M (__eo_to_smt x)
       rw [__smtx_model_eval.eq_def] <;> simp only
-      rw [__smtx_model_eval.eq_2, hXEval']
+      rw [model_eval_numeral_eq, hXEval']
       change __smtx_rotate_left_rec A (SmtValue.Binary (↑W) p) =
         SmtValue.Binary (↑W) p
       rw [rotateLeftRec_eq A W p hp0 hp1]
@@ -772,7 +777,7 @@ private theorem eval_bv_rotate_elim_lhs_eq
           (SmtTerm.rotate_right (SmtTerm.Numeral i) (__eo_to_smt x)) =
         __smtx_model_eval M (__eo_to_smt x)
       rw [__smtx_model_eval.eq_def] <;> simp only
-      rw [__smtx_model_eval.eq_2, hXEval']
+      rw [model_eval_numeral_eq, hXEval']
       change __smtx_rotate_right_rec A (SmtValue.Binary (↑W) p) =
         SmtValue.Binary (↑W) p
       rw [rotateRightRec_eq A W p hp0 hp1]
@@ -798,6 +803,34 @@ theorem facts_bv_rotate_elim_term
     rw [eval_bv_rotate_elim_lhs_eq M hM k x amount hXTrans hTy hPrem]
     exact RuleProofs.smt_value_rel_refl _
 
+/-! The arms of `__eo_prog_bv_rotate_left_eliminate_2` that this module and its importers rewrite
+with. Lean makes the equation lemmas of a `Cpc/Logos.lean` function again in each module that uses
+them, and numbers them by arm (`eq_N`), so the arms are named here once. -/
+
+/-- `__eo_prog_bv_rotate_left_eliminate_2` is stuck when `x` is stuck. -/
+theorem prog_bv_rotate_left_eliminate_2_x_stuck_eq (amount : Term) (pf : Proof) :
+    __eo_prog_bv_rotate_left_eliminate_2 Term.Stuck amount pf = Term.Stuck := by
+  simp only [__eo_prog_bv_rotate_left_eliminate_2]
+
+/-- `__eo_prog_bv_rotate_left_eliminate_2` is stuck when `amount` is stuck. -/
+theorem prog_bv_rotate_left_eliminate_2_amount_stuck_eq
+    (x : Term) (pf : Proof) (hX : x ≠ Term.Stuck) :
+    __eo_prog_bv_rotate_left_eliminate_2 x Term.Stuck pf = Term.Stuck := by
+  simp only [__eo_prog_bv_rotate_left_eliminate_2]
+
+/-- `__eo_prog_bv_rotate_left_eliminate_2` is stuck when no earlier arm matches. -/
+theorem prog_bv_rotate_left_eliminate_2_other_eq
+    (x amount : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hAmount : amount ≠ Term.Stuck)
+    (hPf : ∀ (amount2 x2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.mod) amount2)
+              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
+          (Term.Numeral 0))) :
+    __eo_prog_bv_rotate_left_eliminate_2 x amount pf = Term.Stuck := by
+  simp only [__eo_prog_bv_rotate_left_eliminate_2]
+
 theorem bv_rotate_left_elim_program_eq_term_of_ne_stuck (x amount : Term) :
     x ≠ Term.Stuck ->
     amount ≠ Term.Stuck ->
@@ -806,10 +839,38 @@ theorem bv_rotate_left_elim_program_eq_term_of_ne_stuck (x amount : Term) :
       bvRotateElimTerm .left x amount := by
   intro hX hAmount
   unfold bvRotateElimPrem
-  rw [__eo_prog_bv_rotate_left_eliminate_2.eq_3 x amount amount x hX hAmount]
+  simp only [__eo_prog_bv_rotate_left_eliminate_2]
   simp [bvRotateElimPrem, bvRotateElimTerm, bvRotateElimLhs,
     __eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
     native_not, native_and, hX, hAmount]
+
+/-! The arms of `__eo_prog_bv_rotate_right_eliminate_2` that this module and its importers rewrite
+with. Lean makes the equation lemmas of a `Cpc/Logos.lean` function again in each module that uses
+them, and numbers them by arm (`eq_N`), so the arms are named here once. -/
+
+/-- `__eo_prog_bv_rotate_right_eliminate_2` is stuck when `x` is stuck. -/
+theorem prog_bv_rotate_right_eliminate_2_x_stuck_eq (amount : Term) (pf : Proof) :
+    __eo_prog_bv_rotate_right_eliminate_2 Term.Stuck amount pf = Term.Stuck := by
+  simp only [__eo_prog_bv_rotate_right_eliminate_2]
+
+/-- `__eo_prog_bv_rotate_right_eliminate_2` is stuck when `amount` is stuck. -/
+theorem prog_bv_rotate_right_eliminate_2_amount_stuck_eq
+    (x : Term) (pf : Proof) (hX : x ≠ Term.Stuck) :
+    __eo_prog_bv_rotate_right_eliminate_2 x Term.Stuck pf = Term.Stuck := by
+  simp only [__eo_prog_bv_rotate_right_eliminate_2]
+
+/-- `__eo_prog_bv_rotate_right_eliminate_2` is stuck when no earlier arm matches. -/
+theorem prog_bv_rotate_right_eliminate_2_other_eq
+    (x amount : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hAmount : amount ≠ Term.Stuck)
+    (hPf : ∀ (amount2 x2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.mod) amount2)
+              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
+          (Term.Numeral 0))) :
+    __eo_prog_bv_rotate_right_eliminate_2 x amount pf = Term.Stuck := by
+  simp only [__eo_prog_bv_rotate_right_eliminate_2]
 
 theorem bv_rotate_right_elim_program_eq_term_of_ne_stuck (x amount : Term) :
     x ≠ Term.Stuck ->
@@ -819,7 +880,7 @@ theorem bv_rotate_right_elim_program_eq_term_of_ne_stuck (x amount : Term) :
       bvRotateElimTerm .right x amount := by
   intro hX hAmount
   unfold bvRotateElimPrem
-  rw [__eo_prog_bv_rotate_right_eliminate_2.eq_3 x amount amount x hX hAmount]
+  simp only [__eo_prog_bv_rotate_right_eliminate_2]
   simp [bvRotateElimPrem, bvRotateElimTerm, bvRotateElimLhs,
     __eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
     native_not, native_and, hX, hAmount]
@@ -832,17 +893,17 @@ theorem bv_rotate_left_elim_shape_of_ne_stuck (x amount P : Term) :
   have hXNe : x ≠ Term.Stuck := by
     intro hX
     subst x
-    exact hProg (__eo_prog_bv_rotate_left_eliminate_2.eq_1 amount (Proof.pf P))
+    exact hProg (prog_bv_rotate_left_eliminate_2_x_stuck_eq amount (Proof.pf P))
   have hAmountNe : amount ≠ Term.Stuck := by
     intro hAmount
     subst amount
     exact hProg
-      (__eo_prog_bv_rotate_left_eliminate_2.eq_2 x (Proof.pf P) hXNe)
+      (prog_bv_rotate_left_eliminate_2_amount_stuck_eq x (Proof.pf P) hXNe)
   refine ⟨hXNe, hAmountNe, ?_⟩
   by_cases hShape : ∃ pa px, P = bvRotateElimPrem px pa
   · exact hShape
   · exact False.elim (hProg
-      (__eo_prog_bv_rotate_left_eliminate_2.eq_4 x amount (Proof.pf P)
+      (prog_bv_rotate_left_eliminate_2_other_eq x amount (Proof.pf P)
         hXNe hAmountNe (by
           intro pa px hP
           cases hP
@@ -856,17 +917,17 @@ theorem bv_rotate_right_elim_shape_of_ne_stuck (x amount P : Term) :
   have hXNe : x ≠ Term.Stuck := by
     intro hX
     subst x
-    exact hProg (__eo_prog_bv_rotate_right_eliminate_2.eq_1 amount (Proof.pf P))
+    exact hProg (prog_bv_rotate_right_eliminate_2_x_stuck_eq amount (Proof.pf P))
   have hAmountNe : amount ≠ Term.Stuck := by
     intro hAmount
     subst amount
     exact hProg
-      (__eo_prog_bv_rotate_right_eliminate_2.eq_2 x (Proof.pf P) hXNe)
+      (prog_bv_rotate_right_eliminate_2_amount_stuck_eq x (Proof.pf P) hXNe)
   refine ⟨hXNe, hAmountNe, ?_⟩
   by_cases hShape : ∃ pa px, P = bvRotateElimPrem px pa
   · exact hShape
   · exact False.elim (hProg
-      (__eo_prog_bv_rotate_right_eliminate_2.eq_4 x amount (Proof.pf P)
+      (prog_bv_rotate_right_eliminate_2_other_eq x amount (Proof.pf P)
         hXNe hAmountNe (by
           intro pa px hP
           cases hP

@@ -15,7 +15,7 @@ private theorem eo_has_bool_type_false :
   change __smtx_typeof (__eo_to_smt (Term.Boolean false)) = SmtType.Bool
   rw [show __eo_to_smt (Term.Boolean false) = SmtTerm.Boolean false by
     rfl]
-  rw [__smtx_typeof.eq_1]
+  rw [RuleProofs.typeof_boolean_eq]
 
 private theorem eo_has_bool_type_eq_left (A B : Term) :
   RuleProofs.eo_has_bool_type B ->
@@ -81,7 +81,7 @@ private theorem eo_interprets_eq_false_of_false (M : SmtModel) (t : Term) :
             __smtx_model_eval M (__eo_to_smt (Term.Boolean false)) =
               SmtValue.Boolean false := by
           change __smtx_model_eval M (SmtTerm.Boolean false) = SmtValue.Boolean false
-          rw [__smtx_model_eval.eq_1]
+          rw [RuleProofs.model_eval_boolean_eq]
         rw [hEval, hFalseEval]
         exact RuleProofs.smt_value_rel_refl (SmtValue.Boolean false)
 
@@ -96,7 +96,7 @@ private theorem eo_interprets_not_false_of_true (M : SmtModel) (t : Term) :
       refine smt_interprets.intro_false M (SmtTerm.not (__eo_to_smt t)) ?_ ?_
       · rw [typeof_not_eq]
         simp [hTy, native_Teq, native_ite]
-      · rw [__smtx_model_eval.eq_7]
+      · rw [RuleProofs.model_eval_not_eq]
         rw [hEval]
         simp [__smtx_model_eval_not, SmtEval.native_not]
 
@@ -120,7 +120,7 @@ private theorem eo_interprets_eq_true_implies_true
     have hRel' := RuleProofs.eo_interprets_eq_rel M t (Term.Boolean true) hEqTrue
     rw [show __eo_to_smt (Term.Boolean true) = SmtTerm.Boolean true by
       rfl] at hRel'
-    rw [__smtx_model_eval.eq_1] at hRel'
+    rw [RuleProofs.model_eval_boolean_eq] at hRel'
     exact hRel'
   cases bv with
   | false =>
@@ -129,6 +129,18 @@ private theorem eo_interprets_eq_true_implies_true
       simp [__smtx_model_eval_eq, native_veq] at hRel
   | true =>
       exact RuleProofs.eo_interprets_of_bool_eval M t true hTBool hEvalT
+
+/-- The program is stuck unless its premise is an equation with `true` on the
+right. -/
+private theorem eo_prog_bool_not_false_premise_of_ne_stuck (t1 x1 : Term) :
+    __eo_prog_bool_not_false t1 (Proof.pf x1) ≠ Term.Stuck ->
+    ∃ b, x1 = Term.Apply (Term.Apply Term.eq b) (Term.Boolean true) := by
+  intro hProg
+  unfold __eo_prog_bool_not_false at hProg
+  split at hProg <;> try contradiction
+  next heq =>
+    cases heq
+    exact ⟨_, rfl⟩
 
 /-- Shows that the EO program for `bool_not_false` is well typed. -/
 theorem typed___eo_prog_bool_not_false_impl (t1 x1 : Term) :
@@ -140,50 +152,23 @@ theorem typed___eo_prog_bool_not_false_impl (t1 x1 : Term) :
     intro hT1
     subst t1
     simp [__eo_prog_bool_not_false] at hProg
-  cases x1 with
-  | Apply f a =>
-      cases a with
-      | Boolean v =>
-          cases v with
-          | false =>
-              cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
-          | true =>
-              cases f with
-              | Apply g b =>
-                  cases g with
-                  | UOp op =>
-                      cases op with
-                      | eq =>
-                          rw [eo_prog_bool_not_false_valid_eq_of_ne_stuck t1 b hT1NotStuck] at hProg ⊢
-                          have hBTy : RuleProofs.eo_has_bool_type b :=
-                            eo_has_bool_type_eq_left b (Term.Boolean true)
-                              RuleProofs.eo_has_bool_type_true hX1Bool
-                          have hEq : b = t1 :=
-                            eq_of_requires_eq_true_not_stuck t1 b
-                              (Term.Apply (Term.Apply Term.eq (Term.Apply Term.not t1))
-                                (Term.Boolean false))
-                              hProg
-                          subst b
-                          have hNotBool : RuleProofs.eo_has_bool_type (Term.Apply Term.not t1) :=
-                            RuleProofs.eo_has_bool_type_not_of_bool_arg t1 hBTy
-                          have hOutBool :
-                              RuleProofs.eo_has_bool_type
-                                (Term.Apply (Term.Apply Term.eq (Term.Apply Term.not t1))
-                                  (Term.Boolean false)) :=
-                            eo_has_bool_type_eq_false_of_bool (Term.Apply Term.not t1) hNotBool
-                          simpa [__eo_prog_bool_not_false, __eo_requires, __eo_eq,
-                            native_ite, native_teq, native_not, SmtEval.native_not]
-                            using hOutBool
-                      | _ =>
-                          cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
-                  | _ =>
-                      cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
-              | _ =>
-                  cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
-      | _ =>
-          cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
-  | _ =>
-      cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
+  -- Only an equation premise with `true` on the right avoids the stuck arms.
+  obtain ⟨b, rfl⟩ := eo_prog_bool_not_false_premise_of_ne_stuck t1 x1 hProg
+  rw [eo_prog_bool_not_false_valid_eq_of_ne_stuck t1 b hT1NotStuck] at hProg ⊢
+  have hBTy : RuleProofs.eo_has_bool_type b :=
+    eo_has_bool_type_eq_left b (Term.Boolean true) RuleProofs.eo_has_bool_type_true hX1Bool
+  have hEq : b = t1 :=
+    eq_of_requires_eq_true_not_stuck t1 b
+      (Term.Apply (Term.Apply Term.eq (Term.Apply Term.not t1)) (Term.Boolean false)) hProg
+  subst b
+  have hNotBool : RuleProofs.eo_has_bool_type (Term.Apply Term.not t1) :=
+    RuleProofs.eo_has_bool_type_not_of_bool_arg t1 hBTy
+  have hOutBool :
+      RuleProofs.eo_has_bool_type
+        (Term.Apply (Term.Apply Term.eq (Term.Apply Term.not t1)) (Term.Boolean false)) :=
+    eo_has_bool_type_eq_false_of_bool (Term.Apply Term.not t1) hNotBool
+  simpa [__eo_prog_bool_not_false, __eo_requires, __eo_eq, native_ite, native_teq, native_not,
+    SmtEval.native_not] using hOutBool
 
 /-- Derives the checker facts exposed by the EO program for `bool_not_false`. -/
 theorem facts___eo_prog_bool_not_false_impl
@@ -196,49 +181,23 @@ theorem facts___eo_prog_bool_not_false_impl
     intro hT1
     subst t1
     simp [__eo_prog_bool_not_false] at hProg
-  cases x1 with
-  | Apply f a =>
-      cases a with
-      | Boolean v =>
-          cases v with
-          | false =>
-              cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
-          | true =>
-              cases f with
-              | Apply g b =>
-                  cases g with
-                  | UOp op =>
-                      cases op with
-                      | eq =>
-                          rw [eo_prog_bool_not_false_valid_eq_of_ne_stuck t1 b hT1NotStuck] at hProg ⊢
-                          have hEq : b = t1 :=
-                            eq_of_requires_eq_true_not_stuck t1 b
-                              (Term.Apply (Term.Apply Term.eq (Term.Apply Term.not t1))
-                                (Term.Boolean false))
-                              hProg
-                          subst b
-                          have hTTrue : eo_interprets M t1 true :=
-                            eo_interprets_eq_true_implies_true M hM t1 hX1True
-                          have hNotFalse : eo_interprets M (Term.Apply Term.not t1) false :=
-                            eo_interprets_not_false_of_true M t1 hTTrue
-                          have hOutTrue :
-                              eo_interprets M
-                                (Term.Apply (Term.Apply Term.eq (Term.Apply Term.not t1))
-                                  (Term.Boolean false)) true :=
-                            eo_interprets_eq_false_of_false M (Term.Apply Term.not t1) hNotFalse
-                          simpa [__eo_prog_bool_not_false, __eo_requires, __eo_eq,
-                            native_ite, native_teq, native_not, SmtEval.native_not]
-                            using hOutTrue
-                      | _ =>
-                          cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
-                  | _ =>
-                      cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
-              | _ =>
-                  cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
-      | _ =>
-          cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
-  | _ =>
-      cases t1 <;> simp [__eo_prog_bool_not_false] at hProg
+  -- Only an equation premise with `true` on the right avoids the stuck arms.
+  obtain ⟨b, rfl⟩ := eo_prog_bool_not_false_premise_of_ne_stuck t1 x1 hProg
+  rw [eo_prog_bool_not_false_valid_eq_of_ne_stuck t1 b hT1NotStuck] at hProg ⊢
+  have hEq : b = t1 :=
+    eq_of_requires_eq_true_not_stuck t1 b
+      (Term.Apply (Term.Apply Term.eq (Term.Apply Term.not t1)) (Term.Boolean false)) hProg
+  subst b
+  have hTTrue : eo_interprets M t1 true :=
+    eo_interprets_eq_true_implies_true M hM t1 hX1True
+  have hNotFalse : eo_interprets M (Term.Apply Term.not t1) false :=
+    eo_interprets_not_false_of_true M t1 hTTrue
+  have hOutTrue :
+      eo_interprets M
+        (Term.Apply (Term.Apply Term.eq (Term.Apply Term.not t1)) (Term.Boolean false)) true :=
+    eo_interprets_eq_false_of_false M (Term.Apply Term.not t1) hNotFalse
+  simpa [__eo_prog_bool_not_false, __eo_requires, __eo_eq, native_ite, native_teq, native_not,
+    SmtEval.native_not] using hOutTrue
 
 public theorem cmd_step_bool_not_false_properties
     (M : SmtModel) (hM : model_wf M)

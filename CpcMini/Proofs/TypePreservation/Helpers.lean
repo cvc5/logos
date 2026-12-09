@@ -1,6 +1,7 @@
 module
 
 public import CpcMini.Proofs.TypePreservation.Base
+public import CpcMini.Proofs.SmtArms
 import all CpcMini.Proofs.TypePreservation.Base
 
 public section
@@ -1176,10 +1177,10 @@ theorem typeof_value_model_eval_string
       __smtx_typeof (SmtTerm.String s) := by
   cases hValid : native_string_valid s
   · have hPack := typeof_pack_string_invalid s hValid
-    rw [__smtx_model_eval.eq_4, __smtx_typeof.eq_4]
+    rw [model_eval_string_eq, typeof_string_eq]
     simp [__smtx_typeof_value, SmtEval.native_ite, hValid, hPack]
   · have hPack := typeof_pack_string s hValid
-    rw [__smtx_model_eval.eq_4, __smtx_typeof.eq_4]
+    rw [model_eval_string_eq, typeof_string_eq]
     simp [__smtx_typeof_value, SmtEval.native_ite, hValid, hPack]
 
 /-- Lemma about `map_lookup_typed`. -/
@@ -1221,14 +1222,8 @@ theorem typeof_value_model_eval_eq_value
     (M : SmtModel)
     (v1 v2 : SmtValue) :
     __smtx_typeof_value (__smtx_model_eval_eq v1 v2) = SmtType.Bool := by
-  cases v1 <;> cases v2
-  case Seq.Seq ss1 ss2 =>
-    cases ss1 <;> cases ss2 <;> simp [__smtx_model_eval_eq, __smtx_typeof_value]
-  case Apply.Apply f1 a1 f2 a2 =>
-    simp [__smtx_model_eval_eq, __smtx_typeof_value]
-  case Fun.Fun fid1 A1 B1 fid2 A2 B2 =>
-    simp [__smtx_model_eval_eq, __smtx_typeof_value]
-  all_goals
-    simp [__smtx_model_eval_eq, __smtx_typeof_value]
+  -- Both arms of `__smtx_model_eval_eq` return a `Boolean`.
+  unfold __smtx_model_eval_eq
+  split <;> rfl
 
 end Smtm

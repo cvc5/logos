@@ -1,6 +1,7 @@
 module
 
 public import CpcMini.Proofs.TypePreservation.Helpers
+public import CpcMini.Proofs.SmtArms
 import all CpcMini.Proofs.TypePreservation.Helpers
 
 public section
@@ -12,50 +13,6 @@ set_option linter.unusedVariables false
 set_option maxHeartbeats 10000000
 
 namespace Smtm
-
-/-- Rewrites the typing equation for `ite`. -/
-theorem typeof_ite_eq
-    (c t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.ite c t1 t2) =
-      __smtx_typeof_ite (__smtx_typeof c) (__smtx_typeof t1) (__smtx_typeof t2) := by
-  rw [__smtx_typeof.eq_11]
-
-/-- Rewrites the typing equation for `eq`. -/
-theorem typeof_eq_eq
-    (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.eq t1 t2) =
-      __smtx_typeof_eq (__smtx_typeof t1) (__smtx_typeof t2) := by
-  rw [__smtx_typeof.eq_10]
-
-/-- Rewrites the typing equation for `not`. -/
-theorem typeof_not_eq (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.not t) =
-      native_ite (native_Teq (__smtx_typeof t) SmtType.Bool) SmtType.Bool SmtType.None := by
-  rw [__smtx_typeof.eq_6]
-
-/-- Rewrites the typing equation for `or`. -/
-theorem typeof_or_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.or t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Bool)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Bool) SmtType.Bool SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_8]
-
-/-- Rewrites the typing equation for `and`. -/
-theorem typeof_and_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.and t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Bool)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Bool) SmtType.Bool SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_7]
-
-/-- Rewrites the typing equation for `imp`. -/
-theorem typeof_imp_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.imp t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Bool)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Bool) SmtType.Bool SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_9]
 
 /-- Derives `bool_binop_args_bool` from `non_none`. -/
 theorem bool_binop_args_bool_of_non_none
@@ -69,9 +26,7 @@ theorem bool_binop_args_bool_of_non_none
     (ht : term_has_non_none_type (op t1 t2)) :
     __smtx_typeof t1 = SmtType.Bool ∧ __smtx_typeof t2 = SmtType.Bool := by
   unfold term_has_non_none_type at ht
-  cases h1 : __smtx_typeof t1 <;> cases h2 : __smtx_typeof t2 <;>
-    simp [hTy, native_ite, native_Teq, h1, h2] at ht
-  simp
+  simpa [hTy, native_ite, native_Teq] using ht
 
 /-- Derives `ite_args` from `non_none`. -/
 theorem ite_args_of_non_none
@@ -132,10 +87,9 @@ theorem eq_term_typeof_of_non_none
     __smtx_typeof (SmtTerm.eq t1 t2) = SmtType.Bool := by
   unfold term_has_non_none_type at ht
   rw [typeof_eq_eq] at ht ⊢
-  cases h1 : __smtx_typeof t1 <;> cases h2 : __smtx_typeof t2 <;>
-    simp [__smtx_typeof_eq, __smtx_typeof_guard, native_ite, native_Teq, h1, h2] at ht ⊢
-  all_goals
-    first | exact ht
+  -- `ht` leaves the `Bool` arm: `t1` is typed and `t2` has its type.
+  simp [__smtx_typeof_eq, __smtx_typeof_guard, native_ite, native_Teq] at ht
+  simp [__smtx_typeof_eq, __smtx_typeof_guard, native_ite, native_Teq, ht.1, ← ht.2]
 
 /-- Shows that evaluating `not` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_not

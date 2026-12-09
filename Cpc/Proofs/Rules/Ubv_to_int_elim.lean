@@ -35,7 +35,8 @@ private theorem eo_mk_apply_of_ne_stuck
     {f x : Term}
     (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) :
     __eo_mk_apply f x = Term.Apply f x := by
-  cases f <;> cases x <;> simp [__eo_mk_apply] at hf hx ⊢
+  -- `simp only` discharges the `Stuck` arms' side conditions from `hf` and `hx`.
+  simp only [__eo_mk_apply]
 
 private theorem eo_typeof_ne_stuck_of_smt_bitvec
     (a : Term) (w : native_Nat)
@@ -341,10 +342,12 @@ private theorem ubv_bit_mod_eq_nat (n : Int) (start : Nat) (hn : 0 <= n) :
       ((n.toNat / 2 ^ start % 2 : Nat) : Int) := by
   have hDiv : native_div_total n (native_int_pow2 (native_nat_to_int start)) =
       ((n.toNat / 2 ^ start : Nat) : Int) := by
-    rw [native_div_total, native_int_pow2_nat]
+    simp only [native_div_total]
+    rw [native_int_pow2_nat]
     rw [← Int.toNat_of_nonneg hn]
     exact (Int.natCast_ediv n.toNat (2 ^ start)).symm
-  rw [hDiv, native_mod_total]
+  rw [hDiv]
+  simp only [native_mod_total]
   exact (Int.natCast_emod (n.toNat / 2 ^ start) 2).symm
 
 private theorem ubvBitAddend_eval
@@ -382,9 +385,9 @@ private theorem ubvBitAddend_eval
         (SmtTerm.Numeral 0)) =
       SmtValue.Numeral (if n.toNat.testBit start then (2 ^ start : Int) else 0)
   rw [smtx_eval_ite_term_eq, smtx_eval_eq_term_eq,
-    __smtx_model_eval.eq_38, __smtx_model_eval.eq_2,
-    __smtx_model_eval.eq_2, hEvalB, __smtx_model_eval.eq_5,
-    __smtx_model_eval.eq_2]
+    RuleProofs.model_eval_extract_eq, model_eval_numeral_eq,
+    model_eval_numeral_eq, hEvalB, model_eval_binary_eq,
+    model_eval_numeral_eq]
   have hWidth :
       native_zplus (native_zplus (native_nat_to_int start) 1)
         (native_zneg (native_nat_to_int start)) = 1 := by
@@ -407,14 +410,14 @@ private theorem ubvRawExpansion_eval (M : SmtModel) (b : Term) (w n : Int)
   induction len generalizing start with
   | zero =>
       change __smtx_model_eval M (SmtTerm.Numeral 0) = SmtValue.Numeral 0
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
   | succ len ih =>
       rw [ubvRawExpansion]
       change __smtx_model_eval M
           (SmtTerm.plus (__eo_to_smt (ubvBitAddend b start))
             (__eo_to_smt (ubvRawExpansion b (start + 1) len))) =
         SmtValue.Numeral ((natScaledBitSum n.toNat start (len + 1) : Nat) : Int)
-      rw [__smtx_model_eval.eq_15,
+      rw [model_eval_plus_eq,
         ubvBitAddend_eval M b w n start hEvalB hn, ih (start + 1)]
       cases h : n.toNat.testBit start <;>
         simp [natScaledBitSum, h, __smtx_model_eval_plus, native_zplus]
@@ -429,9 +432,9 @@ private theorem eo_is_list_true_of_get_nil_eq
     intro hGet
     rw [hGet] at hNil
     exact hNilNe hNil.symm
-  cases f <;> cases x <;>
-    simp [__eo_is_list, __eo_is_ok, native_teq, native_not,
-      SmtEval.native_not, hGetNe] at hf hx hNil hNilNe ⊢
+  -- No case split on `f` and `x` is needed: the `Stuck` arms of `__eo_is_list`
+  -- are discharged from `hf` and `hx`.
+  simp [__eo_is_list, __eo_is_ok, native_teq, native_not, SmtEval.native_not, hGetNe]
 
 private theorem plus_ne_stuck :
     Term.UOp UserOp.plus ≠ Term.Stuck := by
@@ -500,7 +503,7 @@ private theorem ubvRawExpansion_singleton_eval (M : SmtModel)
         __eo_list_singleton_elim_2, native_teq, native_not,
         SmtEval.native_not, native_ite]
       change __smtx_model_eval M (SmtTerm.Numeral 0) = SmtValue.Numeral 0
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
   | succ len =>
       cases len with
       | zero =>
@@ -675,6 +678,15 @@ private theorem ubv_to_int_expansion_eval_rel
   rw [hEvalExpanded, hEvalOrig]
   exact RuleProofs.smt_value_rel_refl _
 
+/-- `__eo_prog_ubv_to_int_elim` is stuck when no earlier arm matches. -/
+private theorem prog_ubv_to_int_elim_other_eq
+    (x : Term)
+    (hXEq : ∀ (b m : Term),
+      x ≠ Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp UserOp.ubv_to_int) b))
+        m) :
+    __eo_prog_ubv_to_int_elim x = Term.Stuck := by
+  simp only [__eo_prog_ubv_to_int_elim]
+
 private theorem ubv_to_int_elim_shape_of_ne_stuck (A : Term) :
     __eo_prog_ubv_to_int_elim A ≠ Term.Stuck ->
     ∃ b m,
@@ -691,7 +703,7 @@ private theorem ubv_to_int_elim_shape_of_ne_stuck (A : Term) :
               (Term.Apply (Term.UOp UserOp.ubv_to_int) b)) m
   · exact hShape
   · have hStuck : __eo_prog_ubv_to_int_elim A = Term.Stuck := by
-      rw [__eo_prog_ubv_to_int_elim.eq_2]
+      rw [prog_ubv_to_int_elim_other_eq]
       intro b m hEq
       exact hShape ⟨b, m, hEq⟩
     exact False.elim (h hStuck)
@@ -764,7 +776,7 @@ by
                   __eo_prog_ubv_to_int_elim
                       (Term.Apply (Term.Apply (Term.UOp UserOp.eq) lhs) m) =
                     orig := by
-                rw [__eo_prog_ubv_to_int_elim.eq_1]
+                simp only [__eo_prog_ubv_to_int_elim]
                 change __eo_requires expanded m orig = orig
                 simp [__eo_requires, hExpandedEq, hMNe, native_ite,
                   native_teq, native_not, SmtEval.native_not]
