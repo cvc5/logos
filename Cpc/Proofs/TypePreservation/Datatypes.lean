@@ -170,7 +170,7 @@ theorem dt_cons_applied_type_rec_zero
     (s : native_String) (d0 : SmtDatatypeDecl) (d : SmtDatatype) (i : Nat) :
     dt_cons_applied_type_rec s d0 d i 0 =
       __smtx_typeof_dt_cons_value_rec (SmtType.Datatype s d0) d i := by
-  simp [dt_cons_applied_type_rec]
+  simp only [dt_cons_applied_type_rec]
 
 /-- Applying one argument consumes the leading field of a constructor. -/
 theorem dt_cons_applied_type_rec_cons_succ
