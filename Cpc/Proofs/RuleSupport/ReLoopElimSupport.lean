@@ -2,6 +2,7 @@ module
 
 public import Cpc.Proofs.RuleSupport.Support
 import all Cpc.Proofs.RuleSupport.Support
+import Cpc.Proofs.RuleSupport.RegexSupport
 
 public section
 
@@ -70,45 +71,12 @@ private theorem nativeListInRe_empty :
   | _ :: xs => by
       exact nativeListInRe_empty xs
 
-private theorem native_re_nullable_mk_union (r s : SmtRegLan) :
-    native_re_nullable (native_re_mk_union r s) =
-      (native_re_nullable r || native_re_nullable s) := by
-  cases r <;> cases s <;>
-    simp [native_re_mk_union, native_re_union, native_re_nullable]
-  all_goals
-    split <;> simp_all [native_re_nullable]
-
-private theorem native_re_mk_union_self (r : SmtRegLan) :
-    native_re_mk_union r r = r := by
-  cases r <;> simp [native_re_mk_union, native_re_union]
-
-private theorem native_re_mk_union_eq_union_of_ne
-    (r s : SmtRegLan) :
-    r ≠ SmtRegLan.empty ->
-    s ≠ SmtRegLan.empty ->
-    r ≠ s ->
-    native_re_mk_union r s = SmtRegLan.union r s := by
-  intro hr hs hrs
-  cases r <;> cases s <;>
-    simp [native_re_mk_union, native_re_union] at hr hs ⊢
-  all_goals
-    try exact False.elim (hrs rfl)
-    try
-      intro h
-      subst h
-      exact False.elim (hrs rfl)
-    try
-      intro h1 h2
-      subst h1
-      subst h2
-      exact False.elim (hrs rfl)
-
 private theorem nativeListInRe_mk_union :
     (xs : List native_Char) -> (r s : SmtRegLan) ->
       nativeListInRe xs (native_re_mk_union r s) =
         (nativeListInRe xs r || nativeListInRe xs s)
   | [], r, s => by
-      simp [nativeListInRe, native_re_nullable_mk_union,
+      simp [nativeListInRe, RuleProofs.native_re_nullable_mk_union,
         impl_native_string_to_values]
   | c :: cs, r, s => by
       by_cases hr : r = SmtRegLan.empty
@@ -119,9 +87,9 @@ private theorem nativeListInRe_mk_union :
           simp [native_re_mk_union, native_re_union, nativeListInRe_empty]
         · by_cases hEq : r = s
           · subst s
-            rw [native_re_mk_union_self]
+            rw [RuleProofs.native_re_mk_union_self]
             simp [nativeListInRe]
-          · rw [native_re_mk_union_eq_union_of_ne r s hr hs hEq]
+          · rw [RuleProofs.native_re_mk_union_eq_union_of_ne r s hr hs hEq]
             simp [nativeListInRe]
             exact nativeListInRe_mk_union cs
               (native_re_deriv c r) (native_re_deriv c s)
@@ -172,12 +140,6 @@ private theorem native_str_in_re_re_none (str : native_String) :
     native_str_in_re str native_re_none = false := by
   simpa [native_re_none] using native_str_in_re_empty str
 
-private theorem native_re_nullable_mk_concat (r s : SmtRegLan) :
-    native_re_nullable (native_re_mk_concat r s) =
-      (native_re_nullable r && native_re_nullable s) := by
-  cases r <;> cases s <;>
-    simp [native_re_mk_concat, native_re_concat, native_re_nullable]
-
 private theorem nativeListInRe_mk_concat_empty_right
     (xs : List native_Char) (r : SmtRegLan) :
     nativeListInRe xs (native_re_mk_concat r SmtRegLan.empty) = false := by
@@ -188,17 +150,6 @@ private theorem nativeListInRe_mk_concat_epsilon_right
     nativeListInRe xs (native_re_mk_concat r SmtRegLan.epsilon) =
       nativeListInRe xs r := by
   cases r <;> simp [native_re_mk_concat, native_re_concat, nativeListInRe_empty]
-
-private theorem native_re_mk_concat_eq_concat_of_ne
-    (r s : SmtRegLan) :
-    r ≠ SmtRegLan.empty ->
-    s ≠ SmtRegLan.empty ->
-    r ≠ SmtRegLan.epsilon ->
-    s ≠ SmtRegLan.epsilon ->
-    native_re_mk_concat r s = SmtRegLan.concat r s := by
-  intro hrEmpty hsEmpty hrEps hsEps
-  cases r <;> cases s <;>
-    simp [native_re_mk_concat, native_re_concat] at hrEmpty hsEmpty hrEps hsEps ⊢
 
 private theorem nativeListInRe_deriv_mk_concat
     (xs : List native_Char) (c : native_Char) (r s : SmtRegLan) :
@@ -236,7 +187,7 @@ private theorem nativeListInRe_deriv_mk_concat
           rw [nativeListInRe_mk_concat_epsilon_right]
           simp [native_re_deriv, nativeListInRe_empty]
         · have hMk :=
-            native_re_mk_concat_eq_concat_of_ne r s hrEmpty hsEmpty hrEps hsEps
+            RuleProofs.native_re_mk_concat_eq_concat_of_ne r s hrEmpty hsEmpty hrEps hsEps
           rw [hMk]
           change
             nativeListInRe xs
@@ -259,7 +210,7 @@ private theorem nativeListInRe_mk_concat :
         nativeListInReConcat xs r s
   | [], r, s => by
       simp [nativeListInRe, nativeListInReConcat,
-        native_re_nullable_mk_concat, impl_native_string_to_values]
+        RuleProofs.native_re_nullable_mk_concat, impl_native_string_to_values]
   | c :: cs, r, s => by
       change
         nativeListInRe cs
@@ -551,9 +502,7 @@ private theorem native_str_in_re_re_union_assoc
     native_str_in_re str (native_re_union (native_re_union r s) t) =
       native_str_in_re str (native_re_union r (native_re_union s t)) := by
   rw [native_str_in_re_re_union, native_str_in_re_re_union,
-    native_str_in_re_re_union, native_str_in_re_re_union]
-  cases native_str_in_re str r <;> cases native_str_in_re str s <;>
-    cases native_str_in_re str t <;> rfl
+    native_str_in_re_re_union, native_str_in_re_re_union, Bool.or_assoc]
 
 private theorem native_str_in_re_re_union_right_none
     (str : native_String) (r : SmtRegLan) :
@@ -873,12 +822,6 @@ private theorem term_ne_stuck_of_eval_reglan
   change __smtx_model_eval M SmtTerm.None = SmtValue.RegLan rv at hEval
   simp [__smtx_model_eval] at hEval
 
-private theorem eo_mk_apply_of_ne_stuck
-    {f x : Term}
-    (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) :
-    __eo_mk_apply f x = Term.Apply f x := by
-  cases f <;> cases x <;> simp [__eo_mk_apply] at hf hx ⊢
-
 private theorem re_concat_apply_head_ne_stuck (a : Term) :
     Term.Apply (Term.UOp UserOp.re_concat) a ≠ Term.Stuck := by
   intro h
@@ -899,9 +842,8 @@ private theorem eo_is_list_true_of_get_nil_eq
     intro hGet
     rw [hGet] at hNil
     exact hNilNe hNil.symm
-  cases f <;> cases x <;>
-    simp [__eo_is_list, __eo_is_ok, native_teq, native_not,
-      SmtEval.native_not, hGetNe] at hf hx hNil hNilNe ⊢
+  simp [__eo_is_list, __eo_is_ok, native_teq, native_not,
+    SmtEval.native_not, hGetNe]
 
 private theorem re_list_repeat_rec_zero_eq
     (a : Term) (hANe : a ≠ Term.Stuck) :
@@ -927,13 +869,11 @@ private theorem re_list_repeat_rec_ne_stuck
   induction n with
   | zero =>
       have hTyNe := eo_typeof_ne_stuck_of_smt_reglan a haTy
-      rw [re_list_repeat_rec_zero_eq a hANe]
-      cases hTy : __eo_typeof a
-      case Stuck => exact False.elim (hTyNe hTy)
-      all_goals simp [__eo_nil]
+      rw [re_list_repeat_rec_zero_eq a hANe, eo_nil_re_concat_eq hTyNe]
+      nofun
   | succ n ih =>
       rw [re_list_repeat_rec_succ_eq a hANe n]
-      rw [eo_mk_apply_of_ne_stuck (re_concat_apply_head_ne_stuck a) ih]
+      rw [eo_mk_apply_apply_eq (re_concat_apply_head_ne_stuck a) ih]
       intro h
       cases h
 
@@ -949,16 +889,12 @@ private theorem re_list_repeat_rec_get_nil
   induction n with
   | zero =>
       have hTyNe := eo_typeof_ne_stuck_of_smt_reglan a haTy
-      rw [re_list_repeat_rec_zero_eq a hANe]
-      cases hTy : __eo_typeof a
-      case Stuck => exact False.elim (hTyNe hTy)
-      all_goals
-        simp [__eo_nil, __eo_get_nil_rec, __eo_is_list_nil, __eo_requires,
-          native_ite, native_teq, native_not, SmtEval.native_not]
+      rw [re_list_repeat_rec_zero_eq a hANe, eo_nil_re_concat_eq hTyNe]
+      rfl
   | succ n ih =>
       have hTailNe := re_list_repeat_rec_ne_stuck a haTy n
       rw [re_list_repeat_rec_succ_eq a hANe n]
-      rw [eo_mk_apply_of_ne_stuck (re_concat_apply_head_ne_stuck a) hTailNe]
+      rw [eo_mk_apply_apply_eq (re_concat_apply_head_ne_stuck a) hTailNe]
       simp [__eo_get_nil_rec, __eo_requires, native_ite, native_teq,
         native_not, SmtEval.native_not, ih]
 
@@ -984,8 +920,8 @@ private theorem re_list_repeat_rec_succ_not_nil
   have hANe := term_ne_stuck_of_smt_reglan a haTy
   have hTailNe := re_list_repeat_rec_ne_stuck a haTy n
   rw [re_list_repeat_rec_succ_eq a hANe n]
-  rw [eo_mk_apply_of_ne_stuck (re_concat_apply_head_ne_stuck a) hTailNe]
-  simp [__eo_is_list_nil]
+  rw [eo_mk_apply_apply_eq (re_concat_apply_head_ne_stuck a) hTailNe]
+  exact eo_is_list_nil_re_concat_other_eq nofun nofun
 
 private theorem re_list_repeat_rec_eval_eq_pow
     (M : SmtModel) (a : Term) (rv : SmtRegLan)
@@ -1000,27 +936,24 @@ private theorem re_list_repeat_rec_eval_eq_pow
   induction n with
   | zero =>
       have hTyNe := eo_typeof_ne_stuck_of_smt_reglan a haTy
-      rw [re_list_repeat_rec_zero_eq a hANe]
-      cases hTy : __eo_typeof a
-      case Stuck => exact False.elim (hTyNe hTy)
-      all_goals
-        simp [__eo_nil, nativeRePow]
-        change __smtx_model_eval M
-            (SmtTerm.str_to_re (SmtTerm.String [])) =
-          SmtValue.RegLan SmtRegLan.epsilon
-        simp [__smtx_model_eval, __smtx_model_eval_str_to_re,
-          native_str_to_re, impl_native_re_of_list, native_pack_string,
-          native_pack_seq, native_unpack_seq]
+      rw [re_list_repeat_rec_zero_eq a hANe, eo_nil_re_concat_eq hTyNe]
+      simp only [nativeRePow]
+      change __smtx_model_eval M
+          (SmtTerm.str_to_re (SmtTerm.String [])) =
+        SmtValue.RegLan SmtRegLan.epsilon
+      simp [__smtx_model_eval, __smtx_model_eval_str_to_re,
+        native_str_to_re, impl_native_re_of_list, native_pack_string,
+        native_pack_seq, native_unpack_seq]
   | succ n ih =>
       have hTailNe := re_list_repeat_rec_ne_stuck a haTy n
       rw [re_list_repeat_rec_succ_eq a hANe n]
-      rw [eo_mk_apply_of_ne_stuck (re_concat_apply_head_ne_stuck a) hTailNe]
+      rw [eo_mk_apply_apply_eq (re_concat_apply_head_ne_stuck a) hTailNe]
       change __smtx_model_eval M
           (SmtTerm.re_concat (__eo_to_smt a)
             (__eo_to_smt
               (__eo_list_repeat_rec (Term.UOp UserOp.re_concat) a n))) =
         SmtValue.RegLan (nativeRePow (Nat.succ n) rv)
-      rw [__smtx_model_eval.eq_115, haEval, ih]
+      rw [model_eval_re_concat_eq, haEval, ih]
       simp [__smtx_model_eval_re_concat, nativeRePow]
 
 private theorem re_list_repeat_singleton_eval_eq_pow
@@ -1038,38 +971,32 @@ private theorem re_list_repeat_singleton_eval_eq_pow
   cases n with
   | zero =>
       have hTyNe := eo_typeof_ne_stuck_of_smt_reglan a haTy
-      rw [re_list_repeat_rec_zero_eq a hANe]
-      cases hTy : __eo_typeof a
-      case Stuck => exact False.elim (hTyNe hTy)
-      all_goals
-        simp [__eo_nil, __eo_list_singleton_elim,
-          __eo_list_singleton_elim_2, __eo_is_list, __eo_get_nil_rec,
-          __eo_is_list_nil, __eo_is_ok, __eo_requires, native_ite,
-          native_teq, native_not, SmtEval.native_not, nativeRePow]
-        change __smtx_model_eval M
-            (SmtTerm.str_to_re (SmtTerm.String [])) =
-          SmtValue.RegLan SmtRegLan.epsilon
-        simp [__smtx_model_eval, __smtx_model_eval_str_to_re,
-          native_str_to_re, impl_native_re_of_list, native_pack_string,
-          native_pack_seq, native_unpack_seq]
+      rw [re_list_repeat_rec_zero_eq a hANe, eo_nil_re_concat_eq hTyNe]
+      simp [__eo_list_singleton_elim,
+        __eo_list_singleton_elim_2, __eo_is_list, __eo_get_nil_rec,
+        eo_is_list_nil_re_concat_eq, __eo_is_ok, __eo_requires, native_ite,
+        native_teq, native_not, SmtEval.native_not, nativeRePow]
+      change __smtx_model_eval M
+          (SmtTerm.str_to_re (SmtTerm.String [])) =
+        SmtValue.RegLan SmtRegLan.epsilon
+      simp [__smtx_model_eval, __smtx_model_eval_str_to_re,
+        native_str_to_re, impl_native_re_of_list, native_pack_string,
+        native_pack_seq, native_unpack_seq]
   | succ n =>
       cases n with
       | zero =>
           have hTailNe :=
             re_list_repeat_rec_ne_stuck a haTy (0 : native_Nat)
           rw [re_list_repeat_rec_succ_eq a hANe (0 : native_Nat)]
-          rw [eo_mk_apply_of_ne_stuck (re_concat_apply_head_ne_stuck a) hTailNe]
-          rw [re_list_repeat_rec_zero_eq a hANe]
+          rw [eo_mk_apply_apply_eq (re_concat_apply_head_ne_stuck a) hTailNe]
           have hTyNe := eo_typeof_ne_stuck_of_smt_reglan a haTy
-          cases hTy : __eo_typeof a
-          case Stuck => exact False.elim (hTyNe hTy)
-          all_goals
-            simp [__eo_nil, __eo_list_singleton_elim,
-              __eo_list_singleton_elim_2, __eo_is_list, __eo_get_nil_rec,
-              __eo_is_list_nil, __eo_is_ok, __eo_requires, native_ite,
-              native_teq, native_not, SmtEval.native_not, nativeRePow]
-            rw [native_re_concat_right_epsilon]
-            exact haEval
+          rw [re_list_repeat_rec_zero_eq a hANe, eo_nil_re_concat_eq hTyNe]
+          simp [__eo_list_singleton_elim,
+            __eo_list_singleton_elim_2, __eo_is_list, __eo_get_nil_rec,
+            eo_is_list_nil_re_concat_eq, __eo_is_ok, __eo_requires, native_ite,
+            native_teq, native_not, SmtEval.native_not, nativeRePow]
+          rw [native_re_concat_right_epsilon]
+          exact haEval
       | succ n =>
           have hTailNe :=
             re_list_repeat_rec_ne_stuck a haTy (Nat.succ n)
@@ -1095,7 +1022,7 @@ private theorem re_list_repeat_singleton_eval_eq_pow
           simp [__eo_requires, native_ite, native_teq, native_not,
             SmtEval.native_not]
           rw [re_list_repeat_rec_succ_eq a hANe (Nat.succ n)]
-          rw [eo_mk_apply_of_ne_stuck (re_concat_apply_head_ne_stuck a) hTailNe]
+          rw [eo_mk_apply_apply_eq (re_concat_apply_head_ne_stuck a) hTailNe]
           simp [__eo_list_singleton_elim_2, hTailNotNil, __eo_ite,
             native_ite, native_teq]
           change __smtx_model_eval M
@@ -1104,7 +1031,7 @@ private theorem re_list_repeat_singleton_eval_eq_pow
                   (__eo_list_repeat_rec (Term.UOp UserOp.re_concat) a
                     (Nat.succ n)))) =
             SmtValue.RegLan (nativeRePow (Nat.succ (Nat.succ n)) rv)
-          rw [__smtx_model_eval.eq_115, haEval, hTailEval]
+          rw [model_eval_re_concat_eq, haEval, hTailEval]
           simp [__smtx_model_eval_re_concat, nativeRePow]
 
 private def zeroList : native_Nat -> Term
@@ -1128,7 +1055,8 @@ private theorem typed_zero_list_repeat_rec_eq :
           (Term.UOp UserOp.Int) =
         Term.Apply (Term.UOp UserOp._at__at_TypedList_nil)
           (Term.UOp UserOp.Int)
-      simp [__eo_nil, __eo_nil__at__at_TypedList_cons]
+      rw [eo_nil_typed_list_cons_eq]
+      rfl
   | succ n ih =>
       change __eo_mk_apply
           (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons)
@@ -1141,7 +1069,7 @@ private theorem typed_zero_list_repeat_rec_eq :
           Term.Apply (Term.UOp UserOp._at__at_TypedList_cons)
               (Term.Numeral 0) ≠ Term.Stuck := by
         simp
-      rw [eo_mk_apply_of_ne_stuck hHead (zeroList_ne_stuck n)]
+      rw [eo_mk_apply_apply_eq hHead (zeroList_ne_stuck n)]
       rfl
 
 private theorem re_loop_elim_raw_rec_eval_eq
@@ -1168,8 +1096,8 @@ private theorem re_loop_elim_raw_rec_eval_eq
             Term.Stuck :=
         term_ne_stuck_of_eval_reglan M _ _ hSingEval
       simp [zeroList, __str_mk_re_loop_elim_rec]
-      rw [eo_mk_apply_of_ne_stuck (by intro h; cases h) hSingNe]
-      rw [eo_mk_apply_of_ne_stuck (re_union_apply_head_ne_stuck _) (by intro h; cases h)]
+      rw [eo_mk_apply_apply_eq (by intro h; cases h) hSingNe]
+      rw [eo_mk_apply_apply_eq (re_union_apply_head_ne_stuck _) (by intro h; cases h)]
       change __smtx_model_eval M
           (SmtTerm.re_union
             (__eo_to_smt
@@ -1177,7 +1105,7 @@ private theorem re_loop_elim_raw_rec_eval_eq
                 (__eo_list_repeat_rec (Term.UOp UserOp.re_concat) a start)))
             SmtTerm.re_none) =
         SmtValue.RegLan (nativeLoopRaw 0 rv (nativeRePow start rv))
-      rw [__smtx_model_eval.eq_117, hSingEval]
+      rw [model_eval_re_union_eq, hSingEval]
       have hNoneEval :
           __smtx_model_eval M SmtTerm.re_none =
             SmtValue.RegLan native_re_none := by
@@ -1200,7 +1128,7 @@ private theorem re_loop_elim_raw_rec_eval_eq
             Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) a)
               (__eo_list_repeat_rec (Term.UOp UserOp.re_concat) a start) := by
         rw [re_list_repeat_rec_succ_eq a hANe start]
-        exact eo_mk_apply_of_ne_stuck (re_concat_apply_head_ne_stuck a) hRepNe
+        exact eo_mk_apply_apply_eq (re_concat_apply_head_ne_stuck a) hRepNe
       have hTailEval :
           __smtx_model_eval M
             (__eo_to_smt
@@ -1218,8 +1146,8 @@ private theorem re_loop_elim_raw_rec_eval_eq
             Term.Stuck :=
         term_ne_stuck_of_eval_reglan M _ _ hTailEval
       simp [zeroList, __str_mk_re_loop_elim_rec]
-      rw [eo_mk_apply_of_ne_stuck (by intro h; cases h) hSingNe]
-      rw [eo_mk_apply_of_ne_stuck (re_union_apply_head_ne_stuck _) hTailNe]
+      rw [eo_mk_apply_apply_eq (by intro h; cases h) hSingNe]
+      rw [eo_mk_apply_apply_eq (re_union_apply_head_ne_stuck _) hTailNe]
       change __smtx_model_eval M
           (SmtTerm.re_union
             (__eo_to_smt
@@ -1231,7 +1159,7 @@ private theorem re_loop_elim_raw_rec_eval_eq
                   (__eo_list_repeat_rec (Term.UOp UserOp.re_concat) a start))))) =
         SmtValue.RegLan
           (nativeLoopRaw (Nat.succ len) rv (nativeRePow start rv))
-      rw [__smtx_model_eval.eq_117, hSingEval, hTailEval]
+      rw [model_eval_re_union_eq, hSingEval, hTailEval]
       simp [__smtx_model_eval_re_union, nativeLoopRaw]
 
 private theorem re_loop_elim_raw_rec_not_nil
@@ -1257,9 +1185,9 @@ private theorem re_loop_elim_raw_rec_not_nil
             Term.Stuck :=
         term_ne_stuck_of_eval_reglan M _ _ hSingEval
       simp [zeroList, __str_mk_re_loop_elim_rec]
-      rw [eo_mk_apply_of_ne_stuck (by intro h; cases h) hSingNe]
-      rw [eo_mk_apply_of_ne_stuck (re_union_apply_head_ne_stuck _) (by intro h; cases h)]
-      simp [__eo_is_list_nil]
+      rw [eo_mk_apply_apply_eq (by intro h; cases h) hSingNe]
+      rw [eo_mk_apply_apply_eq (re_union_apply_head_ne_stuck _) (by intro h; cases h)]
+      exact eo_is_list_nil_re_union_other_eq nofun nofun
   | succ len ih =>
       intro start
       have hANe := term_ne_stuck_of_smt_reglan a haTy
@@ -1276,7 +1204,7 @@ private theorem re_loop_elim_raw_rec_not_nil
             Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) a)
               (__eo_list_repeat_rec (Term.UOp UserOp.re_concat) a start) := by
         rw [re_list_repeat_rec_succ_eq a hANe start]
-        exact eo_mk_apply_of_ne_stuck (re_concat_apply_head_ne_stuck a) hRepNe
+        exact eo_mk_apply_apply_eq (re_concat_apply_head_ne_stuck a) hRepNe
       have hTailEval :
           __smtx_model_eval M
             (__eo_to_smt
@@ -1294,9 +1222,9 @@ private theorem re_loop_elim_raw_rec_not_nil
             Term.Stuck :=
         term_ne_stuck_of_eval_reglan M _ _ hTailEval
       simp [zeroList, __str_mk_re_loop_elim_rec]
-      rw [eo_mk_apply_of_ne_stuck (by intro h; cases h) hSingNe]
-      rw [eo_mk_apply_of_ne_stuck (re_union_apply_head_ne_stuck _) hTailNe]
-      simp [__eo_is_list_nil]
+      rw [eo_mk_apply_apply_eq (by intro h; cases h) hSingNe]
+      rw [eo_mk_apply_apply_eq (re_union_apply_head_ne_stuck _) hTailNe]
+      exact eo_is_list_nil_re_union_other_eq nofun nofun
 
 private theorem re_loop_elim_raw_rec_get_nil
     (M : SmtModel) (a : Term) (rv : SmtRegLan)
@@ -1321,9 +1249,9 @@ private theorem re_loop_elim_raw_rec_get_nil
             Term.Stuck :=
         term_ne_stuck_of_eval_reglan M _ _ hSingEval
       simp [zeroList, __str_mk_re_loop_elim_rec]
-      rw [eo_mk_apply_of_ne_stuck (by intro h; cases h) hSingNe]
-      rw [eo_mk_apply_of_ne_stuck (re_union_apply_head_ne_stuck _) (by intro h; cases h)]
-      simp [__eo_get_nil_rec, __eo_is_list_nil, __eo_requires,
+      rw [eo_mk_apply_apply_eq (by intro h; cases h) hSingNe]
+      rw [eo_mk_apply_apply_eq (re_union_apply_head_ne_stuck _) (by intro h; cases h)]
+      simp [__eo_get_nil_rec, eo_is_list_nil_re_union_eq, __eo_requires,
         native_ite, native_teq, native_not, SmtEval.native_not]
   | succ len ih =>
       intro start
@@ -1341,7 +1269,7 @@ private theorem re_loop_elim_raw_rec_get_nil
             Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) a)
               (__eo_list_repeat_rec (Term.UOp UserOp.re_concat) a start) := by
         rw [re_list_repeat_rec_succ_eq a hANe start]
-        exact eo_mk_apply_of_ne_stuck (re_concat_apply_head_ne_stuck a) hRepNe
+        exact eo_mk_apply_apply_eq (re_concat_apply_head_ne_stuck a) hRepNe
       have hTailEval :
           __smtx_model_eval M
             (__eo_to_smt
@@ -1367,8 +1295,8 @@ private theorem re_loop_elim_raw_rec_get_nil
         rw [← hStartSucc]
         exact ih (Nat.succ start)
       simp [zeroList, __str_mk_re_loop_elim_rec]
-      rw [eo_mk_apply_of_ne_stuck (by intro h; cases h) hSingNe]
-      rw [eo_mk_apply_of_ne_stuck (re_union_apply_head_ne_stuck _) hTailNe]
+      rw [eo_mk_apply_apply_eq (by intro h; cases h) hSingNe]
+      rw [eo_mk_apply_apply_eq (re_union_apply_head_ne_stuck _) hTailNe]
       simp [__eo_get_nil_rec, __eo_requires, native_ite, native_teq,
         native_not, SmtEval.native_not, hTailNil]
 
@@ -1408,9 +1336,9 @@ private theorem re_loop_elim_outer_eval_eq
                   (__eo_list_repeat_rec (Term.UOp UserOp.re_concat) a start))))) =
         SmtValue.RegLan (nativeLoopOuter 0 rv (nativeRePow start rv))
       simp [zeroList, __str_mk_re_loop_elim_rec]
-      rw [eo_mk_apply_of_ne_stuck (by intro h; cases h) hSingNe]
-      rw [eo_mk_apply_of_ne_stuck (re_union_apply_head_ne_stuck _) (by intro h; cases h)]
-      simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil, __eo_is_ok,
+      rw [eo_mk_apply_apply_eq (by intro h; cases h) hSingNe]
+      rw [eo_mk_apply_apply_eq (re_union_apply_head_ne_stuck _) (by intro h; cases h)]
+      simp [__eo_is_list, __eo_get_nil_rec, eo_is_list_nil_re_union_eq, __eo_is_ok,
         __eo_requires, __eo_list_singleton_elim_2, __eo_ite, native_ite,
         native_teq, native_not, SmtEval.native_not, nativeLoopOuter]
       exact hSingEval
@@ -1458,7 +1386,7 @@ private theorem re_loop_elim_outer_eval_eq
             Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) a)
               (__eo_list_repeat_rec (Term.UOp UserOp.re_concat) a start) := by
         rw [re_list_repeat_rec_succ_eq a hANe start]
-        exact eo_mk_apply_of_ne_stuck (re_concat_apply_head_ne_stuck a) hRepNe
+        exact eo_mk_apply_apply_eq (re_concat_apply_head_ne_stuck a) hRepNe
       have hTailEval :
           __smtx_model_eval M
             (__eo_to_smt
@@ -1490,8 +1418,8 @@ private theorem re_loop_elim_outer_eval_eq
           __str_mk_re_loop_elim_rec (zeroList (Nat.succ len)) a
             (__eo_list_repeat_rec (Term.UOp UserOp.re_concat) a start) := by
         simp [zeroList, __str_mk_re_loop_elim_rec]
-        rw [eo_mk_apply_of_ne_stuck (by intro h; cases h) hSingNe]
-        rw [eo_mk_apply_of_ne_stuck (re_union_apply_head_ne_stuck _) hTailNe]
+        rw [eo_mk_apply_apply_eq (by intro h; cases h) hSingNe]
+        rw [eo_mk_apply_apply_eq (re_union_apply_head_ne_stuck _) hTailNe]
         simp [__eo_list_singleton_elim_2, hTailNotNil, __eo_ite,
           native_ite, native_teq]
       rw [hElim2]
@@ -1587,8 +1515,8 @@ theorem re_loop_elim_eval_rel
       have hRec : ∀ x,
           __str_mk_re_loop_elim_rec x a Term.Stuck = Term.Stuck := by
         intro x
-        unfold __str_mk_re_loop_elim_rec
-        split <;> simp_all
+        -- The `Stuck` arm for the third argument applies, since `a` is not `Stuck`.
+        simp only [__str_mk_re_loop_elim_rec]
       rw [hRec, hElimStuck]
   have hDiff32 : diff < 4294967296 := by
     by_cases hDiff32 : diff < 4294967296
@@ -1606,7 +1534,15 @@ theorem re_loop_elim_eval_rel
           __str_mk_re_loop_elim_rec Term.Stuck y z = Term.Stuck := by
         intro y z
         unfold __str_mk_re_loop_elim_rec
-        split <;> simp_all
+        -- The `Stuck` arms give `Stuck`; in the list arms, `Stuck` equals a list.
+        split
+        · rfl
+        · rfl
+        · rename_i hList _ _
+          cases hList
+        · rename_i hList _ _
+          cases hList
+        · rfl
       rw [hRec, hElimStuck]
   have hRepeatR :
       __eo_list_repeat (Term.UOp UserOp.re_concat) a (Term.Numeral lo) =
@@ -1658,8 +1594,8 @@ theorem re_loop_elim_eval_rel
         (SmtTerm.re_loop (SmtTerm.Numeral lo) (SmtTerm.Numeral hi)
           (__eo_to_smt a)) =
       SmtValue.RegLan (nativeReLoopRec diffNat lo hi rv)
-    rw [__smtx_model_eval.eq_119, __smtx_model_eval.eq_2,
-      __smtx_model_eval.eq_2, haEval]
+    rw [model_eval_re_loop_eq, model_eval_numeral_eq,
+      model_eval_numeral_eq, haEval]
     simp [__smtx_model_eval_re_loop, __smtx_model_eval_gt,
       __smtx_model_eval_lt, __smtx_model_eval_ite, hLt, diffNat, diff,
       hLoopDiff, model_eval_re_loop_rec_reglan_eq]

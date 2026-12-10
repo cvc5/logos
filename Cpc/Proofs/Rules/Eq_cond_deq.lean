@@ -4,6 +4,7 @@ public import Cpc.Proofs.RuleSupport.CnfSupport
 import all Cpc.Proofs.RuleSupport.CnfSupport
 public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -35,79 +36,23 @@ private theorem prog_eq_cond_deq_eq
       (Proof.pf (mkEq (mkEq s2 r2) (Term.Boolean false))) =
       __eo_requires (__eo_and (__eo_eq s s2) (__eo_eq r r2))
         (Term.Boolean true) (eqCondDeqBody t s r) := by
-  cases t <;> cases s <;> cases r <;>
-    simp [__eo_prog_eq_cond_deq, eqCondDeqBody, mkEq, mkNot, mkAnd]
-      at hTNotStuck hSNotStuck hRNotStuck ⊢
+  -- No case split on the arguments is needed: `simp` passes the program's
+  -- `Stuck` arms by discharging their side conditions with the `≠ Stuck`
+  -- hypotheses.
+  simp [__eo_prog_eq_cond_deq, eqCondDeqBody, mkEq, mkNot, mkAnd]
 
 private theorem shape_of_prog_eq_cond_deq_not_stuck
     (t s r p : Term)
     (h : __eo_prog_eq_cond_deq t s r (Proof.pf p) ≠ Term.Stuck) :
     ∃ s2 r2 : Term, p = mkEq (mkEq s2 r2) (Term.Boolean false) := by
-  by_cases ht : t = Term.Stuck
-  · subst t
-    simp [__eo_prog_eq_cond_deq] at h
-  by_cases hs : s = Term.Stuck
-  · subst s
-    simp [__eo_prog_eq_cond_deq] at h
-  by_cases hr : r = Term.Stuck
-  · subst r
-    simp [__eo_prog_eq_cond_deq] at h
-  cases p with
-  | Apply pEqFalse pFalse =>
-      cases pEqFalse with
-      | Apply pEq inner =>
-          cases pEq with
-          | UOp op =>
-              by_cases hOp : op = UserOp.eq
-              · subst op
-                cases inner with
-                | Apply innerEqRight r2 =>
-                    cases innerEqRight with
-                    | Apply innerEqLeft s2 =>
-                        cases innerEqLeft with
-                        | UOp opInner =>
-                            by_cases hOpInner : opInner = UserOp.eq
-                            · subst opInner
-                              cases pFalse with
-                              | Boolean b =>
-                                  cases b
-                                  · exact ⟨s2, r2, rfl⟩
-                                  · simp [__eo_prog_eq_cond_deq] at h
-                              | _ =>
-                                  simp [__eo_prog_eq_cond_deq] at h
-                            · cases opInner <;> first
-                                | exact False.elim (hOpInner rfl)
-                                | simp [__eo_prog_eq_cond_deq] at h
-                        | _ =>
-                            simp [__eo_prog_eq_cond_deq] at h
-                    | _ =>
-                        simp [__eo_prog_eq_cond_deq] at h
-                | _ =>
-                    simp [__eo_prog_eq_cond_deq] at h
-              · cases op <;> first
-                  | exact False.elim (hOp rfl)
-                  | simp [__eo_prog_eq_cond_deq] at h
-          | _ =>
-              simp [__eo_prog_eq_cond_deq] at h
-      | _ =>
-          simp [__eo_prog_eq_cond_deq] at h
-  | _ =>
-      simp [__eo_prog_eq_cond_deq] at h
-
-private theorem eo_eq_self_true_of_ne_stuck (x : Term)
-    (hx : x ≠ Term.Stuck) :
-    __eo_eq x x = Term.Boolean true := by
-  cases x <;> simp [__eo_eq, native_teq] at hx ⊢
-
-private theorem eo_typeof_eq_nonstuck_bool (A B : Term) :
-    __eo_typeof_eq A B ≠ Term.Stuck ->
-    __eo_typeof_eq A B = Term.Bool := by
-  intro hNonStuck
-  cases A <;> cases B <;>
-    simp [__eo_typeof_eq, __eo_requires, __eo_eq, native_ite, native_teq,
-      native_not] at hNonStuck ⊢
-  all_goals
-    assumption
+  -- Split on the program's arms, not on every constructor inside `p`.
+  unfold __eo_prog_eq_cond_deq at h
+  split at h
+  · exact absurd rfl h
+  · exact absurd rfl h
+  · exact absurd rfl h
+  · exact ⟨_, _, Proof.pf.inj ‹_›⟩
+  · exact absurd rfl h
 
 private theorem requires_and_eq_self_true_body
     (s r body : Term)
@@ -115,8 +60,8 @@ private theorem requires_and_eq_self_true_body
     (hRNotStuck : r ≠ Term.Stuck) :
     __eo_requires (__eo_and (__eo_eq s s) (__eo_eq r r))
       (Term.Boolean true) body = body := by
-  simp [__eo_requires, __eo_and, eo_eq_self_true_of_ne_stuck s hSNotStuck,
-    eo_eq_self_true_of_ne_stuck r hRNotStuck, native_ite, native_teq,
+  simp [__eo_requires, __eo_and, RuleProofs.eo_eq_self_of_ne_stuck s hSNotStuck,
+    RuleProofs.eo_eq_self_of_ne_stuck r hRNotStuck, native_ite, native_teq,
     native_not, SmtEval.native_not, SmtEval.native_and]
 
 private theorem operand_types_of_eq_cond_deq_body_bool
@@ -138,7 +83,7 @@ private theorem operand_types_of_eq_cond_deq_body_bool
   have hLeftBool :
       __eo_typeof_eq (__eo_typeof (mkEq t s)) (__eo_typeof (mkEq t r)) =
         Term.Bool :=
-    eo_typeof_eq_nonstuck_bool _ _ hLeftNotStuck
+    RuleProofs.eo_typeof_eq_eq_bool_of_ne_stuck _ _ hLeftNotStuck
   have hEqTsNotStuck : __eo_typeof (mkEq t s) ≠ Term.Stuck :=
     (RuleProofs.eo_typeof_eq_bool_operands_not_stuck _ _ hLeftBool).1
   have hEqTrNotStuck : __eo_typeof (mkEq t r) ≠ Term.Stuck :=
@@ -149,17 +94,13 @@ private theorem operand_types_of_eq_cond_deq_body_bool
     at hEqTrNotStuck
   have hEqTsBool :
       __eo_typeof_eq (__eo_typeof t) (__eo_typeof s) = Term.Bool :=
-    eo_typeof_eq_nonstuck_bool _ _ hEqTsNotStuck
+    RuleProofs.eo_typeof_eq_eq_bool_of_ne_stuck _ _ hEqTsNotStuck
   have hEqTrBool :
       __eo_typeof_eq (__eo_typeof t) (__eo_typeof r) = Term.Bool :=
-    eo_typeof_eq_nonstuck_bool _ _ hEqTrNotStuck
+    RuleProofs.eo_typeof_eq_eq_bool_of_ne_stuck _ _ hEqTrNotStuck
   exact ⟨RuleProofs.eo_typeof_eq_bool_operands_eq _ _ hEqTsBool,
     RuleProofs.eo_typeof_eq_bool_operands_eq _ _ hEqTrBool,
     (RuleProofs.eo_typeof_eq_bool_operands_not_stuck _ _ hEqTsBool).1⟩
-
-private theorem smtx_model_eval_eq_boolean (v1 v2 : SmtValue) :
-    ∃ b : Bool, __smtx_model_eval_eq v1 v2 = SmtValue.Boolean b := by
-  cases v1 <;> cases v2 <;> simp [__smtx_model_eval_eq]
 
 private theorem smt_value_rel_eq_cond_deq
     (vt vs vr : SmtValue)
@@ -173,8 +114,8 @@ private theorem smt_value_rel_eq_cond_deq
         (__smtx_model_eval_and
           (__smtx_model_eval_not (__smtx_model_eval_eq vt vr))
           (SmtValue.Boolean true))) := by
-  rcases smtx_model_eval_eq_boolean vt vs with ⟨bts, hTs⟩
-  rcases smtx_model_eval_eq_boolean vt vr with ⟨btr, hTr⟩
+  rcases RuleProofs.eval_eq_boolean vt vs with ⟨bts, hTs⟩
+  rcases RuleProofs.eval_eq_boolean vt vr with ⟨btr, hTr⟩
   cases bts <;> cases btr
   · rw [hTs, hTr]
     simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq,
@@ -361,7 +302,7 @@ private theorem facts___eo_prog_eq_cond_deq_impl
             (SmtTerm.not (SmtTerm.eq (__eo_to_smt t) (__eo_to_smt r)))
             (SmtTerm.Boolean true)) by rfl]
     simp [smtx_eval_eq_term_eq, smtx_eval_and_term_eq,
-      smtx_eval_not_term_eq, __smtx_model_eval.eq_1]
+      smtx_eval_not_term_eq, RuleProofs.model_eval_boolean_eq]
     exact smt_value_rel_eq_cond_deq
       (__smtx_model_eval M (__eo_to_smt t))
       (__smtx_model_eval M (__eo_to_smt s))

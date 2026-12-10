@@ -120,47 +120,28 @@ private theorem smtx_typeof_eo_to_smt_exists_same_binders
     __smtx_typeof body' = SmtType.Bool ->
     __smtx_typeof (__eo_to_smt_exists xs body') = SmtType.Bool := by
   intro hTy hBody'
-  cases hxs : xs
-  case __eo_List_nil =>
-      subst hxs
-      simpa [__eo_to_smt_exists] using hBody'
-  case Apply f a =>
-      subst hxs
-      cases f with
-      | Apply g y =>
-          cases g with
-          | __eo_List_cons =>
-              cases y with
-              | Var name T =>
-                  cases name with
-                  | String s =>
-                      have hTail :
-                          __smtx_typeof (__eo_to_smt_exists a body) = SmtType.Bool :=
-                        smtx_typeof_exists_tail_bool_of_cons_bool s T a body hTy
-                      have hTail' :
-                          __smtx_typeof (__eo_to_smt_exists a body') = SmtType.Bool :=
-                        smtx_typeof_eo_to_smt_exists_same_binders a body body'
-                          hTail hBody'
-                      have hWF :
-                          __smtx_type_wf (__eo_to_smt_type T) = true :=
-                        smtx_type_wf_of_exists_cons_bool s T a body hTy
-                      change
-                        __smtx_typeof
-                          (SmtTerm.exists s (__eo_to_smt_type T)
-                            (__eo_to_smt_exists a body')) = SmtType.Bool
-                      rw [smtx_typeof_exists_term_eq, hTail']
-                      simp [native_ite, native_Teq, __smtx_typeof_guard_wf, hWF]
-                  | _ =>
-                      simp [__eo_to_smt_exists] at hTy
-              | _ =>
-                  simp [__eo_to_smt_exists] at hTy
-          | _ =>
-              simp [__eo_to_smt_exists] at hTy
-      | _ =>
-          simp [__eo_to_smt_exists] at hTy
-  all_goals
-      subst hxs
-      simp [__eo_to_smt_exists] at hTy
+  rcases TranslationProofs.eo_to_smt_exists_list_cases xs with rfl | ⟨s, T, a, rfl⟩ | hNone
+  · simpa [__eo_to_smt_exists] using hBody'
+  · have hTail :
+        __smtx_typeof (__eo_to_smt_exists a body) = SmtType.Bool :=
+      smtx_typeof_exists_tail_bool_of_cons_bool s T a body hTy
+    have hTail' :
+        __smtx_typeof (__eo_to_smt_exists a body') = SmtType.Bool :=
+      smtx_typeof_eo_to_smt_exists_same_binders a body body' hTail hBody'
+    have hWF :
+        __smtx_type_wf (__eo_to_smt_type T) = true :=
+      smtx_type_wf_of_exists_cons_bool s T a body hTy
+    change
+      __smtx_typeof
+        (SmtTerm.exists s (__eo_to_smt_type T)
+          (__eo_to_smt_exists a body')) = SmtType.Bool
+    rw [smtx_typeof_exists_term_eq, hTail']
+    simp [native_ite, native_Teq, __smtx_typeof_guard_wf, hWF]
+  · rw [hNone] at hTy
+    exact False.elim (false_of_smtx_typeof_none_bool hTy)
+-- The shape lemma hides the structural recursion: the call is on the tail of `xs`.
+termination_by xs
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem smtx_model_eval_not_not_true_iff
     (v : SmtValue) :
@@ -173,70 +154,45 @@ private theorem smtx_model_eval_eo_to_smt_exists_double_not_body_true_iff
     __smtx_model_eval M (__eo_to_smt_exists xs (SmtTerm.not (SmtTerm.not body))) =
         SmtValue.Boolean true ↔
       __smtx_model_eval M (__eo_to_smt_exists xs body) = SmtValue.Boolean true := by
-  cases hxs : xs
-  case __eo_List_nil =>
-    subst hxs
-    simpa [__eo_to_smt_exists, __smtx_model_eval] using
+  -- Every shape other than `nil` and a cons of a `String` variable translates
+  -- to `SmtTerm.None` whatever the body, so those cases hold by definition.
+  rcases TranslationProofs.eo_to_smt_exists_list_cases xs with rfl | ⟨s, T, a, rfl⟩ | hNone
+  · simpa [__eo_to_smt_exists, __smtx_model_eval] using
       smtx_model_eval_not_not_true_iff (__smtx_model_eval M body)
-  case Apply f a =>
-    subst hxs
-    cases hf : f
-    case Apply g y =>
-      subst hf
-      cases hg : g
-      case __eo_List_cons =>
-        subst hg
-        cases hy : y
-        case Var name T =>
-          subst hy
-          cases hname : name
-          case String s =>
-            subst hname
-            classical
-            let P : Prop :=
-              ∃ v : SmtValue,
-                __smtx_typeof_value v = __eo_to_smt_type T ∧
-                  __smtx_value_canonical M.usortDom v = true ∧
-                  __smtx_model_eval (native_model_push M s (__eo_to_smt_type T) v)
-                    (__eo_to_smt_exists a (SmtTerm.not (SmtTerm.not body))) =
-                    SmtValue.Boolean true
-            let Q : Prop :=
-              ∃ v : SmtValue,
-                __smtx_typeof_value v = __eo_to_smt_type T ∧
-                  __smtx_value_canonical M.usortDom v = true ∧
-                  __smtx_model_eval (native_model_push M s (__eo_to_smt_type T) v)
-                    (__eo_to_smt_exists a body) = SmtValue.Boolean true
-            have hPQ : P ↔ Q := by
-              constructor
-              · intro hSat
-                rcases hSat with ⟨v, hv, hCan, hEval⟩
-                refine ⟨v, hv, hCan, ?_⟩
-                exact
-                  (smtx_model_eval_eo_to_smt_exists_double_not_body_true_iff
-                    (native_model_push M s (__eo_to_smt_type T) v) a body).1 hEval
-              · intro hSat
-                rcases hSat with ⟨v, hv, hCan, hEval⟩
-                refine ⟨v, hv, hCan, ?_⟩
-                exact
-                  (smtx_model_eval_eo_to_smt_exists_double_not_body_true_iff
-                    (native_model_push M s (__eo_to_smt_type T) v) a body).2 hEval
-            have hPropEq : P = Q := propext hPQ
-            simp [P, Q, __eo_to_smt_exists, __smtx_model_eval, hPropEq]
-          all_goals
-            subst hname
-            simp [__eo_to_smt_exists, __smtx_model_eval]
-        all_goals
-          subst hy
-          simp [__eo_to_smt_exists, __smtx_model_eval]
-      all_goals
-        subst hg
-        simp [__eo_to_smt_exists, __smtx_model_eval]
-    all_goals
-      subst hf
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  all_goals
-    subst hxs
-    simp [__eo_to_smt_exists, __smtx_model_eval]
+  · classical
+    let P : Prop :=
+      ∃ v : SmtValue,
+        __smtx_typeof_value v = __eo_to_smt_type T ∧
+          __smtx_value_canonical M.usortDom v = true ∧
+          __smtx_model_eval (native_model_push M s (__eo_to_smt_type T) v)
+            (__eo_to_smt_exists a (SmtTerm.not (SmtTerm.not body))) =
+            SmtValue.Boolean true
+    let Q : Prop :=
+      ∃ v : SmtValue,
+        __smtx_typeof_value v = __eo_to_smt_type T ∧
+          __smtx_value_canonical M.usortDom v = true ∧
+          __smtx_model_eval (native_model_push M s (__eo_to_smt_type T) v)
+            (__eo_to_smt_exists a body) = SmtValue.Boolean true
+    have hPQ : P ↔ Q := by
+      constructor
+      · intro hSat
+        rcases hSat with ⟨v, hv, hCan, hEval⟩
+        refine ⟨v, hv, hCan, ?_⟩
+        exact
+          (smtx_model_eval_eo_to_smt_exists_double_not_body_true_iff
+            (native_model_push M s (__eo_to_smt_type T) v) a body).1 hEval
+      · intro hSat
+        rcases hSat with ⟨v, hv, hCan, hEval⟩
+        refine ⟨v, hv, hCan, ?_⟩
+        exact
+          (smtx_model_eval_eo_to_smt_exists_double_not_body_true_iff
+            (native_model_push M s (__eo_to_smt_type T) v) a body).2 hEval
+    have hPropEq : P = Q := propext hPQ
+    simp [P, Q, __eo_to_smt_exists, __smtx_model_eval, hPropEq]
+  · rw [hNone, hNone]
+-- The shape lemma hides the structural recursion: the call is on the tail of `xs`.
+termination_by xs
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem smtx_model_eval_eo_to_smt_exists_double_not_body
     (M : SmtModel) (hM : model_wf M)
@@ -244,71 +200,43 @@ private theorem smtx_model_eval_eo_to_smt_exists_double_not_body
     (hBody : __smtx_typeof body = SmtType.Bool) :
     __smtx_model_eval M (__eo_to_smt_exists xs (SmtTerm.not (SmtTerm.not body))) =
       __smtx_model_eval M (__eo_to_smt_exists xs body) := by
-  cases hxs : xs
-  case __eo_List_nil =>
-    subst hxs
-    rcases smt_model_eval_bool_is_boolean M hM body hBody with ⟨b, hb⟩
+  -- Every shape other than `nil` and a cons of a `String` variable translates
+  -- to `SmtTerm.None` whatever the body, so those cases hold by definition.
+  rcases TranslationProofs.eo_to_smt_exists_list_cases xs with rfl | ⟨s, T, a, rfl⟩ | hNone
+  · rcases smt_model_eval_bool_is_boolean M hM body hBody with ⟨b, hb⟩
     simp [__eo_to_smt_exists, __smtx_model_eval, hb, __smtx_model_eval_not,
       SmtEval.native_not]
-  case Apply f a =>
-    subst hxs
-    cases hf : f
-    case Apply g y =>
-      subst hf
-      cases hg : g
-      case __eo_List_cons =>
-        subst hg
-        cases hy : y
-        case Var name T =>
-          subst hy
-          cases hname : name
-          case String s =>
-            subst hname
-            classical
-            let P : Prop :=
-              ∃ v : SmtValue,
-                __smtx_typeof_value v = __eo_to_smt_type T ∧
-                  __smtx_value_canonical M.usortDom v = true ∧
-                  __smtx_model_eval (native_model_push M s (__eo_to_smt_type T) v)
-                    (__eo_to_smt_exists a (SmtTerm.not (SmtTerm.not body))) =
-                    SmtValue.Boolean true
-            let Q : Prop :=
-              ∃ v : SmtValue,
-                __smtx_typeof_value v = __eo_to_smt_type T ∧
-                  __smtx_value_canonical M.usortDom v = true ∧
-                  __smtx_model_eval (native_model_push M s (__eo_to_smt_type T) v)
-                    (__eo_to_smt_exists a body) = SmtValue.Boolean true
-            have hPQ : P ↔ Q := by
-              constructor
-              · intro hSat
-                rcases hSat with ⟨v, hv, hCan, hEval⟩
-                refine ⟨v, hv, hCan, ?_⟩
-                exact
-                  (smtx_model_eval_eo_to_smt_exists_double_not_body_true_iff
-                    (native_model_push M s (__eo_to_smt_type T) v) a body).1 hEval
-              · intro hSat
-                rcases hSat with ⟨v, hv, hCan, hEval⟩
-                refine ⟨v, hv, hCan, ?_⟩
-                exact
-                  (smtx_model_eval_eo_to_smt_exists_double_not_body_true_iff
-                    (native_model_push M s (__eo_to_smt_type T) v) a body).2 hEval
-            have hPropEq : P = Q := propext hPQ
-            simp [P, Q, __eo_to_smt_exists, __smtx_model_eval, hPropEq]
-          all_goals
-            subst hname
-            simp [__eo_to_smt_exists, __smtx_model_eval]
-        all_goals
-          subst hy
-          simp [__eo_to_smt_exists, __smtx_model_eval]
-      all_goals
-        subst hg
-        simp [__eo_to_smt_exists, __smtx_model_eval]
-    all_goals
-      subst hf
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  all_goals
-    subst hxs
-    simp [__eo_to_smt_exists, __smtx_model_eval]
+  · classical
+    let P : Prop :=
+      ∃ v : SmtValue,
+        __smtx_typeof_value v = __eo_to_smt_type T ∧
+          __smtx_value_canonical M.usortDom v = true ∧
+          __smtx_model_eval (native_model_push M s (__eo_to_smt_type T) v)
+            (__eo_to_smt_exists a (SmtTerm.not (SmtTerm.not body))) =
+            SmtValue.Boolean true
+    let Q : Prop :=
+      ∃ v : SmtValue,
+        __smtx_typeof_value v = __eo_to_smt_type T ∧
+          __smtx_value_canonical M.usortDom v = true ∧
+          __smtx_model_eval (native_model_push M s (__eo_to_smt_type T) v)
+            (__eo_to_smt_exists a body) = SmtValue.Boolean true
+    have hPQ : P ↔ Q := by
+      constructor
+      · intro hSat
+        rcases hSat with ⟨v, hv, hCan, hEval⟩
+        refine ⟨v, hv, hCan, ?_⟩
+        exact
+          (smtx_model_eval_eo_to_smt_exists_double_not_body_true_iff
+            (native_model_push M s (__eo_to_smt_type T) v) a body).1 hEval
+      · intro hSat
+        rcases hSat with ⟨v, hv, hCan, hEval⟩
+        refine ⟨v, hv, hCan, ?_⟩
+        exact
+          (smtx_model_eval_eo_to_smt_exists_double_not_body_true_iff
+            (native_model_push M s (__eo_to_smt_type T) v) a body).2 hEval
+    have hPropEq : P = Q := propext hPQ
+    simp [P, Q, __eo_to_smt_exists, __smtx_model_eval, hPropEq]
+  · rw [hNone, hNone]
 
 private def eoListOfTerms : List Term -> Term
   | [] => Term.__eo_List_nil
@@ -323,7 +251,7 @@ private theorem eoListOfTerms_is_list_true (xs : List Term) :
   induction xs with
   | nil =>
       simp [eoListOfTerms, __eo_is_list, __eo_get_nil_rec, __eo_requires,
-        __eo_is_ok, __eo_is_list_nil, native_ite, native_teq, native_not,
+        __eo_is_ok, eo_is_list_nil_list_cons_eq, native_ite, native_teq, native_not,
         SmtEval.native_not]
   | cons _ xs ih =>
       simp [eoListOfTerms, __eo_is_list, __eo_get_nil_rec, __eo_requires,
@@ -334,7 +262,7 @@ private theorem eoListOfTerms_get_nil (xs : List Term) :
     __eo_get_nil_rec Term.__eo_List_cons (eoListOfTerms xs) = Term.__eo_List_nil := by
   induction xs with
   | nil =>
-      simp [eoListOfTerms, __eo_get_nil_rec, __eo_is_list_nil, __eo_requires,
+      simp [eoListOfTerms, __eo_get_nil_rec, eo_is_list_nil_list_cons_eq, __eo_requires,
         native_ite, native_teq, native_not, SmtEval.native_not]
   | cons x xs ih =>
       simp [eoListOfTerms, __eo_get_nil_rec, __eo_requires, native_ite, native_teq,
@@ -366,75 +294,39 @@ private theorem eo_to_smt_exists_bool_as_eoList
     __smtx_typeof (__eo_to_smt_exists xs body) = SmtType.Bool ->
     ∃ ts, xs = eoListOfTerms ts ∧ ∀ t ∈ ts, IsQuantVarTerm t := by
   intro hTy
-  cases hxs : xs
-  case __eo_List_nil =>
-    subst hxs
-    exact ⟨[], rfl, by simp⟩
-  case Apply f a =>
-    subst hxs
-    cases hf : f
-    case Apply g y =>
-      subst hf
-      cases hg : g
-      case __eo_List_cons =>
-        subst hg
-        cases hy : y
-        case Var name T =>
-          subst hy
-          cases hname : name
-          case String s =>
-            subst hname
-            have hExistsTy :
-                __smtx_typeof
-                    (SmtTerm.exists s (__eo_to_smt_type T)
-                      (__eo_to_smt_exists a body)) =
-                  SmtType.Bool := by
-              simpa [__eo_to_smt_exists] using hTy
-            have hNN :
-                term_has_non_none_type
-                  (SmtTerm.exists s (__eo_to_smt_type T)
-                    (__eo_to_smt_exists a body)) := by
-              unfold term_has_non_none_type
-              rw [hExistsTy]
-              simp
-            have hSub : __smtx_typeof (__eo_to_smt_exists a body) =
-                SmtType.Bool := by
-              simpa using exists_body_bool_of_non_none hNN
-            rcases eo_to_smt_exists_bool_as_eoList a body hSub with
-              ⟨ts, hTail, hAllTail⟩
-            refine ⟨Term.Var (Term.String s) T :: ts, ?_, ?_⟩
-            · simp [eoListOfTerms, hTail]
-            · intro t ht
-              simp at ht
-              rcases ht with ht | ht
-              · subst t
-                simp [IsQuantVarTerm]
-              · exact hAllTail t ht
-          all_goals
-            subst hname
-            have hNone : __smtx_typeof SmtTerm.None = SmtType.Bool := by
-              simpa [__eo_to_smt_exists] using hTy
-            exact False.elim (false_of_smtx_typeof_none_bool hNone)
-        all_goals
-          subst hy
-          have hNone : __smtx_typeof SmtTerm.None = SmtType.Bool := by
-            simpa [__eo_to_smt_exists] using hTy
-          exact False.elim (false_of_smtx_typeof_none_bool hNone)
-      all_goals
-        subst hg
-        have hNone : __smtx_typeof SmtTerm.None = SmtType.Bool := by
-          simpa [__eo_to_smt_exists] using hTy
-        exact False.elim (false_of_smtx_typeof_none_bool hNone)
-    all_goals
-      subst hf
-      have hNone : __smtx_typeof SmtTerm.None = SmtType.Bool := by
-        simpa [__eo_to_smt_exists] using hTy
-      exact False.elim (false_of_smtx_typeof_none_bool hNone)
-  all_goals
-    subst hxs
-    have hNone : __smtx_typeof SmtTerm.None = SmtType.Bool := by
+  rcases TranslationProofs.eo_to_smt_exists_list_cases xs with rfl | ⟨s, T, a, rfl⟩ | hNone
+  · exact ⟨[], rfl, by simp⟩
+  · have hExistsTy :
+        __smtx_typeof
+            (SmtTerm.exists s (__eo_to_smt_type T)
+              (__eo_to_smt_exists a body)) =
+          SmtType.Bool := by
       simpa [__eo_to_smt_exists] using hTy
-    exact False.elim (false_of_smtx_typeof_none_bool hNone)
+    have hNN :
+        term_has_non_none_type
+          (SmtTerm.exists s (__eo_to_smt_type T)
+            (__eo_to_smt_exists a body)) := by
+      unfold term_has_non_none_type
+      rw [hExistsTy]
+      simp
+    have hSub : __smtx_typeof (__eo_to_smt_exists a body) =
+        SmtType.Bool := by
+      simpa using exists_body_bool_of_non_none hNN
+    rcases eo_to_smt_exists_bool_as_eoList a body hSub with
+      ⟨ts, hTail, hAllTail⟩
+    refine ⟨Term.Var (Term.String s) T :: ts, ?_, ?_⟩
+    · simp [eoListOfTerms, hTail]
+    · intro t ht
+      simp at ht
+      rcases ht with ht | ht
+      · subst t
+        simp [IsQuantVarTerm]
+      · exact hAllTail t ht
+  · rw [hNone] at hTy
+    exact False.elim (false_of_smtx_typeof_none_bool hTy)
+-- The shape lemma hides the structural recursion: the call is on the tail of `xs`.
+termination_by xs
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem eo_to_smt_exists_eoList_append
     (xs ys : List Term) (body : SmtTerm)
@@ -450,11 +342,13 @@ private theorem eo_to_smt_exists_eoList_append
       have htail : ∀ t ∈ xs, IsQuantVarTerm t := by
         intro t ht
         exact hxs t (by simp [ht])
-      cases x <;> simp [IsQuantVarTerm] at hx
-      case Var name T =>
-        cases name <;> simp at hx
-        case String s =>
-          simp [eoListOfTerms, ih htail]
+      -- `IsQuantVarTerm` holds on one shape only.
+      obtain ⟨s, T, rfl⟩ : ∃ s T, x = Term.Var (Term.String s) T := by
+        unfold IsQuantVarTerm at hx
+        split at hx
+        · exact ⟨_, _, rfl⟩
+        · exact hx.elim
+      simp [eoListOfTerms, ih htail]
 
 private theorem smtx_typeof_exists_bool_or_none_local
     (s : native_String) (T : SmtType) (body : SmtTerm) :
@@ -470,52 +364,19 @@ private theorem smtx_typeof_qexists_bool_or_none
     (x F : Term) :
     __smtx_typeof (__eo_to_smt (qexists x F)) = SmtType.Bool ∨
       __smtx_typeof (__eo_to_smt (qexists x F)) = SmtType.None := by
-  unfold qexists qterm
-  cases x
-  case __eo_List_nil =>
+  by_cases hx : x = Term.__eo_List_nil
+  · subst hx
     right
     change __smtx_typeof SmtTerm.None = SmtType.None
     exact TranslationProofs.smtx_typeof_none
-  case Apply f tail =>
-    cases f
-    case Apply g head =>
-      cases g
-      case __eo_List_cons =>
-        cases head
-        case Var name T =>
-          cases name
-          case String s =>
-            change
-              __smtx_typeof
-                    (SmtTerm.exists s (__eo_to_smt_type T)
-                      (__eo_to_smt_exists tail (__eo_to_smt F))) =
-                  SmtType.Bool ∨
-                __smtx_typeof
-                    (SmtTerm.exists s (__eo_to_smt_type T)
-                      (__eo_to_smt_exists tail (__eo_to_smt F))) =
-                  SmtType.None
-            exact smtx_typeof_exists_bool_or_none_local s (__eo_to_smt_type T)
-              (__eo_to_smt_exists tail (__eo_to_smt F))
-          all_goals
-            right
-            change __smtx_typeof SmtTerm.None = SmtType.None
-            exact TranslationProofs.smtx_typeof_none
-        all_goals
-          right
-          change __smtx_typeof SmtTerm.None = SmtType.None
-          exact TranslationProofs.smtx_typeof_none
-      all_goals
-        right
-        change __smtx_typeof SmtTerm.None = SmtType.None
-        exact TranslationProofs.smtx_typeof_none
-    all_goals
-      right
-      change __smtx_typeof SmtTerm.None = SmtType.None
+  · rw [eo_to_smt_exists_eq x F hx]
+    rcases TranslationProofs.eo_to_smt_exists_list_cases x with rfl | ⟨s, T, tail, rfl⟩ | hNone
+    · exact absurd rfl hx
+    · exact smtx_typeof_exists_bool_or_none_local s (__eo_to_smt_type T)
+        (__eo_to_smt_exists tail (__eo_to_smt F))
+    · right
+      rw [hNone]
       exact TranslationProofs.smtx_typeof_none
-  all_goals
-    right
-    change __smtx_typeof SmtTerm.None = SmtType.None
-    exact TranslationProofs.smtx_typeof_none
 
 private theorem eo_to_smt_exists_top_bool_of_non_none
     (x F : Term)
@@ -739,7 +600,7 @@ private theorem qforall_concat_step
     rw [eo_to_smt_forall_eq
       (__eo_list_concat Term.__eo_List_cons acc xs) F hConcatNonNil]
     rw [eo_to_smt_forall_eq xs F hXsNonNil]
-    rw [__smtx_model_eval.eq_7, __smtx_model_eval.eq_7]
+    rw [RuleProofs.model_eval_not_eq, RuleProofs.model_eval_not_eq]
     have hDouble :
         __smtx_model_eval M
             (__eo_to_smt_exists acc
@@ -756,6 +617,41 @@ private theorem qforall_concat_step
     rw [eo_to_smt_forall_eq
       (__eo_list_concat Term.__eo_List_cons acc xs) F hConcatNonNil]
     exact smtx_typeof_not_bool_of_arg_bool _ hConcatExistsTy
+
+/-- A quantifier-shaped term whose translation is Boolean has no `Stuck` head. -/
+private theorem head_ne_stuck_of_bool {Q xs body : Term}
+    (h : __smtx_typeof (__eo_to_smt (qterm Q xs body)) = SmtType.Bool) :
+    Q ≠ Term.Stuck := by
+  rintro rfl
+  have hNone :
+      __smtx_typeof (__eo_to_smt (qterm Term.Stuck xs body)) = SmtType.None := by
+    change
+      __smtx_typeof
+          (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt xs))
+            (__eo_to_smt body)) = SmtType.None
+    exact TranslationProofs.typeof_apply_apply_none_head_eq
+      (__eo_to_smt xs) (__eo_to_smt body)
+  rw [hNone] at h
+  cases h
+
+/-- The merge stops at a body `F` that is not a quantifier `Q`, and gives `Q acc F` back. The
+Boolean type of `F` rules out a `Stuck` body and a `Stuck` head. -/
+private theorem mk_quant_merge_prenex_stop {Q F acc : Term}
+    (hQ : Q ≠ Term.Stuck) (hAcc : acc ≠ Term.Stuck)
+    (hF : __smtx_typeof (__eo_to_smt F) = SmtType.Bool)
+    (hNotQ : ∀ Q' xs body, F = qterm Q' xs body → Q' ≠ Q) :
+    __mk_quant_merge_prenex Q F acc = qterm Q acc F := by
+  unfold __mk_quant_merge_prenex
+  split
+  · exact absurd rfl hQ
+  · exact False.elim (false_of_smtx_typeof_none_bool hF)
+  · exact absurd rfl hAcc
+  · -- `F` is `Q' xs body` for a head `Q'` other than `Q`: `__eo_ite` takes its else branch.
+    have hQ'Ne := head_ne_stuck_of_bool hF
+    have hQ'Q := hNotQ _ _ _ rfl
+    simp [__eo_eq, __eo_ite, native_teq, native_ite, __eo_l_1___mk_quant_merge_prenex, qterm,
+      hQ'Q]
+  · simp [__eo_l_1___mk_quant_merge_prenex, qterm]
 
 private theorem merge_exists_eval
     (M : SmtModel) :
@@ -781,77 +677,47 @@ private theorem merge_exists_eval
         ⟨accs, hAccEq, _hAccAll⟩
       subst acc
       cases F with
-      | Stuck =>
-          have hNone : __smtx_typeof SmtTerm.None = SmtType.Bool := by
-            change __smtx_typeof SmtTerm.None = SmtType.Bool at hBodyBool
-            exact hBodyBool
-          exact False.elim (false_of_smtx_typeof_none_bool hNone)
       | Apply f body =>
-          cases f
-          case Apply Q xs =>
-            cases Q
-            case UOp op =>
-              cases op
-              case «exists» =>
-                change
-                  __smtx_model_eval M
-                      (__eo_to_smt (qexists (eoListOfTerms accs) (qexists xs body))) =
-                    __smtx_model_eval M
+          by_cases hShape : ∃ xs, f = Term.Apply (Term.UOp UserOp.exists) xs
+          · obtain ⟨xs, rfl⟩ := hShape
+            change
+              __smtx_model_eval M
+                  (__eo_to_smt (qexists (eoListOfTerms accs) (qexists xs body))) =
+                __smtx_model_eval M
+                  (__eo_to_smt
+                    (__mk_quant_merge_prenex (Term.UOp UserOp.exists)
+                      (qexists xs body) (eoListOfTerms accs)))
+            have hStep := qexists_concat_step M (eoListOfTerms accs) xs body hBool
+            have hRec :=
+              merge_exists_eval M body
+                (__eo_list_concat Term.__eo_List_cons (eoListOfTerms accs) xs)
+                hStep.2
+                (by
+                  have hStepBool := hStep.2
+                  unfold RuleProofs.eo_has_bool_type at hStepBool
+                  have hNN : __smtx_typeof
                       (__eo_to_smt
-                        (__mk_quant_merge_prenex (Term.UOp UserOp.exists)
-                          (qexists xs body) (eoListOfTerms accs)))
-                have hStep := qexists_concat_step M (eoListOfTerms accs) xs body hBool
-                have hRec :=
-                  merge_exists_eval M body
-                    (__eo_list_concat Term.__eo_List_cons (eoListOfTerms accs) xs)
-                    hStep.2
-                    (by
-                      have hStepBool := hStep.2
-                      unfold RuleProofs.eo_has_bool_type at hStepBool
-                      have hNN : __smtx_typeof
-                          (__eo_to_smt
-                            (qexists
-                              (__eo_list_concat Term.__eo_List_cons
-                                (eoListOfTerms accs) xs)
-                              body)) ≠ SmtType.None := by
-                        rw [hStepBool]
-                        simp
-                      exact qexists_non_nil_of_non_none
-                        (__eo_list_concat Term.__eo_List_cons
-                          (eoListOfTerms accs) xs) body hNN)
-                rw [hStep.1]
-                simpa [qexists, qterm, __mk_quant_merge_prenex, __eo_eq,
-                  __eo_ite, native_ite, native_teq,
-                  eoListOfTerms_ne_stuck] using hRec
-              all_goals
-                simp [qexists, qterm, __mk_quant_merge_prenex,
-                  __eo_l_1___mk_quant_merge_prenex, __eo_eq, __eo_ite,
-                  native_ite, native_teq, eoListOfTerms_ne_stuck]
-            case Stuck =>
-              have hBad : False := by
-                have hNone :
-                    __smtx_typeof
-                        (__eo_to_smt ((Term.Stuck.Apply xs).Apply body)) =
-                      SmtType.None := by
-                  change
-                    __smtx_typeof
-                        (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt xs))
-                          (__eo_to_smt body)) = SmtType.None
-                  exact TranslationProofs.typeof_apply_apply_none_head_eq
-                    (__eo_to_smt xs) (__eo_to_smt body)
-                rw [hNone] at hBodyBool
-                cases hBodyBool
-              exact False.elim hBad
-            all_goals
-              simp [qexists, qterm, __mk_quant_merge_prenex,
-                __eo_l_1___mk_quant_merge_prenex, __eo_eq, __eo_ite,
-                native_ite, native_teq, eoListOfTerms_ne_stuck]
-          all_goals
-            simp [qexists, qterm, __mk_quant_merge_prenex,
-              __eo_l_1___mk_quant_merge_prenex, eoListOfTerms_ne_stuck]
+                        (qexists
+                          (__eo_list_concat Term.__eo_List_cons
+                            (eoListOfTerms accs) xs)
+                          body)) ≠ SmtType.None := by
+                    rw [hStepBool]
+                    simp
+                  exact qexists_non_nil_of_non_none
+                    (__eo_list_concat Term.__eo_List_cons
+                      (eoListOfTerms accs) xs) body hNN)
+            rw [hStep.1]
+            simpa [qexists, qterm, __mk_quant_merge_prenex, __eo_eq,
+              __eo_ite, native_ite, native_teq,
+              eoListOfTerms_ne_stuck] using hRec
+          · rw [mk_quant_merge_prenex_stop (by simp) (eoListOfTerms_ne_stuck accs) hBodyBool]
+            · rfl
+            · rintro Q xs body' ⟨⟩ rfl
+              exact hShape ⟨xs, rfl⟩
       | _ =>
-          simp [qexists, qterm, __mk_quant_merge_prenex,
-            __eo_l_1___mk_quant_merge_prenex, eoListOfTerms_ne_stuck]
+          rw [mk_quant_merge_prenex_stop (by simp) (eoListOfTerms_ne_stuck accs) hBodyBool]
+          · rfl
+          · rintro Q xs body ⟨⟩
 
 private theorem merge_forall_eval
     (M : SmtModel) (hM : model_wf M) :
@@ -885,130 +751,47 @@ private theorem merge_forall_eval
         ⟨accs, hAccEq, _hAccAll⟩
       subst acc
       cases F with
-      | Stuck =>
-          have hNone : __smtx_typeof SmtTerm.None = SmtType.Bool := by
-            change __smtx_typeof SmtTerm.None = SmtType.Bool at hBodyBool
-            exact hBodyBool
-          exact False.elim (false_of_smtx_typeof_none_bool hNone)
       | Apply f body =>
-          cases f
-          case Apply Q xs =>
-            cases Q
-            case UOp op =>
-              cases op
-              case «forall» =>
-                change
-                  __smtx_model_eval M
-                      (__eo_to_smt (qforall (eoListOfTerms accs) (qforall xs body))) =
-                    __smtx_model_eval M
+          by_cases hShape : ∃ xs, f = Term.Apply (Term.UOp UserOp.forall) xs
+          · obtain ⟨xs, rfl⟩ := hShape
+            change
+              __smtx_model_eval M
+                  (__eo_to_smt (qforall (eoListOfTerms accs) (qforall xs body))) =
+                __smtx_model_eval M
+                  (__eo_to_smt
+                    (__mk_quant_merge_prenex (Term.UOp UserOp.forall)
+                      (qforall xs body) (eoListOfTerms accs)))
+            have hStep := qforall_concat_step M hM (eoListOfTerms accs) xs body hBool
+            have hRec :=
+              merge_forall_eval M hM body
+                (__eo_list_concat Term.__eo_List_cons (eoListOfTerms accs) xs)
+                hStep.2
+                (by
+                  have hStepBool := hStep.2
+                  unfold RuleProofs.eo_has_bool_type at hStepBool
+                  have hNN : __smtx_typeof
                       (__eo_to_smt
-                        (__mk_quant_merge_prenex (Term.UOp UserOp.forall)
-                          (qforall xs body) (eoListOfTerms accs)))
-                have hStep := qforall_concat_step M hM (eoListOfTerms accs) xs body hBool
-                have hRec :=
-                  merge_forall_eval M hM body
-                    (__eo_list_concat Term.__eo_List_cons (eoListOfTerms accs) xs)
-                    hStep.2
-                    (by
-                      have hStepBool := hStep.2
-                      unfold RuleProofs.eo_has_bool_type at hStepBool
-                      have hNN : __smtx_typeof
-                          (__eo_to_smt
-                            (qforall
-                              (__eo_list_concat Term.__eo_List_cons
-                                (eoListOfTerms accs) xs)
-                              body)) ≠ SmtType.None := by
-                        rw [hStepBool]
-                        simp
-                      exact qforall_non_nil_of_non_none
-                        (__eo_list_concat Term.__eo_List_cons
-                          (eoListOfTerms accs) xs) body hNN)
-                rw [hStep.1]
-                simpa [qforall, qterm, __mk_quant_merge_prenex, __eo_eq,
-                  __eo_ite, native_ite, native_teq,
-                  eoListOfTerms_ne_stuck] using hRec
-              all_goals
-                simp [qforall, qterm, __mk_quant_merge_prenex,
-                  __eo_l_1___mk_quant_merge_prenex, __eo_eq, __eo_ite,
-                  native_ite, native_teq, eoListOfTerms_ne_stuck]
-            case Stuck =>
-              have hBad : False := by
-                have hNone :
-                    __smtx_typeof
-                        (__eo_to_smt ((Term.Stuck.Apply xs).Apply body)) =
-                      SmtType.None := by
-                  change
-                    __smtx_typeof
-                        (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt xs))
-                          (__eo_to_smt body)) = SmtType.None
-                  exact TranslationProofs.typeof_apply_apply_none_head_eq
-                    (__eo_to_smt xs) (__eo_to_smt body)
-                rw [hNone] at hBodyBool
-                cases hBodyBool
-              exact False.elim hBad
-            all_goals
-              simp [qforall, qterm, __mk_quant_merge_prenex,
-                __eo_l_1___mk_quant_merge_prenex, __eo_eq, __eo_ite,
-                native_ite, native_teq, eoListOfTerms_ne_stuck]
-          all_goals
-            simp [qforall, qterm, __mk_quant_merge_prenex,
-              __eo_l_1___mk_quant_merge_prenex, eoListOfTerms_ne_stuck]
+                        (qforall
+                          (__eo_list_concat Term.__eo_List_cons
+                            (eoListOfTerms accs) xs)
+                          body)) ≠ SmtType.None := by
+                    rw [hStepBool]
+                    simp
+                  exact qforall_non_nil_of_non_none
+                    (__eo_list_concat Term.__eo_List_cons
+                      (eoListOfTerms accs) xs) body hNN)
+            rw [hStep.1]
+            simpa [qforall, qterm, __mk_quant_merge_prenex, __eo_eq,
+              __eo_ite, native_ite, native_teq,
+              eoListOfTerms_ne_stuck] using hRec
+          · rw [mk_quant_merge_prenex_stop (by simp) (eoListOfTerms_ne_stuck accs) hBodyBool]
+            · rfl
+            · rintro Q xs body' ⟨⟩ rfl
+              exact hShape ⟨xs, rfl⟩
       | _ =>
-          simp [qforall, qterm, __mk_quant_merge_prenex,
-            __eo_l_1___mk_quant_merge_prenex, eoListOfTerms_ne_stuck]
-
-private theorem eq_of_requires_ne_stuck {x y B : Term} :
-    __eo_requires x y B ≠ Term.Stuck ->
-    x = y := by
-  intro hReq
-  by_cases hEq : native_teq x y = true
-  · simpa [native_teq] using hEq
-  · have hEqFalse : native_teq x y = false := by
-      cases h : native_teq x y <;> simp [h] at hEq ⊢
-    unfold __eo_requires at hReq
-    simp [hEqFalse, native_ite] at hReq
-
-private theorem body_ne_stuck_of_requires_ne_stuck {x y B : Term} :
-    __eo_requires x y B ≠ Term.Stuck ->
-    B ≠ Term.Stuck := by
-  intro hReq hB
-  subst B
-  unfold __eo_requires at hReq
-  by_cases hEq : native_teq x y = true
-  · by_cases hStuck : native_teq x Term.Stuck = true
-    · simp [hEq, hStuck, native_ite] at hReq
-    · have hStuckFalse : native_teq x Term.Stuck = false := by
-        cases h : native_teq x Term.Stuck <;> simp [h] at hStuck ⊢
-      simp [hEq, hStuckFalse, native_ite] at hReq
-  · have hEqFalse : native_teq x y = false := by
-      cases h : native_teq x y <;> simp [h] at hEq ⊢
-    simp [hEqFalse, native_ite] at hReq
-
-private theorem lhs_ne_stuck_of_requires_ne_stuck {x y B : Term} :
-    __eo_requires x y B ≠ Term.Stuck ->
-    x ≠ Term.Stuck := by
-  intro hReq hx
-  subst x
-  unfold __eo_requires at hReq
-  simp [native_teq, native_ite, native_not, SmtEval.native_not] at hReq
-
-private theorem eo_or_eq_true_cases_local (x y : Term) :
-    __eo_or x y = Term.Boolean true ->
-    x = Term.Boolean true ∨ y = Term.Boolean true := by
-  intro h
-  cases x <;> cases y <;> simp [__eo_or] at h ⊢
-  case Boolean.Boolean b1 b2 =>
-    cases b1 <;> cases b2 <;> simp [native_or] at h ⊢
-  case Binary.Binary w1 n1 w2 n2 =>
-    by_cases hW : w1 = w2
-    · subst w2
-      simp [__eo_requires, native_ite, native_teq, native_not,
-        SmtEval.native_not] at h
-    · have hNumNe : Term.Numeral w1 ≠ Term.Numeral w2 := by
-        intro hEq
-        cases hEq
-        exact hW rfl
-      simp [__eo_requires, hNumNe, native_ite, native_teq] at h
+          rw [mk_quant_merge_prenex_stop (by simp) (eoListOfTerms_ne_stuck accs) hBodyBool]
+          · rfl
+          · rintro Q xs body ⟨⟩
 
 private theorem quant_merge_shape_of_not_stuck
     (x1 : Term) :
@@ -1019,148 +802,130 @@ private theorem quant_merge_shape_of_not_stuck
       __eo_prog_quant_merge_prenex x1 = qeq (qterm Q x F) G ∧
       __mk_quant_merge_prenex Q (qterm Q x F) Term.__eo_List_nil = G := by
   intro hProg
-  cases x1 with
-  | Apply lhs G =>
-      cases lhs with
-      | Apply eqHead lhsArg =>
-          cases eqHead with
-          | UOp opEq =>
-              cases opEq with
-              | eq =>
-                  cases lhsArg with
-                  | Apply qHead F =>
-                      cases qHead with
-                      | Apply Q x =>
-                          let v0 := qterm Q x F
-                          let inner :=
-                            __eo_requires
-                              (__mk_quant_merge_prenex Q v0 Term.__eo_List_nil) G
-                              (qeq v0 G)
-                          have hReq :
-                              __eo_requires
-                                  (__eo_or (__eo_eq Q (Term.UOp UserOp.forall))
-                                    (__eo_eq Q (Term.UOp UserOp.exists)))
-                                  (Term.Boolean true) inner ≠ Term.Stuck := by
-                            simpa [qeq, qterm, v0, inner,
-                              __eo_prog_quant_merge_prenex] using hProg
-                          have hGuard :
-                              __eo_or (__eo_eq Q (Term.UOp UserOp.forall))
-                                  (__eo_eq Q (Term.UOp UserOp.exists)) =
-                                Term.Boolean true :=
-                            eq_of_requires_ne_stuck hReq
-                          have hInnerNe : inner ≠ Term.Stuck :=
-                            body_ne_stuck_of_requires_ne_stuck hReq
-                          have hMk :
-                              __mk_quant_merge_prenex Q v0 Term.__eo_List_nil = G :=
-                            eq_of_requires_ne_stuck hInnerNe
-                          rcases eo_or_eq_true_cases_local
-                              (__eo_eq Q (Term.UOp UserOp.forall))
-                              (__eo_eq Q (Term.UOp UserOp.exists)) hGuard with
-                            hForall | hExists
-                          · have hQ : Q = Term.UOp UserOp.forall :=
-                              (RuleProofs.eq_of_eo_eq_true Q
-                                (Term.UOp UserOp.forall) hForall).symm
-                            subst Q
-                            refine ⟨Term.UOp UserOp.forall, x, F, G, rfl,
-                              Or.inl rfl, ?_, ?_⟩
-                            · change __eo_prog_quant_merge_prenex
-                                (qeq (qterm (Term.UOp UserOp.forall) x F) G) =
-                                  qeq (qterm (Term.UOp UserOp.forall) x F) G
-                              have hMk' :
-                                  __mk_quant_merge_prenex (Term.UOp UserOp.forall)
-                                      (qterm (Term.UOp UserOp.forall) x F)
-                                      Term.__eo_List_nil = G := by
-                                simpa [v0, qterm] using hMk
-                              have hMkNe :
-                                  __mk_quant_merge_prenex (Term.UOp UserOp.forall)
-                                      (qterm (Term.UOp UserOp.forall) x F)
-                                      Term.__eo_List_nil ≠ Term.Stuck := by
-                                simpa [v0, qterm] using
-                                  lhs_ne_stuck_of_requires_ne_stuck hInnerNe
-                              have hMkRaw :
-                                  __mk_quant_merge_prenex (Term.UOp UserOp.forall)
-                                      (((Term.UOp UserOp.forall).Apply x).Apply F)
-                                      Term.__eo_List_nil = G := by
-                                simpa [qterm] using hMk'
-                              have hMkNeRaw :
-                                  __mk_quant_merge_prenex (Term.UOp UserOp.forall)
-                                      (((Term.UOp UserOp.forall).Apply x).Apply F)
-                                      Term.__eo_List_nil ≠ Term.Stuck := by
-                                simpa [qterm] using hMkNe
-                              have hGuard' :
-                                  __eo_or
-                                      (__eo_eq (Term.UOp UserOp.forall)
-                                        (Term.UOp UserOp.forall))
-                                      (__eo_eq (Term.UOp UserOp.forall)
-                                        (Term.UOp UserOp.exists)) =
-                                    Term.Boolean true := by
-                                simp [__eo_or, __eo_eq, native_or, native_teq]
-                              have hGNe : G ≠ Term.Stuck := by
-                                intro hG
-                                exact hMkNe (hMk'.trans hG)
-                              simp [qeq, qterm, __eo_prog_quant_merge_prenex,
-                                hGuard', hMkRaw, hGNe,
-                                __eo_requires, native_ite,
-                                native_teq, native_not, SmtEval.native_not]
-                            · simpa [v0, qterm] using hMk
-                          · have hQ : Q = Term.UOp UserOp.exists :=
-                              (RuleProofs.eq_of_eo_eq_true Q
-                                (Term.UOp UserOp.exists) hExists).symm
-                            subst Q
-                            refine ⟨Term.UOp UserOp.exists, x, F, G, rfl,
-                              Or.inr rfl, ?_, ?_⟩
-                            · change __eo_prog_quant_merge_prenex
-                                (qeq (qterm (Term.UOp UserOp.exists) x F) G) =
-                                  qeq (qterm (Term.UOp UserOp.exists) x F) G
-                              have hMk' :
-                                  __mk_quant_merge_prenex (Term.UOp UserOp.exists)
-                                      (qterm (Term.UOp UserOp.exists) x F)
-                                      Term.__eo_List_nil = G := by
-                                simpa [v0, qterm] using hMk
-                              have hMkNe :
-                                  __mk_quant_merge_prenex (Term.UOp UserOp.exists)
-                                      (qterm (Term.UOp UserOp.exists) x F)
-                                      Term.__eo_List_nil ≠ Term.Stuck := by
-                                simpa [v0, qterm] using
-                                  lhs_ne_stuck_of_requires_ne_stuck hInnerNe
-                              have hMkRaw :
-                                  __mk_quant_merge_prenex (Term.UOp UserOp.exists)
-                                      (((Term.UOp UserOp.exists).Apply x).Apply F)
-                                      Term.__eo_List_nil = G := by
-                                simpa [qterm] using hMk'
-                              have hMkNeRaw :
-                                  __mk_quant_merge_prenex (Term.UOp UserOp.exists)
-                                      (((Term.UOp UserOp.exists).Apply x).Apply F)
-                                      Term.__eo_List_nil ≠ Term.Stuck := by
-                                simpa [qterm] using hMkNe
-                              have hGuard' :
-                                  __eo_or
-                                      (__eo_eq (Term.UOp UserOp.exists)
-                                        (Term.UOp UserOp.forall))
-                                      (__eo_eq (Term.UOp UserOp.exists)
-                                        (Term.UOp UserOp.exists)) =
-                                    Term.Boolean true := by
-                                simp [__eo_or, __eo_eq, native_or, native_teq]
-                              have hGNe : G ≠ Term.Stuck := by
-                                intro hG
-                                exact hMkNe (hMk'.trans hG)
-                              simp [qeq, qterm, __eo_prog_quant_merge_prenex,
-                                hGuard', hMkRaw, hGNe,
-                                __eo_requires, native_ite,
-                                native_teq, native_not, SmtEval.native_not]
-                            · simpa [v0, qterm] using hMk
-                      | _ =>
-                          simp [__eo_prog_quant_merge_prenex] at hProg
-                  | _ =>
-                      simp [__eo_prog_quant_merge_prenex] at hProg
-              | _ =>
-                  simp [__eo_prog_quant_merge_prenex] at hProg
-          | _ =>
-              simp [__eo_prog_quant_merge_prenex] at hProg
-      | _ =>
-          simp [__eo_prog_quant_merge_prenex] at hProg
-  | _ =>
-      simp [__eo_prog_quant_merge_prenex] at hProg
+  -- Only the equation of a quantifier avoids the program's `Stuck` fall-through.
+  -- Splitting the program's own match avoids a `cases` on every constructor.
+  obtain ⟨Q, x, F, G, rfl⟩ : ∃ Q x F G, x1 = qeq (qterm Q x F) G := by
+    have hProg' := hProg
+    unfold __eo_prog_quant_merge_prenex at hProg'
+    split at hProg'
+    · exact ⟨_, _, _, _, rfl⟩
+    · exact absurd rfl hProg'
+  let v0 := qterm Q x F
+  let inner :=
+    __eo_requires
+      (__mk_quant_merge_prenex Q v0 Term.__eo_List_nil) G
+      (qeq v0 G)
+  have hReq :
+      __eo_requires
+          (__eo_or (__eo_eq Q (Term.UOp UserOp.forall))
+            (__eo_eq Q (Term.UOp UserOp.exists)))
+          (Term.Boolean true) inner ≠ Term.Stuck := by
+    simpa [qeq, qterm, v0, inner,
+      __eo_prog_quant_merge_prenex] using hProg
+  have hGuard :
+      __eo_or (__eo_eq Q (Term.UOp UserOp.forall))
+          (__eo_eq Q (Term.UOp UserOp.exists)) =
+        Term.Boolean true :=
+    eo_requires_args_eq hReq
+  have hInnerNe : inner ≠ Term.Stuck :=
+    eo_requires_result_ne_stuck hReq
+  have hMk :
+      __mk_quant_merge_prenex Q v0 Term.__eo_List_nil = G :=
+    eo_requires_args_eq hInnerNe
+  rcases eo_or_eq_true_either hGuard with
+    hForall | hExists
+  · have hQ : Q = Term.UOp UserOp.forall :=
+      (RuleProofs.eq_of_eo_eq_true Q
+        (Term.UOp UserOp.forall) hForall).symm
+    subst Q
+    refine ⟨Term.UOp UserOp.forall, x, F, G, rfl,
+      Or.inl rfl, ?_, ?_⟩
+    · change __eo_prog_quant_merge_prenex
+        (qeq (qterm (Term.UOp UserOp.forall) x F) G) =
+          qeq (qterm (Term.UOp UserOp.forall) x F) G
+      have hMk' :
+          __mk_quant_merge_prenex (Term.UOp UserOp.forall)
+              (qterm (Term.UOp UserOp.forall) x F)
+              Term.__eo_List_nil = G := by
+        simpa [v0, qterm] using hMk
+      have hMkNe :
+          __mk_quant_merge_prenex (Term.UOp UserOp.forall)
+              (qterm (Term.UOp UserOp.forall) x F)
+              Term.__eo_List_nil ≠ Term.Stuck := by
+        simpa [v0, qterm] using
+          eo_requires_cond_ne_stuck hInnerNe
+      have hMkRaw :
+          __mk_quant_merge_prenex (Term.UOp UserOp.forall)
+              (((Term.UOp UserOp.forall).Apply x).Apply F)
+              Term.__eo_List_nil = G := by
+        simpa [qterm] using hMk'
+      have hMkNeRaw :
+          __mk_quant_merge_prenex (Term.UOp UserOp.forall)
+              (((Term.UOp UserOp.forall).Apply x).Apply F)
+              Term.__eo_List_nil ≠ Term.Stuck := by
+        simpa [qterm] using hMkNe
+      have hGuard' :
+          __eo_or
+              (__eo_eq (Term.UOp UserOp.forall)
+                (Term.UOp UserOp.forall))
+              (__eo_eq (Term.UOp UserOp.forall)
+                (Term.UOp UserOp.exists)) =
+            Term.Boolean true := by
+        simp [__eo_or, __eo_eq, native_or, native_teq]
+      have hGNe : G ≠ Term.Stuck := by
+        intro hG
+        exact hMkNe (hMk'.trans hG)
+      simp [qeq, qterm, __eo_prog_quant_merge_prenex,
+        hGuard', hMkRaw, hGNe,
+        __eo_requires, native_ite,
+        native_teq, native_not, SmtEval.native_not]
+    · simpa [v0, qterm] using hMk
+  · have hQ : Q = Term.UOp UserOp.exists :=
+      (RuleProofs.eq_of_eo_eq_true Q
+        (Term.UOp UserOp.exists) hExists).symm
+    subst Q
+    refine ⟨Term.UOp UserOp.exists, x, F, G, rfl,
+      Or.inr rfl, ?_, ?_⟩
+    · change __eo_prog_quant_merge_prenex
+        (qeq (qterm (Term.UOp UserOp.exists) x F) G) =
+          qeq (qterm (Term.UOp UserOp.exists) x F) G
+      have hMk' :
+          __mk_quant_merge_prenex (Term.UOp UserOp.exists)
+              (qterm (Term.UOp UserOp.exists) x F)
+              Term.__eo_List_nil = G := by
+        simpa [v0, qterm] using hMk
+      have hMkNe :
+          __mk_quant_merge_prenex (Term.UOp UserOp.exists)
+              (qterm (Term.UOp UserOp.exists) x F)
+              Term.__eo_List_nil ≠ Term.Stuck := by
+        simpa [v0, qterm] using
+          eo_requires_cond_ne_stuck hInnerNe
+      have hMkRaw :
+          __mk_quant_merge_prenex (Term.UOp UserOp.exists)
+              (((Term.UOp UserOp.exists).Apply x).Apply F)
+              Term.__eo_List_nil = G := by
+        simpa [qterm] using hMk'
+      have hMkNeRaw :
+          __mk_quant_merge_prenex (Term.UOp UserOp.exists)
+              (((Term.UOp UserOp.exists).Apply x).Apply F)
+              Term.__eo_List_nil ≠ Term.Stuck := by
+        simpa [qterm] using hMkNe
+      have hGuard' :
+          __eo_or
+              (__eo_eq (Term.UOp UserOp.exists)
+                (Term.UOp UserOp.forall))
+              (__eo_eq (Term.UOp UserOp.exists)
+                (Term.UOp UserOp.exists)) =
+            Term.Boolean true := by
+        simp [__eo_or, __eo_eq, native_or, native_teq]
+      have hGNe : G ≠ Term.Stuck := by
+        intro hG
+        exact hMkNe (hMk'.trans hG)
+      simp [qeq, qterm, __eo_prog_quant_merge_prenex,
+        hGuard', hMkRaw, hGNe,
+        __eo_requires, native_ite,
+        native_teq, native_not, SmtEval.native_not]
+    · simpa [v0, qterm] using hMk
 
 private theorem quant_merge_eval
     (M : SmtModel) (hM : model_wf M)

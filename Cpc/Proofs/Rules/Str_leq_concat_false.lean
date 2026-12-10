@@ -115,7 +115,10 @@ private theorem prog_str_leq_concat_false_info
             (Proof.pf (leqConcatFalseLenPremise T S))
             (Proof.pf (leqConcatFalseLeqPremise T S)) =
           rawLeqConcatFalseConclusion left right := by
-      simp_all [__eo_prog_str_leq_concat_false, __eo_requires, __eo_eq,
+      -- Unfold the program rather than give it to `simp_all`, which would make
+      -- all of its equation lemmas (slower).
+      unfold __eo_prog_str_leq_concat_false
+      simp_all [__eo_requires, __eo_eq,
         __eo_and, SmtEval.native_ite, native_teq, native_and,
         SmtEval.native_not, rawLeqConcatFalseConclusion, left, right,
         Pfx, T, S, TTail, STail,
@@ -575,7 +578,7 @@ by
                                               rw [smtx_eval_eq_term_eq,
                                                 smtx_eval_str_leq_term_eq,
                                                 hTEval, hSEval,
-                                                smtx_eval_boolean_term_eq,
+                                                RuleProofs.model_eval_boolean_eq,
                                                 ← hStPack, ← hSsPack,
                                                 smtx_eval_str_leq_pack_string]
                                                 at hEval
@@ -620,8 +623,8 @@ by
                                                   (__eo_to_smt sTail))) =
                                             SmtValue.Boolean false
                                           rw [smtx_eval_str_leq_term_eq,
-                                            smtx_eval_str_concat_term_eq,
-                                            smtx_eval_str_concat_term_eq,
+                                            model_eval_str_concat_eq,
+                                            model_eval_str_concat_eq,
                                             hTEval, hTTailEval, hSEval,
                                             hSTailEval]
                                           change __smtx_model_eval_str_leq

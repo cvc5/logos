@@ -2,6 +2,7 @@ module
 
 public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -10,26 +11,6 @@ open Smtm
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
 set_option maxHeartbeats 10000000
-
-private theorem eo_typeof_str_contains_args_of_ne_stuck
-    (A B : Term)
-    (h : __eo_typeof_str_contains A B ≠ Term.Stuck) :
-    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U := by
-  cases A <;> simp [__eo_typeof_str_contains] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_contains] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_contains] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_contains] at h ⊢
-        case Apply g y =>
-          cases g <;> simp [__eo_typeof_str_contains] at h ⊢
-          case UOp opg =>
-            cases opg <;> simp [__eo_typeof_str_contains] at h ⊢
-            case Seq =>
-              have hyx : y = x :=
-                RuleProofs.eq_of_requires_eq_true_not_stuck x y Term.Bool h
-              exact hyx
 
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -51,27 +32,6 @@ private theorem smtx_typeof_of_eo_seq
   simpa using hTyRaw.trans
     (TranslationProofs.smtx_typeof_guard_of_non_none
       (__eo_to_smt_type T) (SmtType.Seq (__eo_to_smt_type T)) hComponentNN)
-
-private theorem smtx_eval_str_suffixof_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_suffixof x y) =
-      __smtx_model_eval_str_suffixof
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_str_substr_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_substr x y z) =
-      __smtx_model_eval_str_substr (__smtx_model_eval M x)
-        (__smtx_model_eval M y) (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_neg_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.neg x y) =
-      __smtx_model_eval__
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 private theorem typed___eo_prog_str_suffixof_elim_impl
     (s t : Term)
@@ -154,8 +114,8 @@ private theorem typed___eo_prog_str_suffixof_elim_impl
                     (Term.Apply Term.neg (Term.Apply Term.str_len t))
                     (Term.Apply Term.str_len s)))
                 (Term.Apply Term.str_len s))) := by
-      cases s <;> cases t <;>
-        simp [__eo_prog_str_suffixof_elim] at hSNotStuck hTNotStuck ⊢
+      -- `simp only` passes the program's `Stuck` arms with the `≠ Stuck` hypotheses.
+      simp only [__eo_prog_str_suffixof_elim]
     simpa [lhs, rhs, rhsSub, start, lenS, lenT] using hProgRaw
   rw [hProg]
   exact hBoolEq
@@ -193,8 +153,8 @@ private theorem facts___eo_prog_str_suffixof_elim_impl
                     (Term.Apply Term.neg (Term.Apply Term.str_len t))
                     (Term.Apply Term.str_len s)))
                 (Term.Apply Term.str_len s))) := by
-      cases s <;> cases t <;>
-        simp [__eo_prog_str_suffixof_elim] at hSNotStuck hTNotStuck ⊢
+      -- `simp only` passes the program's `Stuck` arms with the `≠ Stuck` hypotheses.
+      simp only [__eo_prog_str_suffixof_elim]
     simpa [lhs, rhs, rhsSub, start, lenS, lenT] using hProgRaw
   have hBoolEq :
       RuleProofs.eo_has_bool_type (Term.Apply (Term.Apply Term.eq lhs) rhs) := by
@@ -212,8 +172,8 @@ private theorem facts___eo_prog_str_suffixof_elim_impl
             (SmtTerm.neg (SmtTerm.str_len (__eo_to_smt t))
               (SmtTerm.str_len (__eo_to_smt s)))
             (SmtTerm.str_len (__eo_to_smt s))))
-    rw [smtx_eval_str_suffixof_term_eq, smtx_eval_eq_term_eq,
-      smtx_eval_str_substr_term_eq, smtx_eval_neg_term_eq,
+    rw [model_eval_str_suffixof_eq, smtx_eval_eq_term_eq,
+      model_eval_str_substr_eq, model_eval_neg_eq,
       smtx_eval_str_len_term_eq]
     repeat rw [smtx_eval_str_len_term_eq]
     simp [__smtx_model_eval_str_suffixof]
@@ -287,10 +247,10 @@ by
                                     (Term.Apply Term.neg (Term.Apply Term.str_len a2))
                                     (Term.Apply Term.str_len a1)))
                                 (Term.Apply Term.str_len a1))) := by
-                      cases hA1 : a1 <;> cases hA2 : a2 <;> first
-                        | exact False.elim (hA1NotStuck hA1)
-                        | exact False.elim (hA2NotStuck hA2)
-                        | rfl
+                      -- `simp only` passes the program's `Stuck` arms with the
+                      -- `≠ Stuck` hypotheses.
+                      change __eo_prog_str_suffixof_elim a1 a2 = _
+                      simp only [__eo_prog_str_suffixof_elim]
                     simpa [lhs, rhs, rhsSub, start, lenS, lenT] using hProgEqRaw
                   rw [hProgEq] at hResultTy
                   change __eo_typeof_eq (__eo_typeof lhs) (__eo_typeof rhs) =
@@ -303,7 +263,7 @@ by
                         __eo_typeof a2 = Term.Apply Term.Seq T := by
                     change __eo_typeof_str_contains (__eo_typeof a1)
                         (__eo_typeof a2) ≠ Term.Stuck at hLhsNotStuck
-                    exact eo_typeof_str_contains_args_of_ne_stuck
+                    exact RuleProofs.eo_typeof_str_contains_args_seq_of_ne_stuck
                       (__eo_typeof a1) (__eo_typeof a2) hLhsNotStuck
                   have hProps :
                       StepRuleProperties M (premiseTermList s CIndexList.nil)

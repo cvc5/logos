@@ -56,47 +56,29 @@ abbrev reUnfoldNegConcatFixedTrueFormula
           (__eo_list_rev (Term.UOp UserOp.re_concat) r2))))
       (Term.Boolean false))
 
-theorem reConcat_nil_eq_empty_of_is_list_nil_true {nil : Term} :
-    __eo_is_list_nil (Term.UOp UserOp.re_concat) nil = Term.Boolean true ->
-    nil = reConcatNil := by
-  intro hNil
-  cases nil <;> try cases hNil
-  case Apply f x =>
-    cases f <;> try cases hNil
-    case UOp op =>
-      cases op <;> try cases hNil
-      case str_to_re =>
-        cases x <;> try cases hNil
-        case String s =>
-          cases s with
-          | nil => rfl
-          | cons _ _ => cases hNil
-
 theorem eo_get_nil_rec_re_concat_eq_of_nil_true (nil : Term)
     (hNil :
       __eo_is_list_nil (Term.UOp UserOp.re_concat) nil = Term.Boolean true) :
     __eo_get_nil_rec (Term.UOp UserOp.re_concat) nil = nil := by
-  have hNilEq := reConcat_nil_eq_empty_of_is_list_nil_true hNil
+  have hNilEq := eo_is_list_nil_re_concat_nil_unique hNil
   subst nil
-  simp [reConcatNil, __eo_get_nil_rec, __eo_is_list_nil, __eo_requires,
-    native_ite, native_teq, native_not, SmtEval.native_not]
+  -- A concrete term: `rfl` evaluates it without `__eo_is_list_nil`'s equation lemmas.
+  rfl
 
 theorem eo_is_list_re_concat_nil_true_of_nil_true (nil : Term)
     (hNil :
       __eo_is_list_nil (Term.UOp UserOp.re_concat) nil = Term.Boolean true) :
     __eo_is_list (Term.UOp UserOp.re_concat) nil = Term.Boolean true := by
-  have hNilEq := reConcat_nil_eq_empty_of_is_list_nil_true hNil
+  have hNilEq := eo_is_list_nil_re_concat_nil_unique hNil
   subst nil
-  simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
-    __eo_is_ok, __eo_requires, native_ite, native_teq, native_not,
-    SmtEval.native_not]
+  rfl
 
 theorem eo_list_rev_rec_re_concat_nil_eq_of_nil_true
     (nil acc : Term)
     (hNil :
       __eo_is_list_nil (Term.UOp UserOp.re_concat) nil = Term.Boolean true) :
     __eo_list_rev_rec nil acc = acc := by
-  have hNilEq := reConcat_nil_eq_empty_of_is_list_nil_true hNil
+  have hNilEq := eo_is_list_nil_re_concat_nil_unique hNil
   subst nil
   cases acc <;> rfl
 
@@ -105,9 +87,9 @@ theorem eo_list_concat_rec_re_concat_nil_eq_of_nil_true
     (hNil :
       __eo_is_list_nil (Term.UOp UserOp.re_concat) nil = Term.Boolean true) :
     __eo_list_concat_rec nil z = z := by
-  have hNilEq := reConcat_nil_eq_empty_of_is_list_nil_true hNil
-  subst nil
-  cases z <;> rfl
+  rw [eo_is_list_nil_re_concat_nil_unique hNil]
+  -- The nil `str.to_re ""` is neither `Stuck` nor a cons.
+  exact eo_list_concat_rec_nil_eq _ z nofun (fun _ _ _ => nofun)
 
 theorem eo_list_concat_rec_re_concat_cons_eq_of_tail_ne_stuck
     (head tail z : Term)
@@ -468,7 +450,7 @@ theorem eo_get_nil_rec_re_concat_eq_empty_of_is_list_true (a : Term)
         Term.Boolean true :=
     eo_is_list_nil_get_nil_rec_of_is_list_true
       (Term.UOp UserOp.re_concat) a hList
-  exact reConcat_nil_eq_empty_of_is_list_nil_true hNil
+  exact eo_is_list_nil_re_concat_nil_unique hNil
 
 theorem smtx_typeof_reConcatNil :
     __smtx_typeof (__eo_to_smt reConcatNil) = SmtType.RegLan := by
@@ -1529,35 +1511,13 @@ private theorem re_unfold_neg_concat_fixed_nonstuck_shape
           (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.re_concat) r) r)
           rev := by
   intro h
-  cases rev <;> try (simp [__eo_prog_re_unfold_neg_concat_fixed] at h)
-  all_goals
-    cases p with
-    | Apply f inner =>
-        cases f with
-        | UOp op =>
-            cases op <;>
-              try (simp at h)
-            case not =>
-              cases inner with
-              | Apply f2 r =>
-                  cases f2 with
-                  | Apply op2 t =>
-                      cases op2 with
-                      | UOp op3 =>
-                          cases op3 <;>
-                            try (simp at h)
-                          case str_in_re =>
-                            exact ⟨t, r, rfl, rfl⟩
-                      | _ =>
-                          simp at h
-                  | _ =>
-                      simp at h
-              | _ =>
-                  simp at h
-        | _ =>
-            simp at h
-    | _ =>
-        simp at h
+  -- Only the premise shape of the program's main arm avoids the stuck arms.
+  unfold __eo_prog_re_unfold_neg_concat_fixed at h
+  split at h <;> try contradiction
+  next _ heqPf =>
+    cases heqPf
+    -- The split's `rev ≠ Stuck` lets `simp` pass the program's first arm.
+    exact ⟨_, _, rfl, by simp [__eo_prog_re_unfold_neg_concat_fixed]⟩
 
 end RuleProofs
 
@@ -1632,6 +1592,12 @@ by
                     intro hStuck
                     apply hProgLocal
                     rw [hProgEq, hStuck]
+                  -- A stuck `t` takes the first, `Stuck` arm of
+                  -- `__mk_re_unfold_neg_concat_fixed`. With `ht` in the context,
+                  -- `simp` passes that arm below without a split on `t`.
+                  have ht : t ≠ Term.Stuck := by
+                    rintro rfl
+                    exact hMkNe rfl
                   have hIteNe :
                       __eo_ite rev
                           (__eo_list_rev (Term.UOp UserOp.re_concat) r)
@@ -1639,8 +1605,7 @@ by
                     intro hIte
                     apply hMkNe
                     rw [hIte]
-                    cases t <;> cases rev <;>
-                      simp [__mk_re_unfold_neg_concat_fixed]
+                    cases rev <;> simp [__mk_re_unfold_neg_concat_fixed]
                   rcases
                     eo_ite_cases_of_ne_stuck rev
                       (__eo_list_rev (Term.UOp UserOp.re_concat) r) r
@@ -1847,19 +1812,14 @@ by
                                             hFormulaEq, __eo_ite,
                                             native_ite, native_teq] using
                                             hResultBool)
-                                · cases t <;> cases op <;>
-                                    first
-                                    | exact False.elim (hop rfl)
-                                    | simp [__mk_re_unfold_neg_concat_fixed] at hMkTrueNe
+                                · -- `hop` rules out the `re_concat` arm without a split on `op`.
+                                  simp [__mk_re_unfold_neg_concat_fixed, hop] at hMkTrueNe
                             | _ =>
-                                cases t <;>
-                                  simp [__mk_re_unfold_neg_concat_fixed] at hMkTrueNe
+                                simp [__mk_re_unfold_neg_concat_fixed] at hMkTrueNe
                         | _ =>
-                            cases t <;>
-                              simp [__mk_re_unfold_neg_concat_fixed] at hMkTrueNe
+                            simp [__mk_re_unfold_neg_concat_fixed] at hMkTrueNe
                     | _ =>
-                        cases t <;>
-                          simp [__mk_re_unfold_neg_concat_fixed] at hMkTrueNe
+                        simp [__mk_re_unfold_neg_concat_fixed] at hMkTrueNe
                   · subst rev
                     have hMkFalseNe :
                         __mk_re_unfold_neg_concat_fixed t r
@@ -1989,16 +1949,11 @@ by
                                             hFormulaEq, __eo_ite,
                                             native_ite, native_teq] using
                                             hResultBool)
-                                · cases t <;> cases op <;>
-                                    first
-                                    | exact False.elim (hop rfl)
-                                    | simp [__mk_re_unfold_neg_concat_fixed] at hMkFalseNe
+                                · -- `hop` rules out the `re_concat` arm without a split on `op`.
+                                  simp [__mk_re_unfold_neg_concat_fixed, hop] at hMkFalseNe
                             | _ =>
-                                cases t <;>
-                                  simp [__mk_re_unfold_neg_concat_fixed] at hMkFalseNe
+                                simp [__mk_re_unfold_neg_concat_fixed] at hMkFalseNe
                         | _ =>
-                            cases t <;>
-                              simp [__mk_re_unfold_neg_concat_fixed] at hMkFalseNe
+                            simp [__mk_re_unfold_neg_concat_fixed] at hMkFalseNe
                     | _ =>
-                        cases t <;>
-                          simp [__mk_re_unfold_neg_concat_fixed] at hMkFalseNe
+                        simp [__mk_re_unfold_neg_concat_fixed] at hMkFalseNe

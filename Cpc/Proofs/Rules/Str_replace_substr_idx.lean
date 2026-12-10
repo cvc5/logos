@@ -76,18 +76,6 @@ private abbrev premise (x t ts j : Term) : Term :=
               (Term.Numeral 0))))))
     (Term.Boolean true)
 
-private theorem fne {f x : Term} (h : __eo_mk_apply f x ≠ Term.Stuck) :
-    f ≠ Term.Stuck :=
-  eo_mk_apply_fun_ne_stuck_of_ne_stuck f x h
-
-private theorem ane {f x : Term} (h : __eo_mk_apply f x ≠ Term.Stuck) :
-    x ≠ Term.Stuck :=
-  eo_mk_apply_arg_ne_stuck_of_ne_stuck f x h
-
-private theorem mk {f x : Term} (h : __eo_mk_apply f x ≠ Term.Stuck) :
-    __eo_mk_apply f x = Term.Apply f x :=
-  eo_mk_apply_eq_apply_of_ne_stuck f x h
-
 private theorem ne_of_is_list {a : Term}
     (h : __eo_is_list Term.str_concat a = Term.Boolean true) :
     a ≠ Term.Stuck := by
@@ -129,40 +117,46 @@ private theorem program_info
     have hBig := eo_requires_result_ne_stuck_of_ne_stuck _ _ _ hProg
     rw [eo_requires_eq_result_of_ne_stuck _ _ _ hProg]
     -- peel the outer equality
-    have hA := fne hBig
-    have hL := ane hA
-    have hR := ane hBig
+    have hA := eo_mk_apply_fun_ne_stuck_of_ne _ _ hBig
+    have hL := eo_mk_apply_arg_ne_stuck_of_ne _ _ hA
+    have hR := eo_mk_apply_arg_ne_stuck_of_ne _ _ hBig
     -- left side
-    have hL1 := fne hL
-    have hL2 := ane hL1
-    have hLj := ane hL2
+    have hL1 := eo_mk_apply_fun_ne_stuck_of_ne _ _ hL
+    have hL2 := eo_mk_apply_arg_ne_stuck_of_ne _ _ hL1
+    have hLj := eo_mk_apply_arg_ne_stuck_of_ne _ _ hL2
     -- right side
-    have hR1 := fne hR
-    have hR2 := ane hR1
-    have hRj := ane hR2
+    have hR1 := eo_mk_apply_fun_ne_stuck_of_ne _ _ hR
+    have hR2 := eo_mk_apply_arg_ne_stuck_of_ne _ _ hR1
+    have hRj := eo_mk_apply_arg_ne_stuck_of_ne _ _ hR2
     rcases eo_list_concat_lists_of_ne_stuck _ _ _ hLj with ⟨htsList, hTailJList⟩
     rcases eo_list_concat_lists_of_ne_stuck _ _ _ hRj with ⟨_, hTailRList⟩
     have hTJ := ne_of_is_list hTailJList
     have hTR := ne_of_is_list hTailRList
-    have hNil := ane hTJ
-    have hTR1 := fne hTR
-    have hTR2 := ane hTR1
-    have hE := ane hTR2
-    have hE1 := ane hE
-    have hE2 := ane hE1
-    have hE3 := fne hE2
-    have hN := ane hE3
-    have hN1 := ane hN
-    have hSE := ane hN1
-    rw [mk hTR, mk hTR1, mk hTR2, mk hE, mk hE1, mk hE2, mk hE3, mk hN, mk hN1]
-      at hTailRList
-    rw [mk hTR, mk hTR1, mk hTR2, mk hE, mk hE1, mk hE2, mk hE3, mk hN, mk hN1]
-      at hRj
-    rw [mk hTJ] at hTailJList
-    rw [mk hTJ] at hLj
-    rw [mk hBig, mk hA, mk hL, mk hL1, mk hL2, mk hR, mk hR1, mk hR2]
-    rw [mk hTJ, mk hTR, mk hTR1, mk hTR2, mk hE, mk hE1, mk hE2, mk hE3,
-      mk hN, mk hN1]
+    have hNil := eo_mk_apply_arg_ne_stuck_of_ne _ _ hTJ
+    have hTR1 := eo_mk_apply_fun_ne_stuck_of_ne _ _ hTR
+    have hTR2 := eo_mk_apply_arg_ne_stuck_of_ne _ _ hTR1
+    have hE := eo_mk_apply_arg_ne_stuck_of_ne _ _ hTR2
+    have hE1 := eo_mk_apply_arg_ne_stuck_of_ne _ _ hE
+    have hE2 := eo_mk_apply_arg_ne_stuck_of_ne _ _ hE1
+    have hE3 := eo_mk_apply_fun_ne_stuck_of_ne _ _ hE2
+    have hN := eo_mk_apply_arg_ne_stuck_of_ne _ _ hE3
+    have hN1 := eo_mk_apply_arg_ne_stuck_of_ne _ _ hN
+    have hSE := eo_mk_apply_arg_ne_stuck_of_ne _ _ hN1
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hTR, eo_mk_apply_apply_eq_of_ne_stuck _ _ hTR1,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hTR2, eo_mk_apply_apply_eq_of_ne_stuck _ _ hE,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hE1, eo_mk_apply_apply_eq_of_ne_stuck _ _ hE2,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hE3, eo_mk_apply_apply_eq_of_ne_stuck _ _ hN,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hN1] at hTailRList hRj
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hTJ] at hTailJList hLj
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hBig, eo_mk_apply_apply_eq_of_ne_stuck _ _ hA,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hL, eo_mk_apply_apply_eq_of_ne_stuck _ _ hL1,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hL2, eo_mk_apply_apply_eq_of_ne_stuck _ _ hR,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hR1, eo_mk_apply_apply_eq_of_ne_stuck _ _ hR2]
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hTJ, eo_mk_apply_apply_eq_of_ne_stuck _ _ hTR,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hTR1, eo_mk_apply_apply_eq_of_ne_stuck _ _ hTR2,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hE, eo_mk_apply_apply_eq_of_ne_stuck _ _ hE1,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hE2, eo_mk_apply_apply_eq_of_ne_stuck _ _ hE3,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hN, eo_mk_apply_apply_eq_of_ne_stuck _ _ hN1]
     exact ⟨rfl, htsList, hTailJList, hTailRList, hLj, hRj, hSE, rfl⟩
   · intro h; exact False.elim (h rfl)
 
@@ -243,9 +237,9 @@ private theorem bound_typed (x t ts : Term) (T : SmtType)
       (SmtTerm.plus (SmtTerm.uneg (SmtTerm.str_len (__eo_to_smt (prefixElim t ts))))
         (SmtTerm.Numeral 0)))) = _
   exact smt_typeof_plus_int _ _ (smt_typeof_len _ T hx)
-    (smt_typeof_plus_int _ _ (smt_typeof_numeral 1)
+    (smt_typeof_plus_int _ _ (typeof_numeral_eq 1)
       (smt_typeof_plus_int _ _ (smt_typeof_uneg_int _ (smt_typeof_len _ T hse))
-        (smt_typeof_numeral 0)))
+        (typeof_numeral_eq 0)))
 
 private theorem pat_typed (t ts y i n : Term) (T : SmtType)
     (ht : __smtx_typeof (__eo_to_smt t) = SmtType.Seq T)
@@ -329,7 +323,7 @@ private theorem pat_eval (M : SmtModel) (hM : model_wf M)
     change __smtx_model_eval M (SmtTerm.str_concat
       (SmtTerm.str_substr (__eo_to_smt y) (__eo_to_smt i) (__eo_to_smt n))
       (__eo_to_smt (nilOf t))) = _
-    rw [eval_concat, eval_substr, hye, hie, hne,
+    rw [model_eval_str_concat_eq, model_eval_str_substr_eq, hye, hie, hne,
       eval_nil_str_concat_typeof_of_smt_type_seq M t T ht]
     simp [__smtx_model_eval_str_substr, __smtx_model_eval_str_concat,
       native_seq_concat, Smtm.native_unpack_pack_seq, native_unpack_seq]
@@ -345,7 +339,7 @@ private theorem pat_eval (M : SmtModel) (hM : model_wf M)
             (native_seq_extract (native_unpack_seq yv) iv nv))))) := by
     change __smtx_model_eval M (SmtTerm.str_concat (__eo_to_smt t)
       (__eo_to_smt (joined t ts y i n))) = _
-    rw [eval_concat, hte, hJ]
+    rw [model_eval_str_concat_eq, hte, hJ]
   rw [hP]
   exact ⟨_, rfl, by simp [native_seq_concat, Smtm.native_unpack_pack_seq]⟩
 
@@ -378,7 +372,7 @@ private theorem conclusion_facts (M : SmtModel) (hM : model_wf M)
       SmtValue.Seq (native_pack_seq (__smtx_elem_typeof_seq_value tv)
         (native_unpack_seq tv ++ native_unpack_seq tsv)) := by
     change __smtx_model_eval M (SmtTerm.str_concat (__eo_to_smt t) (__eo_to_smt ts)) = _
-    rw [eval_concat, hte, htse]
+    rw [model_eval_str_concat_eq, hte, htse]
     rfl
   have hseEval := StringRewriteSupport.singleton_elim_eval M hM (mkConcat t ts) T _
     hCatList hCatTy hCatEval
@@ -391,7 +385,8 @@ private theorem conclusion_facts (M : SmtModel) (hM : model_wf M)
       (SmtTerm.plus (SmtTerm.Numeral 1)
         (SmtTerm.plus (SmtTerm.uneg (SmtTerm.str_len (__eo_to_smt (prefixElim t ts))))
           (SmtTerm.Numeral 0)))) = _
-    simp only [eval_plus, eval_len, eval_uneg, eval_numeral, hxe, hseEval]
+    simp only [model_eval_plus_eq, eval_len, model_eval_uneg_eq, model_eval_numeral_eq, hxe,
+      hseEval]
     simp [__smtx_model_eval_plus, __smtx_model_eval_uneg, __smtx_model_eval_str_len,
       native_zplus, native_zneg, native_seq_len, Smtm.native_unpack_pack_seq, lx, lt, lts]
   have hGt : lx + (1 + (lt + 0)) < lt + (lt + lts) + (jv + 0) := by
@@ -411,8 +406,9 @@ private theorem conclusion_facts (M : SmtModel) (hM : model_wf M)
                       (SmtTerm.Numeral 0)))))
               (SmtTerm.Boolean true)) =
           SmtValue.Boolean true at hEval
-        simp only [smtx_eval_eq_term_eq, eval_gt, eval_plus, eval_len,
-          eval_concat, eval_numeral, hxe, hte, htse, hje, eval_boolean] at hEval
+        simp only [smtx_eval_eq_term_eq, model_eval_gt_eq, model_eval_plus_eq, eval_len,
+          model_eval_str_concat_eq, model_eval_numeral_eq, hxe, hte, htse, hje,
+          eval_boolean] at hEval
         simpa [__smtx_model_eval_gt, __smtx_model_eval_lt, __smtx_model_eval_plus,
           __smtx_model_eval_str_len, __smtx_model_eval_str_concat,
           __smtx_model_eval_eq, native_veq, native_zlt, native_zplus,
@@ -435,7 +431,7 @@ private theorem conclusion_facts (M : SmtModel) (hM : model_wf M)
         (__eo_to_smt (pat t ts y i j)) (__eo_to_smt z)) =
       __smtx_model_eval M (SmtTerm.str_replace (__eo_to_smt x)
         (__eo_to_smt (pat t ts y i (bound x t ts))) (__eo_to_smt z))
-    rw [eval_replace, eval_replace, hxe, hze, hpje, hpre]
+    rw [model_eval_str_replace_eq, model_eval_str_replace_eq, hxe, hze, hpje, hpre]
     simp only [__smtx_model_eval_str_replace, hpjv, hprv, hCore]
   exact RuleProofs.eo_interprets_eq_of_rel M _ _
     (conclusion_typed x t ts y i j z T hx ht hts hy hi hj hz htsList hTailJList

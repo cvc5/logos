@@ -10,6 +10,7 @@ public import Cpc.Proofs.RuleSupport.StrSubstrContainsSupport
 import all Cpc.Proofs.RuleSupport.StrSubstrContainsSupport
 public import Cpc.Proofs.Closed.IsClosedRec
 import all Cpc.Proofs.Closed.IsClosedRec
+import Cpc.Proofs.RuleSupport.StrInReEvalSupport
 
 public section
 
@@ -82,14 +83,14 @@ private theorem prefix_go_shift (r : SmtRegLan) :
       impl_native_re_prefix_match_len_go r xs n =
         (native_re_prefix_match_len? r xs).map (n + ·)
   | [], n => by
-      rw [native_re_prefix_match_len?.eq_1,
-        impl_native_re_prefix_match_len_go.eq_1,
-        impl_native_re_prefix_match_len_go.eq_1]
+      rw [native_re_prefix_match_len?,
+        impl_native_re_prefix_match_len_go_nil_eq,
+        impl_native_re_prefix_match_len_go_nil_eq]
       split <;> simp
   | c :: cs, n => by
-      rw [native_re_prefix_match_len?.eq_1,
-        impl_native_re_prefix_match_len_go.eq_2,
-        impl_native_re_prefix_match_len_go.eq_2]
+      rw [native_re_prefix_match_len?,
+        impl_native_re_prefix_match_len_go_cons_eq,
+        impl_native_re_prefix_match_len_go_cons_eq]
       split
       · simp
       · rw [prefix_go_shift (native_re_deriv c r) cs (n + 1),
@@ -107,8 +108,8 @@ private theorem prefix_some_shortest (r : SmtRegLan) :
           native_str_in_re (xs.take k) r = false
   | [], found, hValid, hFind => by
       simp only [impl_native_string_to_values, List.map] at hFind ⊢
-      rw [native_re_prefix_match_len?.eq_1,
-        impl_native_re_prefix_match_len_go.eq_1] at hFind
+      rw [native_re_prefix_match_len?,
+        impl_native_re_prefix_match_len_go_nil_eq] at hFind
       split at hFind
       · rename_i hNull
         simp only [Option.some.injEq] at hFind
@@ -121,8 +122,8 @@ private theorem prefix_some_shortest (r : SmtRegLan) :
           native_string_valid cs = true := by
         simpa [native_string_valid] using hValid
       simp only [impl_native_string_to_values, List.map] at hFind ⊢
-      rw [native_re_prefix_match_len?.eq_1,
-        impl_native_re_prefix_match_len_go.eq_2] at hFind
+      rw [native_re_prefix_match_len?,
+        impl_native_re_prefix_match_len_go_cons_eq] at hFind
       split at hFind
       · rename_i hNull
         simp only [Option.some.injEq] at hFind
@@ -187,8 +188,8 @@ private theorem prefix_none_spec (r : SmtRegLan) :
       have hk0 : k = 0 := by simpa using hk
       subst k
       simp only [impl_native_string_to_values, List.map] at hFind ⊢
-      rw [native_re_prefix_match_len?.eq_1,
-        impl_native_re_prefix_match_len_go.eq_1] at hFind
+      rw [native_re_prefix_match_len?,
+        impl_native_re_prefix_match_len_go_nil_eq] at hFind
       split at hFind
       · simp at hFind
       · rename_i hNull
@@ -198,8 +199,8 @@ private theorem prefix_none_spec (r : SmtRegLan) :
           native_string_valid cs = true := by
         simpa [native_string_valid] using hValid
       simp only [impl_native_string_to_values, List.map] at hFind ⊢
-      rw [native_re_prefix_match_len?.eq_1,
-        impl_native_re_prefix_match_len_go.eq_2] at hFind
+      rw [native_re_prefix_match_len?,
+        impl_native_re_prefix_match_len_go_cons_eq] at hFind
       split at hFind
       · simp at hFind
       · rename_i hNull
@@ -299,12 +300,12 @@ private theorem prefix_ne_zero_of_nonnullable
     n ≠ 0 := by
   intro hn
   subst n
-  rw [native_re_prefix_match_len?.eq_1] at h
+  rw [native_re_prefix_match_len?] at h
   cases xs with
   | nil =>
-      simp [impl_native_re_prefix_match_len_go.eq_1, hNull] at h
+      simp [impl_native_re_prefix_match_len_go_nil_eq, hNull] at h
   | cons c cs =>
-      simp [impl_native_re_prefix_match_len_go.eq_2, hNull] at h
+      simp [impl_native_re_prefix_match_len_go_cons_eq, hNull] at h
       rw [prefix_go_shift (native_re_deriv c r) cs 1] at h
       cases native_re_prefix_match_len? (native_re_deriv c r) cs <;>
         simp at h
@@ -317,12 +318,12 @@ private theorem positive_prefix_eq_of_nonnullable
   cases xs with
   | nil =>
       simp [native_re_positive_prefix_match_len?,
-        native_re_prefix_match_len?, impl_native_re_prefix_match_len_go.eq_1,
+        native_re_prefix_match_len?, impl_native_re_prefix_match_len_go_nil_eq,
         hNull]
   | cons c cs =>
-      rw [native_re_positive_prefix_match_len?.eq_2]
+      rw [native_re_positive_prefix_match_len_cons_eq]
       change _ = impl_native_re_prefix_match_len_go r (c :: cs) 0
-      rw [impl_native_re_prefix_match_len_go.eq_2]
+      rw [impl_native_re_prefix_match_len_go_cons_eq]
       simp only [hNull, ↓reduceIte, Nat.zero_add]
       rw [prefix_go_shift (native_re_deriv c r) cs 1]
       cases hPref :
@@ -338,7 +339,7 @@ private theorem find_nonempty_aux_eq_of_nonnullable
       rw [impl_native_re_find_nonempty_idx_aux.eq_def,
         impl_native_re_find_idx_aux.eq_def,
         positive_prefix_eq_of_nonnullable r [] hNull]
-      simp [native_re_prefix_match_len?, impl_native_re_prefix_match_len_go.eq_1,
+      simp [native_re_prefix_match_len?, impl_native_re_prefix_match_len_go_nil_eq,
         hNull]
   | c :: cs, idx => by
       rw [impl_native_re_find_nonempty_idx_aux.eq_def,
@@ -367,10 +368,10 @@ private theorem prefix_zero_of_nullable
     (r : SmtRegLan) (xs : List SmtValue)
     (hNull : native_re_nullable r = true) :
     native_re_prefix_match_len? r xs = some 0 := by
-  rw [native_re_prefix_match_len?.eq_1]
+  rw [native_re_prefix_match_len?]
   cases xs with
-  | nil => simp [impl_native_re_prefix_match_len_go.eq_1, hNull]
-  | cons c cs => simp [impl_native_re_prefix_match_len_go.eq_2, hNull]
+  | nil => simp [impl_native_re_prefix_match_len_go_nil_eq, hNull]
+  | cons c cs => simp [impl_native_re_prefix_match_len_go_cons_eq, hNull]
 
 private theorem find_from_zero_of_nullable
     (r : SmtRegLan) (s : native_String)
@@ -506,19 +507,10 @@ private theorem eval_boolean_term_eq (M : SmtModel) (b : native_Bool) :
     __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
-private theorem eval_numeral_term_eq (M : SmtModel) (n : native_Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem eval_var_term_eq
     (M : SmtModel) (s : native_String) (T : SmtType) :
     __smtx_model_eval M (SmtTerm.Var s T) =
       native_model_var_lookup M s T := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem eval_purify_term_eq (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm._at_purify x) =
-      __smtx_model_eval__at_purify (__smtx_model_eval M x) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
 private theorem eval_ite_term_eq
@@ -532,20 +524,6 @@ private theorem eval_eq_term_eq
     (M : SmtModel) (a b : SmtTerm) :
     __smtx_model_eval M (SmtTerm.eq a b) =
       __smtx_model_eval_eq (__smtx_model_eval M a)
-        (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem eval_lt_term_eq
-    (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.lt a b) =
-      __smtx_model_eval_lt (__smtx_model_eval M a)
-        (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem eval_str_in_re_term_eq
-    (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_in_re a b) =
-      __smtx_model_eval_str_in_re (__smtx_model_eval M a)
         (__smtx_model_eval M b) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
@@ -683,12 +661,8 @@ private theorem extract_pack_string
       __smtx_elem_typeof_seq_value (native_pack_string s) =
         SmtType.Char := by
     simp [native_pack_string, elem_typeof_pack_seq]
-  rw [hElem]
-  simp only [native_pack_string, native_seq_extract, native_str_substr,
-    native_str_len, Smtm.native_unpack_pack_seq]
-  simp only [List.length_map, apply_ite, List.map_nil,
-    List.map_take, List.map_drop]
-  split <;> simp_all
+  rw [hElem, RuleProofs.native_unpack_seq_pack_string]
+  exact RuleProofs.native_pack_seq_extract_string_values s i n
 
 private theorem unpack_extract_pack_string
     (s : native_String) (i n : native_Int) :
@@ -1143,7 +1117,7 @@ theorem str_replace_re_reduction_pred_true
       have hResultEval :
           __smtx_model_eval M result =
             SmtValue.Seq (native_pack_string (repl ++ source)) := by
-        simp [result, eval_purify_term_eq,
+        simp [result, model_eval_at_purify_eq,
           __smtx_model_eval__at_purify, __smtx_model_eval_str_replace_re,
           hZEvalString, hYEval, hXEvalString, unpack_pack_string,
           hNativeResult, __smtx_model_eval]
@@ -1189,7 +1163,7 @@ theorem str_replace_re_reduction_pred_true
           have hResultEval :
               __smtx_model_eval M result =
                 SmtValue.Seq (native_pack_string source) := by
-            simp [result, eval_purify_term_eq,
+            simp [result, model_eval_at_purify_eq,
               __smtx_model_eval__at_purify,
               __smtx_model_eval_str_replace_re, hZEvalString, hYEval,
               hXEvalString, unpack_pack_string, hNativeResult,
@@ -1231,7 +1205,8 @@ theorem str_replace_re_reduction_pred_true
             have : native_str_in_re [] regex = true := by
               simpa using hMatch'
             rw [hEmptyFalse] at this
-            contradiction
+            -- `cases`, not `contradiction`, which scans the whole (large) context.
+            cases this
           have hIdxLenBound : idx + matchLen ≤ source.length := by
             omega
           have hIdxLt : idx < source.length := by omega
@@ -1324,7 +1299,7 @@ theorem str_replace_re_reduction_pred_true
           have hPreEval :
               __smtx_model_eval M preS =
                 SmtValue.Seq (native_pack_string preNative) := by
-            simp [preS, eval_purify_term_eq,
+            simp [preS, model_eval_at_purify_eq,
               __smtx_model_eval__at_purify, hPreSubEval]
           have hMatchedSubEval :
               __smtx_model_eval M
@@ -1339,7 +1314,7 @@ theorem str_replace_re_reduction_pred_true
           have hMatchedEval :
               __smtx_model_eval M matched =
                 SmtValue.Seq (native_pack_string matchNative) := by
-            simp [matched, eval_purify_term_eq,
+            simp [matched, model_eval_at_purify_eq,
               __smtx_model_eval__at_purify, hMatchedSubEval]
           have hSuffixSubEval :
               __smtx_model_eval M
@@ -1359,7 +1334,7 @@ theorem str_replace_re_reduction_pred_true
                     (SmtTerm.str_substr tz finish
                       (SmtTerm.neg sourceLen finish))) =
                 SmtValue.Seq (native_pack_string suffixNative) := by
-            simp [eval_purify_term_eq, __smtx_model_eval__at_purify,
+            simp [model_eval_at_purify_eq, __smtx_model_eval__at_purify,
               hSuffixSubEval]
           have hSuffixEval :
               __smtx_model_eval M suffix =
@@ -1380,7 +1355,7 @@ theorem str_replace_re_reduction_pred_true
               __smtx_model_eval M result =
                 SmtValue.Seq
                   (native_pack_string (preNative ++ repl ++ suffixNative)) := by
-            simp [result, eval_purify_term_eq,
+            simp [result, model_eval_at_purify_eq,
               __smtx_model_eval__at_purify,
               __smtx_model_eval_str_replace_re, hZEvalString, hYEval,
               hXEvalString, unpack_pack_string, hNativeResult,
@@ -1479,10 +1454,10 @@ theorem str_replace_re_reduction_pred_true
                 native_model_var_lookup, native_model_push]
             have hZeroEvalPush :
                 __smtx_model_eval Mk zero = SmtValue.Numeral 0 := by
-              simp [zero, eval_numeral_term_eq]
+              simp [zero, model_eval_numeral_eq]
             have hOneEvalPush :
                 __smtx_model_eval Mk one = SmtValue.Numeral 1 := by
-              simp [one, eval_numeral_term_eq]
+              simp [one, model_eval_numeral_eq]
             have hFirstEvalPush :
                 __smtx_model_eval Mk first =
                   SmtValue.Numeral (Int.ofNat idx) := by
@@ -1515,7 +1490,7 @@ theorem str_replace_re_reduction_pred_true
             have hMatchedEvalPush :
                 __smtx_model_eval Mk matched =
                   SmtValue.Seq (native_pack_string matchNative) := by
-              simp [matched, eval_purify_term_eq,
+              simp [matched, model_eval_at_purify_eq,
                 __smtx_model_eval__at_purify, hMatchedSubEvalPush]
             have hMatchNativeLength : matchNative.length = matchLen := by
               simp [matchNative, List.length_take,
@@ -1540,7 +1515,7 @@ theorem str_replace_re_reduction_pred_true
                     (native_str_in_re
                       (native_str_substr matchNative 0 k) regex) := by
               simp only [qMatch]
-              rw [eval_str_in_re_term_eq, hQSubEval, hYEvalPush]
+              rw [model_eval_str_in_re_eq, hQSubEval, hYEvalPush]
               simp [__smtx_model_eval_str_in_re, unpack_pack_string,
                 impl_native_string_to_values]
             have hQBodyEval :
@@ -1557,8 +1532,8 @@ theorem str_replace_re_reduction_pred_true
                           false))) := by
               simp only [qBody, smtx_eval_or_term_eq,
                 smtx_eval_not_term_eq,
-                StrSubstrContainsSupport.smtx_eval_geq_term_eq,
-                eval_lt_term_eq, smtx_eval_str_len_term_eq,
+                model_eval_geq_eq,
+                model_eval_lt_eq, smtx_eval_str_len_term_eq,
                 hLenEval, hZeroEvalPush, hMatchedLenEvalPush,
                 hQMatchEval, eval_boolean_term_eq]
               rfl

@@ -21,27 +21,15 @@ private theorem prog_ite_not_cond_eq_of_ne_stuck (c1 x1 y1 : Term) :
         (Term.Apply (Term.Apply (Term.Apply Term.ite (Term.Apply Term.not c1)) x1) y1))
         (Term.Apply (Term.Apply (Term.Apply Term.ite c1) y1) x1) := by
   intro hC1 hX1 hY1
-  cases c1 <;> cases x1 <;> cases y1 <;>
-    simp [__eo_prog_ite_not_cond] at hC1 hX1 hY1 ⊢
-
-private theorem eo_typeof_eq_bool_same (A B : Term) :
-    __eo_typeof_eq A B = Term.Bool ->
-    A = B ∧ A ≠ Term.Stuck := by
-  intro hTy
-  exact RuleProofs.eo_typeof_eq_bool_same A B hTy
+  -- No case split is needed: `simp` discharges the `≠ Stuck` side conditions
+  -- of the equation lemma for the main arm from `hC1`, `hX1`, `hY1`.
+  simp [__eo_prog_ite_not_cond]
 
 private theorem eo_typeof_not_arg_of_bool (A : Term) :
     __eo_typeof_not A = Term.Bool ->
     A = Term.Bool := by
   intro hTy
   cases A <;> simp [__eo_typeof_not] at hTy ⊢
-
-private theorem eo_typeof_ite_args_of_ne_stuck
-    (C X Y : Term) :
-    __eo_typeof_ite C X Y ≠ Term.Stuck ->
-      C = Term.Bool ∧ X = Y ∧ X ≠ Term.Stuck := by
-  intro h
-  exact RuleProofs.eo_typeof_ite_args_of_ne_stuck C X Y h
 
 private theorem args_of_prog_ite_not_cond_bool (c1 x1 y1 : Term) :
     c1 ≠ Term.Stuck ->
@@ -57,13 +45,13 @@ private theorem args_of_prog_ite_not_cond_bool (c1 x1 y1 : Term) :
       (__eo_typeof y1))
     (__eo_typeof_ite (__eo_typeof c1) (__eo_typeof y1) (__eo_typeof x1)) =
     Term.Bool at hTy
-  rcases eo_typeof_eq_bool_same
+  rcases RuleProofs.eo_typeof_eq_bool_same
       (__eo_typeof_ite (__eo_typeof_not (__eo_typeof c1)) (__eo_typeof x1)
         (__eo_typeof y1))
       (__eo_typeof_ite (__eo_typeof c1) (__eo_typeof y1) (__eo_typeof x1))
       hTy with
     ⟨_hSides, hLeftNonStuck⟩
-  rcases eo_typeof_ite_args_of_ne_stuck
+  rcases RuleProofs.eo_typeof_ite_args_of_ne_stuck
       (__eo_typeof_not (__eo_typeof c1)) (__eo_typeof x1) (__eo_typeof y1)
       hLeftNonStuck with
     ⟨hNotCType, hBranchTypes, hXTypeNonStuck⟩
@@ -193,7 +181,7 @@ private theorem facts___eo_prog_ite_not_cond_impl
         (Term.Apply (Term.Apply (Term.Apply Term.ite c1) y1) x1) =
         SmtTerm.ite (__eo_to_smt c1) (__eo_to_smt y1) (__eo_to_smt x1) by
         rfl]
-    simp only [__smtx_model_eval.eq_7, smtx_eval_ite_term_eq, hEvalC1]
+    simp only [RuleProofs.model_eval_not_eq, smtx_eval_ite_term_eq, hEvalC1]
     cases bc
     · simpa [__smtx_model_eval_ite, __smtx_model_eval_not, SmtEval.native_not]
         using RuleProofs.smt_value_rel_refl (__smtx_model_eval M (__eo_to_smt x1))

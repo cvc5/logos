@@ -77,17 +77,18 @@ def bvConcatExtractMergeProgram
     (xs s ys i j1 j2 k P : Term) : Term :=
   __eo_prog_bv_concat_extract_merge xs s ys i j1 j2 k (Proof.pf P)
 
-private theorem bv_concat_extract_merge_guard_refs
-    {j2 j1 j2Ref j1Ref body : Term} :
-    __eo_requires
-        (__eo_and (__eo_eq j2 j2Ref) (__eo_eq j1 j1Ref))
-        (Term.Boolean true) body ≠ Term.Stuck ->
-    j2Ref = j2 ∧ j1Ref = j1 := by
-  intro hReq
-  have hGuard := support_eo_requires_cond_eq_of_non_stuck hReq
-  rcases bv_extract_support_and_true hGuard with ⟨hJ2, hJ1⟩
-  exact ⟨(bv_extract_support_eq_true hJ2).symm,
-    (bv_extract_support_eq_true hJ1).symm⟩
+/-- `__eo_prog_bv_concat_extract_merge` is stuck when no earlier arm matches. -/
+private theorem prog_bv_concat_extract_merge_other_eq
+    (xs s ys i j j2 k : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hS : s ≠ Term.Stuck)
+    (hYs : ys ≠ Term.Stuck) (hI : i ≠ Term.Stuck) (hJ : j ≠ Term.Stuck) (hJ2 : j2 ≠ Term.Stuck)
+    (hK : k ≠ Term.Stuck)
+    (hPf : ∀ (j3 j4 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) j3)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) j4)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1)) (Term.Numeral 0))))) :
+    __eo_prog_bv_concat_extract_merge xs s ys i j j2 k pf = Term.Stuck := by
+  simp only [__eo_prog_bv_concat_extract_merge]
 
 private theorem bv_concat_extract_merge_premise_shape
     (xs s ys i j1 j2 k P : Term) :
@@ -103,7 +104,7 @@ private theorem bv_concat_extract_merge_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_concat_extract_merge.eq_9
+    exact prog_bv_concat_extract_merge_other_eq
       xs s ys i j1 j2 k (Proof.pf P)
       hXs hS hYs hI hJ1 hJ2 hK (by
         intro j2Ref j1Ref hP
@@ -121,8 +122,7 @@ private theorem bv_concat_extract_merge_program_canonical
   intro hXs hS hYs hI hJ1 hJ2 hK
   unfold bvConcatExtractMergeProgram bvConcatExtractMergePrem
     bvConcatExtractMergePremRaw
-  rw [__eo_prog_bv_concat_extract_merge.eq_8
-    xs s ys i j1 j2 k j2 j1 hXs hS hYs hI hJ1 hJ2 hK]
+  simp only [__eo_prog_bv_concat_extract_merge]
   simp [bvConcatExtractMergeProgramBody, bvConcatExtractMergeLhs,
     bvConcatExtractMergeRhs, bvConcatExtractMergeRhsList,
     bvConcatExtractMergeLeftSeed, bvConcatExtractMergeRightSeed,
@@ -159,11 +159,8 @@ theorem bvConcatExtractMergeProgram_normalize
   have hReq := hProg
   rw [hP] at hReq
   unfold bvConcatExtractMergeProgram bvConcatExtractMergePremRaw at hReq
-  rw [__eo_prog_bv_concat_extract_merge.eq_8
-    xs s ys i j1 j2 k j2Ref j1Ref
-    hXs hS hYs hI hJ1 hJ2 hK] at hReq
-  rcases bv_concat_extract_merge_guard_refs hReq with
-    ⟨hJ2Ref, hJ1Ref⟩
+  simp only [__eo_prog_bv_concat_extract_merge] at hReq
+  rcases eqs_of_eo_requires_and_eq_ne_stuck _ _ _ _ _ hReq with ⟨hJ2Ref, hJ1Ref⟩
   subst j2Ref
   subst j1Ref
   have hPCanon : P = bvConcatExtractMergePrem j2 j1 := by
@@ -172,19 +169,6 @@ theorem bvConcatExtractMergeProgram_normalize
   rw [hPCanon]
   exact bv_concat_extract_merge_program_canonical
     xs s ys i j1 j2 k hXs hS hYs hI hJ1 hJ2 hK
-
-private theorem bv_concat_extract_merge_mk_apply_args_ne_stuck
-    {f x : Term} :
-    __eo_mk_apply f x ≠ Term.Stuck -> f ≠ Term.Stuck ∧ x ≠ Term.Stuck := by
-  intro h
-  cases f <;> cases x <;> simp [__eo_mk_apply] at h ⊢
-
-private theorem bv_concat_extract_merge_mk_apply_eq
-    {f x : Term} :
-    __eo_mk_apply f x ≠ Term.Stuck ->
-    __eo_mk_apply f x = Term.Apply f x := by
-  intro h
-  cases f <;> cases x <;> simp [__eo_mk_apply] at h ⊢
 
 theorem bvConcatExtractMergeProgramBody_eq_term_of_type_bool
     (xs s ys i j1 j2 k : Term) :
@@ -200,10 +184,9 @@ theorem bvConcatExtractMergeProgramBody_eq_term_of_type_bool
   have hBodyNe : __eo_mk_apply eqHead rhs ≠ Term.Stuck := by
     have hNe := term_ne_stuck_of_typeof_bool hTy
     simpa [bvConcatExtractMergeProgramBody, lhs, rhs, eqHead] using hNe
-  have hEqHeadNe :=
-    (bv_concat_extract_merge_mk_apply_args_ne_stuck hBodyNe).1
-  have hOuter := bv_concat_extract_merge_mk_apply_eq hBodyNe
-  have hHead := bv_concat_extract_merge_mk_apply_eq hEqHeadNe
+  have hEqHeadNe := eo_mk_apply_fun_ne_stuck_of_ne_stuck _ _ hBodyNe
+  have hOuter := eo_mk_apply_eq_apply_of_ne_stuck _ _ hBodyNe
+  have hHead := eo_mk_apply_eq_apply_of_ne_stuck _ _ hEqHeadNe
   calc
     bvConcatExtractMergeProgramBody xs s ys i j1 j2 k =
         __eo_mk_apply eqHead rhs := by
@@ -229,11 +212,10 @@ private theorem bv_concat_extract_merge_body_args_ne_stuck
   have hBodyNe : __eo_mk_apply eqHead rhs ≠ Term.Stuck := by
     have hNe := term_ne_stuck_of_typeof_bool hTy
     simpa [bvConcatExtractMergeProgramBody, lhs, rhs, eqHead] using hNe
-  have hHeadNe :=
-    (bv_concat_extract_merge_mk_apply_args_ne_stuck hBodyNe).1
+  have hHeadNe := eo_mk_apply_fun_ne_stuck_of_ne_stuck _ _ hBodyNe
   exact
-    ⟨(bv_concat_extract_merge_mk_apply_args_ne_stuck hHeadNe).2,
-      (bv_concat_extract_merge_mk_apply_args_ne_stuck hBodyNe).2⟩
+    ⟨eo_mk_apply_arg_ne_stuck_of_ne_stuck _ _ hHeadNe,
+      eo_mk_apply_arg_ne_stuck_of_ne_stuck _ _ hBodyNe⟩
 
 private theorem bv_concat_extract_merge_singleton_list_of_ne_stuck
     (c : Term) :
@@ -275,7 +257,7 @@ private theorem bv_concat_extract_merge_list_rec_right_type_ne
         (Term.UOp UserOp.concat) x y z hTailRecNe] at hTy
       change __eo_typeof_concat (__eo_typeof x)
           (__eo_typeof (__eo_list_concat_rec y z)) ≠ Term.Stuck at hTy
-      rcases bvConcat_eo_typeof_concat_args_bitvec hTy with
+      rcases RuleProofs.eo_typeof_concat_args_bitvec_of_ne_stuck _ _ hTy with
         ⟨_wh, wt, _hHeadTy, hTailTy⟩
       apply ih hTailList
       rw [hTailTy]
@@ -369,7 +351,7 @@ private theorem bv_concat_extract_merge_body_context
       (__eo_typeof (bvConcatExtractMergeHigh s k j2))
       (__eo_typeof (bvConcatTerm (bvConcatExtractMergeLow s j1 i) ys)) ≠
         Term.Stuck at hLeftSeedTyNe
-  rcases bvConcat_eo_typeof_concat_args_bitvec hLeftSeedTyNe with
+  rcases RuleProofs.eo_typeof_concat_args_bitvec_of_ne_stuck _ _ hLeftSeedTyNe with
     ⟨widthHigh, widthTail, hHighTy, hTailTy⟩
   have hTailTyNe :
       __eo_typeof (bvConcatTerm (bvConcatExtractMergeLow s j1 i) ys) ≠
@@ -380,7 +362,7 @@ private theorem bv_concat_extract_merge_body_context
   change __eo_typeof_concat
       (__eo_typeof (bvConcatExtractMergeLow s j1 i))
       (__eo_typeof ys) ≠ Term.Stuck at hTailTyNe
-  rcases bvConcat_eo_typeof_concat_args_bitvec hTailTyNe with
+  rcases RuleProofs.eo_typeof_concat_args_bitvec_of_ne_stuck _ _ hTailTyNe with
     ⟨widthLow, widthYs, hLowTy, _hYsTy⟩
   have hHighTyNe :
       __eo_typeof (bvConcatExtractMergeHigh s k j2) ≠ Term.Stuck := by
@@ -558,7 +540,7 @@ private theorem bv_concat_extract_merge_body_context
       (__eo_typeof
         (bvConcatExtractMergeWhole s (Term.Numeral kv) (Term.Numeral iv)))
       (__eo_typeof ys) ≠ Term.Stuck at hRightSeedTyNe
-  rcases bvConcat_eo_typeof_concat_args_bitvec hRightSeedTyNe with
+  rcases RuleProofs.eo_typeof_concat_args_bitvec_of_ne_stuck _ _ hRightSeedTyNe with
     ⟨widthWhole, widthYsRhs, hWholeTy, _hYsEoTyRhs⟩
   have hWholeTyNe :
       __eo_typeof

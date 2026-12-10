@@ -54,22 +54,22 @@ private def bitblastMulCounterResult : Term :=
     (bitblastCounterApp2 (Term.UOp UserOp.bvmul)
       (bitblastCounterBit true) (bitblastCounterBit false))
 
-private theorem bv_bitblast_requires_left_ne
-    {x y z : Term}
-    (h : __eo_requires x y z ≠ Term.Stuck) :
-    x ≠ Term.Stuck := by
-  intro hx
-  subst x
-  cases y <;> cases z <;>
-    simp_all [__eo_requires, native_ite, native_teq, native_not]
-
 private theorem bv_bitblast_step_shape
     (A : Term)
     (h : __eo_prog_bv_bitblast_step A ≠ Term.Stuck) :
     ∃ lhs rhs,
       A = Term.Apply (Term.Apply (Term.UOp UserOp.eq) lhs) rhs := by
   unfold __eo_prog_bv_bitblast_step at h
-  split at h <;> simp_all
+  split at h
+  · exact ⟨_, _, rfl⟩
+  · exact absurd rfl h
+
+/-- The arm of `__eo_prog_bv_bitblast_step` that applies the rule. -/
+private theorem prog_bv_bitblast_step_main_eq (F F2 : Term) :
+    __eo_prog_bv_bitblast_step (Term.Apply (Term.Apply (Term.UOp UserOp.eq) F) F2) =
+      __eo_requires (__bv_mk_bitblast_step F) F2
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) F) F2) := by
+  simp only [__eo_prog_bv_bitblast_step]
 
 public theorem cmd_step_bv_bitblast_step_properties
     (M : SmtModel) (hM : model_wf M)
@@ -127,7 +127,7 @@ by
               have hExpandedEq : expanded = rhs :=
                 support_eo_requires_cond_eq_of_non_stuck hReqNe
               have hExpandedNe : expanded ≠ Term.Stuck :=
-                bv_bitblast_requires_left_ne hReqNe
+                eo_requires_cond_ne_stuck hReqNe
               have hRhsNe : rhs ≠ Term.Stuck := by
                 rw [← hExpandedEq]
                 exact hExpandedNe
@@ -136,7 +136,7 @@ by
                       (Term.Apply
                         (Term.Apply (Term.UOp UserOp.eq) lhs) rhs) =
                     orig := by
-                rw [__eo_prog_bv_bitblast_step.eq_1]
+                rw [prog_bv_bitblast_step_main_eq]
                 change __eo_requires expanded rhs orig = orig
                 simp [__eo_requires, hExpandedEq, hRhsNe, native_ite,
                   native_teq, native_not, SmtEval.native_not]

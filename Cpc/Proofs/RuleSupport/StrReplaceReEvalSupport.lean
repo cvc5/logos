@@ -107,7 +107,7 @@ private theorem native_re_prefix_match_go_isSome_iff_exists
   | nil =>
       refine (fun hValid : native_string_valid [] = true => ?_)
       simp only [impl_native_string_to_values, List.map]
-      rw [Smtm.impl_native_re_prefix_match_len_go.eq_1]
+      rw [impl_native_re_prefix_match_len_go_nil_eq]
       cases hNull : native_re_nullable r
       · simp [hNull, RuleProofs.nativeListInRe]
       · simp [hNull, RuleProofs.nativeListInRe]
@@ -117,7 +117,7 @@ private theorem native_re_prefix_match_go_isSome_iff_exists
         simpa [native_string_valid] using hValid
       rcases hParts with ⟨hc, hcs⟩
       simp only [impl_native_string_to_values, List.map]
-      rw [Smtm.impl_native_re_prefix_match_len_go.eq_2]
+      rw [impl_native_re_prefix_match_len_go_cons_eq]
       cases hNull : native_re_nullable r
       · simp
         constructor
@@ -155,7 +155,7 @@ private theorem native_re_prefix_match_isSome_iff_exists
     (native_re_prefix_match_len? r xs).isSome = true ↔
       ∃ pre : native_String, (∃ post : native_String,
         (pre ++ post = xs ∧ RuleProofs.nativeListInRe pre r = true)) := by
-  rw [Smtm.native_re_prefix_match_len?.eq_1]
+  rw [Smtm.native_re_prefix_match_len?]
   have h := native_re_prefix_match_go_isSome_iff_exists r xs 0
   exact h hValid
 
@@ -210,9 +210,7 @@ private theorem native_str_in_re_concat_all_eq_prefix_isSome
         RuleProofs.nativeListInRe xs (native_re_concat r native_re_all) := by
     simp [native_str_in_re, hValid]
   rw [hNative]
-  cases hPref : (native_re_prefix_match_len? r xs).isSome <;>
-    cases hIn : RuleProofs.nativeListInRe xs (native_re_concat r native_re_all) <;>
-      simp [hPref, hIn] at hIff ⊢
+  exact (Bool.eq_iff_iff.mpr hIff).symm
 
 def replace_re_search_re (r : Term) : Term :=
   Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) r)
@@ -277,7 +275,7 @@ theorem str_first_match_rec_smallest_eq_go
             __eo_requires (__re_nullable r) (Term.Boolean true)
               (Term.Numeral (Int.ofNat n))
         exact
-          Eo.__str_first_match_rec_smallest.eq_4 r
+          str_first_match_rec_smallest_string_eq r
             (Term.Numeral (Int.ofNat n)) hRNe (by simp)
       have hNeReq :
           __eo_requires (__re_nullable r) (Term.Boolean true)
@@ -313,7 +311,7 @@ theorem str_first_match_rec_smallest_eq_go
           cases hNullEq
         exact False.elim hFalse
       · simp only [impl_native_string_to_values, List.map]
-        rw [Smtm.impl_native_re_prefix_match_len_go.eq_1]
+        rw [impl_native_re_prefix_match_len_go_nil_eq]
         simp [hNull]
         exact hStep.trans hReqResult
   | c :: cs, r, rv, n, hValid, hRTy, hREval, hNe => by
@@ -337,7 +335,7 @@ theorem str_first_match_rec_smallest_eq_go
               (__str_first_match_rec_smallest (substrWord cs 0 cs.length)
                 (__derivative (Term.String [c]) r)
                 (Term.Numeral (Int.ofNat (n + 1)))) := by
-        rw [Eo.__str_first_match_rec_smallest.eq_3 r
+        rw [str_first_match_rec_smallest_str_concat_eq r
           (Term.Numeral (Int.ofNat n)) (Term.String [c])
           (substrWord cs 0 cs.length) hRNe (by simp)]
         rw [hAdd]
@@ -373,7 +371,7 @@ theorem str_first_match_rec_smallest_eq_go
               __str_first_match_rec_smallest (substrWord cs 0 cs.length)
                   Term.Stuck (Term.Numeral (Int.ofNat n + 1)) =
                 Term.Stuck :=
-            Eo.__str_first_match_rec_smallest.eq_1
+            str_first_match_rec_smallest_r_stuck_eq
               (substrWord cs 0 cs.length) (Term.Numeral (Int.ofNat n + 1))
           exact hNeIte hStuck
         rcases
@@ -417,12 +415,12 @@ theorem str_first_match_rec_smallest_eq_go
               rw [RuleProofs.native_str_in_re_eq_model,
                 RuleProofs.native_str_in_re_eq_model]
               exact smt_value_rel_reglan_valid_eq hDerRel hys)
-        rw [Smtm.impl_native_re_prefix_match_len_go.eq_2]
+        rw [impl_native_re_prefix_match_len_go_cons_eq]
         simp [hNull]
         rw [← hGoCong]
       · rw [hNull] at hNullEq
         rw [hNullEq]
-        rw [Smtm.impl_native_re_prefix_match_len_go.eq_2]
+        rw [impl_native_re_prefix_match_len_go_cons_eq]
         simp [__eo_ite, native_teq, native_ite, hNull]
 
 theorem str_eval_prefix_condition_eq
@@ -630,7 +628,7 @@ private theorem str_first_match_rec_eq_find_aux
                     (Term.Numeral 0))))
               replace_re_no_match_pair
         simpa [replace_re_no_match_pair] using
-          Eo.__str_first_match_rec.eq_5 r rs
+          str_first_match_rec_string_eq r rs
             (Term.Numeral (Int.ofNat n)) hRNe hRsNe (by simp)
       have hNeIte :
           __eo_ite (__str_eval_str_in_re_rec (Term.String []) rs)
@@ -660,7 +658,7 @@ private theorem str_first_match_rec_eq_find_aux
           refine hStep.trans ?_
           rw [hCondEq]
           simp only [impl_native_string_to_values, List.map]
-          rw [Smtm.impl_native_re_find_idx_aux.eq_1]
+          rw [impl_native_re_find_idx_aux_nil_eq]
           simp [hPref, __eo_ite, native_teq, native_ite]
       | some len =>
           simp only [impl_native_string_to_values, List.map] at hPref
@@ -687,7 +685,7 @@ private theorem str_first_match_rec_eq_find_aux
           have hGoPref :
               Smtm.impl_native_re_prefix_match_len_go rv ([] : native_String) 0 =
                 some len := by
-            simpa [Smtm.native_re_prefix_match_len?.eq_1] using hPref
+            simpa [Smtm.native_re_prefix_match_len?] using hPref
           have hSmall' :
               __str_first_match_rec_smallest (Term.String []) r
                   (Term.Numeral 0) =
@@ -698,7 +696,7 @@ private theorem str_first_match_rec_eq_find_aux
           refine hStep.trans ?_
           rw [hCondEq]
           simp only [impl_native_string_to_values, List.map]
-          rw [Smtm.impl_native_re_find_idx_aux.eq_1]
+          rw [impl_native_re_find_idx_aux_nil_eq]
           simp [hPref, __eo_ite, native_teq, native_ite]
           rw [hSmall', hGoPref]
           simp [replace_re_match_pair, __eo_add, native_zplus, __eo_mk_apply]
@@ -739,7 +737,7 @@ private theorem str_first_match_rec_eq_find_aux
                       (substrWord cs 0 cs.length)) r (Term.Numeral 0))))
               (__str_first_match_rec (substrWord cs 0 cs.length) r rs
                 (Term.Numeral (Int.ofNat (n + 1)))) := by
-        rw [Eo.__str_first_match_rec.eq_4 r rs
+        rw [str_first_match_rec_str_concat_eq r rs
           (Term.Numeral (Int.ofNat n)) (Term.String [c])
           (substrWord cs 0 cs.length) hRNe hRsNe (by simp)]
         rw [hAdd]
@@ -808,7 +806,7 @@ private theorem str_first_match_rec_eq_find_aux
           have hGoPref :
               Smtm.impl_native_re_prefix_match_len_go rv (c :: cs) 0 =
                 some len := by
-            simpa [Smtm.native_re_prefix_match_len?.eq_1] using hPref
+            simpa [Smtm.native_re_prefix_match_len?] using hPref
           have hSmall' :
               __str_first_match_rec_smallest
                   (((Term.UOp UserOp.str_concat).Apply (Term.String [c])).Apply
@@ -820,7 +818,7 @@ private theorem str_first_match_rec_eq_find_aux
               substrWord_cons_tail] using hSmall
           refine hStep.trans ?_
           rw [hCondEq]
-          rw [Smtm.impl_native_re_find_idx_aux.eq_2]
+          rw [impl_native_re_find_idx_aux_cons_eq]
           simp [hPref, __eo_ite, native_teq, native_ite]
           rw [hSmall', hGoPref]
           simp [replace_re_match_pair, __eo_add, native_zplus, __eo_mk_apply]
@@ -836,9 +834,32 @@ private theorem str_first_match_rec_eq_find_aux
               hcs hRTy hREval hRsTy hRsEval hTailNe
           refine hStep.trans ?_
           rw [hCondEq]
-          rw [Smtm.impl_native_re_find_idx_aux.eq_2]
+          rw [impl_native_re_find_idx_aux_cons_eq]
           simp [hPref, __eo_ite, native_teq, native_ite]
           exact hTail
+
+/-- The arm of `__str_eval_replace_re` for `pair (numeral -1) (numeral -1)`. -/
+private theorem str_eval_replace_re_pair_numeral_eq
+    (s r t : Term) (hS : s ≠ Term.Stuck) (hR : r ≠ Term.Stuck) (hT : t ≠ Term.Stuck) :
+    __str_eval_replace_re s r t
+      (Term.Apply (Term.Apply (Term.UOp UserOp._at__at_pair) (Term.Numeral (-1)))
+        (Term.Numeral (-1))) =
+      s := by
+  simp only [__str_eval_replace_re]
+
+/-- The arm of `__str_eval_replace_re` for `pair sp ep`. -/
+private theorem str_eval_replace_re_pair_eq
+    (s r t sp ep : Term) (hEpNumeral : ep = Term.Numeral (-1) → sp ≠ Term.Numeral (-1))
+    (hS : s ≠ Term.Stuck) (hR : r ≠ Term.Stuck) (hT : t ≠ Term.Stuck) :
+    __str_eval_replace_re s r t (Term.Apply (Term.Apply (Term.UOp UserOp._at__at_pair) sp) ep) =
+      __eo_mk_apply
+        (__eo_mk_apply (Term.UOp UserOp.str_concat)
+          (__eo_extract s (Term.Numeral 0) (__eo_add sp (Term.Numeral (-1)))))
+        (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) t)
+          (__eo_mk_apply
+            (__eo_mk_apply (Term.UOp UserOp.str_concat) (__eo_extract s ep (__eo_len s)))
+            (Term.String []))) := by
+  simp only [__str_eval_replace_re]
 
 private theorem str_eval_replace_re_no_match_eval
     (M : SmtModel) (str : native_String) (r t : Term)
@@ -852,11 +873,11 @@ private theorem str_eval_replace_re_no_match_eval
       __str_eval_replace_re (Term.String str) r t replace_re_no_match_pair =
         Term.String str by
     simpa [replace_re_no_match_pair] using
-      Eo.__str_eval_replace_re.eq_4 (Term.String str) r t
+      str_eval_replace_re_pair_numeral_eq (Term.String str) r t
         (by simp) hRNe hTNe]
   change __smtx_model_eval M (SmtTerm.String str) =
     SmtValue.Seq (native_pack_string str)
-  exact __smtx_model_eval.eq_4 M str
+  exact model_eval_string_eq M str
 
 private theorem str_eval_replace_re_pair_eval
     (M : SmtModel) (str : native_String) (r t : Term)
@@ -894,7 +915,7 @@ private theorem str_eval_replace_re_pair_eval
                   (__eo_len (Term.String str))))
               (Term.String []))) by
     simpa [replace_re_match_pair] using
-      Eo.__str_eval_replace_re.eq_5 (Term.String str) r t
+      str_eval_replace_re_pair_eq (Term.String str) r t
         (Term.Numeral (Int.ofNat idx))
         (Term.Numeral (Int.ofNat (idx + len)))
         hNotNoMatch (by simp) hRNe hTNe]
@@ -926,13 +947,10 @@ private theorem replace_re_match_ne_stuck_of_eval_ne_stuck
     m ≠ Term.Stuck := by
   intro hm
   subst m
-  cases s <;> cases r <;> cases t <;>
-    simp [__str_eval_replace_re] at hNe
-
-private theorem str_first_match_rec_stuck_left_local (r rs n : Term) :
-    __str_first_match_rec Term.Stuck r rs n = Term.Stuck := by
-  unfold __str_first_match_rec
-  split <;> simp_all
+  -- A stuck match gives `Stuck` in every arm, whatever `s`, `r` and `t` are:
+  -- the `@@pair` arms can't match it, and the others are `Stuck`.
+  unfold __str_eval_replace_re at hNe
+  split at hNe <;> contradiction
 
 private theorem str_eval_replace_re_eval_eq
     (M : SmtModel) (hM : model_wf M)
@@ -1006,7 +1024,7 @@ private theorem str_eval_replace_re_eval_eq
             apply hRawFlatNe
             dsimp only [rawFlat]
             rw [hFlat]
-            exact str_first_match_rec_stuck_left_local _ _ _))
+            exact str_first_match_rec_stuck_left_eq _ _ _))
   have hRawFlatEqSub :
       rawFlat =
         __str_first_match_rec (substrWord str 0 str.length) r rs
@@ -1141,7 +1159,7 @@ private theorem str_replace_re_eval_valid_properties
         (native_pack_seq SmtType.Char
           (native_str_replace_re (impl_native_string_to_values str) rv
             (native_unpack_seq repl)))
-    rw [__smtx_model_eval.eq_102, __smtx_model_eval.eq_4, hREval, hTEval]
+    rw [model_eval_str_replace_re_eq, model_eval_string_eq, hREval, hTEval]
     simp [__smtx_model_eval_str_replace_re,
       native_pack_string, impl_native_string_to_values,
       Smtm.native_unpack_pack_seq, elem_typeof_pack_seq]
@@ -1189,6 +1207,17 @@ private theorem str_replace_re_eval_valid_properties
     exact RuleProofs.eo_has_smt_translation_of_has_bool_type _
       (by simpa [lhs'] using hEqBool)
 
+/-- A program that is not stuck has an equation of a `str.replace_re` term as its argument. -/
+private theorem prog_str_replace_re_eval_shape (a1 : Term)
+    (hNe : __eo_prog_str_replace_re_eval a1 ≠ Term.Stuck) :
+    ∃ s r t u, a1 =
+      Term.Apply (Term.Apply (Term.UOp UserOp.eq)
+        (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_re) s) r) t)) u := by
+  unfold __eo_prog_str_replace_re_eval at hNe
+  split at hNe
+  · exact ⟨_, _, _, _, rfl⟩
+  · exact absurd rfl hNe
+
 theorem str_replace_re_eval_arg_properties
     (M : SmtModel) (hM : model_wf M) :
     (a1 : Term) ->
@@ -1196,52 +1225,7 @@ theorem str_replace_re_eval_arg_properties
     __eo_prog_str_replace_re_eval a1 ≠ Term.Stuck ->
     StepRuleProperties M [] (__eo_prog_str_replace_re_eval a1)
   | a1, hTrans, hNe => by
-      cases a1 with
-      | Apply eqApp u =>
-          cases eqApp with
-          | Apply eqOp lhs =>
-              cases eqOp with
-              | UOp eqOpName =>
-                  cases eqOpName with
-                  | eq =>
-                      cases lhs with
-                      | Apply replApp t =>
-                          cases replApp with
-                          | Apply replApp' r =>
-                              cases replApp' with
-                              | Apply replOp s =>
-                                  cases replOp with
-                                  | UOp replOpName =>
-                                      cases replOpName with
-                                      | str_replace_re =>
-                                          exact str_replace_re_eval_valid_properties M hM s r t u
-                                            hTrans hNe
-                                      | _ =>
-                                          change Term.Stuck ≠ Term.Stuck at hNe
-                                          exact False.elim (hNe rfl)
-                                  | _ =>
-                                      change Term.Stuck ≠ Term.Stuck at hNe
-                                      exact False.elim (hNe rfl)
-                              | _ =>
-                                  change Term.Stuck ≠ Term.Stuck at hNe
-                                  exact False.elim (hNe rfl)
-                          | _ =>
-                              change Term.Stuck ≠ Term.Stuck at hNe
-                              exact False.elim (hNe rfl)
-                      | _ =>
-                          change Term.Stuck ≠ Term.Stuck at hNe
-                          exact False.elim (hNe rfl)
-                  | _ =>
-                      change Term.Stuck ≠ Term.Stuck at hNe
-                      exact False.elim (hNe rfl)
-              | _ =>
-                  change Term.Stuck ≠ Term.Stuck at hNe
-                  exact False.elim (hNe rfl)
-          | _ =>
-              change Term.Stuck ≠ Term.Stuck at hNe
-              exact False.elim (hNe rfl)
-      | _ =>
-          change Term.Stuck ≠ Term.Stuck at hNe
-          exact False.elim (hNe rfl)
+      rcases prog_str_replace_re_eval_shape a1 hNe with ⟨s, r, t, u, rfl⟩
+      exact str_replace_re_eval_valid_properties M hM s r t u hTrans hNe
 
 end RuleProofs

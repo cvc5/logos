@@ -4,6 +4,7 @@ public import Cpc.Proofs.RuleSupport.RegexSupport
 import all Cpc.Proofs.RuleSupport.RegexSupport
 public import Cpc.Proofs.RuleSupport.RegexValueSupport
 import all Cpc.Proofs.RuleSupport.RegexValueSupport
+import Cpc.Proofs.RuleSupport.Cong.Core
 
 open Eo
 open SmtEval
@@ -23,63 +24,6 @@ private abbrev mkReConcat (r s : Term) : Term :=
 
 private abbrev emptyStrInRe : Term :=
   mkStrInRe (Term.String (native_string_lit "")) (Term.Apply (Term.UOp UserOp.str_to_re) (Term.String (native_string_lit "")))
-
-private theorem eo_get_nil_rec_and_premiseAndFormulaList :
-    ∀ ps : List Term,
-      __eo_get_nil_rec (Term.UOp UserOp.and) (premiseAndFormulaList ps) =
-        Term.Boolean true := by
-  intro ps
-  induction ps with
-  | nil =>
-      simp [premiseAndFormulaList, __eo_get_nil_rec, __eo_requires,
-        __eo_is_list_nil, native_ite, native_teq, native_not,
-        SmtEval.native_not]
-  | cons p ps ih =>
-      simp [premiseAndFormulaList, __eo_get_nil_rec, __eo_requires, ih,
-        native_ite, native_teq, native_not, SmtEval.native_not]
-
-private theorem eo_list_rev_rec_and_premiseAndFormulaList :
-    ∀ xs ys : List Term,
-      __eo_list_rev_rec (premiseAndFormulaList xs) (premiseAndFormulaList ys) =
-        premiseAndFormulaList (xs.reverse ++ ys) := by
-  intro xs ys
-  induction xs generalizing ys with
-  | nil =>
-      cases ys <;> rfl
-  | cons p xs ih =>
-      cases ys with
-      | nil =>
-          simpa [premiseAndFormulaList, __eo_list_rev_rec, List.reverse_cons,
-            List.append_assoc] using ih [p]
-      | cons y ys =>
-          simpa [premiseAndFormulaList, __eo_list_rev_rec, List.reverse_cons,
-            List.append_assoc] using ih (p :: y :: ys)
-
-private theorem eo_list_rev_and_premiseAndFormulaList :
-    ∀ ps : List Term,
-      __eo_list_rev (Term.UOp UserOp.and) (premiseAndFormulaList ps) =
-        premiseAndFormulaList ps.reverse := by
-  intro ps
-  unfold __eo_list_rev
-  simp [__eo_requires, premiseAndFormulaList_is_and_list,
-    eo_get_nil_rec_and_premiseAndFormulaList, native_ite, native_teq,
-    native_not, SmtEval.native_not]
-  simpa [premiseAndFormulaList] using
-    eo_list_rev_rec_and_premiseAndFormulaList ps []
-
-private theorem all_interpreted_true_reverse
-    (M : SmtModel) (ps : List Term) :
-    AllInterpretedTrue M ps ->
-    AllInterpretedTrue M ps.reverse := by
-  intro h t ht
-  exact h t (by simpa using List.mem_reverse.mp ht)
-
-private theorem all_have_bool_type_reverse
-    (ps : List Term) :
-    AllHaveBoolType ps ->
-    AllHaveBoolType ps.reverse := by
-  intro h t ht
-  exact h t (by simpa using List.mem_reverse.mp ht)
 
 private theorem str_in_re_concat_has_bool_type
     (s r accS accR : Term) :
@@ -127,6 +71,16 @@ private theorem native_unpack_string_pack_concat
   simp [native_unpack_string, native_seq_concat,
     native_unpack_seq_pack, List.map_append]
 
+/-- A `str_in_re` evaluation is `true` only on a sequence and a regular language. -/
+private theorem eval_str_in_re_true_shape {v w : SmtValue}
+    (h : __smtx_model_eval_str_in_re v w = SmtValue.Boolean true) :
+    ∃ ss rr, v = SmtValue.Seq ss ∧ w = SmtValue.RegLan rr ∧
+      native_str_in_re (native_unpack_seq ss) rr = true := by
+  unfold __smtx_model_eval_str_in_re at h
+  split at h
+  · exact ⟨_, _, rfl, rfl, SmtValue.Boolean.inj h⟩
+  · cases h
+
 private theorem facts_str_in_re_concat
     (M : SmtModel) (s r accS accR : Term)
     (hSRBool : RuleProofs.eo_has_bool_type (mkStrInRe s r))
@@ -146,41 +100,24 @@ private theorem facts_str_in_re_concat
                 (SmtTerm.str_concat (__eo_to_smt s) (__eo_to_smt accS))
                 (SmtTerm.re_concat (__eo_to_smt r) (__eo_to_smt accR))) =
             SmtValue.Boolean true
-          rw [__smtx_model_eval.eq_120, __smtx_model_eval.eq_82,
-            __smtx_model_eval.eq_115]
+          rw [model_eval_str_in_re_eq, model_eval_str_concat_eq,
+            model_eval_re_concat_eq]
           change __smtx_model_eval M
               (SmtTerm.str_in_re (__eo_to_smt s) (__eo_to_smt r)) =
             SmtValue.Boolean true at hEvalSR
           change __smtx_model_eval M
               (SmtTerm.str_in_re (__eo_to_smt accS) (__eo_to_smt accR)) =
             SmtValue.Boolean true at hEvalAcc
-          rw [__smtx_model_eval.eq_120] at hEvalSR hEvalAcc
-          cases hs : __smtx_model_eval M (__eo_to_smt s) with
-          | Seq ss =>
-              cases hr : __smtx_model_eval M (__eo_to_smt r) with
-              | RegLan rr =>
-                  simp [hs, hr, __smtx_model_eval_str_in_re] at hEvalSR
-                  cases haccS : __smtx_model_eval M (__eo_to_smt accS) with
-                  | Seq accSs =>
-                      cases haccR : __smtx_model_eval M (__eo_to_smt accR) with
-                      | RegLan accRr =>
-                          simp [haccS, haccR, __smtx_model_eval_str_in_re] at hEvalAcc
-                          simp [__smtx_model_eval_str_concat,
-                            __smtx_model_eval_re_concat, __smtx_model_eval_str_in_re,
-                            RuleProofs.native_unpack_seq_pack_seq,
-                            native_seq_concat,
-                            RuleProofs.model_str_in_re_re_concat_intro _ _ _ _
-                              hEvalSR hEvalAcc]
-                      | _ =>
-                          simp [haccS, haccR, __smtx_model_eval_str_in_re] at hEvalAcc
-                  | _ =>
-                      cases haccR : __smtx_model_eval M (__eo_to_smt accR) <;>
-                        simp [haccS, haccR, __smtx_model_eval_str_in_re] at hEvalAcc
-              | _ =>
-                  simp [hs, hr, __smtx_model_eval_str_in_re] at hEvalSR
-          | _ =>
-              cases hr : __smtx_model_eval M (__eo_to_smt r) <;>
-                simp [hs, hr, __smtx_model_eval_str_in_re] at hEvalSR
+          rw [model_eval_str_in_re_eq] at hEvalSR hEvalAcc
+          obtain ⟨ss, rr, hs, hr, hEvalSR⟩ := eval_str_in_re_true_shape hEvalSR
+          obtain ⟨accSs, accRr, haccS, haccR, hEvalAcc⟩ :=
+            eval_str_in_re_true_shape hEvalAcc
+          simp [hs, hr, haccS, haccR, __smtx_model_eval_str_concat,
+            __smtx_model_eval_re_concat, __smtx_model_eval_str_in_re,
+            RuleProofs.native_unpack_seq_pack_seq,
+            native_seq_concat,
+            RuleProofs.model_str_in_re_re_concat_intro _ _ _ _
+              hEvalSR hEvalAcc]
 
 private theorem empty_str_in_re_has_bool_type :
     RuleProofs.eo_has_bool_type emptyStrInRe := by
@@ -189,7 +126,7 @@ private theorem empty_str_in_re_has_bool_type :
       (SmtTerm.str_in_re (SmtTerm.String (native_string_lit ""))
         (SmtTerm.str_to_re (SmtTerm.String (native_string_lit "")))) = SmtType.Bool
   rw [typeof_str_in_re_eq, typeof_str_to_re_eq]
-  simp [__smtx_typeof.eq_4, native_ite, native_Teq, native_string_valid,
+  simp [typeof_string_eq, native_ite, native_Teq, native_string_valid,
     native_string_lit]
 
 private theorem empty_str_in_re_true (M : SmtModel) :
@@ -214,18 +151,16 @@ private theorem mk_re_concat_cons_shape
         __mk_re_concat (premiseAndFormulaList ps)
           (mkStrInRe (mkStrConcat s accS) (mkReConcat r accR)) := by
   intro h
-  cases p with
-  | Apply f r =>
-      cases f with
-      | Apply op s =>
-          cases op with
-          | UOp u =>
-              cases u <;> try (simp [premiseAndFormulaList, mkStrInRe, __mk_re_concat] at h)
-              case str_in_re =>
-                exact ⟨s, r, rfl, by rfl⟩
-          | _ => simp [premiseAndFormulaList, mkStrInRe, __mk_re_concat] at h
-      | _ => simp [premiseAndFormulaList, mkStrInRe, __mk_re_concat] at h
-  | _ => simp [premiseAndFormulaList, mkStrInRe, __mk_re_concat] at h
+  -- Only a `str_in_re` premise avoids the `Stuck` fall-through of `__mk_re_concat`.
+  obtain ⟨s, r, rfl⟩ : ∃ s r, p = mkStrInRe s r := by
+    unfold premiseAndFormulaList __mk_re_concat at h
+    split at h
+    next s r Es s1 r1 hP _ =>
+      cases hP
+      exact ⟨s, r, rfl⟩
+    next hP _ => cases hP
+    next => exact absurd rfl h
+  exact ⟨s, r, rfl, rfl⟩
 
 private theorem mk_re_concat_premises_has_bool_type :
     ∀ (qs : List Term) (accS accR : Term),
@@ -235,7 +170,8 @@ private theorem mk_re_concat_premises_has_bool_type :
       RuleProofs.eo_has_bool_type
         (__mk_re_concat (premiseAndFormulaList qs) (mkStrInRe accS accR))
   | [], accS, accR, _hQsBool, hAccBool, _hNe => by
-      simpa [premiseAndFormulaList, mkStrInRe, __mk_re_concat] using hAccBool
+      -- The base arm of `__mk_re_concat` returns the accumulator.
+      exact hAccBool
   | p :: ps, accS, accR, hQsBool, hAccBool, hNe => by
       rcases mk_re_concat_cons_shape p ps accS accR hNe with ⟨s, r, hp, hEq⟩
       have hPBool : RuleProofs.eo_has_bool_type (mkStrInRe s r) := by
@@ -269,7 +205,8 @@ private theorem mk_re_concat_premises_true
       eo_interprets M
         (__mk_re_concat (premiseAndFormulaList qs) (mkStrInRe accS accR)) true
   | [], accS, accR, _hQsBool, _hQsTrue, _hAccBool, hAccTrue, _hNe => by
-      simpa [premiseAndFormulaList, mkStrInRe, __mk_re_concat] using hAccTrue
+      -- The base arm of `__mk_re_concat` returns the accumulator.
+      exact hAccTrue
   | p :: ps, accS, accR, hQsBool, hQsTrue, hAccBool, hAccTrue, hNe => by
       rcases mk_re_concat_cons_shape p ps accS accR hNe with ⟨s, r, hp, hEq⟩
       have hPBool : RuleProofs.eo_has_bool_type (mkStrInRe s r) := by
@@ -325,17 +262,17 @@ by
           (__eo_list_rev (Term.UOp UserOp.and)
             (__eo_mk_premise_list (Term.UOp UserOp.and) premises s))
           emptyStrInRe)
-      rw [hMkPrem, eo_list_rev_and_premiseAndFormulaList ps]
+      rw [hMkPrem, CongSupport.eo_list_rev_and_premiseAndFormulaList ps]
       have hProgLocal :
           __mk_re_concat (premiseAndFormulaList ps.reverse) emptyStrInRe ≠ Term.Stuck := by
         change __mk_re_concat
             (__eo_list_rev (Term.UOp UserOp.and)
               (__eo_mk_premise_list (Term.UOp UserOp.and) premises s))
             emptyStrInRe ≠ Term.Stuck at hProg
-        rw [hMkPrem, eo_list_rev_and_premiseAndFormulaList ps] at hProg
+        rw [hMkPrem, CongSupport.eo_list_rev_and_premiseAndFormulaList ps] at hProg
         exact hProg
       have hRevBool : AllHaveBoolType ps.reverse :=
-        all_have_bool_type_reverse ps hPremisesBool
+        CongSupport.all_have_bool_type_reverse ps hPremisesBool
       have hResultBool :
           RuleProofs.eo_has_bool_type
             (__mk_re_concat (premiseAndFormulaList ps.reverse) emptyStrInRe) :=
@@ -346,7 +283,7 @@ by
       · intro hTrue
         exact mk_re_concat_premises_true M ps.reverse (Term.String (native_string_lit ""))
           (Term.Apply (Term.UOp UserOp.str_to_re) (Term.String (native_string_lit "")))
-          hRevBool (all_interpreted_true_reverse M ps hTrue.true_here)
+          hRevBool (CongSupport.all_interpreted_true_reverse M ps hTrue.true_here)
           empty_str_in_re_has_bool_type (empty_str_in_re_true M) hProgLocal
       · exact RuleProofs.eo_has_smt_translation_of_has_bool_type _ hResultBool
   | cons _ _ =>

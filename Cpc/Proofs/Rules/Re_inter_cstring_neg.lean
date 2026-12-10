@@ -46,9 +46,9 @@ private theorem prog_form (x ys s P : Term)
   · exact False.elim (hNe rfl)
   · rename_i hPrem
     injection hPrem with hPremEq
-    have hReqArg := ReInterCstringProof.eo_requires_arg_eq_of_ne_stuck hNe
+    have hReqArg := eo_requires_args_eq hNe
     have hReqEq :=
-      ReInterCstringProof.eo_requires_eq_result_of_ne_stuck _ _ _ hNe
+      eo_requires_result_eq _ _ _ hNe
     rcases ReInterCstringProof.eqs_of_eo_and4_eq_true _ _ _ _ _ _ _ _
         hReqArg with
       ⟨hs2, hs3, hx, hys⟩
@@ -383,7 +383,7 @@ by
                                 (__eo_typeof (ReInterCstringNegProof.reInter a1 a2)) ≠
                               Term.Stuck at hLhsNotStuck
                             exact
-                              ReInterCstringProof.eo_typeof_re_concat_ne_stuck_args_reglan
+                              RuleProofs.eo_typeof_re_concat_args_reglan_of_ne_stuck
                                 _ _ hLhsNotStuck
                           have hInnerArgs :
                               __eo_typeof a1 = Term.UOp UserOp.RegLan ∧

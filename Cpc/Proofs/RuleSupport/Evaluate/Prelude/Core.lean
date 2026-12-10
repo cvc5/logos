@@ -26,14 +26,15 @@ theorem EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck (f x : T
     __eo_mk_apply f x ≠ Term.Stuck ->
     __eo_mk_apply f x = Term.Apply f x := by
   intro h
-  cases f <;> cases x <;> simp [__eo_mk_apply] at h ⊢
+  exact eo_mk_apply_eq_apply_of_ne_stuck f x h
 
 theorem EvaluateProofInternal.eo_mk_apply_eq_apply_of_args_ne_stuck (f x : Term) :
     f ≠ Term.Stuck ->
     x ≠ Term.Stuck ->
     __eo_mk_apply f x = Term.Apply f x := by
   intro hf hx
-  cases f <;> cases x <;> simp [__eo_mk_apply] at hf hx ⊢
+  -- `hf` and `hx` discharge the `Stuck` arms of `__eo_mk_apply`.
+  simp only [__eo_mk_apply]
 
 theorem EvaluateProofInternal.eo_to_z_arg_ne_stuck {t : Term} :
     __eo_to_z t ≠ Term.Stuck -> t ≠ Term.Stuck := by
@@ -177,19 +178,21 @@ theorem EvaluateProofInternal.eo_extract_target_ne_stuck {s i j : Term} :
     __eo_extract s i j ≠ Term.Stuck -> s ≠ Term.Stuck := by
   intro h hs
   rw [hs] at h
-  cases i <;> cases j <;> simp [__eo_extract] at h
+  exact h rfl
 
 theorem EvaluateProofInternal.eo_extract_start_ne_stuck {s i j : Term} :
     __eo_extract s i j ≠ Term.Stuck -> i ≠ Term.Stuck := by
-  intro h hi
-  rw [hi] at h
-  cases s <;> cases j <;> simp [__eo_extract] at h
+  intro h
+  -- Only the literal arms of `__eo_extract` are not `Term.Stuck`.
+  unfold __eo_extract at h
+  split at h <;> first | exact absurd rfl h | nofun
 
 theorem EvaluateProofInternal.eo_extract_end_ne_stuck {s i j : Term} :
     __eo_extract s i j ≠ Term.Stuck -> j ≠ Term.Stuck := by
-  intro h hj
-  rw [hj] at h
-  cases s <;> cases i <;> simp [__eo_extract] at h
+  intro h
+  -- Only the literal arms of `__eo_extract` are not `Term.Stuck`.
+  unfold __eo_extract at h
+  split at h <;> first | exact absurd rfl h | nofun
 
 theorem EvaluateProofInternal.eo_find_left_ne_stuck {a b : Term} :
     __eo_find a b ≠ Term.Stuck -> a ≠ Term.Stuck := by
@@ -230,7 +233,7 @@ theorem EvaluateProofInternal.eo_prog_evaluate_eq_of_ne_stuck (A : Term) :
   all_goals
     first
     | contradiction
-    | exact EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hProg
+    | exact eo_mk_apply_apply_eq_of_ne_stuck _ _ hProg
 
 theorem EvaluateProofInternal.eo_prog_evaluate_eq_of_term_and_run_ne_stuck (A : Term) :
     A ≠ Term.Stuck ->
@@ -243,8 +246,7 @@ theorem EvaluateProofInternal.eo_prog_evaluate_eq_of_term_and_run_ne_stuck (A : 
     first
     | exact False.elim (hA rfl)
     | simp only [__eo_prog_evaluate]
-      exact EvaluateProofInternal.eo_mk_apply_eq_apply_of_args_ne_stuck _ _
-        (by intro h; cases h) hRun
+      exact eo_mk_apply_apply_eq (by intro h; cases h) hRun
 
 def EvaluateProofInternal.RunEvaluateSoundGoal (M : SmtModel) (A : Term) : Prop :=
   RuleProofs.eo_has_smt_translation A ->
@@ -463,19 +465,6 @@ theorem EvaluateProofInternal.eo_prog_evaluate_typeof_bool_of_same_smt_type
   EvaluateProofInternal.eo_prog_evaluate_typeof_bool_of_run_typeof_eq t hTrans
     (EvaluateProofInternal.run_evaluate_typeof_eq_of_same_smt_type t hTrans hSame)
 
-theorem EvaluateProofInternal.smtx_model_eval_eq_false_of_not_smt_value_rel
-    (a b : SmtValue) :
-    ¬ RuleProofs.smt_value_rel a b ->
-    __smtx_model_eval_eq a b = SmtValue.Boolean false := by
-  intro h
-  rcases bool_value_canonical (typeof_value_model_eval_eq_value a b) with
-    ⟨q, hEq⟩
-  rw [hEq]
-  cases q with
-  | false => rfl
-  | true =>
-      exact False.elim (h hEq)
-
 theorem EvaluateProofInternal.smt_value_rel_model_eval_eq_congr
     (a b c d : SmtValue) :
     RuleProofs.smt_value_rel a c ->
@@ -505,10 +494,10 @@ theorem EvaluateProofInternal.smt_value_rel_model_eval_eq_congr
       exact hab (hIff.mpr hcd)
     have habFalse :
         __smtx_model_eval_eq a b = SmtValue.Boolean false :=
-      EvaluateProofInternal.smtx_model_eval_eq_false_of_not_smt_value_rel a b hab
+      RuleProofs.eval_eq_false_of_not_smt_value_rel a b hab
     have hcdFalse :
         __smtx_model_eval_eq c d = SmtValue.Boolean false :=
-      EvaluateProofInternal.smtx_model_eval_eq_false_of_not_smt_value_rel c d hncd
+      RuleProofs.eval_eq_false_of_not_smt_value_rel c d hncd
     rw [habFalse, hcdFalse]
     simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq, native_veq]
 
@@ -576,6 +565,66 @@ theorem EvaluateProofInternal.decide_and_eq_symm
         exact hbd h.symm
       simp [hac, hca, hbd, hdb]
 
+/-- The `eq` arm of `__run_evaluate`, by definition: the evaluated sides are
+compared when both are literals of the same kind, and otherwise the
+application is rebuilt from them. Rewriting with it, instead of unfolding
+`__run_evaluate` with `simp`, makes no equation lemmas for its other arms. -/
+public theorem EvaluateProofInternal.run_evaluate_apply_eq_def (y x : Term) :
+    __run_evaluate (Term.Apply (Term.Apply (Term.UOp UserOp.eq) y) x) =
+      __eo_ite (__eo_and (__eo_is_q (__run_evaluate y)) (__eo_is_q (__run_evaluate x)))
+        (__eo_eq (__run_evaluate y) (__run_evaluate x))
+        (__eo_ite (__eo_and (__eo_is_z (__run_evaluate y)) (__eo_is_z (__run_evaluate x)))
+          (__eo_eq (__run_evaluate y) (__run_evaluate x))
+          (__eo_ite (__eo_and (__eo_is_bin (__run_evaluate y)) (__eo_is_bin (__run_evaluate x)))
+            (__eo_eq (__run_evaluate y) (__run_evaluate x))
+            (__eo_ite (__eo_and (__eo_is_str (__run_evaluate y)) (__eo_is_str (__run_evaluate x)))
+              (__eo_eq (__run_evaluate y) (__run_evaluate x))
+              (__eo_ite
+                (__eo_and (__eo_is_bool (__run_evaluate y)) (__eo_is_bool (__run_evaluate x)))
+                (__eo_eq (__run_evaluate y) (__run_evaluate x))
+                (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__run_evaluate y))
+                  (__run_evaluate x)))))) := by
+  -- A tactic: an exported theorem's term-mode `rfl` is checked with `__run_evaluate` opaque.
+  rfl
+
+/-- `__run_evaluate` on an `eq` application whose sides evaluate to non-stuck
+terms either compares them, when both are literals of the same kind (rational,
+integer, bit-vector, string or Boolean), or rebuilds the application. -/
+private theorem EvaluateProofInternal.run_evaluate_apply_eq_cases (y x : Term)
+    (hY : __run_evaluate y ≠ Term.Stuck) (hX : __run_evaluate x ≠ Term.Stuck) :
+    __run_evaluate (Term.Apply (Term.Apply (Term.UOp UserOp.eq) y) x) =
+        Term.Apply (Term.Apply (Term.UOp UserOp.eq) (__run_evaluate y)) (__run_evaluate x) ∨
+      ((∃ r s, __run_evaluate y = Term.Rational r ∧ __run_evaluate x = Term.Rational s) ∨
+        (∃ n m, __run_evaluate y = Term.Numeral n ∧ __run_evaluate x = Term.Numeral m) ∨
+        (∃ w n v m,
+          __run_evaluate y = Term.Binary w n ∧ __run_evaluate x = Term.Binary v m) ∨
+        (∃ s t, __run_evaluate y = Term.String s ∧ __run_evaluate x = Term.String t) ∨
+        (∃ p q, __run_evaluate y = Term.Boolean p ∧ __run_evaluate x = Term.Boolean q)) ∧
+      __run_evaluate (Term.Apply (Term.Apply (Term.UOp UserOp.eq) y) x) =
+        Term.Boolean (native_teq (__run_evaluate x) (__run_evaluate y)) := by
+  rw [EvaluateProofInternal.run_evaluate_apply_eq_def]
+  generalize __run_evaluate y = a at *
+  generalize __run_evaluate x = b at *
+  cases a
+  case Stuck => exact absurd rfl hY
+  -- A literal `a` passes only its own kind's test; `split` decides that test
+  -- for `b`, which passes only for a literal of the same kind.
+  case Rational | Numeral | Binary | String | Boolean =>
+    simp [__eo_is_q, __eo_is_q_internal, __eo_is_z, __eo_is_z_internal,
+      __eo_is_bin, __eo_is_bin_internal, __eo_is_str, __eo_is_str_internal,
+      __eo_is_bool, __eo_is_bool_internal, __eo_and, __eo_eq, __eo_mk_apply,
+      native_ite, native_and, native_not, native_teq, hX]
+    split
+    · exact absurd rfl hX
+    all_goals simp
+  -- Any other `a` fails every test, so the application is rebuilt.
+  all_goals
+    left
+    simp [__eo_is_q, __eo_is_q_internal, __eo_is_z, __eo_is_z_internal,
+      __eo_is_bin, __eo_is_bin_internal, __eo_is_str, __eo_is_str_internal,
+      __eo_is_bool, __eo_is_bool_internal, __eo_and, __eo_mk_apply,
+      native_ite, native_and, native_not, native_teq, hX]
+
 theorem EvaluateProofInternal.run_evaluate_apply_eq_smt_type_bool
     (y x : Term)
     (hTy :
@@ -603,35 +652,23 @@ theorem EvaluateProofInternal.run_evaluate_apply_eq_smt_type_bool
     rw [hTy, hStuck]
     rw [show __eo_to_smt Term.Stuck = SmtTerm.None by rfl]
     exact TranslationProofs.smtx_typeof_none
-  cases hy : __run_evaluate y <;> cases hx : __run_evaluate x <;>
-    first
-    | simpa [__run_evaluate, hy, hx, __eo_eq, __eo_ite, __eo_and,
-        __eo_is_q, __eo_is_q_internal, __eo_is_z, __eo_is_z_internal,
-        __eo_is_bin, __eo_is_bin_internal, __eo_is_str,
-        __eo_is_str_internal, __eo_is_bool, __eo_is_bool_internal,
-        __eo_mk_apply, native_ite, native_and, native_not,
-        native_teq] using hApply
-    | simp [__run_evaluate, hy, hx, __eo_eq, __eo_ite, __eo_and,
-        __eo_is_q, __eo_is_q_internal, __eo_is_z, __eo_is_z_internal,
-        __eo_is_bin, __eo_is_bin_internal, __eo_is_str,
-        __eo_is_str_internal, __eo_is_bool, __eo_is_bool_internal,
-        __eo_mk_apply, native_ite, native_and, native_not, native_teq]
-  all_goals
-    first
-    | simpa [__run_evaluate, hy, hx, __eo_eq, __eo_ite, __eo_and,
-        __eo_is_q, __eo_is_q_internal, __eo_is_z, __eo_is_z_internal,
-        __eo_is_bin, __eo_is_bin_internal, __eo_is_str,
-        __eo_is_str_internal, __eo_is_bool, __eo_is_bool_internal,
-        __eo_mk_apply, native_ite, native_and, native_not,
-        native_teq] using hApply
-    | rw [__smtx_typeof.eq_1]
-    | contradiction
+  rcases EvaluateProofInternal.run_evaluate_apply_eq_cases y x hYNe hXNe with
+    hRun | ⟨-, hRun⟩
+  · rw [hRun]
+    exact hApply
+  · -- A compared pair evaluates to a Boolean literal.
+    rw [hRun]
+    rfl
 
 theorem EvaluateProofInternal.eo_eq_typeof_bool_of_ne_stuck_early
     (x y : Term)
     (hNe : __eo_eq x y ≠ Term.Stuck) :
     __eo_typeof (__eo_eq x y) = Term.Bool := by
-  cases x <;> cases y <;> simp [__eo_eq] at hNe ⊢
+  have hx := EvaluateProofInternal.eo_eq_left_ne_stuck hNe
+  have hy := EvaluateProofInternal.eo_eq_right_ne_stuck hNe
+  -- `hx` and `hy` discharge the `Stuck` arms of `__eo_eq`.
+  simp only [__eo_eq]
+  rfl
 
 theorem EvaluateProofInternal.eo_apply_eq_typeof_bool_of_same_nonstuck_type_early
     (x y : Term)
@@ -668,19 +705,23 @@ theorem EvaluateProofInternal.run_evaluate_apply_eq_typeof_bool_of_run_typeof_eq
         Term.Bool :=
     EvaluateProofInternal.eo_apply_eq_typeof_bool_of_same_nonstuck_type_early
       (__run_evaluate y) (__run_evaluate x) hTy hTyNe
-  cases hy : __run_evaluate y <;> cases hx : __run_evaluate x <;>
-    simp [__run_evaluate, hy, hx, __eo_eq, __eo_ite, __eo_and,
-      __eo_is_q, __eo_is_q_internal, __eo_is_z, __eo_is_z_internal,
-      __eo_is_bin, __eo_is_bin_internal, __eo_is_str,
-      __eo_is_str_internal, __eo_is_bool, __eo_is_bool_internal,
-      __eo_mk_apply, native_ite, native_and, native_not, native_teq]
-      at hTy hTyNe hNe hFallback ⊢
-  all_goals
-    first
-    | exact hFallback
-    | rfl
-    | cases hTy
-    | contradiction
+  have hYNe : __run_evaluate y ≠ Term.Stuck := by
+    intro hStuck
+    apply hTyNe
+    rw [hStuck]
+    rfl
+  have hXNe : __run_evaluate x ≠ Term.Stuck := by
+    intro hStuck
+    apply hTyNe
+    rw [hTy, hStuck]
+    rfl
+  rcases EvaluateProofInternal.run_evaluate_apply_eq_cases y x hYNe hXNe with
+    hRun | ⟨-, hRun⟩
+  · rw [hRun]
+    exact hFallback
+  · -- A compared pair evaluates to a Boolean literal.
+    rw [hRun]
+    rfl
 
 theorem EvaluateProofInternal.smt_value_rel_model_eval_eo_to_smt_eq_refl
     (M : SmtModel) (y x : Term) :
@@ -723,41 +764,17 @@ theorem EvaluateProofInternal.run_evaluate_apply_eq_value_rel
     rw [hTy, hStuck]
     rw [show __eo_to_smt Term.Stuck = SmtTerm.None by rfl]
     exact TranslationProofs.smtx_typeof_none
-  cases hy : __run_evaluate y <;> cases hx : __run_evaluate x <;>
-    first
-    | simpa [__run_evaluate, hy, hx, __eo_eq, __eo_ite, __eo_and,
-        __eo_is_q, __eo_is_q_internal, __eo_is_z, __eo_is_z_internal,
-        __eo_is_bin, __eo_is_bin_internal, __eo_is_str,
-        __eo_is_str_internal, __eo_is_bool, __eo_is_bool_internal,
-        __eo_mk_apply, native_ite, native_and, native_not,
-        native_teq] using hApplyRel
-    | simp [__run_evaluate, hy, hx, __eo_eq, __eo_ite, __eo_and,
-        __eo_is_q, __eo_is_q_internal, __eo_is_z, __eo_is_z_internal,
-        __eo_is_bin, __eo_is_bin_internal, __eo_is_str,
-        __eo_is_str_internal, __eo_is_bool, __eo_is_bool_internal,
-        __eo_mk_apply, RuleProofs.smt_value_rel, __smtx_model_eval_eq,
+  rcases EvaluateProofInternal.run_evaluate_apply_eq_cases y x hYNe hXNe with
+    hRun | ⟨hLit, hRun⟩
+  · rw [hRun]
+    exact hApplyRel
+  · -- Literals of one kind have equal values exactly when they are equal.
+    rw [hRun]
+    rcases hLit with ⟨r, s, hy, hx⟩ | ⟨n, m, hy, hx⟩ | ⟨w, n, v, m, hy, hx⟩ |
+        ⟨s, t, hy, hx⟩ | ⟨p, q, hy, hx⟩ <;>
+      rw [hy, hx] <;>
+      simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq, __smtx_model_eval,
         eo_to_smt_numeral_eq, eo_to_smt_rational_eq,
-        EvaluateProofInternal.eo_to_smt_string_eq_early, EvaluateProofInternal.eo_to_smt_binary_eq_early,
-        __smtx_model_eval.eq_1, __smtx_model_eval.eq_2,
-        __smtx_model_eval.eq_3, __smtx_model_eval.eq_4,
-        __smtx_model_eval.eq_5, native_ite, native_and, native_not,
-        native_teq, native_veq, EvaluateProofInternal.native_pack_string_eq_iff_early]
-  all_goals
-    first
-    | simpa [__run_evaluate, hy, hx, __eo_eq, __eo_ite, __eo_and,
-        __eo_is_q, __eo_is_q_internal, __eo_is_z, __eo_is_z_internal,
-        __eo_is_bin, __eo_is_bin_internal, __eo_is_str,
-        __eo_is_str_internal, __eo_is_bool, __eo_is_bool_internal,
-        __eo_mk_apply, native_ite, native_and, native_not,
-        native_teq] using hApplyRel
-    | simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq,
-        eo_to_smt_numeral_eq, eo_to_smt_rational_eq,
-        EvaluateProofInternal.eo_to_smt_string_eq_early, EvaluateProofInternal.eo_to_smt_binary_eq_early,
-        __smtx_model_eval.eq_1, __smtx_model_eval.eq_2,
-        __smtx_model_eval.eq_3, __smtx_model_eval.eq_4,
-        __smtx_model_eval.eq_5, native_teq, native_veq,
-        EvaluateProofInternal.native_pack_string_eq_iff_early]
-    | constructor <;> intro h <;> exact h.symm
-    | exact EvaluateProofInternal.decide_and_eq_symm _ _ _ _
-    | contradiction
-
+        EvaluateProofInternal.eo_to_smt_string_eq_early,
+        EvaluateProofInternal.eo_to_smt_binary_eq_early, native_veq, native_teq,
+        EvaluateProofInternal.native_pack_string_eq_iff_early, eq_comm]

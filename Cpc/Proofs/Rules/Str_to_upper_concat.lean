@@ -4,6 +4,7 @@ public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
 public import Cpc.Proofs.RuleSupport.SequenceSupport
 import all Cpc.Proofs.RuleSupport.SequenceSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -29,13 +30,9 @@ private theorem prog_str_to_upper_concat_raw
               (__eo_mk_apply Term.str_to_upper
                 (__str_nary_elim (mkConcat s2 s3))))
             (Term.String []))) := by
-  cases hs1 : s1 <;> first
-    | exact False.elim (hS1 hs1)
-    | (cases hs2 : s2 <;> first
-        | exact False.elim (hS2 hs2)
-        | (cases hs3 : s3 <;> first
-            | exact False.elim (hS3 hs3)
-            | rfl))
+  -- No case split is needed: `simp` discharges the `≠ Stuck` side conditions
+  -- of the equation lemma for the main arm from `hS1`, `hS2`, `hS3`.
+  simp [__eo_prog_str_to_upper_concat, hS1, hS2, hS3]
 
 /-- Reduces the program to the readable `mkEq`/`mkConcat` form, given that all
     three arguments and the nary-elim are non-stuck. -/
@@ -78,66 +75,12 @@ private theorem prog_str_to_upper_concat_stuck_of_elim_stuck
 private theorem eo_typeof_str_to_lower_arg_seq_char
     (T : Term) (h : __eo_typeof_str_to_lower T ≠ Term.Stuck) :
     T = Term.Apply Term.Seq (Term.UOp UserOp.Char) := by
-  cases T <;> simp [__eo_typeof_str_to_lower, Term.Seq] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_to_lower] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_to_lower] at h ⊢
-      case Seq =>
-        cases x <;> simp [__eo_typeof_str_to_lower] at h ⊢
-        case UOp op2 =>
-          cases op2 <;> simp [__eo_typeof_str_to_lower] at h ⊢
-
-/-- `__eo_requires (__eo_eq A B) (Boolean true) (Apply Seq A) = Apply Seq Char`
-    forces `A = B = Char`. -/
-private theorem eo_requires_seq_eq_char (A B : Term)
-    (h : __eo_requires (__eo_eq A B) (Term.Boolean true)
-        (Term.Apply Term.Seq A) = Term.Apply Term.Seq (Term.UOp UserOp.Char)) :
-    A = Term.UOp UserOp.Char ∧ B = Term.UOp UserOp.Char := by
-  have hNe : __eo_requires (__eo_eq A B) (Term.Boolean true)
-      (Term.Apply Term.Seq A) ≠ Term.Stuck := by
-    rw [h]; simp [Term.Seq]
-  -- result branch gives Apply Seq A = Apply Seq Char => A = Char
-  have hRes : Term.Apply Term.Seq A = Term.Apply Term.Seq (Term.UOp UserOp.Char) := by
-    rw [← eo_requires_eq_result_of_ne_stuck (__eo_eq A B) (Term.Boolean true)
-      (Term.Apply Term.Seq A) hNe]; exact h
-  have hAChar : A = Term.UOp UserOp.Char := (Term.Apply.inj hRes).2
-  subst A
-  -- condition branch gives __eo_eq (UOp Char) B = Boolean true => B = UOp Char
-  have hCond : __eo_eq (Term.UOp UserOp.Char) B = Term.Boolean true :=
-    eo_requires_eq_of_ne_stuck (__eo_eq (Term.UOp UserOp.Char) B) (Term.Boolean true)
-      (Term.Apply Term.Seq (Term.UOp UserOp.Char)) hNe
-  have hBChar : B = Term.UOp UserOp.Char := by
-    by_cases hB : B = Term.Stuck
-    · subst B; simp [__eo_eq] at hCond
-    · have hTeq : native_teq B (Term.UOp UserOp.Char) = true := by
-        simpa [__eo_eq, hB] using hCond
-      exact of_decide_eq_true hTeq
-  exact ⟨rfl, hBChar⟩
-
-/-- `__eo_typeof_str_concat A B = Seq Char` forces both arguments to be `Seq Char`. -/
-private theorem eo_typeof_str_concat_args_seq_char_of_seq_char
-    (A B : Term)
-    (h : __eo_typeof_str_concat A B = Term.Apply Term.Seq (Term.UOp UserOp.Char)) :
-    A = Term.Apply Term.Seq (Term.UOp UserOp.Char) ∧
-      B = Term.Apply Term.Seq (Term.UOp UserOp.Char) := by
-  cases A <;> simp [__eo_typeof_str_concat, Term.Seq] at h ⊢
-  case Apply fA xA =>
-    cases fA <;> simp [__eo_typeof_str_concat] at h ⊢
-    case UOp opA =>
-      cases opA <;> simp [__eo_typeof_str_concat] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_concat] at h ⊢
-        case Apply fB xB =>
-          cases fB <;> simp [__eo_typeof_str_concat] at h ⊢
-          case UOp opB =>
-            cases opB <;> simp [__eo_typeof_str_concat] at h ⊢
-            case Seq =>
-              -- h : __eo_requires (__eo_eq xA xB) (Boolean true) (Apply Seq xA)
-              --      = Apply Seq Char
-              rcases eo_requires_seq_eq_char xA xB (by
-                simpa [Term.Seq] using h) with ⟨hxA, hxB⟩
-              exact ⟨by rw [hxA], by rw [hxB]⟩
+  -- Only the `Seq Char` arm avoids `Stuck`: split on the arms rather than on the
+  -- argument and its operators.
+  unfold __eo_typeof_str_to_lower at h
+  split at h
+  next => rfl
+  next => exact absurd rfl h
 
 /-- Type/non-stuckness extraction from the program being Bool-typed. -/
 private theorem typeof_args_of_prog_bool
@@ -182,12 +125,12 @@ private theorem typeof_args_of_prog_bool
   have hS1Ty : __eo_typeof s1 = Term.Apply Term.Seq (Term.UOp UserOp.Char) ∧
       __eo_typeof_str_concat (__eo_typeof s2) (__eo_typeof s3) =
         Term.Apply Term.Seq (Term.UOp UserOp.Char) := by
-    exact eo_typeof_str_concat_args_seq_char_of_seq_char
-      (__eo_typeof s1) (__eo_typeof_str_concat (__eo_typeof s2) (__eo_typeof s3))
+    exact RuleProofs.eo_typeof_str_concat_args_of_eq_seq
+      (__eo_typeof s1) (__eo_typeof_str_concat (__eo_typeof s2) (__eo_typeof s3)) _
       hConcatTy
   obtain ⟨hTyS1, hInner⟩ := hS1Ty
-  have hS23 := eo_typeof_str_concat_args_seq_char_of_seq_char
-    (__eo_typeof s2) (__eo_typeof s3) hInner
+  have hS23 := RuleProofs.eo_typeof_str_concat_args_of_eq_seq
+    (__eo_typeof s2) (__eo_typeof s3) _ hInner
   exact ⟨hTyS1, hS23.1, hS23.2, hElimNe⟩
 
 private theorem smtx_typeof_of_eo_seq
@@ -210,12 +153,6 @@ private theorem smtx_typeof_of_eo_seq
   simpa using hTyRaw.trans
     (TranslationProofs.smtx_typeof_guard_of_non_none
       (__eo_to_smt_type T) (SmtType.Seq (__eo_to_smt_type T)) hComponentNN)
-
-private theorem smtx_eval_str_to_upper_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_to_upper x) =
-      __smtx_model_eval_str_to_upper (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 private theorem smt_value_rel_model_eval_str_to_upper_of_rel
     (a b : SmtValue) :
@@ -241,14 +178,14 @@ private theorem smt_typeof_empty_string :
     __smtx_typeof (__eo_to_smt (Term.String [])) = SmtType.Seq SmtType.Char := by
   change __smtx_typeof (SmtTerm.String (native_string_lit "")) =
     SmtType.Seq SmtType.Char
-  rw [__smtx_typeof.eq_4]
+  rw [typeof_string_eq]
   simp [native_string_lit, native_string_valid, native_ite]
 
 /-- The empty string literal is list-nil for str_concat. -/
 private theorem empty_string_is_list_nil :
     __eo_is_list_nil (Term.UOp UserOp.str_concat) (Term.String []) =
       Term.Boolean true := by
-  simp [__eo_is_list_nil, __eo_is_list_nil_str_concat, __eo_eq, native_teq]
+  simp [eo_is_list_nil_str_concat_eq, __eo_is_list_nil_str_concat, __eo_eq, native_teq]
 
 private theorem typed___eo_prog_str_to_upper_concat_impl
     (s1 s2 s3 : Term)
@@ -459,7 +396,7 @@ private theorem facts___eo_prog_str_to_upper_concat_impl
             (__smtx_model_eval M (__eo_to_smt (__str_nary_elim (mkConcat s2 s3)))) := by
       change __smtx_model_eval M
           (SmtTerm.str_to_upper (__eo_to_smt (__str_nary_elim (mkConcat s2 s3)))) = _
-      rw [smtx_eval_str_to_upper_term_eq]
+      rw [model_eval_str_to_upper_eq]
     have hR :
         __smtx_model_eval M
             (__eo_to_smt (Term.Apply Term.str_to_upper (mkConcat s2 s3))) =
@@ -467,7 +404,7 @@ private theorem facts___eo_prog_str_to_upper_concat_impl
             (__smtx_model_eval M (__eo_to_smt (mkConcat s2 s3))) := by
       change __smtx_model_eval M
           (SmtTerm.str_to_upper (__eo_to_smt (mkConcat s2 s3))) = _
-      rw [smtx_eval_str_to_upper_term_eq]
+      rw [model_eval_str_to_upper_eq]
     rw [hL, hR]
     exact smt_value_rel_model_eval_str_to_upper_of_rel _ _ hElimRel
   -- Step B: mkConcat (str_to_upper elim) (String []) rel str_to_upper (mkConcat s2 s3)
@@ -568,7 +505,7 @@ private theorem facts___eo_prog_str_to_upper_concat_impl
           (__smtx_model_eval M (SmtTerm.str_to_upper (__eo_to_smt s1)))
           (__smtx_model_eval M
             (SmtTerm.str_to_upper (__eo_to_smt (mkConcat s2 s3)))) = _
-      rw [smtx_eval_str_to_upper_term_eq, smtx_eval_str_to_upper_term_eq,
+      rw [model_eval_str_to_upper_eq, model_eval_str_to_upper_eq,
         hV1Eval, hV23Eval]
       simp only [__smtx_model_eval_str_to_upper, __smtx_model_eval_str_concat,
         native_seq_concat, native_pack_string, elem_typeof_pack_seq,
@@ -584,7 +521,7 @@ private theorem facts___eo_prog_str_to_upper_concat_impl
                 SmtValue.Char)) := by
       change __smtx_model_eval M
           (SmtTerm.str_to_upper (__eo_to_smt (mkConcat s1 (mkConcat s2 s3)))) = _
-      rw [smtx_eval_str_to_upper_term_eq, smtx_model_eval_str_concat_term_eq,
+      rw [model_eval_str_to_upper_eq, smtx_model_eval_str_concat_term_eq,
         hV1Eval, hV23Eval]
       simp only [__smtx_model_eval_str_to_upper, __smtx_model_eval_str_concat,
         native_seq_concat, native_pack_string, native_unpack_string, hV1Elem,

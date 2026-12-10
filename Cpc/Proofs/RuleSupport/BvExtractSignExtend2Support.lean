@@ -120,7 +120,12 @@ private theorem sign_extend_amount_context
           (__eo_mk_apply (Term.UOp UserOp.BitVec)
             (__eo_add widthTerm k)) ≠ Term.Stuck := by
     unfold __eo_typeof_zero_extend at hSignNe
-    split at hSignNe <;> simp_all
+    split at hSignNe
+    · exact absurd rfl hSignNe
+    · rename_i hm hk
+      cases hm
+      exact ⟨hk, hSignNe⟩
+    · exact absurd rfl hSignNe
   have hGuard :
       __eo_gt k (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
     support_eo_requires_cond_eq_of_non_stuck hParts.2
@@ -215,8 +220,7 @@ private theorem bv_extract_sign_extend_2_context
       hlLhs0, hhwLhs, hdLhs0, hSignSmtTyLhs⟩
   have hlEq : lLhs = l := by
     rw [hLow] at hLowLhs
-    injection hLowLhs with hEq
-    exact hEq.symm
+    exact (Term.Numeral.inj hLowLhs).symm
   subst lLhs
   have hWidthNat : native_int_to_nat wa = native_int_to_nat wLhs := by
     rw [hK, hSignSmtTy] at hSignSmtTyLhs
@@ -409,8 +413,7 @@ private theorem eval_lt_bvsize
   change __smtx_model_eval M
       (SmtTerm.lt (SmtTerm.Numeral l)
         (__eo_to_smt (bvExtractBvsizeTerm x))) = _
-  rw [__smtx_model_eval.eq_def] <;> simp only
-  rw [eval_bv_extract_bvsize M x w hw0 hXSmtTy]
+  rw [model_eval_lt_eq, eval_bv_extract_bvsize M x w hw0 hXSmtTy]
   simp [__smtx_model_eval, __smtx_model_eval_lt]
 
 private theorem eval_geq_bvsize
@@ -427,8 +430,7 @@ private theorem eval_geq_bvsize
   change __smtx_model_eval M
       (SmtTerm.geq (SmtTerm.Numeral h)
         (__eo_to_smt (bvExtractBvsizeTerm x))) = _
-  rw [__smtx_model_eval.eq_def] <;> simp only
-  rw [eval_bv_extract_bvsize M x w hw0 hXSmtTy]
+  rw [model_eval_geq_eq, eval_bv_extract_bvsize M x w hw0 hXSmtTy]
   simp [__smtx_model_eval, __smtx_model_eval_geq,
     __smtx_model_eval_leq]
 
@@ -446,8 +448,7 @@ private theorem eval_bvsize_minus_one
   change __smtx_model_eval M
       (SmtTerm.neg (__eo_to_smt (bvExtractBvsizeTerm x))
         (SmtTerm.Numeral 1)) = _
-  rw [__smtx_model_eval.eq_def] <;> simp only
-  rw [eval_bv_extract_bvsize M x w hw0 hXSmtTy]
+  rw [model_eval_neg_eq, eval_bv_extract_bvsize M x w hw0 hXSmtTy]
   simp [__smtx_model_eval, __smtx_model_eval__, native_zplus, native_zneg]
 
 private theorem eval_sign_extension_count
@@ -477,8 +478,7 @@ private theorem eval_sign_extension_count
           (SmtTerm.neg (SmtTerm.Numeral h)
             (__eo_to_smt (bvExtractBvsizeTerm x))) =
         SmtValue.Numeral (native_zplus h (native_zneg w)) := by
-    rw [__smtx_model_eval.eq_def] <;> simp only
-    rw [eval_bv_extract_bvsize M x w hw0 hXSmtTy]
+    rw [model_eval_neg_eq, eval_bv_extract_bvsize M x w hw0 hXSmtTy]
     simp [__smtx_model_eval, __smtx_model_eval__, native_zplus, native_zneg]
   have hInner :
       __smtx_model_eval M
@@ -488,11 +488,9 @@ private theorem eval_sign_extension_count
             (SmtTerm.Numeral 0)) =
         SmtValue.Numeral
           (native_zplus (native_zplus h (native_zneg w)) 0) := by
-    rw [__smtx_model_eval.eq_def] <;> simp only
-    rw [hSub]
+    rw [model_eval_plus_eq, hSub]
     simp [__smtx_model_eval, __smtx_model_eval_plus]
-  rw [__smtx_model_eval.eq_def] <;> simp only
-  rw [hInner]
+  rw [model_eval_plus_eq, hInner]
   simp [__smtx_model_eval, __smtx_model_eval_plus,
     __smtx_model_eval__, native_zplus, native_zneg]
 
@@ -549,7 +547,7 @@ private theorem bv_extract_sign_extend_2_premises_numeric
         (native_zplus 1
           (native_zplus (native_zplus h (native_zneg w)) 0))) =
     SmtValue.Boolean true at hSnEq
-  rw [__smtx_model_eval.eq_def] at hNmEq hSnEq
+  rw [model_eval_numeral_eq] at hNmEq hSnEq
   have hTrueEval :
       __smtx_model_eval M (__eo_to_smt (Term.Boolean true)) =
         SmtValue.Boolean true := by rfl
@@ -769,6 +767,40 @@ private theorem bv_extract_sign_extend_2_guard_refs
     (bv_extract_support_eq_true hHigh2).symm,
     (bv_extract_support_eq_true hX4).symm⟩
 
+/-- `__eo_prog_bv_extract_sign_extend_2` is stuck when no earlier arm matches. -/
+private theorem prog_bv_extract_sign_extend_2_other_eq
+    (x low high k nm sn : Term) (pf pf2 pf3 pf4 : Proof) (hX : x ≠ Term.Stuck)
+    (hLow : low ≠ Term.Stuck) (hHigh : high ≠ Term.Stuck) (hK : k ≠ Term.Stuck)
+    (hNm : nm ≠ Term.Stuck) (hSn : sn ≠ Term.Stuck)
+    (hPf : ∀ (low2 x2 high2 x3 nm2 x4 sn2 high3 x5 : Term),
+      pf = Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.lt) low2)
+              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
+          (Term.Boolean true)) →
+      pf2 = Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.geq) high2)
+              (Term.Apply (Term.UOp UserOp._at_bvsize) x3)))
+          (Term.Boolean true)) →
+      pf3 = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm2)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x4))
+            (Term.Numeral 1))) →
+      pf4 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) sn2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) (Term.Numeral 1))
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.plus)
+                (Term.Apply (Term.Apply (Term.UOp UserOp.neg) high3)
+                  (Term.Apply (Term.UOp UserOp._at_bvsize) x5)))
+              (Term.Numeral 0))))) :
+    __eo_prog_bv_extract_sign_extend_2 x low high k nm sn pf pf2 pf3 pf4 = Term.Stuck := by
+  simp only [__eo_prog_bv_extract_sign_extend_2]
+
 private theorem bv_extract_sign_extend_2_premise_shape
     (x low high k nm sn P1 P2 P3 P4 : Term) :
     x ≠ Term.Stuck -> low ≠ Term.Stuck -> high ≠ Term.Stuck ->
@@ -790,7 +822,7 @@ private theorem bv_extract_sign_extend_2_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_extract_sign_extend_2.eq_8
+    exact prog_bv_extract_sign_extend_2_other_eq
       x low high k nm sn (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
       (Proof.pf P4) hX hLow hHigh hK hNm hSn (by
         intro lowRef xRef1 highRef1 xRef2 nmRef xRef3 snRef highRef2
@@ -817,9 +849,7 @@ private theorem bv_extract_sign_extend_2_program_canonical
   unfold bvExtractSignExtend2Program bvExtractSignExtend2PremLow
     bvExtractSignExtend2PremHigh bvExtractSignExtend2PremNm
     bvExtractSignExtend2PremSn bvExtractBvsizeTerm
-  rw [__eo_prog_bv_extract_sign_extend_2.eq_7
-    x low high k nm sn low x high x nm x sn high x
-    hX hLow hHigh hK hNm hSn]
+  simp only [__eo_prog_bv_extract_sign_extend_2]
   simp [bvExtractSignExtend2Term, bvExtractSignExtend2Lhs,
     bvExtractSignExtend2Rhs, bvExtractTerm, __eo_requires, __eo_and,
     __eo_eq, native_ite, native_teq, native_not, native_and,
@@ -857,9 +887,7 @@ private theorem bvExtractSignExtend2Program_normalize
   unfold bvExtractSignExtend2Program bvExtractSignExtend2PremLow
     bvExtractSignExtend2PremHigh bvExtractSignExtend2PremNm
     bvExtractSignExtend2PremSn bvExtractBvsizeTerm at hReq
-  rw [__eo_prog_bv_extract_sign_extend_2.eq_7
-    x low high k nm sn lowRef xRef1 highRef1 xRef2 nmRef xRef3
-    snRef highRef2 xRef4 hX hLow hHigh hK hNm hSn] at hReq
+  simp only [__eo_prog_bv_extract_sign_extend_2] at hReq
   rcases bv_extract_sign_extend_2_guard_refs hReq with
     ⟨hLowRef, hXRef1, hHighRef1, hXRef2, hNmRef, hXRef3,
       hSnRef, hHighRef2, hXRef4⟩

@@ -2,6 +2,7 @@ module
 
 public import Cpc.Proofs.RuleSupport.StrContainsReplCharSupport
 import all Cpc.Proofs.RuleSupport.StrContainsReplCharSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 public section
 
@@ -18,20 +19,8 @@ namespace StrSubstrContainsSupport
 theorem eo_typeof_str_substr_args_of_ne_stuck
     (A B C : Term)
     (h : __eo_typeof_str_substr A B C ≠ Term.Stuck) :
-    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Int ∧ C = Term.Int := by
-  cases A <;> simp [__eo_typeof_str_substr] at h ⊢
-  case Apply f x =>
-    cases f <;> simp at h ⊢
-    case UOp op =>
-      cases op <;> simp at h ⊢
-      case Seq =>
-        cases B <;> simp at h ⊢
-        case UOp opb =>
-          cases opb <;> simp at h ⊢
-          case Int =>
-            cases C <;> simp at h ⊢
-            case UOp opc =>
-              cases opc <;> simp at h ⊢
+    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Int ∧ C = Term.Int :=
+  RuleProofs.eo_typeof_str_substr_args_seq_int_of_ne_stuck A B C h
 
 theorem eo_typeof_str_substr_result_of_seq_args
     (T : Term)
@@ -40,30 +29,14 @@ theorem eo_typeof_str_substr_result_of_seq_args
     __eo_typeof_str_substr
         (Term.Apply Term.Seq T) Term.Int Term.Int =
       Term.Apply Term.Seq T := by
-  cases T <;>
-    simp [__eo_typeof_str_substr, __eo_requires, __eo_eq, native_ite,
-      native_teq, SmtEval.native_not, __eo_and, native_and] at h ⊢
+  -- The first arm of `__eo_typeof_str_substr` matches any element type.
+  rfl
 
 theorem eo_typeof_str_concat_args_of_ne_stuck
     (A B : Term)
     (h : __eo_typeof_str_concat A B ≠ Term.Stuck) :
-    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U := by
-  cases A <;> simp [__eo_typeof_str_concat] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_concat] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_concat] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_concat] at h ⊢
-        case Apply g y =>
-          cases g <;> simp [__eo_typeof_str_concat] at h ⊢
-          case UOp opg =>
-            cases opg <;> simp [__eo_typeof_str_concat] at h ⊢
-            case Seq =>
-              have hEq := RuleProofs.eq_of_requires_eq_true_not_stuck
-                x y (Term.Apply Term.Seq x) h
-              subst y
-              simp
+    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U :=
+  RuleProofs.eo_typeof_str_concat_args_seq_of_ne_stuck A B h
 
 theorem eo_typeof_str_concat_result_of_seq_args
     (T : Term)
@@ -71,10 +44,9 @@ theorem eo_typeof_str_concat_result_of_seq_args
       (Term.Apply Term.Seq T) (Term.Apply Term.Seq T) ≠ Term.Stuck) :
     __eo_typeof_str_concat
         (Term.Apply Term.Seq T) (Term.Apply Term.Seq T) =
-      Term.Apply Term.Seq T := by
-  cases T <;>
-    simp [__eo_typeof_str_concat, __eo_requires, __eo_eq, native_ite,
-      native_teq, SmtEval.native_not, __eo_and, native_and] at h ⊢
+      Term.Apply Term.Seq T :=
+  -- On two `Seq` types, `__eo_typeof_str_concat` is an `__eo_requires` returning `Seq T`.
+  eo_requires_result_eq _ _ _ h
 
 theorem smtx_typeof_of_eo_int
     (a : Term)
@@ -86,35 +58,6 @@ theorem smtx_typeof_of_eo_int
     TranslationProofs.eo_to_smt_typeof_matches_translation a hTrans
   rw [hTy] at hTyRaw
   simpa [TranslationProofs.eo_to_smt_type_int] using hTyRaw
-
-theorem smtx_eval_str_substr_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_substr x y z) =
-      __smtx_model_eval_str_substr
-        (__smtx_model_eval M x) (__smtx_model_eval M y)
-        (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem smtx_eval_str_concat_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_concat x y) =
-      __smtx_model_eval_str_concat
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem smtx_eval_plus_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.plus x y) =
-      __smtx_model_eval_plus
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem smtx_eval_geq_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.geq x y) =
-      __smtx_model_eval_geq
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 theorem native_seq_extract_decomp
     (xs : List SmtValue) (i n : native_Int) :

@@ -74,11 +74,6 @@ theorem typeof_ite_inv_nonstuck (C A B T : Term) :
   intro h hT
   exact RuleProofs.eo_typeof_ite_eq_nonstuck_args C A B T h hT
 
-private theorem typeof_or_bool_args (A B : Term) :
-    __eo_typeof_or A B = Term.Bool -> A = Term.Bool ∧ B = Term.Bool := by
-  intro h
-  exact RuleProofs.eo_typeof_or_bool_args A B h
-
 private theorem bv_sdiv_context (x y nm : Term) :
     RuleProofs.eo_has_smt_translation x ->
     RuleProofs.eo_has_smt_translation y ->
@@ -127,7 +122,10 @@ private theorem bv_sdiv_context (x y nm : Term) :
       Term.Apply (Term.UOp UserOp.BitVec) (Term.Numeral w) ≠ Term.Stuck := by
     intro h
     cases h
-  have hOuter := typeof_ite_inv_nonstuck
+  -- The types of `bvSdivRhs` and its parts below unfold by definition;
+  -- `simp [__eo_typeof]` would generate that function's equation lemmas in
+  -- this module.
+  have hOuter := RuleProofs.eo_typeof_ite_eq_nonstuck_args
     (__eo_typeof
       (Term.Apply (Term.Apply (Term.UOp UserOp.xor) (bvSdivSign nm x))
         (bvSdivSign nm y)))
@@ -135,19 +133,18 @@ private theorem bv_sdiv_context (x y nm : Term) :
       (bvSdivQuot x y nm)))
     (__eo_typeof (bvSdivQuot x y nm))
     (Term.Apply (Term.UOp UserOp.BitVec) (Term.Numeral w))
-    (by simpa [bvSdivRhs, __eo_typeof, __eo_typeof_ite, bvSdivQuot, bvSdivSign] using hRhsTy) hWidthNe
+    hRhsTy hWidthNe
   have hSigns :
       __eo_typeof (bvSdivSign nm x) = Term.Bool ∧
         __eo_typeof (bvSdivSign nm y) = Term.Bool := by
-    apply typeof_or_bool_args
+    apply RuleProofs.eo_typeof_or_bool_args
     have hsimpa := hOuter.1
     try simp at hsimpa ⊢
     exact hsimpa
   have hExtractNe : __eo_typeof (bvSdivExtract nm x) ≠ Term.Stuck :=
-    (RuleProofs.eo_typeof_eq_bool_operands_not_stuck _ _
-      (by simpa [bvSdivSign, __eo_typeof, __eo_typeof_or, __eo_typeof_eq, bvSdivBitOne, bvSdivExtract] using hSigns.1)).1
-  rcases bv_extract_context_of_non_stuck x nm nm hXTrans
-      (by simpa [bvSdivExtract, __eo_typeof, bvExtractTerm] using hExtractNe) with
+    (RuleProofs.eo_typeof_eq_bool_operands_not_stuck
+      (__eo_typeof (bvSdivExtract nm x)) (__eo_typeof bvSdivBitOne) hSigns.1).1
+  rcases bv_extract_context_of_non_stuck x nm nm hXTrans hExtractNe with
     ⟨w', nHi, nLo, hXTy', hNmHi, hNmLo, hw'0, hn0, hnW,
       _hOne0, hXSmtTy'⟩
   have hWNat : native_int_to_nat w' = native_int_to_nat w := by
@@ -400,19 +397,6 @@ private theorem smtx_eval_xor_term_eq
         (__smtx_model_eval M x) (__smtx_model_eval M y) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
-theorem smtx_eval_bvneg_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvneg x) =
-      __smtx_model_eval_bvneg (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_bvudiv_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvudiv x y) =
-      __smtx_model_eval_bvudiv
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem smtx_eval_bvsdiv_term_eq
     (M : SmtModel) (x y : SmtTerm) :
     __smtx_model_eval M (SmtTerm.bvsdiv x y) =
@@ -453,7 +437,7 @@ theorem eval_bv_sdiv_abs
         (__eo_to_smt (bvSdivSign (Term.Numeral n) z))
         (SmtTerm.bvneg (__eo_to_smt z)) (__eo_to_smt z)) = _
   rw [smtx_eval_ite_term_eq, eval_bv_sdiv_sign,
-    smtx_eval_bvneg_term_eq]
+    model_eval_bvneg_eq]
 
 private theorem eval_bv_sdiv_quot
     (M : SmtModel) (x y : Term) (n : native_Int) :
@@ -467,7 +451,7 @@ private theorem eval_bv_sdiv_quot
       (SmtTerm.bvudiv
         (__eo_to_smt (bvSdivAbs (Term.Numeral n) x))
         (__eo_to_smt (bvSdivAbs (Term.Numeral n) y))) = _
-  rw [smtx_eval_bvudiv_term_eq, eval_bv_sdiv_abs, eval_bv_sdiv_abs]
+  rw [model_eval_bvudiv_eq, eval_bv_sdiv_abs, eval_bv_sdiv_abs]
 
 private theorem eval_bv_sdiv_rhs
     (M : SmtModel) (x y : Term) (n : native_Int) :
@@ -486,15 +470,8 @@ private theorem eval_bv_sdiv_rhs
           (__eo_to_smt (bvSdivQuot x y (Term.Numeral n))))
         (__eo_to_smt (bvSdivQuot x y (Term.Numeral n)))) = _
   rw [smtx_eval_ite_term_eq, smtx_eval_xor_term_eq,
-    eval_bv_sdiv_sign, eval_bv_sdiv_sign, smtx_eval_bvneg_term_eq,
+    eval_bv_sdiv_sign, eval_bv_sdiv_sign, model_eval_bvneg_eq,
     eval_bv_sdiv_quot]
-
-private theorem smtx_eval_neg_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.neg x y) =
-      __smtx_model_eval__
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 private theorem eval_bv_sdiv_bvsize
     (M : SmtModel) (x : Term) (w : native_Int) :
@@ -554,7 +531,7 @@ theorem bv_sdiv_index_eq_of_premise
             (__eo_to_smt
               (Term.Apply (Term.UOp UserOp._at_bvsize) x))
             (SmtTerm.Numeral 1))) = _
-    rw [smtx_eval_eq_term_eq, smtx_eval_neg_term_eq, hSize]
+    rw [smtx_eval_eq_term_eq, model_eval_neg_eq, hSize]
     simp [__smtx_model_eval, __smtx_model_eval__,
       __smtx_model_eval_eq, native_veq, SmtEval.native_zplus,
       SmtEval.native_zneg, SmtEval.native_zeq, Int.sub_eq_add_neg]
@@ -610,6 +587,39 @@ private theorem facts_bv_sdiv_term
 def bvSdivProgram (x y nm : Term) : Term :=
   __eo_prog_bv_sdiv_eliminate x y nm (Proof.pf (bvSdivPrem x nm))
 
+/-! The arms of `__eo_prog_bv_sdiv_eliminate` that this module and its importers rewrite with. Lean
+makes the equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them, and
+numbers them by arm (`eq_N`), so the arms are named here once. -/
+
+/-- `__eo_prog_bv_sdiv_eliminate` is stuck when `x` is stuck. -/
+theorem prog_bv_sdiv_eliminate_x_stuck_eq (y nm : Term) (pf : Proof) :
+    __eo_prog_bv_sdiv_eliminate Term.Stuck y nm pf = Term.Stuck := by
+  simp only [__eo_prog_bv_sdiv_eliminate]
+
+/-- `__eo_prog_bv_sdiv_eliminate` is stuck when `y` is stuck. -/
+theorem prog_bv_sdiv_eliminate_y_stuck_eq (x nm : Term) (pf : Proof) (hX : x ≠ Term.Stuck) :
+    __eo_prog_bv_sdiv_eliminate x Term.Stuck nm pf = Term.Stuck := by
+  simp only [__eo_prog_bv_sdiv_eliminate]
+
+/-- `__eo_prog_bv_sdiv_eliminate` is stuck when `nm` is stuck. -/
+theorem prog_bv_sdiv_eliminate_nm_stuck_eq
+    (x y : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck) :
+    __eo_prog_bv_sdiv_eliminate x y Term.Stuck pf = Term.Stuck := by
+  simp only [__eo_prog_bv_sdiv_eliminate]
+
+/-- `__eo_prog_bv_sdiv_eliminate` is stuck when no earlier arm matches. -/
+theorem prog_bv_sdiv_eliminate_other_eq
+    (x y nm : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
+    (hNm : nm ≠ Term.Stuck)
+    (hPf : ∀ (nm2 x2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm2)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
+            (Term.Numeral 1)))) :
+    __eo_prog_bv_sdiv_eliminate x y nm pf = Term.Stuck := by
+  simp only [__eo_prog_bv_sdiv_eliminate]
+
 theorem bv_sdiv_program_eq_term_of_ne_stuck (x y nm : Term) :
     x ≠ Term.Stuck ->
     y ≠ Term.Stuck ->
@@ -617,7 +627,7 @@ theorem bv_sdiv_program_eq_term_of_ne_stuck (x y nm : Term) :
     bvSdivProgram x y nm = bvSdivTerm x y nm := by
   intro hXNe hYNe hNmNe
   unfold bvSdivProgram bvSdivPrem
-  rw [__eo_prog_bv_sdiv_eliminate.eq_4 x y nm nm x hXNe hYNe hNmNe]
+  simp only [__eo_prog_bv_sdiv_eliminate]
   simp [bvSdivTerm, bvSdivLhs, bvSdivRhs, bvSdivQuot, bvSdivAbs, bvSdivSign,
     bvSdivExtract, bvSdivBitOne, __eo_requires, __eo_and, __eo_eq,
     native_ite, native_teq, native_not, SmtEval.native_not,
@@ -632,22 +642,22 @@ theorem bv_sdiv_eliminate_shape_of_ne_stuck
   have hXNe : x ≠ Term.Stuck := by
     intro hX
     subst x
-    exact hProg (__eo_prog_bv_sdiv_eliminate.eq_1 y nm (Proof.pf P))
+    exact hProg (prog_bv_sdiv_eliminate_x_stuck_eq y nm (Proof.pf P))
   have hYNe : y ≠ Term.Stuck := by
     intro hY
     subst y
     exact hProg
-      (__eo_prog_bv_sdiv_eliminate.eq_2 x nm (Proof.pf P) hXNe)
+      (prog_bv_sdiv_eliminate_y_stuck_eq x nm (Proof.pf P) hXNe)
   have hNmNe : nm ≠ Term.Stuck := by
     intro hNm
     subst nm
     exact hProg
-      (__eo_prog_bv_sdiv_eliminate.eq_3 x y (Proof.pf P) hXNe hYNe)
+      (prog_bv_sdiv_eliminate_nm_stuck_eq x y (Proof.pf P) hXNe hYNe)
   refine ⟨hXNe, hYNe, hNmNe, ?_⟩
   by_cases hShape : ∃ pnm px, P = bvSdivPrem px pnm
   · exact hShape
   · exact False.elim (hProg
-      (__eo_prog_bv_sdiv_eliminate.eq_5 x y nm (Proof.pf P)
+      (prog_bv_sdiv_eliminate_other_eq x y nm (Proof.pf P)
         hXNe hYNe hNmNe (by
           intro pnm px hP
           cases hP

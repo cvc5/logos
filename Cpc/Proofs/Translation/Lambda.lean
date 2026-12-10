@@ -156,21 +156,85 @@ private theorem smtHeadBL_seq_empty (T) : smtHeadBL (__eo_to_smt_seq_empty T) = 
 private theorem smtHeadBL_set_empty (T) : smtHeadBL (__eo_to_smt_set_empty T) = false := by
   unfold __eo_to_smt_set_empty; split <;> rfl
 
+/-- A `native_ite` is headed by `bind` or `lam` only if one of its branches is. -/
+private theorem smtHeadBL_ite_false {c : Bool} {a b : SmtTerm}
+    (ha : smtHeadBL a = false) (hb : smtHeadBL b = false) :
+    smtHeadBL (native_ite c a b) = false := by
+  cases c <;> assumption
+
 /-- Only a lambda translates to a term headed by `bind` or `lam`. -/
 theorem eo_to_smt_headBL_cases (t : Term) (h : smtHeadBL (__eo_to_smt t) = true) :
     ∃ us body, t = Term.Apply (Term.Apply (Term.UOp UserOp.lambda) us) body := by
-  generalize hr : __eo_to_smt t = r at h ⊢
-  rw [__eo_to_smt.eq_def] at hr
-  split at hr <;> subst hr
-  all_goals first
-    | exact ⟨_, _, rfl⟩
-    | (exfalso; revert h
-       try simp only [smtHeadBL_ite, smtHeadBL_re_unfold, smtHeadBL_skolemize,
-         smtHeadBL_updater, smtHeadBL_tuple_prepend, smtHeadBL_tuple_select,
-         smtHeadBL_tuple_update, smtHeadBL_distinct, smtHeadBL_array_deq_diff,
-         smtHeadBL_sets_deq_diff, smtHeadBL_seq_empty, smtHeadBL_set_empty]
-       simp [smtHeadBL, native_ite]; done)
-    | (exfalso; rename_i hne; rw [smtHeadBL_exists _ _ hne] at h; cases h)
+  -- An arm whose translation `smtHeadBL` rejects contradicts `h`.
+  have contra : ∀ {P : Prop}, smtHeadBL (__eo_to_smt t) = false → P :=
+    fun hf => absurd h (Bool.ne_true_of_eq_false hf)
+  -- Split `t` only as deep as the patterns of `__eo_to_smt` go, so that each
+  -- case computes by reduction (`__eo_to_smt.eq_def` and its match splitter
+  -- take over 30 s). `cases h` closes every case whose translation is a
+  -- constructor other than `bind` and `lam`; the rest compute through
+  -- `native_ite` or a helper.
+  cases t <;> try cases h
+  case Var name T => cases name <;> cases h
+  case DtCons | DtSel => exact contra (smtHeadBL_ite_false rfl rfl)
+  case UOp op => cases op <;> cases h
+  case UOp1 op x =>
+    cases op <;> try cases h
+    case seq_empty => exact contra (smtHeadBL_seq_empty _)
+    case set_empty => exact contra (smtHeadBL_set_empty _)
+  case UOp2 op x y =>
+    cases op <;> try cases h
+    case _at_const => exact contra (smtHeadBL_ite_false rfl rfl)
+    case _at_quantifiers_skolemize =>
+      -- Only a `forall` is skolemized; anything else translates to no term.
+      cases x <;> try cases h
+      case Apply f body =>
+        cases f <;> try cases h
+        case Apply g vs =>
+          cases g <;> try cases h
+          case UOp op =>
+            cases op <;> try cases h
+            case «forall» => exact contra (smtHeadBL_ite_false (smtHeadBL_skolemize _ _ _) rfl)
+  case UOp3 op x y z =>
+    cases op
+    case _at_re_unfold_pos_component =>
+      exact contra (smtHeadBL_ite_false (smtHeadBL_re_unfold _ _ _) rfl)
+    case _at_witness_string_length =>
+      exact contra (smtHeadBL_ite_false (smtHeadBL_ite_false rfl rfl) rfl)
+  case Apply f x =>
+    cases f <;> try cases h
+    case UOp op =>
+      cases op <;> try cases h
+      case distinct => exact contra (smtHeadBL_ite_false rfl (smtHeadBL_distinct _))
+      case _at_bvsize => exact contra (smtHeadBL_ite_false rfl rfl)
+    case UOp1 op i =>
+      cases op <;> try cases h
+      case tuple_select => exact contra (smtHeadBL_tuple_select _ _ _)
+    case UOp2 op i j => cases op <;> cases h
+    case Apply g y =>
+      cases g <;> try cases h
+      case UOp op =>
+        cases op <;> try cases h
+        case lambda => exact ⟨_, _, rfl⟩
+        -- Any `y` gives a `not`, or no term.
+        case «forall» => cases y <;> cases h
+        case «exists» =>
+          -- An application `y` is translated through `__eo_to_smt_exists`;
+          -- any other `y` gives no term.
+          cases y <;> try cases h
+          exact contra (smtHeadBL_exists _ _ nofun)
+        case tuple => exact contra (smtHeadBL_tuple_prepend _ _ _)
+        case _at_array_deq_diff => exact contra (smtHeadBL_array_deq_diff _ _ _ _)
+        case _at_sets_deq_diff => exact contra (smtHeadBL_sets_deq_diff _ _ _ _)
+      case UOp1 op i =>
+        cases op <;> try cases h
+        case update => exact contra (smtHeadBL_updater _ _ _)
+        case tuple_update => exact contra (smtHeadBL_tuple_update _ _ _ _)
+      case Apply g z =>
+        cases g <;> try cases h
+        case UOp op => cases op <;> cases h
+        case Apply g w =>
+          cases g <;> try cases h
+          case UOp op => cases op <;> cases h
 
 /-! ## Lambda spines -/
 
@@ -362,10 +426,20 @@ theorem eo_to_smt_pending_spine (t : Term) (hp : SmtPendingLam (__eo_to_smt t)) 
 
 /-! ## Variable lists -/
 
+/-- The last arm of `lamVars`: `lamVars us n` is `false` unless `us` is `[]` and
+`n` is `0`, or `us` starts with a variable and `n` is a successor. -/
+private theorem lamVars_other_eq (us : Term) (n : Nat)
+    (hNil : us = Term.__eo_List_nil → n ≠ 0)
+    (hCons : ∀ (s : native_String) (T vs : Term) (m : Nat),
+      us = Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) T)) vs →
+        n ≠ m + 1) :
+    lamVars us n = false := by
+  simp only [lamVars]
+
 theorem lambda_vars_zero_inv {us : Term}
     (h : lamVars us 0 = true) : us = Term.__eo_List_nil := by
   by_contra hne
-  rw [lamVars.eq_3 us 0 (fun h1 _ => hne h1)
+  rw [lamVars_other_eq us 0 (fun h1 _ => hne h1)
     (fun _ _ _ _ _ h2 => Nat.noConfusion h2)] at h
   cases h
 
@@ -375,7 +449,7 @@ theorem lambda_vars_succ_inv {us : Term} {n : Nat}
       us = Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) T)) vs ∧
         lamVars vs n = true := by
   by_contra hne
-  rw [lamVars.eq_3 us (n + 1) (fun _ h2 => Nat.noConfusion h2)
+  rw [lamVars_other_eq us (n + 1) (fun _ h2 => Nat.noConfusion h2)
     (fun s T vs n' h1 h2 => hne ⟨s, T, vs, h1, by
       subst h1
       have hn := Nat.succ.inj h2
@@ -586,11 +660,16 @@ theorem eo_typeof_lambda_vars :
       rw [eo_typeof_lambda_vars m hvs]
       exact eo_typeof_apply_fun_self (by decide)
 
+/-! The arms of `__get_lambda_type` that this module and its importers rewrite with. Lean makes the
+equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them, and numbers them
+by arm (`eq_N`), so the arms are named here once. -/
+
+/-- The arm of `__get_lambda_type` for `cons (var s T) vs`. -/
 theorem get_lambda_type_cons {s T vs B : Term} (hB : B ≠ Term.Stuck) :
     __get_lambda_type
         (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var s T)) vs) B =
-      __eo_mk_apply (__eo_mk_apply Term.FunType T) (__get_lambda_type vs B) :=
-  __get_lambda_type.eq_2 B s T vs hB
+      __eo_mk_apply (__eo_mk_apply Term.FunType T) (__get_lambda_type vs B) := by
+  simp only [__get_lambda_type]
 
 /-- The function type `__get_lambda_type` builds with `__eo_mk_apply` is the
 plain one when neither component is stuck. -/

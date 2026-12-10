@@ -542,67 +542,57 @@ theorem reConcat_list_smt_typeof_reglan_of_non_none (t : Term) :
     __smtx_typeof (__eo_to_smt t) ≠ SmtType.None ->
     __smtx_typeof (__eo_to_smt t) = SmtType.RegLan := by
   intro hList hNN
-  cases t <;>
-    simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
-      __eo_is_ok, __eo_requires, native_ite, native_teq, native_not,
-      SmtEval.native_not] at hList ⊢
-  next f y =>
-    cases f <;>
-      simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
-        __eo_is_ok, __eo_requires, native_ite, native_teq, native_not,
-        SmtEval.native_not] at hList ⊢
-    next op =>
-      cases op <;> try { simp [__eo_is_list_nil] at hList }
-      case str_to_re =>
-        cases y <;> try { simp [__eo_is_list_nil, __smtx_typeof] at hList }
-        case String cs =>
-          cases cs with
-          | nil =>
-              change __smtx_typeof
-                  (SmtTerm.str_to_re (SmtTerm.String [])) = SmtType.RegLan
-              rw [typeof_str_to_re_eq]
-              decide +kernel
-          | cons c cs =>
-              simp [__eo_is_list_nil] at hList
-    next g x =>
-      rw [← hList.1] at hNN ⊢
-      have hArgs := reglan_binop_args_of_non_none
-        (op := SmtTerm.re_concat)
-        (typeof_re_concat_eq (__eo_to_smt x) (__eo_to_smt y)) hNN
-      change __smtx_typeof
-          (SmtTerm.re_concat (__eo_to_smt x) (__eo_to_smt y)) =
-        SmtType.RegLan
-      rw [typeof_re_concat_eq]
-      simp [hArgs.1, hArgs.2, native_ite, native_Teq]
+  have hT : t ≠ Term.Stuck := by
+    rintro rfl
+    cases hList
+  -- A list of `re.++` is a `re.++` cons cell or its nil `str.to_re ""`.
+  by_cases hCons : ∃ g x y, t = Term.Apply (Term.Apply g x) y
+  · obtain ⟨g, x, y, rfl⟩ := hCons
+    obtain rfl := eo_is_list_cons_head_eq_of_true _ g x y hList
+    have hArgs := reglan_binop_args_of_non_none
+      (op := SmtTerm.re_concat)
+      (typeof_re_concat_eq (__eo_to_smt x) (__eo_to_smt y)) hNN
+    change __smtx_typeof
+        (SmtTerm.re_concat (__eo_to_smt x) (__eo_to_smt y)) =
+      SmtType.RegLan
+    rw [typeof_re_concat_eq]
+    simp [hArgs.1, hArgs.2, native_ite, native_Teq]
+  · have hGet := eo_get_nil_rec_ne_stuck_of_is_list _ t hList
+    rw [eo_get_nil_rec_eq_requires_of_not_cons _ t (by decide) hT
+      (fun g x y h => hCons ⟨g, x, y, h⟩)] at hGet
+    obtain rfl := eo_is_list_nil_re_concat_nil_unique
+      (support_eo_requires_cond_eq_of_non_stuck hGet)
+    change __smtx_typeof
+        (SmtTerm.str_to_re (SmtTerm.String [])) = SmtType.RegLan
+    rw [typeof_str_to_re_eq]
+    decide +kernel
 
 theorem reUnion_list_smt_typeof_reglan_of_non_none (t : Term) :
     __eo_is_list (Term.UOp UserOp.re_union) t = Term.Boolean true ->
     __smtx_typeof (__eo_to_smt t) ≠ SmtType.None ->
     __smtx_typeof (__eo_to_smt t) = SmtType.RegLan := by
   intro hList hNN
-  cases t <;>
-    simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
-      __eo_is_ok, __eo_requires, native_ite, native_teq, native_not,
-      SmtEval.native_not] at hList ⊢
-  next op =>
-    cases op <;>
-      simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
-        __eo_is_ok, __eo_requires, native_ite, native_teq, native_not,
-        SmtEval.native_not, __smtx_typeof] at hList ⊢
-  next f y =>
-    cases f <;>
-      simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
-        __eo_is_ok, __eo_requires, native_ite, native_teq, native_not,
-        SmtEval.native_not] at hList ⊢
-    next g x =>
-      rw [← hList.1] at hNN ⊢
-      have hArgs := reglan_binop_args_of_non_none
-        (op := SmtTerm.re_union)
-        (typeof_re_union_eq (__eo_to_smt x) (__eo_to_smt y)) hNN
-      change __smtx_typeof
-          (SmtTerm.re_union (__eo_to_smt x) (__eo_to_smt y)) =
-        SmtType.RegLan
-      rw [typeof_re_union_eq]
-      simp [hArgs.1, hArgs.2, native_ite, native_Teq]
+  have hT : t ≠ Term.Stuck := by
+    rintro rfl
+    cases hList
+  -- A list of `re_union` is a `re_union` cons cell or its nil `re_none`.
+  by_cases hCons : ∃ g x y, t = Term.Apply (Term.Apply g x) y
+  · obtain ⟨g, x, y, rfl⟩ := hCons
+    obtain rfl := eo_is_list_cons_head_eq_of_true _ g x y hList
+    have hArgs := reglan_binop_args_of_non_none
+      (op := SmtTerm.re_union)
+      (typeof_re_union_eq (__eo_to_smt x) (__eo_to_smt y)) hNN
+    change __smtx_typeof
+        (SmtTerm.re_union (__eo_to_smt x) (__eo_to_smt y)) =
+      SmtType.RegLan
+    rw [typeof_re_union_eq]
+    simp [hArgs.1, hArgs.2, native_ite, native_Teq]
+  · have hGet := eo_get_nil_rec_ne_stuck_of_is_list _ t hList
+    rw [eo_get_nil_rec_eq_requires_of_not_cons _ t (by decide) hT
+      (fun g x y h => hCons ⟨g, x, y, h⟩)] at hGet
+    obtain rfl := eo_is_list_nil_re_union_nil_unique
+      (support_eo_requires_cond_eq_of_non_stuck hGet)
+    change __smtx_typeof SmtTerm.re_none = SmtType.RegLan
+    rw [typeof_re_none_eq]
 
 end RegexRewriteSupport

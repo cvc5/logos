@@ -20,41 +20,6 @@ private theorem eo_typeof_stuck_ne_bool :
     __eo_typeof Term.Stuck ≠ Term.Bool := by
   decide +kernel
 
-private theorem eo_requires_eq_of_ne_stuck (x y z : Term) :
-    __eo_requires x y z ≠ Term.Stuck ->
-    x = y := by
-  intro hReq
-  by_cases hxy : x = y
-  · exact hxy
-  · have hNe : native_teq x y = false := by
-      simp [native_teq, hxy]
-    simp [__eo_requires, hNe, native_ite] at hReq
-
-private theorem eo_requires_result_eq_of_ne_stuck (x y z : Term) :
-    __eo_requires x y z ≠ Term.Stuck ->
-    __eo_requires x y z = z := by
-  intro hReq
-  have hxy : x = y := eo_requires_eq_of_ne_stuck x y z hReq
-  subst y
-  by_cases hxStuck : x = Term.Stuck
-  · subst x
-    simp [__eo_requires, native_teq, native_ite, native_not, SmtEval.native_not] at hReq
-  · simp [__eo_requires, hxStuck, native_teq, native_ite, native_not,
-      SmtEval.native_not]
-
-private theorem eo_requires_body_ne_stuck_of_ne_stuck (x y z : Term) :
-    __eo_requires x y z ≠ Term.Stuck ->
-    z ≠ Term.Stuck := by
-  intro hReq hz
-  have hxy : x = y := eo_requires_eq_of_ne_stuck x y z hReq
-  subst y
-  by_cases hxStuck : x = Term.Stuck
-  · subst x
-    simp [__eo_requires, native_teq, native_ite, native_not, SmtEval.native_not] at hReq
-  · subst z
-    simp [__eo_requires, hxStuck, native_teq, native_ite, native_not,
-      SmtEval.native_not] at hReq
-
 private inductive AbsorbTree (f zero : Term) : Term -> Prop where
   | here : AbsorbTree f zero zero
   | left (a b : Term) :
@@ -86,333 +51,57 @@ private theorem absorbTree_of_is_absorb_rec_eq_true
     __is_absorb_rec f t zero = Term.Boolean true ->
     AbsorbTree f zero t := by
   intro hfStuck hZeroStuck hAbs
+  by_cases hZero : zero = t
+  · subst zero
+    exact AbsorbTree.here
+  -- `t` is not `zero`, so `__is_absorb_rec` holds only on an application. On any other
+  -- `t` it falls through to `false`, which one catch-all arm shows for all of them.
   cases t with
-  | UOp op =>
-      by_cases hZero : zero = Term.UOp op
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | UOp1 op a =>
-      by_cases hZero : zero = Term.UOp1 op a
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | UOp2 op a b =>
-      by_cases hZero : zero = Term.UOp2 op a b
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | UOp3 op a b c =>
-      by_cases hZero : zero = Term.UOp3 op a b c
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | __eo_List =>
-      by_cases hZero : zero = Term.__eo_List
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | __eo_List_nil =>
-      by_cases hZero : zero = Term.__eo_List_nil
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | __eo_List_cons =>
-      by_cases hZero : zero = Term.__eo_List_cons
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | Bool =>
-      by_cases hZero : zero = Term.Bool
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | Boolean b =>
-      by_cases hZero : zero = Term.Boolean b
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;> cases b <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | Numeral n =>
-      by_cases hZero : zero = Term.Numeral n
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | Rational q =>
-      by_cases hZero : zero = Term.Rational q
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | String s =>
-      by_cases hZero : zero = Term.String s
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | Binary w n =>
-      by_cases hZero : zero = Term.Binary w n
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | «Type» =>
-      by_cases hZero : zero = Term.Type
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
   | Stuck =>
       simp [__is_absorb_rec] at hAbs
   | Apply g b =>
-      by_cases hZero : zero = Term.Apply g b
-      · subst zero
-        exact AbsorbTree.here
-      · simp [__is_absorb_rec, __eo_ite, __eo_eq, native_ite, native_teq,
-          hZero] at hAbs
-        cases g with
-        | Apply g' a =>
-            by_cases hF : g' = f
+      simp [__is_absorb_rec, __eo_ite, __eo_eq, native_ite, native_teq,
+        hZero] at hAbs
+      cases g with
+      | Apply g' a =>
+          by_cases hF : g' = f
+          · subst g'
+            simp [__eo_l_1___is_absorb_rec,
+              __eo_ite, __eo_eq, native_ite, native_teq] at hAbs
+            by_cases hLeft :
+                __is_absorb_rec f a zero = Term.Boolean true
+            · exact AbsorbTree.left a b
+                (absorbTree_of_is_absorb_rec_eq_true f zero a
+                  hfStuck hZeroStuck hLeft)
+            · have hTail := hAbs hLeft
+              by_cases hLeftFalse :
+                  __is_absorb_rec f a zero = Term.Boolean false
+              · have hRight :
+                    __is_absorb_rec f b zero = Term.Boolean true := by
+                  simpa [hLeftFalse] using hTail
+                exact AbsorbTree.right a b
+                  (absorbTree_of_is_absorb_rec_eq_true f zero b
+                    hfStuck hZeroStuck hRight)
+              · simp [hLeftFalse] at hTail
+          · exfalso
+            by_cases hgStuck : g' = Term.Stuck
             · subst g'
               simp [__eo_l_1___is_absorb_rec,
                 __eo_ite, __eo_eq, native_ite, native_teq] at hAbs
-              by_cases hLeft :
-                  __is_absorb_rec f a zero = Term.Boolean true
-              · exact AbsorbTree.left a b
-                  (absorbTree_of_is_absorb_rec_eq_true f zero a
-                    hfStuck hZeroStuck hLeft)
-              · have hTail := hAbs hLeft
-                by_cases hLeftFalse :
-                    __is_absorb_rec f a zero = Term.Boolean false
-                · have hRight :
-                      __is_absorb_rec f b zero = Term.Boolean true := by
-                    simpa [hLeftFalse] using hTail
-                  exact AbsorbTree.right a b
-                    (absorbTree_of_is_absorb_rec_eq_true f zero b
-                      hfStuck hZeroStuck hRight)
-                · simp [hLeftFalse] at hTail
-            · exfalso
-              by_cases hgStuck : g' = Term.Stuck
-              · subst g'
-                simp [__eo_l_1___is_absorb_rec,
-                  __eo_ite, __eo_eq, native_ite, native_teq] at hAbs
-              · have hEqFalse : __eo_eq f g' = Term.Boolean false := by
-                  simp [__eo_eq, native_teq, hF]
-                simp [__eo_l_1___is_absorb_rec, __eo_l_2___is_absorb_rec,
-                  __eo_ite, native_ite, native_teq, hEqFalse] at hAbs
-        | _ =>
-            exfalso
-            simp [__eo_l_1___is_absorb_rec, __eo_l_2___is_absorb_rec] at hAbs
-  | FunType =>
-      by_cases hZero : zero = Term.FunType
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | Var name ty =>
-      by_cases hZero : zero = Term.Var name ty
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | DatatypeType s d =>
-      by_cases hZero : zero = Term.DatatypeType s d
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | DatatypeTypeRef s =>
-      by_cases hZero : zero = Term.DatatypeTypeRef s
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | DtcAppType a b =>
-      by_cases hZero : zero = Term.DtcAppType a b
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | DtCons s d i =>
-      by_cases hZero : zero = Term.DtCons s d i
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | DtSel s d i j =>
-      by_cases hZero : zero = Term.DtSel s d i j
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | USort u =>
-      by_cases hZero : zero = Term.USort u
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  | UConst u ty =>
-      by_cases hZero : zero = Term.UConst u ty
-      · subst zero
-        exact AbsorbTree.here
-      · exfalso
-        cases zero <;>
-          simp [__is_absorb_rec, __eo_l_1___is_absorb_rec,
-            __eo_l_2___is_absorb_rec, __eo_ite, __eo_eq, native_ite,
-            native_teq] at hAbs hZero
-        all_goals
-          have hBad := hAbs hZero
-          split at hBad <;> simp at hBad
-  all_goals
-    have hBad := hAbs hZero
-    split at hBad <;> simp at hBad
+            · have hEqFalse : __eo_eq f g' = Term.Boolean false := by
+                simp [__eo_eq, native_teq, hF]
+              simp [__eo_l_1___is_absorb_rec, __eo_l_2___is_absorb_rec,
+                __eo_ite, native_ite, native_teq, hEqFalse] at hAbs
+      | _ =>
+          exfalso
+          simp [__eo_l_1___is_absorb_rec, __eo_l_2___is_absorb_rec] at hAbs
+  | _ =>
+      exfalso
+      simp [__is_absorb_rec, __eo_l_1___is_absorb_rec, __eo_l_2___is_absorb_rec, __eo_ite,
+        __eo_eq, native_ite, native_teq, hZero] at hAbs
 termination_by t
 decreasing_by
-  all_goals
-    subst_vars
-    change Term._sizeOf_1 _ < Term._sizeOf_1 _
-    simp [Term._sizeOf_1] <;> omega
+  all_goals (subst_vars; simp +arith)
 
 private theorem eo_interprets_and_left_false_intro
     (M : SmtModel) (hM : model_wf M) (A B : Term) :
@@ -433,7 +122,7 @@ private theorem eo_interprets_and_left_false_intro
         have hBTy : __smtx_typeof (__eo_to_smt B) = SmtType.Bool := by
           simpa [RuleProofs.eo_has_bool_type] using hBBool
         simp [hATy, hBTy, native_Teq, native_ite]
-      · rw [__smtx_model_eval.eq_9, hAEval, hBEval]
+      · rw [RuleProofs.model_eval_and_eq, hAEval, hBEval]
         cases b <;> simp [__smtx_model_eval_and, SmtEval.native_and]
 
 private theorem eo_interprets_and_right_false_intro
@@ -455,7 +144,7 @@ private theorem eo_interprets_and_right_false_intro
         have hATy : __smtx_typeof (__eo_to_smt A) = SmtType.Bool := by
           simpa [RuleProofs.eo_has_bool_type] using hABool
         simp [hATy, hBTy, native_Teq, native_ite]
-      · rw [__smtx_model_eval.eq_9, hAEval, hBEval]
+      · rw [RuleProofs.model_eval_and_eq, hAEval, hBEval]
         cases a <;> simp [__smtx_model_eval_and, SmtEval.native_and]
 
 private theorem absorbTree_or_true
@@ -524,13 +213,13 @@ private theorem smt_value_rel_of_eo_interprets_bool_const
       cases hInterp with
       | intro_false _ hEval =>
           rw [show __eo_to_smt (Term.Boolean false) = SmtTerm.Boolean false by rfl]
-          rw [__smtx_model_eval.eq_1]
+          rw [RuleProofs.model_eval_boolean_eq]
           simp [hEval, __smtx_model_eval_eq, native_veq]
   | true =>
       cases hInterp with
       | intro_true _ hEval =>
           rw [show __eo_to_smt (Term.Boolean true) = SmtTerm.Boolean true by rfl]
-          rw [__smtx_model_eval.eq_1]
+          rw [RuleProofs.model_eval_boolean_eq]
           simp [hEval, __smtx_model_eval_eq, native_veq]
 
 private theorem smt_eval_reglan_of_smt_type_reglan
@@ -651,7 +340,7 @@ private theorem bvand_args_of_bitvec_type (y x : Term) (w : native_Nat) :
           __smtx_typeof_bv_op_2
             (__smtx_typeof (__eo_to_smt y))
             (__smtx_typeof (__eo_to_smt x)) by
-        rw [__smtx_typeof.eq_40]) hNN with
+        rw [typeof_bvand_eq]) hNN with
     ⟨w', hyTy, hxTy⟩
   have hWidth : w' = w := by
     have hResult :
@@ -661,7 +350,7 @@ private theorem bvand_args_of_bitvec_type (y x : Term) (w : native_Nat) :
             __smtx_typeof_bv_op_2
               (__smtx_typeof (__eo_to_smt y))
               (__smtx_typeof (__eo_to_smt x)) by
-          rw [__smtx_typeof.eq_40]] at hTy'
+          rw [typeof_bvand_eq]] at hTy'
       simpa [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite,
         native_nateq, SmtEval.native_nateq] using hTy'
     cases hResult
@@ -690,7 +379,7 @@ private theorem bvor_args_of_bitvec_type (y x : Term) (w : native_Nat) :
           __smtx_typeof_bv_op_2
             (__smtx_typeof (__eo_to_smt y))
             (__smtx_typeof (__eo_to_smt x)) by
-        rw [__smtx_typeof.eq_41]) hNN with
+        rw [typeof_bvor_eq]) hNN with
     ⟨w', hyTy, hxTy⟩
   have hWidth : w' = w := by
     have hResult :
@@ -700,7 +389,7 @@ private theorem bvor_args_of_bitvec_type (y x : Term) (w : native_Nat) :
             __smtx_typeof_bv_op_2
               (__smtx_typeof (__eo_to_smt y))
               (__smtx_typeof (__eo_to_smt x)) by
-          rw [__smtx_typeof.eq_41]] at hTy'
+          rw [typeof_bvor_eq]] at hTy'
       simpa [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite,
         native_nateq, SmtEval.native_nateq] using hTy'
     cases hResult
@@ -726,12 +415,12 @@ private theorem bvand_result_type_of_non_none (y x : Term) :
           __smtx_typeof_bv_op_2
             (__smtx_typeof (__eo_to_smt y))
             (__smtx_typeof (__eo_to_smt x)) by
-        rw [__smtx_typeof.eq_40]) hNN with
+        rw [typeof_bvand_eq]) hNN with
     ⟨w, hyTy, hxTy⟩
   refine ⟨w, ?_, hyTy, hxTy⟩
   change __smtx_typeof (SmtTerm.bvand (__eo_to_smt y) (__eo_to_smt x)) =
     SmtType.BitVec w
-  rw [__smtx_typeof.eq_40]
+  rw [typeof_bvand_eq]
   simp [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
     SmtEval.native_nateq]
 
@@ -753,12 +442,12 @@ private theorem bvor_result_type_of_non_none (y x : Term) :
           __smtx_typeof_bv_op_2
             (__smtx_typeof (__eo_to_smt y))
             (__smtx_typeof (__eo_to_smt x)) by
-        rw [__smtx_typeof.eq_41]) hNN with
+        rw [typeof_bvor_eq]) hNN with
     ⟨w, hyTy, hxTy⟩
   refine ⟨w, ?_, hyTy, hxTy⟩
   change __smtx_typeof (SmtTerm.bvor (__eo_to_smt y) (__eo_to_smt x)) =
     SmtType.BitVec w
-  rw [__smtx_typeof.eq_41]
+  rw [typeof_bvor_eq]
   simp [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
     SmtEval.native_nateq]
 
@@ -1185,7 +874,7 @@ private theorem absorbTree_bvand_zero_eval
       rw [show
         __eo_to_smt (Term.Binary (native_nat_to_int w) 0) =
           SmtTerm.Binary (native_nat_to_int w) 0 by rfl]
-      rw [__smtx_model_eval]
+      simp only [__smtx_model_eval]
   | left a b _ ih =>
       intro hTy
       rcases bvand_args_of_bitvec_type a b w hTy with ⟨haTy, hbTy⟩
@@ -1231,7 +920,7 @@ private theorem absorbTree_bvor_allOnes_eval
               (native_int_pow2 (native_nat_to_int w) - 1)) =
           SmtTerm.Binary (native_nat_to_int w)
             (native_int_pow2 (native_nat_to_int w) - 1) by rfl]
-      rw [__smtx_model_eval]
+      simp only [__smtx_model_eval]
   | left a b _ ih =>
       intro hTy
       rcases bvor_args_of_bitvec_type a b w hTy with ⟨haTy, hbTy⟩
@@ -1273,9 +962,8 @@ private theorem eo_prog_absorb_guards_of_type_bool (t zero : Term) :
   have hReqBody :
       __eo_requires (__is_absorb t zero) (Term.Boolean true)
         (Term.Apply (Term.Apply (Term.UOp UserOp.eq) t) zero) ≠ Term.Stuck :=
-    eo_requires_body_ne_stuck_of_ne_stuck _ _ _ hReq
-  exact ⟨eo_requires_eq_of_ne_stuck _ _ _ hReq,
-    eo_requires_eq_of_ne_stuck _ _ _ hReqBody⟩
+    eo_requires_result_ne_stuck hReq
+  exact ⟨eo_requires_args_eq hReq, eo_requires_args_eq hReqBody⟩
 
 private theorem eo_has_type_of_eq_left_const
     (x y : Term) :
@@ -1321,9 +1009,9 @@ private theorem eo_prog_absorb_eq_input_of_type_bool (a1 : Term) :
           have hReqBody :
               __eo_requires (__is_absorb t zero) (Term.Boolean true)
                   (Term.Apply (Term.Apply (Term.UOp UserOp.eq) t) zero) ≠ Term.Stuck :=
-            eo_requires_body_ne_stuck_of_ne_stuck _ _ _ hReq
-          rw [eo_requires_result_eq_of_ne_stuck _ _ _ hReq]
-          exact eo_requires_result_eq_of_ne_stuck _ _ _ hReqBody
+            eo_requires_result_ne_stuck hReq
+          rw [eo_requires_result_eq _ _ _ hReq]
+          exact eo_requires_result_eq _ _ _ hReqBody
         all_goals
           exact False.elim (eo_typeof_stuck_ne_bool hTy)
 
@@ -1427,7 +1115,7 @@ private theorem eo_absorb_eq_interprets_true_of_guards
             change RuleProofs.smt_value_rel
               (SmtValue.RegLan native_re_none)
               (__smtx_model_eval M SmtTerm.re_none)
-            rw [__smtx_model_eval]
+            simp only [__smtx_model_eval]
             exact RuleProofs.smt_value_rel_refl _
           exact RuleProofs.eo_interprets_eq_of_rel M
             (mkReConcat a b) (Term.UOp UserOp.re_none) hEqBool hRel
@@ -1461,7 +1149,7 @@ private theorem eo_absorb_eq_interprets_true_of_guards
             change RuleProofs.smt_value_rel
               (SmtValue.RegLan native_re_none)
               (__smtx_model_eval M SmtTerm.re_none)
-            rw [__smtx_model_eval]
+            simp only [__smtx_model_eval]
             exact RuleProofs.smt_value_rel_refl _
           exact RuleProofs.eo_interprets_eq_of_rel M
             (mkReInter a b) (Term.UOp UserOp.re_none) hEqBool hRel
@@ -1551,7 +1239,7 @@ private theorem eo_absorb_eq_interprets_true_of_guards
               (SmtValue.Binary (native_nat_to_int w) 0)
               (__smtx_model_eval M
                 (SmtTerm.Binary (native_nat_to_int w) 0))
-            rw [__smtx_model_eval]
+            simp only [__smtx_model_eval]
             exact RuleProofs.smt_value_rel_refl _
           exact RuleProofs.eo_interprets_eq_of_rel M
             (mkBvAnd a b) (Term.Binary (native_nat_to_int w) 0)
@@ -1639,7 +1327,7 @@ private theorem eo_absorb_eq_interprets_true_of_guards
               (__smtx_model_eval M
                 (SmtTerm.Binary (native_nat_to_int w)
                   (native_int_pow2 (native_nat_to_int w) - 1)))
-            rw [__smtx_model_eval]
+            simp only [__smtx_model_eval]
             exact RuleProofs.smt_value_rel_refl _
           exact RuleProofs.eo_interprets_eq_of_rel M
             (mkBvOr a b)

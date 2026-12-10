@@ -28,28 +28,16 @@ private theorem prog_ite_expand_eq_of_ne_stuck (c1 x1 y1 : Term) :
             (Term.Boolean true))) := by
   intro hC1 hX1 hY1
   unfold __eo_prog_ite_expand
-  split <;> simp_all
-
-private theorem eo_typeof_eq_bool_same (A B : Term) :
-    __eo_typeof_eq A B = Term.Bool ->
-    A = B ∧ A ≠ Term.Stuck := by
-  intro hTy
-  exact RuleProofs.eo_typeof_eq_bool_same A B hTy
-
-private theorem eo_typeof_ite_args_of_ne_stuck
-    (C X Y : Term) :
-    __eo_typeof_ite C X Y ≠ Term.Stuck ->
-      C = Term.Bool ∧ X = Y ∧ X ≠ Term.Stuck := by
-  intro h
-  exact RuleProofs.eo_typeof_ite_args_of_ne_stuck C X Y h
-
-private theorem eo_typeof_ite_bool_self (X : Term) (hX : X ≠ Term.Stuck) :
-    __eo_typeof_ite Term.Bool X X = X := by
-  exact RuleProofs.eo_typeof_ite_bool_self X hX
+  -- The three `Stuck` arms contradict the hypotheses; the last arm is the result.
+  split <;> first | rfl | contradiction
 
 private theorem eo_typeof_or_bool_or_stuck (A B : Term) :
     __eo_typeof_or A B = Term.Bool ∨ __eo_typeof_or A B = Term.Stuck := by
-  cases A <;> cases B <;> simp [__eo_typeof_or]
+  -- Split on the function's two arms, not on both arguments.
+  unfold __eo_typeof_or
+  split
+  · exact Or.inl rfl
+  · exact Or.inr rfl
 
 private theorem typeof_args_of_prog_ite_expand_bool (c1 x1 y1 : Term) :
     c1 ≠ Term.Stuck ->
@@ -69,8 +57,8 @@ private theorem typeof_args_of_prog_ite_expand_bool (c1 x1 y1 : Term) :
           (Term.Apply (Term.Apply Term.or c1)
             (Term.Apply (Term.Apply Term.or y1) (Term.Boolean false))))
           (Term.Boolean true)))) = Term.Bool at hTy
-  rcases eo_typeof_eq_bool_same _ _ hTy with ⟨hSides, hLNonStuck⟩
-  rcases eo_typeof_ite_args_of_ne_stuck (__eo_typeof c1) (__eo_typeof x1)
+  rcases RuleProofs.eo_typeof_eq_bool_same _ _ hTy with ⟨hSides, hLNonStuck⟩
+  rcases RuleProofs.eo_typeof_ite_args_of_ne_stuck (__eo_typeof c1) (__eo_typeof x1)
       (__eo_typeof y1) hLNonStuck with ⟨hC1Type, hXY, hXNonStuck⟩
   have hLeftRed :
       __eo_typeof (Term.Apply (Term.Apply (Term.Apply Term.ite c1) x1) y1) =
@@ -78,7 +66,7 @@ private theorem typeof_args_of_prog_ite_expand_bool (c1 x1 y1 : Term) :
     change __eo_typeof_ite (__eo_typeof c1) (__eo_typeof x1) (__eo_typeof y1) =
       __eo_typeof x1
     rw [hC1Type, ← hXY]
-    exact eo_typeof_ite_bool_self (__eo_typeof x1) hXNonStuck
+    exact RuleProofs.eo_typeof_ite_bool_self (__eo_typeof x1) hXNonStuck
   have hAndCases :
       __eo_typeof (Term.Apply (Term.Apply Term.and
         (Term.Apply (Term.Apply Term.or (Term.Apply Term.not c1))
@@ -239,7 +227,7 @@ private theorem facts___eo_prog_ite_expand_impl
     cases bc <;> cases bx <;> cases bY <;>
       simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq, __smtx_model_eval_ite,
         __smtx_model_eval_and, __smtx_model_eval_or, __smtx_model_eval_not,
-        __smtx_model_eval.eq_1, native_veq, SmtEval.native_and, SmtEval.native_or,
+        RuleProofs.model_eval_boolean_eq, native_veq, SmtEval.native_and, SmtEval.native_or,
         SmtEval.native_not]
 
 public theorem cmd_step_ite_expand_properties

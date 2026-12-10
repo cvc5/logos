@@ -63,12 +63,16 @@ run_proof_hygiene() {
 #
 # The rule layer's one structural invariant rides along here, for the same
 # reason: a rule file importing another rule file makes the two a unit, and
-# check-rule-style.sh is textual and just as cheap.
+# check-rule-style.sh is textual and just as cheap. So is
+# check-proof-performance.py, which keeps out the proof patterns that made
+# single commands take tens of seconds.
 run_proof_modularity() {
   bash scripts/check-proof-modularity.sh
   python3 scripts/check-checker-boundary.py
   echo
   bash scripts/check-rule-style.sh
+  echo
+  python3 scripts/check-proof-performance.py
 }
 
 # The generated packages against the signature they came from, which this
@@ -140,11 +144,12 @@ run_regressions() {
 }
 
 # The whole proof of CPC: every rule, then Cpc.Proofs.Checker, Cpc.ApiCorrect and
-# the rest of the verification library. Cold, this is about five hours on a CI
-# runner (four cores, 16 GB), and needs that memory: the rules are built three
-# Lean processes at a time (CPC_PROOFS_JOBS, default 3), except for the
-# heaviest modules, which are built alone. Lake keeps what it built, so a second
-# run rebuilds only what changed.
+# the rest of the verification library. Cold, this is about 80 minutes on a CI
+# runner (four cores, 2026-12-06). Lake runs a Lean process a core, or
+# CPC_PROOFS_JOBS (6 in CI, set in .github/workflows/cpc-proofs.yml). Lake
+# keeps what it built, so a second run rebuilds only what changed. Once the
+# build is over, this fails if a Lean command used more than 2*10^9 heartbeats
+# (scripts/check-command-heartbeats.py, which lists the exceptions).
 #
 # With CPC_PROOFS_BUDGET (minutes), this exits 3 when time is up before the
 # build is complete, and a rerun continues. CI builds it this way when little
@@ -156,11 +161,10 @@ run_regressions() {
 # full. Once they are, scripts/check-proof-axioms.sh prints the soundness
 # theorems' axioms and fails on any beyond Lean's three.
 run_cpc_proofs() {
-  local args=(
-    --with-checker
-    --batch-size "${CPC_PROOFS_BATCH:-50}"
-    --jobs "${CPC_PROOFS_JOBS:-3}"
-  )
+  local args=(--with-checker --check-command-heartbeats)
+  if [ -n "${CPC_PROOFS_JOBS:-}" ]; then
+    args+=(--jobs "${CPC_PROOFS_JOBS}")
+  fi
   if [ -n "${CPC_PROOFS_BUDGET:-}" ]; then
     args+=(--budget "${CPC_PROOFS_BUDGET}")
   fi

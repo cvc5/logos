@@ -47,8 +47,8 @@ private theorem prog_form (r ys s P : Term)
   · rename_i hPrem
     injection hPrem with hPremEq
     dsimp only at hNe ⊢
-    have hReqArg := ReInterCstringProof.eo_requires_arg_eq_of_ne_stuck hNe
-    have hReqEq := ReInterCstringProof.eo_requires_eq_result_of_ne_stuck _ _ _ hNe
+    have hReqArg := eo_requires_args_eq hNe
+    have hReqEq := eo_requires_result_eq _ _ _ hNe
     rcases eqs_of_eo_and2_eq_true _ _ _ _ hReqArg with ⟨hs, hr⟩
     rw [hs, hr] at hPremEq
     exact ⟨hPremEq, hReqEq⟩
@@ -281,7 +281,7 @@ by
         (__eo_typeof (ReUnionConstElimProof.inner a1 a2)) ≠
       Term.Stuck at hLhsNotStuck
     exact
-      ReInterCstringProof.eo_typeof_re_concat_ne_stuck_args_reglan
+      RuleProofs.eo_typeof_re_concat_args_reglan_of_ne_stuck
         _ _ hLhsNotStuck
   have hInnerArgs :
       __eo_typeof a1 = Term.UOp UserOp.RegLan ∧

@@ -7,6 +7,7 @@ public import Cpc.Proofs.RuleSupport.RegexSupport
 import all Cpc.Proofs.RuleSupport.RegexSupport
 public import Cpc.Proofs.RuleSupport.StrConcatSupport
 import all Cpc.Proofs.RuleSupport.StrConcatSupport
+import Cpc.Proofs.RuleSupport.CnfSupport
 
 open Eo
 open SmtEval
@@ -30,13 +31,13 @@ private theorem aci_ai_norm_rec_unfold (f id y x : Term) (hF : f ≠ Term.Stuck)
     __get_ai_norm_rec f id (Term.Apply (Term.Apply f y) x) =
       __eo_list_setof f
         (__eo_list_concat f (__get_ai_norm_rec f id y) (__get_ai_norm_rec f id x)) := by
-  cases f <;> cases id <;> simp_all [__get_ai_norm_rec, __eo_eq, __eo_ite, native_ite, native_teq]
+  simp [__get_ai_norm_rec, __eo_eq, __eo_ite, native_ite, native_teq]
 
 private theorem aci_a_norm_rec_unfold (f id y x : Term) (hF : f ≠ Term.Stuck)
     (hId : id ≠ Term.Stuck) :
     __get_a_norm_rec f id (Term.Apply (Term.Apply f y) x) =
       __eo_list_concat f (__get_a_norm_rec f id y) (__get_a_norm_rec f id x) := by
-  cases f <;> cases id <;> simp_all [__get_a_norm_rec, __eo_eq, __eo_ite, native_ite, native_teq]
+  simp [__get_a_norm_rec, __eo_eq, __eo_ite, native_ite, native_teq]
 
 private theorem aci_list_setof_stuck (f : Term) : __eo_list_setof f Term.Stuck = Term.Stuck := by
   cases f <;> rfl
@@ -180,33 +181,6 @@ private theorem eo_ite_else_eq_true_of_cond_ne_true
   · exact False.elim (hNe hThen.1)
   · exact hElse
 
-private theorem eo_and_eq_true_cases_local (x y : Term) :
-    __eo_and x y = Term.Boolean true ->
-    x = Term.Boolean true ∧ y = Term.Boolean true := by
-  intro h
-  cases x <;> cases y <;> simp [__eo_and, __eo_requires, native_ite,
-    native_teq, native_and, native_not, SmtEval.native_not] at h
-  case Boolean.Boolean b1 b2 =>
-    cases b1 <;> cases b2 <;> simp  at h ⊢
-  case Binary.Binary w1 n1 w2 n2 =>
-    by_cases hW : w1 = w2
-    · subst w2
-      simp  at h
-    · have hNumNe : Term.Numeral w1 ≠ Term.Numeral w2 := by
-        intro hEq
-        cases hEq
-        exact hW rfl
-      simp [hW] at h
-
-private theorem eq_true_of_requires_true_not_stuck {x B : Term} :
-    __eo_requires x (Term.Boolean true) B ≠ Term.Stuck ->
-    x = Term.Boolean true := by
-  intro hReq
-  cases x <;> cases B <;>
-    simp [__eo_requires, native_ite, native_teq, native_not,
-      SmtEval.native_not] at hReq ⊢
-  all_goals assumption
-
 /-- An `__eo_list_meq` that is `true` has its two `__eo_list_minclude_rec`
 checks `true`; what it requires besides is that the lists end in the same nil. -/
 private theorem eo_list_meq_and_of_eq_true {f a b : Term}
@@ -246,14 +220,12 @@ private theorem list_meq_left_is_list_true (f a b : Term) :
           (__eo_list_minclude_rec ys xs (Term.Boolean true)) =
         Term.Boolean true := by
     simpa [xs, ys] using eo_list_meq_and_of_eq_true hMeq
-  have hIncl := (eo_and_eq_true_cases_local
-    (__eo_list_minclude_rec xs ys (Term.Boolean true))
-    (__eo_list_minclude_rec ys xs (Term.Boolean true)) hAnd).1
+  have hIncl := (eo_and_eq_true_both hAnd).1
   have hXsNe : xs ≠ Term.Stuck := by
     intro hXs
     rw [hXs] at hIncl
     simp [__eo_list_minclude_rec] at hIncl
-  exact eq_true_of_requires_true_not_stuck (by simpa [xs] using hXsNe)
+  exact support_eo_requires_cond_eq_of_non_stuck hXsNe
 
 private theorem list_meq_right_is_list_true (f a b : Term) :
     __eo_list_meq f a b = Term.Boolean true ->
@@ -270,29 +242,17 @@ private theorem list_meq_right_is_list_true (f a b : Term) :
           (__eo_list_minclude_rec ys xs (Term.Boolean true)) =
         Term.Boolean true := by
     simpa [xs, ys] using eo_list_meq_and_of_eq_true hMeq
-  have hIncl := (eo_and_eq_true_cases_local
-    (__eo_list_minclude_rec xs ys (Term.Boolean true))
-    (__eo_list_minclude_rec ys xs (Term.Boolean true)) hAnd).2
+  have hIncl := (eo_and_eq_true_both hAnd).2
   have hYsNe : ys ≠ Term.Stuck := by
     intro hYs
     rw [hYs] at hIncl
     simp [__eo_list_minclude_rec] at hIncl
-  exact eq_true_of_requires_true_not_stuck (by simpa [ys] using hYsNe)
-
-private theorem generic_apply_type_of_non_special_head_local
-    (f x : SmtTerm)
-    (hSel : ∀ s d i j, f ≠ SmtTerm.DtSel s d i j)
-    (hTester : ∀ s d i, f ≠ SmtTerm.DtTester s d i) :
-    generic_apply_type f x := by
-  unfold generic_apply_type
-  cases f <;> simp [__smtx_typeof]
-  · exact False.elim (hSel _ _ _ _ rfl)
-  · exact False.elim (hTester _ _ _ rfl)
+  exact support_eo_requires_cond_eq_of_non_stuck hYsNe
 
 private theorem smtx_typeof_apply_none (x : SmtTerm) :
     __smtx_typeof (SmtTerm.Apply SmtTerm.None x) = SmtType.None := by
   have hGeneric : generic_apply_type SmtTerm.None x := by
-    exact generic_apply_type_of_non_special_head_local _ _
+    exact generic_apply_type_of_non_datatype_head
       (by intro s d i j h; cases h)
       (by intro s d i h; cases h)
   rw [hGeneric, TranslationProofs.smtx_typeof_none]
@@ -302,7 +262,7 @@ private theorem smtx_typeof_apply_apply_none (x y : SmtTerm) :
     __smtx_typeof (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None y) x) =
       SmtType.None := by
   have hGeneric : generic_apply_type (SmtTerm.Apply SmtTerm.None y) x := by
-    exact generic_apply_type_of_non_special_head_local _ _
+    exact generic_apply_type_of_non_datatype_head
       (by intro s d i j h; cases h)
       (by intro s d i h; cases h)
   rw [hGeneric, smtx_typeof_apply_none y]
@@ -314,6 +274,20 @@ private theorem aci_sorted_marker_not_has_smt_translation (f t : Term) :
   intro hTrans
   apply hTrans
   simpa using smtx_typeof_apply_apply_none (__eo_to_smt t) (__eo_to_smt f)
+
+/-- An `@@aci_sorted` marker translates to an application of `SmtTerm.None`, so it evaluates
+to `NotValue`, whatever its arguments evaluate to. -/
+private theorem aci_sorted_marker_eval_notvalue (M : SmtModel) (f t : Term) :
+    __smtx_model_eval M
+        (__eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp._at__at_aci_sorted) f) t)) =
+      SmtValue.NotValue := by
+  have hNone : ∀ v, __smtx_model_eval_apply M SmtValue.NotValue v = SmtValue.NotValue := by
+    intro v
+    cases v <;> rfl
+  change __smtx_model_eval M
+      (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt f)) (__eo_to_smt t)) =
+    SmtValue.NotValue
+  simp [__smtx_model_eval, hNone]
 
 private theorem eo_has_smt_translation_ne_stuck (t : Term) :
     RuleProofs.eo_has_smt_translation t -> t ≠ Term.Stuck := by
@@ -328,7 +302,7 @@ private theorem aci_norm_eq_nonstuck (x y : Term) :
       __eo_ite (__eo_eq x y) (Term.Boolean true)
         (__eo_l_1___aci_norm_eq x y) := by
   intro hx hy
-  cases x <;> cases y <;> simp [__aci_norm_eq] at hx hy ⊢
+  simp only [__aci_norm_eq]
 
 private theorem aci_norm_eq_true_left_ne_stuck (x y : Term) :
     __aci_norm_eq x y = Term.Boolean true ->
@@ -512,18 +486,8 @@ private theorem aci_norm_l1_nonmarker_left_eq_false
     y ≠ Term.Stuck ->
     __eo_l_1___aci_norm_eq x y = Term.Boolean false := by
   intro hNotMarker hx hy
-  cases x <;> cases y <;>
-    simp [__eo_l_1___aci_norm_eq, __eo_l_2___aci_norm_eq,
-      __eo_l_3___aci_norm_eq] at hx hy ⊢
-  case Apply.Apply f payload yf yPayload =>
-    cases f <;>
-      simp  at hNotMarker ⊢
-    case Apply g markerArg =>
-      cases g <;>
-        simp  at hNotMarker ⊢
-      case UOp op =>
-        cases op <;>
-          simp  at hNotMarker ⊢
+  -- Each fall-through arm's side conditions follow from `hNotMarker`, `hx` and `hy`.
+  simp [__eo_l_1___aci_norm_eq, __eo_l_2___aci_norm_eq, __eo_l_3___aci_norm_eq, hNotMarker]
 
 private theorem aci_norm_eq_true_nonmarker_left_false (x y : Term) :
     (∀ f payload,
@@ -603,29 +567,6 @@ private theorem aciNormPayload_eq_self_of_has_smt_translation
       payload := by
   cases payload <;> simp [aciNormPayload, __eo_mk_apply]
 
-private theorem aciNormPayload_eq_self_of_eval_not_notvalue
-    (M : SmtModel) (t : Term) :
-  __smtx_model_eval M (__eo_to_smt t) ≠ SmtValue.NotValue ->
-  aciNormPayload t = t := by
-  intro hEvalNe
-  cases t <;> try rfl
-  case Apply f x =>
-    cases f <;> try rfl
-    case Apply g y =>
-      cases g <;> try rfl
-      case UOp op =>
-        cases op <;> try rfl
-        case _at__at_aci_sorted =>
-          exact False.elim (hEvalNe (by
-            change __smtx_model_eval M
-                (SmtTerm.Apply
-                  (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
-                  (__eo_to_smt x)) =
-              SmtValue.NotValue
-            cases hy : __smtx_model_eval M (__eo_to_smt y) <;>
-              cases hx : __smtx_model_eval M (__eo_to_smt x) <;>
-                simp [__smtx_model_eval, __smtx_model_eval_apply, hy, hx]))
-
 private theorem aciNormPayload_eq_self_of_not_aci_sorted_marker
     (t : Term) :
     (∀ markerArg markerPayload,
@@ -654,15 +595,15 @@ private theorem not_aci_sorted_marker_of_eval_not_notvalue
           markerPayload := by
   intro hEvalNe markerArg markerPayload hMarker
   subst t
-  apply hEvalNe
-  change __smtx_model_eval M
-      (SmtTerm.Apply
-        (SmtTerm.Apply SmtTerm.None (__eo_to_smt markerArg))
-        (__eo_to_smt markerPayload)) =
-    SmtValue.NotValue
-  cases hArg : __smtx_model_eval M (__eo_to_smt markerArg) <;>
-    cases hPayload : __smtx_model_eval M (__eo_to_smt markerPayload) <;>
-      simp [__smtx_model_eval, __smtx_model_eval_apply, hArg, hPayload]
+  exact hEvalNe (aci_sorted_marker_eval_notvalue M markerArg markerPayload)
+
+private theorem aciNormPayload_eq_self_of_eval_not_notvalue
+    (M : SmtModel) (t : Term) :
+  __smtx_model_eval M (__eo_to_smt t) ≠ SmtValue.NotValue ->
+  aciNormPayload t = t := by
+  intro hEvalNe
+  exact aciNormPayload_eq_self_of_not_aci_sorted_marker t
+    (not_aci_sorted_marker_of_eval_not_notvalue M t hEvalNe)
 
 private theorem aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
     (M : SmtModel) (f g payload rhsPayload : Term) :
@@ -814,119 +755,6 @@ private theorem eo_typeof_and_eq_bool_of_has_smt_translation (y x : Term) :
     (Term.Apply (Term.Apply (Term.UOp UserOp.and) y) x) hTrans
   exact TranslationProofs.eo_to_smt_type_eq_bool (hMatch.symm.trans hSmtTy)
 
-private theorem eo_has_bool_type_false_local :
-    RuleProofs.eo_has_bool_type (Term.Boolean false) := by
-  unfold RuleProofs.eo_has_bool_type
-  change __smtx_typeof (SmtTerm.Boolean false) = SmtType.Bool
-  rw [__smtx_typeof.eq_1]
-
-private theorem eo_has_bool_type_or_of_bool_args_local (A B : Term) :
-    RuleProofs.eo_has_bool_type A ->
-    RuleProofs.eo_has_bool_type B ->
-    RuleProofs.eo_has_bool_type
-      (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B) := by
-  intro hA hB
-  unfold RuleProofs.eo_has_bool_type at hA hB ⊢
-  change __smtx_typeof (SmtTerm.or (__eo_to_smt A) (__eo_to_smt B)) =
-    SmtType.Bool
-  rw [typeof_or_eq]
-  simp [hA, hB, native_ite, native_Teq]
-
-private theorem eo_has_bool_type_or_left_local (A B : Term) :
-    RuleProofs.eo_has_bool_type
-      (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B) ->
-    RuleProofs.eo_has_bool_type A := by
-  intro hTy
-  unfold RuleProofs.eo_has_bool_type at hTy ⊢
-  change __smtx_typeof (SmtTerm.or (__eo_to_smt A) (__eo_to_smt B)) =
-    SmtType.Bool at hTy
-  have hNN : term_has_non_none_type
-      (SmtTerm.or (__eo_to_smt A) (__eo_to_smt B)) := by
-    unfold term_has_non_none_type
-    rw [hTy]
-    simp
-  exact (bool_binop_args_bool_of_non_none (op := SmtTerm.or)
-    (typeof_or_eq (__eo_to_smt A) (__eo_to_smt B)) hNN).1
-
-private theorem eo_has_bool_type_or_right_local (A B : Term) :
-    RuleProofs.eo_has_bool_type
-      (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B) ->
-    RuleProofs.eo_has_bool_type B := by
-  intro hTy
-  unfold RuleProofs.eo_has_bool_type at hTy ⊢
-  change __smtx_typeof (SmtTerm.or (__eo_to_smt A) (__eo_to_smt B)) =
-    SmtType.Bool at hTy
-  have hNN : term_has_non_none_type
-      (SmtTerm.or (__eo_to_smt A) (__eo_to_smt B)) := by
-    unfold term_has_non_none_type
-    rw [hTy]
-    simp
-  exact (bool_binop_args_bool_of_non_none (op := SmtTerm.or)
-    (typeof_or_eq (__eo_to_smt A) (__eo_to_smt B)) hNN).2
-
-private theorem eo_interprets_bool_cases_local
-    (M : SmtModel) (hM : model_wf M) (t : Term) :
-  RuleProofs.eo_has_bool_type t ->
-  eo_interprets M t true ∨ eo_interprets M t false := by
-  intro hTy
-  rcases RuleProofs.eo_eval_is_boolean_of_has_bool_type M hM t hTy with
-    ⟨b, hEval⟩
-  cases b
-  · exact Or.inr (RuleProofs.eo_interprets_of_bool_eval M t false hTy hEval)
-  · exact Or.inl (RuleProofs.eo_interprets_of_bool_eval M t true hTy hEval)
-
-private theorem eo_interprets_or_left_intro_local
-    (M : SmtModel) (hM : model_wf M) (A B : Term) :
-  eo_interprets M A true ->
-  RuleProofs.eo_has_bool_type B ->
-  eo_interprets M (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B)
-    true := by
-  intro hATrue hBBool
-  have hABool : RuleProofs.eo_has_bool_type A :=
-    RuleProofs.eo_has_bool_type_of_interprets_true M A hATrue
-  rw [RuleProofs.eo_interprets_iff_smt_interprets] at hATrue ⊢
-  change smt_interprets M (SmtTerm.or (__eo_to_smt A) (__eo_to_smt B)) true
-  cases hATrue with
-  | intro_true hTyA hEvalA =>
-      refine smt_interprets.intro_true M _ ?_ ?_
-      · simpa [RuleProofs.eo_has_bool_type] using
-          eo_has_bool_type_or_of_bool_args_local A B hABool hBBool
-      · rw [__smtx_model_eval.eq_8]
-        rcases RuleProofs.eo_eval_is_boolean_of_has_bool_type M hM B hBBool with
-          ⟨b, hEvalB⟩
-        rw [hEvalA, hEvalB]
-        cases b <;> simp [__smtx_model_eval_or, SmtEval.native_or]
-
-private theorem eo_interprets_or_right_intro_local
-    (M : SmtModel) (hM : model_wf M) (A B : Term) :
-  RuleProofs.eo_has_bool_type A ->
-  eo_interprets M B true ->
-  eo_interprets M (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B)
-    true := by
-  intro hABool hBTrue
-  have hBBool : RuleProofs.eo_has_bool_type B :=
-    RuleProofs.eo_has_bool_type_of_interprets_true M B hBTrue
-  rw [RuleProofs.eo_interprets_iff_smt_interprets] at hBTrue ⊢
-  change smt_interprets M (SmtTerm.or (__eo_to_smt A) (__eo_to_smt B)) true
-  cases hBTrue with
-  | intro_true hTyB hEvalB =>
-      refine smt_interprets.intro_true M _ ?_ ?_
-      · simpa [RuleProofs.eo_has_bool_type] using
-          eo_has_bool_type_or_of_bool_args_local A B hABool hBBool
-      · rw [__smtx_model_eval.eq_8]
-        rcases RuleProofs.eo_eval_is_boolean_of_has_bool_type M hM A hABool with
-          ⟨a, hEvalA⟩
-        rw [hEvalA, hEvalB]
-        cases a <;> simp [__smtx_model_eval_or, SmtEval.native_or]
-
-private theorem eo_interprets_false_local (M : SmtModel) :
-    eo_interprets M (Term.Boolean false) false := by
-  rw [RuleProofs.eo_interprets_iff_smt_interprets]
-  change smt_interprets M (SmtTerm.Boolean false) false
-  refine smt_interprets.intro_false M (SmtTerm.Boolean false) ?_ ?_
-  · rw [__smtx_typeof.eq_1]
-  · rw [__smtx_model_eval.eq_1]
-
 private theorem eo_interprets_or_right_of_left_false_local
     (M : SmtModel) (hM : model_wf M) (A B : Term) :
   eo_interprets M A false ->
@@ -939,17 +767,18 @@ private theorem eo_interprets_or_right_of_left_false_local
       cases hOrTrue with
       | intro_true hTyOr hEvalOr =>
           have hBBool : RuleProofs.eo_has_bool_type B :=
-            eo_has_bool_type_or_right_local A B
+            RuleProofs.eo_has_bool_type_or_right A B
               (by simpa [RuleProofs.eo_has_bool_type] using hTyOr)
           refine smt_interprets.intro_true M (__eo_to_smt B) hBBool ?_
           change
             __smtx_model_eval M
                 (SmtTerm.or (__eo_to_smt A) (__eo_to_smt B)) =
               SmtValue.Boolean true at hEvalOr
-          rw [__smtx_model_eval.eq_8] at hEvalOr
+          rw [RuleProofs.model_eval_or_eq] at hEvalOr
           rcases RuleProofs.eo_eval_is_boolean_of_has_bool_type M hM B hBBool with
             ⟨b, hEvalB⟩
-          rw [hEvalA, hEvalB, __smtx_model_eval_or, SmtEval.native_or] at hEvalOr
+          rw [hEvalA, hEvalB] at hEvalOr
+          simp only [__smtx_model_eval_or, SmtEval.native_or] at hEvalOr
           cases b <;> simp at hEvalOr
           exact hEvalB
 
@@ -972,51 +801,9 @@ private theorem eo_interprets_or_false_intro_local
       | intro_false _ hEvalB =>
           refine smt_interprets.intro_false M _ ?_ ?_
           · simpa [RuleProofs.eo_has_bool_type] using
-              eo_has_bool_type_or_of_bool_args_local A B hABool hBBool
-          · rw [__smtx_model_eval.eq_8, hEvalA, hEvalB]
+              RuleProofs.eo_has_bool_type_or_of_bool_args A B hABool hBBool
+          · rw [RuleProofs.model_eval_or_eq, hEvalA, hEvalB]
             simp [__smtx_model_eval_or, SmtEval.native_or]
-
-private theorem eo_interprets_or_false_left_local
-    (M : SmtModel) (hM : model_wf M) (A B : Term) :
-  eo_interprets M (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B) false ->
-  eo_interprets M A false := by
-  intro hOrFalse
-  have hOrBool : RuleProofs.eo_has_bool_type
-      (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B) :=
-    RuleProofs.eo_has_bool_type_of_interprets_false M _ hOrFalse
-  have hABool : RuleProofs.eo_has_bool_type A :=
-    eo_has_bool_type_or_left_local A B hOrBool
-  have hBBool : RuleProofs.eo_has_bool_type B :=
-    eo_has_bool_type_or_right_local A B hOrBool
-  rcases eo_interprets_bool_cases_local M hM A hABool with hATrue | hAFalse
-  · have hOrTrue :
-        eo_interprets M (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B)
-          true :=
-      eo_interprets_or_left_intro_local M hM A B hATrue hBBool
-    exact False.elim
-      ((RuleProofs.eo_interprets_true_not_false M _ hOrTrue) hOrFalse)
-  · exact hAFalse
-
-private theorem eo_interprets_or_false_right_local
-    (M : SmtModel) (hM : model_wf M) (A B : Term) :
-  eo_interprets M (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B) false ->
-  eo_interprets M B false := by
-  intro hOrFalse
-  have hOrBool : RuleProofs.eo_has_bool_type
-      (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B) :=
-    RuleProofs.eo_has_bool_type_of_interprets_false M _ hOrFalse
-  have hABool : RuleProofs.eo_has_bool_type A :=
-    eo_has_bool_type_or_left_local A B hOrBool
-  have hBBool : RuleProofs.eo_has_bool_type B :=
-    eo_has_bool_type_or_right_local A B hOrBool
-  rcases eo_interprets_bool_cases_local M hM B hBBool with hBTrue | hBFalse
-  · have hOrTrue :
-        eo_interprets M (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B)
-          true :=
-      eo_interprets_or_right_intro_local M hM A B hABool hBTrue
-    exact False.elim
-      ((RuleProofs.eo_interprets_true_not_false M _ hOrTrue) hOrFalse)
-  · exact hBFalse
 
 private inductive AciOrClause : Term -> Prop where
   | false : AciOrClause (Term.Boolean false)
@@ -1034,37 +821,17 @@ private theorem aciOrClause_get_nil_rec_ne_stuck {c : Term} :
   intro hClause
   induction hClause with
   | false =>
-      simp [__eo_get_nil_rec, __eo_requires, __eo_is_list_nil, native_ite,
+      simp [__eo_get_nil_rec, __eo_requires, eo_is_list_nil_or_eq, native_ite,
         native_teq, native_not, SmtEval.native_not]
   | cons x xs hXs ih =>
       simpa [__eo_get_nil_rec, __eo_requires, native_ite, native_teq,
         native_not, SmtEval.native_not] using ih
 
-private theorem is_ok_true_of_ne_stuck_local {x : Term} :
-    x ≠ Term.Stuck ->
-    __eo_is_ok x = Term.Boolean true := by
-  intro hNe
-  cases x <;> simp [__eo_is_ok, native_teq, native_not, SmtEval.native_not] at hNe ⊢
-
-private theorem is_list_true_of_get_nil_rec_ne_stuck_local {f x : Term} :
-    __eo_get_nil_rec f x ≠ Term.Stuck ->
-    __eo_is_list f x = Term.Boolean true := by
-  intro hRec
-  have hF : f ≠ Term.Stuck := by
-    intro hF
-    subst f
-    simpa [__eo_get_nil_rec] using hRec
-  have hX : x ≠ Term.Stuck := by
-    intro hX
-    subst x
-    simpa [__eo_get_nil_rec] using hRec
-  simp [__eo_is_list, is_ok_true_of_ne_stuck_local hRec]
-
 private theorem aciOrClause_is_list_true {c : Term} :
     AciOrClause c ->
     __eo_is_list (Term.UOp UserOp.or) c = Term.Boolean true := by
   intro hClause
-  exact is_list_true_of_get_nil_rec_ne_stuck_local
+  exact eo_is_list_eq_true_of_get_nil_rec
     (aciOrClause_get_nil_rec_ne_stuck hClause)
 
 private theorem aciOrClause_get_nil_eq {c : Term} :
@@ -1073,7 +840,7 @@ private theorem aciOrClause_get_nil_eq {c : Term} :
   intro hClause
   induction hClause with
   | false =>
-      simp [__eo_get_nil_rec, __eo_requires, __eo_is_list_nil, native_ite,
+      simp [__eo_get_nil_rec, __eo_requires, eo_is_list_nil_or_eq, native_ite,
         native_teq, native_not, SmtEval.native_not]
   | cons x xs hXs ih =>
       simpa [__eo_get_nil_rec, __eo_requires, native_ite, native_teq, native_not,
@@ -1090,7 +857,7 @@ private theorem aciOrClause_of_is_list_true {c : Term} :
       cases b
       · exact AciOrClause.false
       · simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
-          __eo_is_list_nil, native_ite, native_teq, native_not,
+          eo_is_list_nil_or_other_eq, native_ite, native_teq, native_not,
           SmtEval.native_not] at hList
   | Apply f a =>
       cases f with
@@ -1104,18 +871,18 @@ private theorem aciOrClause_of_is_list_true {c : Term} :
               case or =>
                 exact AciOrClause.cons x a
                   (aciOrClause_of_is_list_true
-                    (is_list_true_of_get_nil_rec_ne_stuck_local hList))
+                    (eo_is_list_eq_true_of_get_nil_rec hList))
           | _ =>
               simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec,
                 __eo_requires, native_ite, native_teq,
                 native_not, SmtEval.native_not] at hList
       | _ =>
           simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
-            __eo_is_list_nil, native_ite, native_teq, native_not,
+            eo_is_list_nil_or_other_eq, native_ite, native_teq, native_not,
             SmtEval.native_not] at hList
   | _ =>
       simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
-        __eo_is_list_nil, native_ite, native_teq, native_not,
+        eo_is_list_nil_or_other_eq, native_ite, native_teq, native_not,
         SmtEval.native_not] at hList
 
 private theorem aciOr_concat_rec_cons (x xs z : Term) :
@@ -1167,15 +934,15 @@ private theorem aciOr_concat_rec_preserves_bool_type {c1 c2 : Term} :
       exact hC2Bool
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hC1Bool
+        RuleProofs.eo_has_bool_type_or_left x xs hC1Bool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hC1Bool
+        RuleProofs.eo_has_bool_type_or_right x xs hC1Bool
       have hTailBool : RuleProofs.eo_has_bool_type (__eo_list_concat_rec xs c2) :=
         ih hXsBool hC2Bool
       have hTailNe : __eo_list_concat_rec xs c2 ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type _ hTailBool
       rw [aciOr_concat_rec_cons x xs c2 hTailNe]
-      exact eo_has_bool_type_or_of_bool_args_local
+      exact RuleProofs.eo_has_bool_type_or_of_bool_args
         x (__eo_list_concat_rec xs c2) hXBool hTailBool
 
 private theorem aciOr_concat_preserves_clause {c1 c2 : Term} :
@@ -1229,23 +996,23 @@ private theorem aciOr_concat_rec_true_of_left_true
   | false =>
       exact False.elim
         ((RuleProofs.eo_interprets_true_not_false M _ hC1True)
-          (eo_interprets_false_local M))
+          (CnfSupport.eo_interprets_false M))
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hC1Bool
+        RuleProofs.eo_has_bool_type_or_left x xs hC1Bool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hC1Bool
+        RuleProofs.eo_has_bool_type_or_right x xs hC1Bool
       have hOrTrue :
           eo_interprets M (Term.Apply (Term.Apply (Term.UOp UserOp.or) x) xs)
             true := by
         simpa using hC1True
-      rcases eo_interprets_bool_cases_local M hM x hXBool with hXTrue | hXFalse
+      rcases CnfSupport.eo_interprets_bool_cases M hM x hXBool with hXTrue | hXFalse
       · have hTailBool : RuleProofs.eo_has_bool_type (__eo_list_concat_rec xs c2) :=
           aciOr_concat_rec_preserves_bool_type hXs hXsBool hC2Bool
         have hTailNe : __eo_list_concat_rec xs c2 ≠ Term.Stuck :=
           RuleProofs.term_ne_stuck_of_has_bool_type _ hTailBool
         rw [aciOr_concat_rec_cons x xs c2 hTailNe]
-        exact eo_interprets_or_left_intro_local M hM
+        exact RuleProofs.eo_interprets_or_left_intro M hM
           x (__eo_list_concat_rec xs c2) hXTrue hTailBool
       · have hXsTrue : eo_interprets M xs true :=
           eo_interprets_or_right_of_left_false_local M hM x xs hXFalse hOrTrue
@@ -1256,7 +1023,7 @@ private theorem aciOr_concat_rec_true_of_left_true
         have hTailNe : __eo_list_concat_rec xs c2 ≠ Term.Stuck :=
           RuleProofs.term_ne_stuck_of_has_bool_type _ hTailBool
         rw [aciOr_concat_rec_cons x xs c2 hTailNe]
-        exact eo_interprets_or_right_intro_local M hM
+        exact RuleProofs.eo_interprets_or_right_intro M hM
           x (__eo_list_concat_rec xs c2) hXBool hTailTrue
 
 private theorem aciOr_concat_rec_true_of_right_true
@@ -1276,9 +1043,9 @@ private theorem aciOr_concat_rec_true_of_right_true
       exact hC2True
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hC1Bool
+        RuleProofs.eo_has_bool_type_or_left x xs hC1Bool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hC1Bool
+        RuleProofs.eo_has_bool_type_or_right x xs hC1Bool
       have hTailTrue : eo_interprets M (__eo_list_concat_rec xs c2) true :=
         ih hXsBool hC2Bool hC2True
       have hTailBool : RuleProofs.eo_has_bool_type (__eo_list_concat_rec xs c2) :=
@@ -1286,7 +1053,7 @@ private theorem aciOr_concat_rec_true_of_right_true
       have hTailNe : __eo_list_concat_rec xs c2 ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type _ hTailBool
       rw [aciOr_concat_rec_cons x xs c2 hTailNe]
-      exact eo_interprets_or_right_intro_local M hM
+      exact RuleProofs.eo_interprets_or_right_intro M hM
         x (__eo_list_concat_rec xs c2) hXBool hTailTrue
 
 private theorem aciOr_concat_true_of_left_true
@@ -1349,17 +1116,17 @@ private theorem aciOr_concat_rec_false_of_both_false
       exact hC2False
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hC1Bool
+        RuleProofs.eo_has_bool_type_or_left x xs hC1Bool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hC1Bool
+        RuleProofs.eo_has_bool_type_or_right x xs hC1Bool
       have hOrFalse :
           eo_interprets M (Term.Apply (Term.Apply (Term.UOp UserOp.or) x) xs)
             false := by
         simpa using hC1False
       have hXFalse : eo_interprets M x false :=
-        eo_interprets_or_false_left_local M hM x xs hOrFalse
+        CnfSupport.eo_interprets_or_false_left M hM x xs hOrFalse
       have hXsFalse : eo_interprets M xs false :=
-        eo_interprets_or_false_right_local M hM x xs hOrFalse
+        CnfSupport.eo_interprets_or_false_right M hM x xs hOrFalse
       have hTailFalse : eo_interprets M (__eo_list_concat_rec xs c2) false :=
         ih hXsBool hC2Bool hXsFalse hC2False
       have hTailBool : RuleProofs.eo_has_bool_type (__eo_list_concat_rec xs c2) :=
@@ -1404,9 +1171,9 @@ private theorem aciOr_concat_true_iff
   intro hC1 hC2 hC1Bool hC2Bool
   constructor
   · intro hConcatTrue
-    rcases eo_interprets_bool_cases_local M hM c1 hC1Bool with hC1True | hC1False
+    rcases CnfSupport.eo_interprets_bool_cases M hM c1 hC1Bool with hC1True | hC1False
     · exact Or.inl hC1True
-    · rcases eo_interprets_bool_cases_local M hM c2 hC2Bool with hC2True | hC2False
+    · rcases CnfSupport.eo_interprets_bool_cases M hM c2 hC2Bool with hC2True | hC2False
       · exact Or.inr hC2True
       · have hConcatFalse :
             eo_interprets M (__eo_list_concat (Term.UOp UserOp.or) c1 c2)
@@ -1434,18 +1201,6 @@ private theorem eo_eq_eq_true_of_eq_local {x y : Term} :
   subst y
   cases x <;> simp [__eo_eq, native_teq] at hX ⊢
 
-private theorem eo_eq_eq_false_of_ne_local {x y : Term} :
-    x ≠ y ->
-    x ≠ Term.Stuck ->
-    y ≠ Term.Stuck ->
-    __eo_eq x y = Term.Boolean false := by
-  intro hNe hX hY
-  by_cases hEq : x = y
-  · exact False.elim (hNe hEq)
-  · cases x <;> cases y <;>
-      simp [__eo_eq, native_teq, eq_comm, hEq] at hNe hX hY ⊢ <;>
-      contradiction
-
 private theorem aciOr_erase_all_rec_preserves_clause {c e : Term} :
     AciOrClause c ->
     RuleProofs.eo_has_bool_type c ->
@@ -1457,9 +1212,9 @@ private theorem aciOr_erase_all_rec_preserves_clause {c e : Term} :
       simpa [__eo_list_erase_all_rec] using AciOrClause.false
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hTail : AciOrClause (__eo_list_erase_all_rec xs e) :=
@@ -1478,7 +1233,7 @@ private theorem aciOr_erase_all_rec_preserves_clause {c e : Term} :
         rw [hStep]
         exact hTail
       · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local (by
+          eo_eq_eq_false_of_distinct (by
             intro hEx
             apply hEq
             exact hEx.symm) hE hX
@@ -1500,12 +1255,12 @@ private theorem aciOr_erase_all_rec_preserves_bool_type {c e : Term} :
   intro hClause hCBool hE
   induction hClause generalizing e with
   | false =>
-      simpa [__eo_list_erase_all_rec] using eo_has_bool_type_false_local
+      simpa [__eo_list_erase_all_rec] using RuleProofs.eo_has_bool_type_false
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hTailBool : RuleProofs.eo_has_bool_type (__eo_list_erase_all_rec xs e) :=
@@ -1524,7 +1279,7 @@ private theorem aciOr_erase_all_rec_preserves_bool_type {c e : Term} :
         rw [hStep]
         exact hTailBool
       · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local (by
+          eo_eq_eq_false_of_distinct (by
             intro hEx
             apply hEq
             exact hEx.symm) hE hX
@@ -1536,7 +1291,7 @@ private theorem aciOr_erase_all_rec_preserves_bool_type {c e : Term} :
           simp [__eo_list_erase_all_rec, __eo_prepend_if, __eo_not, hEqTerm,
             native_not]
         rw [hStep]
-        exact eo_has_bool_type_or_of_bool_args_local
+        exact RuleProofs.eo_has_bool_type_or_of_bool_args
           x (__eo_list_erase_all_rec xs e) hXBool hTailBool
 
 private theorem aciOr_erase_all_rec_true_of_lit_false
@@ -1553,12 +1308,12 @@ private theorem aciOr_erase_all_rec_true_of_lit_false
   | false =>
       exact False.elim
         ((RuleProofs.eo_interprets_true_not_false M _ hCTrue)
-          (eo_interprets_false_local M))
+          (CnfSupport.eo_interprets_false M))
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hOrTrue :
@@ -1588,7 +1343,7 @@ private theorem aciOr_erase_all_rec_true_of_lit_false
         rw [hStep]
         exact hTailTrue
       · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local (by
+          eo_eq_eq_false_of_distinct (by
             intro hEx
             apply hEq
             exact hEx.symm) hE hX
@@ -1599,16 +1354,16 @@ private theorem aciOr_erase_all_rec_true_of_lit_false
                 (__eo_list_erase_all_rec xs e) := by
           simp [__eo_list_erase_all_rec, __eo_prepend_if, __eo_not, hEqTerm,
             native_not]
-        rcases eo_interprets_bool_cases_local M hM x hXBool with hXTrue | hXFalse
+        rcases CnfSupport.eo_interprets_bool_cases M hM x hXBool with hXTrue | hXFalse
         · rw [hStep]
-          exact eo_interprets_or_left_intro_local M hM x
+          exact RuleProofs.eo_interprets_or_left_intro M hM x
             (__eo_list_erase_all_rec xs e) hXTrue hTailBool
         · have hXsTrue : eo_interprets M xs true :=
             eo_interprets_or_right_of_left_false_local M hM x xs hXFalse hOrTrue
           have hTailTrue : eo_interprets M (__eo_list_erase_all_rec xs e) true :=
             ih hXsBool hE hEBool hEFalse hXsTrue
           rw [hStep]
-          exact eo_interprets_or_right_intro_local M hM x
+          exact RuleProofs.eo_interprets_or_right_intro M hM x
             (__eo_list_erase_all_rec xs e) hXBool hTailTrue
 
 private theorem aciOr_erase_all_rec_true_implies_original_true
@@ -1624,9 +1379,9 @@ private theorem aciOr_erase_all_rec_true_implies_original_true
       simpa [__eo_list_erase_all_rec] using hEraseTrue
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hTailBool :
@@ -1646,9 +1401,9 @@ private theorem aciOr_erase_all_rec_true_implies_original_true
         have hTailTrue : eo_interprets M (__eo_list_erase_all_rec xs e) true := by
           simpa [hStep] using hEraseTrue
         have hXsTrue : eo_interprets M xs true := ih hXsBool hE hTailTrue
-        exact eo_interprets_or_right_intro_local M hM x xs hXBool hXsTrue
+        exact RuleProofs.eo_interprets_or_right_intro M hM x xs hXBool hXsTrue
       · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local (by
+          eo_eq_eq_false_of_distinct (by
             intro hEx
             apply hEq
             exact hEx.symm) hE hX
@@ -1664,13 +1419,13 @@ private theorem aciOr_erase_all_rec_true_implies_original_true
               (Term.Apply (Term.Apply (Term.UOp UserOp.or) x)
                 (__eo_list_erase_all_rec xs e)) true := by
           simpa [hStep] using hEraseTrue
-        rcases eo_interprets_bool_cases_local M hM x hXBool with hXTrue | hXFalse
-        · exact eo_interprets_or_left_intro_local M hM x xs hXTrue hXsBool
+        rcases CnfSupport.eo_interprets_bool_cases M hM x hXBool with hXTrue | hXFalse
+        · exact RuleProofs.eo_interprets_or_left_intro M hM x xs hXTrue hXsBool
         · have hTailTrue : eo_interprets M (__eo_list_erase_all_rec xs e) true :=
             eo_interprets_or_right_of_left_false_local M hM x
               (__eo_list_erase_all_rec xs e) hXFalse hEraseOr
           have hXsTrue : eo_interprets M xs true := ih hXsBool hE hTailTrue
-          exact eo_interprets_or_right_intro_local M hM x xs hXBool hXsTrue
+          exact RuleProofs.eo_interprets_or_right_intro M hM x xs hXBool hXsTrue
 
 private theorem aciOr_setof_rec_structural {c : Term} :
     AciOrClause c ->
@@ -1681,12 +1436,12 @@ private theorem aciOr_setof_rec_structural {c : Term} :
   induction hClause with
   | false =>
       exact ⟨by simpa [__eo_list_setof_rec] using AciOrClause.false,
-        by simpa [__eo_list_setof_rec] using eo_has_bool_type_false_local⟩
+        by simpa [__eo_list_setof_rec] using RuleProofs.eo_has_bool_type_false⟩
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hTailClause : AciOrClause (__eo_list_setof_rec xs) := (ih hXsBool).1
@@ -1712,7 +1467,7 @@ private theorem aciOr_setof_rec_structural {c : Term} :
       exact ⟨
         AciOrClause.cons x
           (__eo_list_erase_all_rec (__eo_list_setof_rec xs) x) hEraseClause,
-        eo_has_bool_type_or_of_bool_args_local x
+        RuleProofs.eo_has_bool_type_or_of_bool_args x
           (__eo_list_erase_all_rec (__eo_list_setof_rec xs) x) hXBool hEraseBool⟩
 
 private theorem aciOr_setof_rec_true
@@ -1726,12 +1481,12 @@ private theorem aciOr_setof_rec_true
   | false =>
       exact False.elim
         ((RuleProofs.eo_interprets_true_not_false M _ hCTrue)
-          (eo_interprets_false_local M))
+          (CnfSupport.eo_interprets_false M))
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hOrTrue :
@@ -1752,9 +1507,9 @@ private theorem aciOr_setof_rec_true
             Term.Apply (Term.Apply (Term.UOp UserOp.or) x)
               (__eo_list_erase_all_rec (__eo_list_setof_rec xs) x) := by
         simp [__eo_list_setof_rec, __eo_mk_apply]
-      rcases eo_interprets_bool_cases_local M hM x hXBool with hXTrue | hXFalse
+      rcases CnfSupport.eo_interprets_bool_cases M hM x hXBool with hXTrue | hXFalse
       · rw [hStep]
-        exact eo_interprets_or_left_intro_local M hM x
+        exact RuleProofs.eo_interprets_or_left_intro M hM x
           (__eo_list_erase_all_rec (__eo_list_setof_rec xs) x) hXTrue hEraseBool
       · have hXsTrue : eo_interprets M xs true :=
           eo_interprets_or_right_of_left_false_local M hM x xs hXFalse hOrTrue
@@ -1766,7 +1521,7 @@ private theorem aciOr_setof_rec_true
           aciOr_erase_all_rec_true_of_lit_false M hM hTailStruct.1
             hTailStruct.2 hX hXBool hXFalse hSetXsTrue
         rw [hStep]
-        exact eo_interprets_or_right_intro_local M hM x
+        exact RuleProofs.eo_interprets_or_right_intro M hM x
           (__eo_list_erase_all_rec (__eo_list_setof_rec xs) x) hXBool hEraseTrue
 
 private theorem aciOr_setof_rec_true_implies_original_true
@@ -1781,9 +1536,9 @@ private theorem aciOr_setof_rec_true_implies_original_true
       simpa [__eo_list_setof_rec] using hSetTrue
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hTailStruct := aciOr_setof_rec_structural hXs hXsBool
@@ -1805,8 +1560,8 @@ private theorem aciOr_setof_rec_true_implies_original_true
             (Term.Apply (Term.Apply (Term.UOp UserOp.or) x)
               (__eo_list_erase_all_rec (__eo_list_setof_rec xs) x)) true := by
         simpa [hStep] using hSetTrue
-      rcases eo_interprets_bool_cases_local M hM x hXBool with hXTrue | hXFalse
-      · exact eo_interprets_or_left_intro_local M hM x xs hXTrue hXsBool
+      rcases CnfSupport.eo_interprets_bool_cases M hM x hXBool with hXTrue | hXFalse
+      · exact RuleProofs.eo_interprets_or_left_intro M hM x xs hXTrue hXsBool
       · have hEraseTrue :
             eo_interprets M
               (__eo_list_erase_all_rec (__eo_list_setof_rec xs) x) true :=
@@ -1816,7 +1571,7 @@ private theorem aciOr_setof_rec_true_implies_original_true
           aciOr_erase_all_rec_true_implies_original_true M hM
             hTailStruct.1 hTailStruct.2 hX hEraseTrue
         have hXsTrue : eo_interprets M xs true := ih hXsBool hSetXsTrue
-        exact eo_interprets_or_right_intro_local M hM x xs hXBool hXsTrue
+        exact RuleProofs.eo_interprets_or_right_intro M hM x xs hXBool hXsTrue
 
 private theorem aciOr_setof_preserves_clause {c : Term} :
     AciOrClause c ->
@@ -1886,13 +1641,13 @@ private theorem aciOr_singleton_elim_preserves_bool_type {c : Term} :
       simpa [__eo_list_singleton_elim_2] using hCBool
   | cons x xs hXs =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       cases hXs with
       | false =>
-          simpa [__eo_list_singleton_elim_2, __eo_is_list_nil, __eo_ite,
+          simpa [__eo_list_singleton_elim_2, eo_is_list_nil_or_eq, __eo_ite,
             native_ite, native_teq] using hXBool
       | cons y ys hYs =>
-          simpa [__eo_list_singleton_elim_2, __eo_is_list_nil, __eo_ite,
+          simpa [__eo_list_singleton_elim_2, eo_is_list_nil_or_other_eq, __eo_ite,
             native_ite, native_teq] using hCBool
 
 private theorem aciOr_singleton_elim_true_iff
@@ -1914,7 +1669,7 @@ private theorem aciOr_singleton_elim_true_iff
       simp [__eo_list_singleton_elim_2]
   | cons x xs hXs =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       cases hXs with
       | false =>
           have hIff :
@@ -1924,10 +1679,10 @@ private theorem aciOr_singleton_elim_true_iff
                     (Term.Boolean false)) true) := by
             constructor
             · intro hXTrue
-              exact eo_interprets_or_left_intro_local M hM x (Term.Boolean false)
-                hXTrue eo_has_bool_type_false_local
+              exact RuleProofs.eo_interprets_or_left_intro M hM x (Term.Boolean false)
+                hXTrue RuleProofs.eo_has_bool_type_false
             · intro hOrTrue
-              rcases eo_interprets_bool_cases_local M hM x hXBool with
+              rcases CnfSupport.eo_interprets_bool_cases M hM x hXBool with
                 hXTrue | hXFalse
               · exact hXTrue
               · have hFalseTrue :
@@ -1936,11 +1691,11 @@ private theorem aciOr_singleton_elim_true_iff
                     x (Term.Boolean false) hXFalse hOrTrue
                 exact False.elim
                   ((RuleProofs.eo_interprets_true_not_false M _ hFalseTrue)
-                    (eo_interprets_false_local M))
-          simpa [__eo_list_singleton_elim_2, __eo_is_list_nil, __eo_ite,
+                    (CnfSupport.eo_interprets_false M))
+          simpa [__eo_list_singleton_elim_2, eo_is_list_nil_or_eq, __eo_ite,
             native_ite, native_teq] using hIff
       | cons y ys hYs =>
-          simp [__eo_list_singleton_elim_2, __eo_is_list_nil, __eo_ite,
+          simp [__eo_list_singleton_elim_2, eo_is_list_nil_or_other_eq, __eo_ite,
             native_ite, native_teq]
 
 private theorem aciOr_list_erase_rec_cons_eq
@@ -1967,7 +1722,7 @@ private theorem aciOr_list_erase_rec_cons_ne
         (__eo_list_erase_rec xs e) := by
   intro hNe hX hE hTail
   have hEqTerm : __eo_eq x e = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local hNe hX hE
+    eo_eq_eq_false_of_distinct hNe hX hE
   cases hRec : __eo_list_erase_rec xs e <;>
     simp [__eo_list_erase_rec, hEqTerm, __eo_ite, __eo_mk_apply,
       native_ite, native_teq, hRec] at hTail ⊢
@@ -1983,9 +1738,9 @@ private theorem aciOr_erase_rec_preserves_clause {c e : Term} :
       simpa [__eo_list_erase_rec] using AciOrClause.false
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hTail : AciOrClause (__eo_list_erase_rec xs e) :=
@@ -2019,12 +1774,12 @@ private theorem aciOr_erase_rec_preserves_bool_type {c e : Term} :
   intro hClause hCBool hE
   induction hClause generalizing e with
   | false =>
-      simpa [__eo_list_erase_rec] using eo_has_bool_type_false_local
+      simpa [__eo_list_erase_rec] using RuleProofs.eo_has_bool_type_false
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       by_cases hEq : x = e
@@ -2035,7 +1790,7 @@ private theorem aciOr_erase_rec_preserves_bool_type {c e : Term} :
         have hTailNe : __eo_list_erase_rec xs e ≠ Term.Stuck :=
           RuleProofs.term_ne_stuck_of_has_bool_type _ hTailBool
         rw [aciOr_list_erase_rec_cons_ne x xs e hEq hX hE hTailNe]
-        exact eo_has_bool_type_or_of_bool_args_local
+        exact RuleProofs.eo_has_bool_type_or_of_bool_args
           x (__eo_list_erase_rec xs e) hXBool hTailBool
 
 private theorem aciOr_erase_preserves_bool_type {c e : Term} :
@@ -2061,9 +1816,9 @@ private theorem aciOr_get_elements_rec_ne_stuck {c : Term} :
       simp [__eo_get_elements_rec]
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hXsNe : __eo_get_elements_rec xs ≠ Term.Stuck := ih hXsBool
@@ -2092,30 +1847,30 @@ private theorem aciOr_erase_rec_true_implies_original_true
         simpa [__eo_list_erase_rec] using hEraseTrue
       exact False.elim
         ((RuleProofs.eo_interprets_true_not_false M _ this)
-          (eo_interprets_false_local M))
+          (CnfSupport.eo_interprets_false M))
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       by_cases hEq : x = e
       · rw [aciOr_list_erase_rec_cons_eq x xs e hEq hX hE] at hEraseTrue
-        exact eo_interprets_or_right_intro_local M hM x xs hXBool hEraseTrue
+        exact RuleProofs.eo_interprets_or_right_intro M hM x xs hXBool hEraseTrue
       · have hTailBool : RuleProofs.eo_has_bool_type (__eo_list_erase_rec xs e) :=
           aciOr_erase_rec_preserves_bool_type hXs hXsBool hE
         have hTailNe : __eo_list_erase_rec xs e ≠ Term.Stuck :=
           RuleProofs.term_ne_stuck_of_has_bool_type _ hTailBool
         rw [aciOr_list_erase_rec_cons_ne x xs e hEq hX hE hTailNe] at hEraseTrue
-        rcases eo_interprets_bool_cases_local M hM x hXBool with hXTrue | hXFalse
-        · exact eo_interprets_or_left_intro_local M hM x xs hXTrue hXsBool
+        rcases CnfSupport.eo_interprets_bool_cases M hM x hXBool with hXTrue | hXFalse
+        · exact RuleProofs.eo_interprets_or_left_intro M hM x xs hXTrue hXsBool
         · have hTailTrue : eo_interprets M (__eo_list_erase_rec xs e) true :=
             eo_interprets_or_right_of_left_false_local M hM x
               (__eo_list_erase_rec xs e) hXFalse hEraseTrue
           have hXsTrue : eo_interprets M xs true :=
             ih hXsBool hE hTailTrue
-          exact eo_interprets_or_right_intro_local M hM x xs hXBool hXsTrue
+          exact RuleProofs.eo_interprets_or_right_intro M hM x xs hXBool hXsTrue
 
 private theorem aciOr_erase_true_implies_original_true
     (M : SmtModel) (hM : model_wf M) {c e : Term} :
@@ -2151,15 +1906,15 @@ private theorem aciOr_erase_rec_changed_and_lit_true_implies_clause_true
       simp [__eo_list_erase_rec]
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       by_cases hEq : x = e
       · have hXTrue : eo_interprets M x true := by
           simpa [hEq] using hETrue
-        exact eo_interprets_or_left_intro_local M hM x xs hXTrue hXsBool
+        exact RuleProofs.eo_interprets_or_left_intro M hM x xs hXTrue hXsBool
       · have hTailChanged : __eo_list_erase_rec xs e ≠ xs := by
           intro hTailEq
           have hTailBool :
@@ -2170,11 +1925,11 @@ private theorem aciOr_erase_rec_changed_and_lit_true_implies_clause_true
           apply hChanged
           rw [aciOr_list_erase_rec_cons_ne x xs e hEq hX hE hTailNe,
             hTailEq]
-        rcases eo_interprets_bool_cases_local M hM x hXBool with hXTrue | hXFalse
-        · exact eo_interprets_or_left_intro_local M hM x xs hXTrue hXsBool
+        rcases CnfSupport.eo_interprets_bool_cases M hM x hXBool with hXTrue | hXFalse
+        · exact RuleProofs.eo_interprets_or_left_intro M hM x xs hXTrue hXsBool
         · have hXsTrue : eo_interprets M xs true :=
             ih hXsBool hE hEBool hETrue hTailChanged
-          exact eo_interprets_or_right_intro_local M hM x xs hXBool hXsTrue
+          exact RuleProofs.eo_interprets_or_right_intro M hM x xs hXBool hXsTrue
 
 private theorem aciOr_erase_changed_and_lit_true_implies_clause_true
     (M : SmtModel) (hM : model_wf M) {c e : Term} :
@@ -2209,9 +1964,9 @@ private theorem aciOr_get_elements_erase_rec_eq {c e : Term} :
       simp [__eo_list_erase_rec, __eo_get_elements_rec]
   | cons x xs hXs ih =>
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_left x xs hCBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hCBool
+        RuleProofs.eo_has_bool_type_or_right x xs hCBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hElemsXsNe : __eo_get_elements_rec xs ≠ Term.Stuck :=
@@ -2236,7 +1991,7 @@ private theorem aciOr_get_elements_erase_rec_eq {c e : Term} :
           rw [← ih hXsBool hE]
           exact hElemsTailNe
         have hNeTerm : __eo_eq x e = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hEq hX hE
+          eo_eq_eq_false_of_distinct hEq hX hE
         have hConsFnNe : Term.Apply Term.__eo_List_cons x ≠ Term.Stuck := by
           intro h
           cases h
@@ -2278,15 +2033,15 @@ private theorem aciOr_true_of_minclude_true
   | false =>
       exfalso
       exact (RuleProofs.eo_interprets_true_not_false M _ hDTrue)
-        (eo_interprets_false_local M)
+        (CnfSupport.eo_interprets_false M)
   | cons x xs hXs ih =>
       have hDClause :
           AciOrClause (Term.Apply (Term.Apply (Term.UOp UserOp.or) x) xs) :=
         AciOrClause.cons x xs hXs
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_left_local x xs hDBool
+        RuleProofs.eo_has_bool_type_or_left x xs hDBool
       have hXsBool : RuleProofs.eo_has_bool_type xs :=
-        eo_has_bool_type_or_right_local x xs hDBool
+        RuleProofs.eo_has_bool_type_or_right x xs hDBool
       have hX : x ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_bool_type x hXBool
       have hElemsCNe : __eo_get_elements_rec c ≠ Term.Stuck :=
@@ -2324,7 +2079,7 @@ private theorem aciOr_true_of_minclude_true
       have hNotEqTerm :
           __eo_not (__eo_eq z (__eo_get_elements_rec c)) = Term.Boolean true := by
         have hEqTerm : __eo_eq z (__eo_get_elements_rec c) = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hZChanged hZNe hElemsCNe
+          eo_eq_eq_false_of_distinct hZChanged hZNe hElemsCNe
         simp [__eo_not, hEqTerm, native_not]
       have hTailInclRec :
           __eo_list_minclude_rec z (__eo_get_elements_rec xs)
@@ -2358,7 +2113,7 @@ private theorem aciOr_true_of_minclude_true
         simpa [eo_list_minclude_eq_of_nil_eq (eo_list_minclude_tail_nil_eq hIncl (aciOrClause_is_list_true hEraseClause)), aciOrClause_is_list_true hEraseClause,
           aciOrClause_is_list_true hXs, __eo_requires, native_ite, native_teq,
           native_not, SmtEval.native_not, hGetErase] using hTailInclRec
-      rcases eo_interprets_bool_cases_local M hM x hXBool with hXTrue | hXFalse
+      rcases CnfSupport.eo_interprets_bool_cases M hM x hXBool with hXTrue | hXFalse
       · exact aciOr_erase_changed_and_lit_true_implies_clause_true M hM
           hC hCBool hX hXBool hXTrue hEraseChanged
       · have hXsTrue : eo_interprets M xs true :=
@@ -2392,11 +2147,7 @@ private theorem aciOr_list_meq_true_iff
     simpa [aciOrClause_is_list_true hC,
       aciOrClause_is_list_true hD, __eo_requires, native_ite, native_teq,
       native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
-  have hSplit := eo_and_eq_true_cases_local
-    (__eo_list_minclude_rec (__eo_get_elements_rec c)
-      (__eo_get_elements_rec d) (Term.Boolean true))
-    (__eo_list_minclude_rec (__eo_get_elements_rec d)
-      (__eo_get_elements_rec c) (Term.Boolean true)) hAnd
+  have hSplit := eo_and_eq_true_both hAnd
   have hInclCD :
       __eo_list_minclude (Term.UOp UserOp.or) c d = Term.Boolean true := by
     simpa [(eo_list_minclude_eq_of_meq_true hMeq).1, aciOrClause_is_list_true hC,
@@ -2431,7 +2182,7 @@ private theorem aciAndClause_get_nil_rec_ne_stuck {c : Term} :
   intro hClause
   induction hClause with
   | true =>
-      simp [__eo_get_nil_rec, __eo_requires, __eo_is_list_nil, native_ite,
+      simp [__eo_get_nil_rec, __eo_requires, eo_is_list_nil_and_eq, native_ite,
         native_teq, native_not, SmtEval.native_not]
   | cons x xs hXs ih =>
       simpa [__eo_get_nil_rec, __eo_requires, native_ite, native_teq,
@@ -2441,7 +2192,7 @@ private theorem aciAndClause_is_list_true {c : Term} :
     AciAndClause c ->
     __eo_is_list (Term.UOp UserOp.and) c = Term.Boolean true := by
   intro hClause
-  exact is_list_true_of_get_nil_rec_ne_stuck_local
+  exact eo_is_list_eq_true_of_get_nil_rec
     (aciAndClause_get_nil_rec_ne_stuck hClause)
 
 private theorem aciAndClause_get_nil_eq {c : Term} :
@@ -2450,7 +2201,7 @@ private theorem aciAndClause_get_nil_eq {c : Term} :
   intro hClause
   induction hClause with
   | true =>
-      simp [__eo_get_nil_rec, __eo_requires, __eo_is_list_nil, native_ite,
+      simp [__eo_get_nil_rec, __eo_requires, eo_is_list_nil_and_eq, native_ite,
         native_teq, native_not, SmtEval.native_not]
   | cons x xs hXs ih =>
       simpa [__eo_get_nil_rec, __eo_requires, native_ite, native_teq, native_not,
@@ -2466,7 +2217,7 @@ private theorem aciAndClause_of_is_list_true {c : Term} :
   | Boolean b =>
       cases b
       · simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
-          __eo_is_list_nil, native_ite, native_teq, native_not,
+          eo_is_list_nil_and_other_eq, native_ite, native_teq, native_not,
           SmtEval.native_not] at hList
       · exact AciAndClause.true
   | Apply f a =>
@@ -2481,18 +2232,18 @@ private theorem aciAndClause_of_is_list_true {c : Term} :
               case and =>
                 exact AciAndClause.cons x a
                   (aciAndClause_of_is_list_true
-                    (is_list_true_of_get_nil_rec_ne_stuck_local hList))
+                    (eo_is_list_eq_true_of_get_nil_rec hList))
           | _ =>
               simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec,
                 __eo_requires, native_ite, native_teq,
                 native_not, SmtEval.native_not] at hList
       | _ =>
           simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
-            __eo_is_list_nil, native_ite, native_teq, native_not,
+            eo_is_list_nil_and_other_eq, native_ite, native_teq, native_not,
             SmtEval.native_not] at hList
   | _ =>
       simp [__eo_is_list, __eo_is_ok, __eo_get_nil_rec, __eo_requires,
-        __eo_is_list_nil, native_ite, native_teq, native_not,
+        eo_is_list_nil_and_other_eq, native_ite, native_teq, native_not,
         SmtEval.native_not] at hList
 
 private theorem aciAnd_concat_rec_cons (x xs z : Term) :
@@ -2696,7 +2447,7 @@ private theorem aciAnd_erase_all_rec_preserves_clause {c e : Term} :
         rw [hStep]
         exact hTail
       · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local (by
+          eo_eq_eq_false_of_distinct (by
             intro hEx
             apply hEq
             exact hEx.symm) hE hX
@@ -2742,7 +2493,7 @@ private theorem aciAnd_erase_all_rec_preserves_bool_type {c e : Term} :
         rw [hStep]
         exact hTailBool
       · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local (by
+          eo_eq_eq_false_of_distinct (by
             intro hEx
             apply hEq
             exact hEx.symm) hE hX
@@ -2796,7 +2547,7 @@ private theorem aciAnd_erase_all_rec_true_of_lit_true
         rw [hStep]
         exact ih hXsBool hE hETrue hXsTrue
       · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local (by
+          eo_eq_eq_false_of_distinct (by
             intro hEx
             apply hEq
             exact hEx.symm) hE hX
@@ -2851,7 +2602,7 @@ private theorem aciAnd_erase_all_rec_true_implies_original_true
           simpa [hEq] using hETrue
         exact RuleProofs.eo_interprets_and_intro M x xs hXTrue hXsTrue
       · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local (by
+          eo_eq_eq_false_of_distinct (by
             intro hEx
             apply hEq
             exact hEx.symm) hE hX
@@ -3045,10 +2796,10 @@ private theorem aciAnd_singleton_elim_preserves_bool_type {c : Term} :
         RuleProofs.eo_has_bool_type_and_left x xs hCBool
       cases hXs with
       | true =>
-          simpa [__eo_list_singleton_elim_2, __eo_is_list_nil, __eo_ite,
+          simpa [__eo_list_singleton_elim_2, eo_is_list_nil_and_eq, __eo_ite,
             native_ite, native_teq] using hXBool
       | cons y ys hYs =>
-          simpa [__eo_list_singleton_elim_2, __eo_is_list_nil, __eo_ite,
+          simpa [__eo_list_singleton_elim_2, eo_is_list_nil_and_other_eq, __eo_ite,
             native_ite, native_teq] using hCBool
 
 private theorem aciAnd_singleton_elim_true_iff
@@ -3085,10 +2836,10 @@ private theorem aciAnd_singleton_elim_true_iff
             · intro hAndTrue
               exact RuleProofs.eo_interprets_and_left M x (Term.Boolean true)
                 hAndTrue
-          simpa [__eo_list_singleton_elim_2, __eo_is_list_nil, __eo_ite,
+          simpa [__eo_list_singleton_elim_2, eo_is_list_nil_and_eq, __eo_ite,
             native_ite, native_teq] using hIff
       | cons y ys hYs =>
-          simp [__eo_list_singleton_elim_2, __eo_is_list_nil, __eo_ite,
+          simp [__eo_list_singleton_elim_2, eo_is_list_nil_and_other_eq, __eo_ite,
             native_ite, native_teq]
 
 private theorem aciAnd_list_erase_rec_cons_eq
@@ -3115,7 +2866,7 @@ private theorem aciAnd_list_erase_rec_cons_ne
         (__eo_list_erase_rec xs e) := by
   intro hNe hX hE hTail
   have hEqTerm : __eo_eq x e = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local hNe hX hE
+    eo_eq_eq_false_of_distinct hNe hX hE
   cases hRec : __eo_list_erase_rec xs e <;>
     simp [__eo_list_erase_rec, hEqTerm, __eo_ite, __eo_mk_apply,
       native_ite, native_teq, hRec] at hTail ⊢
@@ -3373,7 +3124,7 @@ private theorem aciAnd_get_elements_erase_rec_eq {c e : Term} :
           rw [← ih hXsBool hE]
           exact hElemsTailNe
         have hNeTerm : __eo_eq x e = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hEq hX hE
+          eo_eq_eq_false_of_distinct hEq hX hE
         have hConsFnNe : Term.Apply Term.__eo_List_cons x ≠ Term.Stuck := by
           intro h
           cases h
@@ -3459,7 +3210,7 @@ private theorem aciAnd_true_of_minclude_true
       have hNotEqTerm :
           __eo_not (__eo_eq z (__eo_get_elements_rec c)) = Term.Boolean true := by
         have hEqTerm : __eo_eq z (__eo_get_elements_rec c) = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hZChanged hZNe hElemsCNe
+          eo_eq_eq_false_of_distinct hZChanged hZNe hElemsCNe
         simp [__eo_not, hEqTerm, native_not]
       have hTailInclRec :
           __eo_list_minclude_rec z (__eo_get_elements_rec xs)
@@ -3521,11 +3272,7 @@ private theorem aciAnd_list_meq_true_iff
     simpa [aciAndClause_is_list_true hC,
       aciAndClause_is_list_true hD, __eo_requires, native_ite, native_teq,
       native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
-  have hSplit := eo_and_eq_true_cases_local
-    (__eo_list_minclude_rec (__eo_get_elements_rec c)
-      (__eo_get_elements_rec d) (Term.Boolean true))
-    (__eo_list_minclude_rec (__eo_get_elements_rec d)
-      (__eo_get_elements_rec c) (Term.Boolean true)) hAnd
+  have hSplit := eo_and_eq_true_both hAnd
   have hInclCD :
       __eo_list_minclude (Term.UOp UserOp.and) c d = Term.Boolean true := by
     simpa [(eo_list_minclude_eq_of_meq_true hMeq).1, aciAndClause_is_list_true hC,
@@ -3553,32 +3300,9 @@ private theorem smt_value_rel_of_bool_interprets_iff
     (__smtx_model_eval M (__eo_to_smt a))
     (__smtx_model_eval M (__eo_to_smt b)) := by
   intro hABool hBBool hIff
-  rcases RuleProofs.eo_eval_is_boolean_of_has_bool_type M hM a hABool with
-    ⟨av, hAEval⟩
-  rcases RuleProofs.eo_eval_is_boolean_of_has_bool_type M hM b hBBool with
-    ⟨bv, hBEval⟩
-  rw [RuleProofs.smt_value_rel_iff_model_eval_eq_true]
-  cases av <;> cases bv
-  · rw [hAEval, hBEval]
-    simp [__smtx_model_eval_eq, native_veq]
-  · have hBTrue : eo_interprets M b true :=
-      RuleProofs.eo_interprets_of_bool_eval M b true hBBool hBEval
-    have hATrue : eo_interprets M a true := hIff.mpr hBTrue
-    rw [RuleProofs.eo_interprets_iff_smt_interprets] at hATrue
-    cases hATrue with
-    | intro_true _ hAEvalTrue =>
-        rw [hAEval] at hAEvalTrue
-        cases hAEvalTrue
-  · have hATrue : eo_interprets M a true :=
-      RuleProofs.eo_interprets_of_bool_eval M a true hABool hAEval
-    have hBTrue : eo_interprets M b true := hIff.mp hATrue
-    rw [RuleProofs.eo_interprets_iff_smt_interprets] at hBTrue
-    cases hBTrue with
-    | intro_true _ hBEvalTrue =>
-        rw [hBEval] at hBEvalTrue
-        cases hBEvalTrue
-  · rw [hAEval, hBEval]
-    simp [__smtx_model_eval_eq, native_veq]
+  -- The two values are equal, and `smt_value_rel` is reflexive.
+  rw [RuleProofs.eo_eval_eq_of_interprets_true_iff M hM a b hABool hBBool hIff]
+  exact RuleProofs.smt_value_rel_refl _
 
 private theorem smt_value_rel_of_aciOr_list_meq
     (M : SmtModel) (hM : model_wf M) {c d : Term} :
@@ -3617,7 +3341,7 @@ private theorem eo_interprets_or_false_iff
   intro hABool
   constructor
   · intro hOrTrue
-    rcases eo_interprets_bool_cases_local M hM a hABool with
+    rcases CnfSupport.eo_interprets_bool_cases M hM a hABool with
       hATrue | hAFalse
     · exact hATrue
     · exfalso
@@ -3630,11 +3354,11 @@ private theorem eo_interprets_or_false_iff
                 __smtx_model_eval M
                   (SmtTerm.or (__eo_to_smt a) (SmtTerm.Boolean false)) =
                     SmtValue.Boolean true at hEvalOr
-              rw [__smtx_model_eval.eq_8, hEvalA, __smtx_model_eval.eq_1] at hEvalOr
+              rw [RuleProofs.model_eval_or_eq, hEvalA, RuleProofs.model_eval_boolean_eq] at hEvalOr
               simp [__smtx_model_eval_or, SmtEval.native_or] at hEvalOr
   · intro hATrue
-    exact eo_interprets_or_left_intro_local M hM a (Term.Boolean false)
-      hATrue eo_has_bool_type_false_local
+    exact RuleProofs.eo_interprets_or_left_intro M hM a (Term.Boolean false)
+      hATrue RuleProofs.eo_has_bool_type_false
 
 private theorem eo_interprets_and_true_iff
     (M : SmtModel) (a : Term) :
@@ -3746,12 +3470,12 @@ private theorem aciOr_l1_or_false_structural (t : Term) :
         native_teq] using AciOrClause.false,
       by
         simpa [__eo_l_1___get_ai_norm_rec, __eo_ite, __eo_eq, native_ite,
-          native_teq] using eo_has_bool_type_false_local⟩
+          native_teq] using RuleProofs.eo_has_bool_type_false⟩
   · have hNe : t ≠ Term.Stuck := RuleProofs.term_ne_stuck_of_has_bool_type t hBool
     rw [aci_norm_l1_or_false_eq_of_ne_false t hNe hFalse]
     exact ⟨AciOrClause.cons t (Term.Boolean false) AciOrClause.false,
-      eo_has_bool_type_or_of_bool_args_local t (Term.Boolean false) hBool
-        eo_has_bool_type_false_local⟩
+      RuleProofs.eo_has_bool_type_or_of_bool_args t (Term.Boolean false) hBool
+        RuleProofs.eo_has_bool_type_false⟩
 
 private theorem aciOr_l1_or_false_true_iff
     (M : SmtModel) (hM : model_wf M) (t : Term) :
@@ -3777,9 +3501,9 @@ private theorem aciOr_get_ai_norm_rec_structural :
         (__get_ai_norm_rec (Term.UOp UserOp.or) (Term.Boolean false) t)
   | Term.Apply (Term.Apply (Term.UOp UserOp.or) y) x, hBool => by
       have hYBool : RuleProofs.eo_has_bool_type y :=
-        eo_has_bool_type_or_left_local y x hBool
+        RuleProofs.eo_has_bool_type_or_left y x hBool
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_right_local y x hBool
+        RuleProofs.eo_has_bool_type_or_right y x hBool
       have hYStruct := aciOr_get_ai_norm_rec_structural y hYBool
       have hXStruct := aciOr_get_ai_norm_rec_structural x hXBool
       have hConcatClause :
@@ -3821,9 +3545,9 @@ private theorem aciOr_get_ai_norm_rec_structural :
             cases op
             case or =>
               have hYBool : RuleProofs.eo_has_bool_type y :=
-                eo_has_bool_type_or_left_local y x hBool
+                RuleProofs.eo_has_bool_type_or_left y x hBool
               have hXBool : RuleProofs.eo_has_bool_type x :=
-                eo_has_bool_type_or_right_local y x hBool
+                RuleProofs.eo_has_bool_type_or_right y x hBool
               have hYStruct := aciOr_get_ai_norm_rec_structural y hYBool
               have hXStruct := aciOr_get_ai_norm_rec_structural x hXBool
               have hConcatClause :
@@ -3885,9 +3609,9 @@ private theorem aciOr_get_ai_norm_rec_true_iff
       eo_interprets M t true)
   | Term.Apply (Term.Apply (Term.UOp UserOp.or) y) x, hBool => by
       have hYBool : RuleProofs.eo_has_bool_type y :=
-        eo_has_bool_type_or_left_local y x hBool
+        RuleProofs.eo_has_bool_type_or_left y x hBool
       have hXBool : RuleProofs.eo_has_bool_type x :=
-        eo_has_bool_type_or_right_local y x hBool
+        RuleProofs.eo_has_bool_type_or_right y x hBool
       have hYStruct := aciOr_get_ai_norm_rec_structural y hYBool
       have hXStruct := aciOr_get_ai_norm_rec_structural x hXBool
       have hConcatClause :
@@ -3946,9 +3670,9 @@ private theorem aciOr_get_ai_norm_rec_true_iff
             using hNormTrue
         have hConcatTrue := hSetForward hSetTrue
         rcases hConcatIff.mp hConcatTrue with hYNormTrue | hXNormTrue
-        · exact eo_interprets_or_left_intro_local M hM y x
+        · exact RuleProofs.eo_interprets_or_left_intro M hM y x
             (hYIff.mp hYNormTrue) hXBool
-        · exact eo_interprets_or_right_intro_local M hM y x
+        · exact RuleProofs.eo_interprets_or_right_intro M hM y x
             hYBool (hXIff.mp hXNormTrue)
       · intro hOrTrue
         have hConcatTrue :
@@ -3957,7 +3681,7 @@ private theorem aciOr_get_ai_norm_rec_true_iff
                 (__get_ai_norm_rec (Term.UOp UserOp.or) (Term.Boolean false) y)
                 (__get_ai_norm_rec (Term.UOp UserOp.or) (Term.Boolean false) x))
               true := by
-          rcases eo_interprets_bool_cases_local M hM y hYBool with hYTrue | hYFalse
+          rcases CnfSupport.eo_interprets_bool_cases M hM y hYBool with hYTrue | hYFalse
           · exact hConcatIff.mpr (Or.inl (hYIff.mpr hYTrue))
           · have hXTrue : eo_interprets M x true :=
               eo_interprets_or_right_of_left_false_local M hM y x hYFalse hOrTrue
@@ -3975,9 +3699,9 @@ private theorem aciOr_get_ai_norm_rec_true_iff
             cases op
             case or =>
               have hYBool : RuleProofs.eo_has_bool_type y :=
-                eo_has_bool_type_or_left_local y x hBool
+                RuleProofs.eo_has_bool_type_or_left y x hBool
               have hXBool : RuleProofs.eo_has_bool_type x :=
-                eo_has_bool_type_or_right_local y x hBool
+                RuleProofs.eo_has_bool_type_or_right y x hBool
               have hYStruct := aciOr_get_ai_norm_rec_structural y hYBool
               have hXStruct := aciOr_get_ai_norm_rec_structural x hXBool
               have hConcatClause :
@@ -4037,9 +3761,9 @@ private theorem aciOr_get_ai_norm_rec_true_iff
                     using hNormTrue
                 have hConcatTrue := hSetForward hSetTrue
                 rcases hConcatIff.mp hConcatTrue with hYNormTrue | hXNormTrue
-                · exact eo_interprets_or_left_intro_local M hM y x
+                · exact RuleProofs.eo_interprets_or_left_intro M hM y x
                     (hYIff.mp hYNormTrue) hXBool
-                · exact eo_interprets_or_right_intro_local M hM y x
+                · exact RuleProofs.eo_interprets_or_right_intro M hM y x
                     hYBool (hXIff.mp hXNormTrue)
               · intro hOrTrue
                 have hConcatTrue :
@@ -4048,7 +3772,7 @@ private theorem aciOr_get_ai_norm_rec_true_iff
                         (__get_ai_norm_rec (Term.UOp UserOp.or) (Term.Boolean false) y)
                         (__get_ai_norm_rec (Term.UOp UserOp.or) (Term.Boolean false) x))
                       true := by
-                  rcases eo_interprets_bool_cases_local M hM y hYBool with hYTrue | hYFalse
+                  rcases CnfSupport.eo_interprets_bool_cases M hM y hYBool with hYTrue | hYFalse
                   · exact hConcatIff.mpr (Or.inl (hYIff.mpr hYTrue))
                   · have hXTrue : eo_interprets M x true :=
                       eo_interprets_or_right_of_left_false_local M hM y x hYFalse
@@ -4100,7 +3824,7 @@ private theorem eo_has_bool_type_get_ai_norm_or
       (__get_ai_norm_rec (Term.UOp UserOp.or) (__eo_nil (Term.UOp UserOp.or)
         (__eo_typeof t)) t))
   rw [hTypeof]
-  simpa [__eo_nil] using
+  simpa [eo_nil_or_eq] using
     aciOr_singleton_elim_preserves_bool_type hRecStruct.1 hRecStruct.2
 
 private theorem smt_value_rel_get_ai_norm_or
@@ -4131,7 +3855,7 @@ private theorem smt_value_rel_get_ai_norm_or
         (__get_ai_norm_rec (Term.UOp UserOp.or) (__eo_nil (Term.UOp UserOp.or)
           (__eo_typeof t)) t))
     rw [hTypeof]
-    simpa [__eo_nil] using
+    simpa [eo_nil_or_eq] using
       aciOr_singleton_elim_preserves_bool_type hRecStruct.1 hRecStruct.2
   apply smt_value_rel_of_bool_interprets_iff M hM
   · exact hBool
@@ -4151,7 +3875,7 @@ private theorem smt_value_rel_get_ai_norm_or
             (__get_ai_norm_rec (Term.UOp UserOp.or) (__eo_nil (Term.UOp UserOp.or)
               (__eo_typeof t)) t)) true)
     rw [hTypeof]
-    simpa [__eo_nil] using hSingletonIff.symm
+    simpa [eo_nil_or_eq] using hSingletonIff.symm
 
 private theorem smt_value_rel_of_or_payload_list_meq
     (M : SmtModel) (hM : model_wf M)
@@ -4555,7 +4279,7 @@ private theorem eo_has_bool_type_get_ai_norm_and
       (__get_ai_norm_rec (Term.UOp UserOp.and) (__eo_nil (Term.UOp UserOp.and)
         (__eo_typeof t)) t))
   rw [hTypeof]
-  simpa [__eo_nil] using
+  simpa [eo_nil_and_eq] using
     aciAnd_singleton_elim_preserves_bool_type hRecStruct.1 hRecStruct.2
 
 private theorem smt_value_rel_get_ai_norm_and
@@ -4586,7 +4310,7 @@ private theorem smt_value_rel_get_ai_norm_and
         (__get_ai_norm_rec (Term.UOp UserOp.and) (__eo_nil (Term.UOp UserOp.and)
           (__eo_typeof t)) t))
     rw [hTypeof]
-    simpa [__eo_nil] using
+    simpa [eo_nil_and_eq] using
       aciAnd_singleton_elim_preserves_bool_type hRecStruct.1 hRecStruct.2
   apply smt_value_rel_of_bool_interprets_iff M hM
   · exact hBool
@@ -4606,7 +4330,7 @@ private theorem smt_value_rel_get_ai_norm_and
             (__get_ai_norm_rec (Term.UOp UserOp.and) (__eo_nil (Term.UOp UserOp.and)
               (__eo_typeof t)) t)) true)
     rw [hTypeof]
-    simpa [__eo_nil] using hSingletonIff.symm
+    simpa [eo_nil_and_eq] using hSingletonIff.symm
 
 private theorem smt_value_rel_of_and_payload_list_meq
     (M : SmtModel) (hM : model_wf M)
@@ -4965,19 +4689,13 @@ private theorem strConcat_l1_eq_concat_of_ne_id (id t : Term) :
       mkStrConcat t id := by
   intro hId hT hNe
   have hEq : __eo_eq id t = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := id) (y := t) (by
         intro h
         exact hNe h.symm) hId hT
-  rw [show __eo_l_1___get_a_norm_rec (Term.UOp UserOp.str_concat) id t =
-      __eo_ite (__eo_eq id t) id
-        (__eo_l_2___get_a_norm_rec (Term.UOp UserOp.str_concat) id t) by
-    cases id <;> cases t <;>
-      simp [__eo_l_1___get_a_norm_rec] at hId hT ⊢]
-  rw [hEq]
-  cases id <;> cases t <;>
-    simp [__eo_l_2___get_a_norm_rec, __eo_ite, native_ite, native_teq] at hId hT ⊢ <;>
-    contradiction
+  -- The fall-through arms apply: their side conditions are `hId` and `hT`.
+  simp [__eo_l_1___get_a_norm_rec, __eo_l_2___get_a_norm_rec, hEq, __eo_ite, native_ite,
+    native_teq]
 
 private theorem strConcat_l1_rel_struct
     (M : SmtModel) (hM : model_wf M) (id : Term) (T : SmtType)
@@ -5059,7 +4777,7 @@ private theorem bvand_args_of_has_smt_translation (y x : Term) :
         __smtx_typeof_bv_op_2
           (__smtx_typeof (__eo_to_smt y))
           (__smtx_typeof (__eo_to_smt x)) by
-        rw [__smtx_typeof.eq_40]) hNN
+        rw [typeof_bvand_eq]) hNN
 
 private theorem bvAnd_args_of_bitvec_type (y x : Term) (w : native_Nat) :
     __smtx_typeof (__eo_to_smt (mkBvAnd y x)) = SmtType.BitVec w ->
@@ -5083,7 +4801,7 @@ private theorem bvAnd_args_of_bitvec_type (y x : Term) (w : native_Nat) :
           __smtx_typeof_bv_op_2
             (__smtx_typeof (__eo_to_smt y))
             (__smtx_typeof (__eo_to_smt x)) by
-        rw [__smtx_typeof.eq_40]) hNN with
+        rw [typeof_bvand_eq]) hNN with
     ⟨w', hyTy, hxTy⟩
   have hWidth : w' = w := by
     have hResult :
@@ -5093,7 +4811,7 @@ private theorem bvAnd_args_of_bitvec_type (y x : Term) (w : native_Nat) :
             __smtx_typeof_bv_op_2
               (__smtx_typeof (__eo_to_smt y))
               (__smtx_typeof (__eo_to_smt x)) by
-          rw [__smtx_typeof.eq_40]] at hTy'
+          rw [typeof_bvand_eq]] at hTy'
       simpa [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
         SmtEval.native_nateq] using hTy'
     cases hResult
@@ -5119,7 +4837,7 @@ private theorem bvor_args_of_has_smt_translation (y x : Term) :
         __smtx_typeof_bv_op_2
           (__smtx_typeof (__eo_to_smt y))
           (__smtx_typeof (__eo_to_smt x)) by
-      rw [__smtx_typeof.eq_41]) hNN
+      rw [typeof_bvor_eq]) hNN
 
 private theorem bvOr_args_of_bitvec_type (y x : Term) (w : native_Nat) :
     __smtx_typeof (__eo_to_smt (mkBvOr y x)) = SmtType.BitVec w ->
@@ -5143,7 +4861,7 @@ private theorem bvOr_args_of_bitvec_type (y x : Term) (w : native_Nat) :
           __smtx_typeof_bv_op_2
             (__smtx_typeof (__eo_to_smt y))
             (__smtx_typeof (__eo_to_smt x)) by
-        rw [__smtx_typeof.eq_41]) hNN with
+        rw [typeof_bvor_eq]) hNN with
     ⟨w', hyTy, hxTy⟩
   have hWidth : w' = w := by
     have hResult :
@@ -5153,7 +4871,7 @@ private theorem bvOr_args_of_bitvec_type (y x : Term) (w : native_Nat) :
             __smtx_typeof_bv_op_2
               (__smtx_typeof (__eo_to_smt y))
               (__smtx_typeof (__eo_to_smt x)) by
-          rw [__smtx_typeof.eq_41]] at hTy'
+          rw [typeof_bvor_eq]] at hTy'
       simpa [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
         SmtEval.native_nateq] using hTy'
     cases hResult
@@ -5179,7 +4897,7 @@ private theorem bvxor_args_of_has_smt_translation (y x : Term) :
         __smtx_typeof_bv_op_2
           (__smtx_typeof (__eo_to_smt y))
           (__smtx_typeof (__eo_to_smt x)) by
-      rw [__smtx_typeof.eq_44]) hNN
+      rw [typeof_bvxor_eq]) hNN
 
 private theorem bvXor_args_of_bitvec_type (y x : Term) (w : native_Nat) :
     __smtx_typeof (__eo_to_smt (mkBvXor y x)) = SmtType.BitVec w ->
@@ -5203,7 +4921,7 @@ private theorem bvXor_args_of_bitvec_type (y x : Term) (w : native_Nat) :
           __smtx_typeof_bv_op_2
             (__smtx_typeof (__eo_to_smt y))
             (__smtx_typeof (__eo_to_smt x)) by
-        rw [__smtx_typeof.eq_44]) hNN with
+        rw [typeof_bvxor_eq]) hNN with
     ⟨w', hyTy, hxTy⟩
   have hWidth : w' = w := by
     have hResult :
@@ -5213,7 +4931,7 @@ private theorem bvXor_args_of_bitvec_type (y x : Term) (w : native_Nat) :
             __smtx_typeof_bv_op_2
               (__smtx_typeof (__eo_to_smt y))
               (__smtx_typeof (__eo_to_smt x)) by
-          rw [__smtx_typeof.eq_44]] at hTy'
+          rw [typeof_bvxor_eq]] at hTy'
       simpa [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
         SmtEval.native_nateq] using hTy'
     cases hResult
@@ -5232,7 +4950,7 @@ private theorem bvand_result_type_of_has_smt_translation (y x : Term) :
   change __smtx_typeof
       (SmtTerm.bvand (__eo_to_smt y) (__eo_to_smt x)) =
     SmtType.BitVec w
-  rw [__smtx_typeof.eq_40]
+  rw [typeof_bvand_eq]
   simp [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
     SmtEval.native_nateq]
 
@@ -5247,7 +4965,7 @@ private theorem bvor_result_type_of_has_smt_translation (y x : Term) :
   change __smtx_typeof
       (SmtTerm.bvor (__eo_to_smt y) (__eo_to_smt x)) =
     SmtType.BitVec w
-  rw [__smtx_typeof.eq_41]
+  rw [typeof_bvor_eq]
   simp [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
     SmtEval.native_nateq]
 
@@ -5308,7 +5026,7 @@ private theorem bvxor_result_type_of_has_smt_translation (y x : Term) :
   change __smtx_typeof
       (SmtTerm.bvxor (__eo_to_smt y) (__eo_to_smt x)) =
     SmtType.BitVec w
-  rw [__smtx_typeof.eq_44]
+  rw [typeof_bvxor_eq]
   simp [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
     SmtEval.native_nateq]
 
@@ -6378,14 +6096,8 @@ private theorem aci_sorted_marker_not_bv_eval_canonical_width
         payload) := by
   intro hCan
   rcases hCan with ⟨n, hEval, _hMod⟩
-  change __smtx_model_eval M
-      (SmtTerm.Apply
-        (SmtTerm.Apply SmtTerm.None (__eo_to_smt f))
-        (__eo_to_smt payload)) =
-    SmtValue.Binary (native_nat_to_int w) n at hEval
-  cases hf : __smtx_model_eval M (__eo_to_smt f) <;>
-    cases hp : __smtx_model_eval M (__eo_to_smt payload) <;>
-      simp [__smtx_model_eval, __smtx_model_eval_apply, hf, hp] at hEval
+  rw [aci_sorted_marker_eval_notvalue] at hEval
+  cases hEval
 
 private theorem aci_norm_same_marker_eq_true_cases_of_payload_bv_eval_canonical
     (M : SmtModel) (f payload rhsPayload : Term) (w : Nat) :
@@ -6798,19 +6510,13 @@ private theorem bvAnd_l1_eq_and_of_ne_id (id t : Term) :
       mkBvAnd t id := by
   intro hId hT hNe
   have hEq : __eo_eq id t = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := id) (y := t) (by
         intro h
         exact hNe h.symm) hId hT
-  rw [show __eo_l_1___get_ai_norm_rec (Term.UOp UserOp.bvand) id t =
-      __eo_ite (__eo_eq id t) id
-        (__eo_l_2___get_ai_norm_rec (Term.UOp UserOp.bvand) id t) by
-    cases id <;> cases t <;>
-      simp [__eo_l_1___get_ai_norm_rec] at hId hT ⊢]
-  rw [hEq]
-  cases id <;> cases t <;>
-    simp [__eo_l_2___get_ai_norm_rec, __eo_ite, native_ite, native_teq] at hId hT ⊢ <;>
-    contradiction
+  -- The fall-through arms apply: their side conditions are `hId` and `hT`.
+  simp [__eo_l_1___get_ai_norm_rec, __eo_l_2___get_ai_norm_rec, hEq, __eo_ite, native_ite,
+    native_teq]
 
 private theorem bvAnd_l1_norm_rec_rel_eval
     (M : SmtModel) (hM : model_wf M) (id : Term) (w : Nat)
@@ -6970,7 +6676,7 @@ private theorem bvAnd_list_concat_rec_rel_eval
           have hNilAllOnes :
               BitVec.ofInt w nnil = BitVec.allOnes w := by
             cases nil <;>
-              simp [__eo_is_list_nil, __eo_is_list_nil_bvand, __eo_to_z,
+              simp [eo_is_list_nil_bvand_eq, __eo_is_list_nil_bvand, __eo_to_z,
                 __eo_not, __eo_is_eq, native_and, native_not, native_teq] at hNilTrue
             case Binary wb nb =>
               have hEvalEq :
@@ -6978,7 +6684,7 @@ private theorem bvAnd_list_concat_rec_rel_eval
                     SmtValue.Binary (native_nat_to_int w) nnil := by
                 rw [show __eo_to_smt (Term.Binary wb nb) =
                     SmtTerm.Binary wb nb by rfl] at hNilEval
-                rw [__smtx_model_eval] at hNilEval
+                rw [model_eval_binary_eq] at hNilEval
                 exact hNilEval
               injection hEvalEq with hWidthEq hPayloadEq
               subst wb
@@ -7053,9 +6759,9 @@ private theorem bvAnd_list_concat_rec_rel_eval
                   ((2 ^ w - 1 : Nat) : Int) = (2 ^ w : Int) - 1 :=
                 Int.ofNat_sub Nat.one_le_two_pow
               exact Int.ofNat.inj (hToNat.trans hRhs.symm)
-          rw [show __eo_list_concat_rec nil z = z by
-            cases nil <;> cases z <;>
-              simp [__eo_is_list_nil, __eo_list_concat_rec] at hNilTrue ⊢]
+          -- `nil` is no cons cell, so the last arm applies: its side conditions are the
+          -- hypotheses of this case.
+          rw [show __eo_list_concat_rec nil z = z by simp only [__eo_list_concat_rec]]
           exact ⟨hZCan,
             RuleProofs.smt_value_rel_symm _ _
               (bvAnd_smt_value_rel_left_allOnes_eval M nil z w nnil
@@ -7136,7 +6842,7 @@ private theorem bvAnd_list_erase_all_rec_rel_eval
                   (__eo_to_smt (mkBvAnd x (mkBvAnd x y))))
                 hIH.2.2 hDup⟩
           · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-              eo_eq_eq_false_of_ne_local (x := e) (y := x) hEq hENe hXNe
+              eo_eq_eq_false_of_distinct (x := e) (y := x) hEq hENe hXNe
             have hEraseEq :
                 __eo_list_erase_all_rec (mkBvAnd x y) e =
                   mkBvAnd x (__eo_list_erase_all_rec y e) := by
@@ -7249,10 +6955,42 @@ private theorem bvAnd_list_erase_rec_cons_ne
       mkBvAnd x (__eo_list_erase_rec xs e) := by
   intro hNe hX hE hTail
   have hEqTerm : __eo_eq x e = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local hNe hX hE
+    eo_eq_eq_false_of_distinct hNe hX hE
   cases hRec : __eo_list_erase_rec xs e <;>
     simp [mkBvAnd, __eo_list_erase_rec, hEqTerm, __eo_ite,
       __eo_mk_apply, native_ite, native_teq, hRec] at hTail ⊢
+
+/-- The induction principle of `__eo_list_erase_rec`, one case per arm of its definition,
+exactly as Lean's `__eo_list_erase_rec.induct` states it. This module uses it instead of
+that lemma: Lean makes the lemma on demand in each module that uses it and sees no earlier
+copy, `StrInReEvalSupport` makes it too, and the two copies clash in `RuleLemmas`, which
+imports both. -/
+private theorem list_erase_rec_induction (motive : Term → Term → Prop)
+    (case1 : ∀ x, motive Term.Stuck x)
+    (case2 : ∀ t, (t = Term.Stuck → False) → motive t Term.Stuck)
+    (case3 : ∀ f x y z, (z = Term.Stuck → False) → motive y z →
+      motive (Term.Apply (Term.Apply f x) y) z)
+    (case4 : ∀ nil z, (nil = Term.Stuck → False) → (z = Term.Stuck → False) →
+      (∀ f x y, nil = Term.Apply (Term.Apply f x) y → False) → motive nil z) :
+    ∀ a b, motive a b := by
+  intro a b
+  -- A non-stuck `a` with a stuck `b` is the second arm; otherwise `b` is not stuck.
+  have byStuck : ∀ a, (a = Term.Stuck → False) →
+      ((b = Term.Stuck → False) → motive a b) → motive a b := by
+    intro a ha h
+    cases b with
+    | Stuck => exact case2 a ha
+    | _ => exact h nofun
+  cases a with
+  | Stuck => exact case1 b
+  | Apply g y =>
+      refine byStuck _ nofun fun hb => ?_
+      cases g with
+      | Apply f x =>
+          exact case3 f x y b hb
+            (list_erase_rec_induction motive case1 case2 case3 case4 y b)
+      | _ => exact case4 _ b nofun hb nofun
+  | _ => exact byStuck _ nofun fun hb => case4 _ b nofun hb nofun
 
 private theorem bvAnd_list_erase_rec_rel_eval
     (M : SmtModel) (w : Nat) :
@@ -7269,7 +7007,7 @@ private theorem bvAnd_list_erase_rec_rel_eval
             (__eo_to_smt (mkBvAnd e (__eo_list_erase_rec c e))))
           (__smtx_model_eval M (__eo_to_smt c)))
   | c, e, hCList, hCCan, hECan => by
-      induction c, e using __eo_list_erase_rec.induct with
+      induction c, e using list_erase_rec_induction with
       | case1 e =>
           simp [__eo_is_list] at hCList
       | case2 c hC =>
@@ -7498,7 +7236,7 @@ private theorem bvAnd_get_elements_erase_rec_eq
     __eo_get_elements_rec (__eo_list_erase_rec c e) =
       __eo_list_erase_rec (__eo_get_elements_rec c) e := by
   intro hCList hCCan hECan
-  induction c, e using __eo_list_erase_rec.induct with
+  induction c, e using list_erase_rec_induction with
   | case1 e =>
       simp [__eo_is_list] at hCList
   | case2 c hEStuck =>
@@ -7547,7 +7285,7 @@ private theorem bvAnd_get_elements_erase_rec_eq
           rw [← ih hYList hYCan hECan]
           exact hElemsTailNe
         have hNeTerm : __eo_eq x e = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hEq hXNe hENe
+          eo_eq_eq_false_of_distinct hEq hXNe hENe
         have hConsFnNe : Term.Apply Term.__eo_List_cons x ≠ Term.Stuck := by
           intro h
           cases h
@@ -7643,7 +7381,7 @@ private theorem bvAnd_absorbs_of_minclude_true
       have hNotEqTerm :
           __eo_not (__eo_eq z (__eo_get_elements_rec c)) = Term.Boolean true := by
         have hEqTerm : __eo_eq z (__eo_get_elements_rec c) = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hZChanged hZNe hElemsCNe
+          eo_eq_eq_false_of_distinct hZChanged hZNe hElemsCNe
         simp [__eo_not, hEqTerm, native_not]
       have hTailInclRec :
           __eo_list_minclude_rec z (__eo_get_elements_rec xs)
@@ -7761,7 +7499,7 @@ private theorem bvAnd_absorbs_of_minclude_true
       have hNilAllOnes :
           BitVec.ofInt w nnil = BitVec.allOnes w := by
         cases nil <;>
-          simp [__eo_is_list_nil, __eo_is_list_nil_bvand, __eo_to_z,
+          simp [eo_is_list_nil_bvand_eq, __eo_is_list_nil_bvand, __eo_to_z,
             __eo_not, __eo_is_eq, native_and, native_not, native_teq] at hNilTrue
         case Binary wb nb =>
           have hEvalEq :
@@ -7769,7 +7507,7 @@ private theorem bvAnd_absorbs_of_minclude_true
                 SmtValue.Binary (native_nat_to_int w) nnil := by
             rw [show __eo_to_smt (Term.Binary wb nb) =
                 SmtTerm.Binary wb nb by rfl] at hNilEval
-            rw [__smtx_model_eval] at hNilEval
+            rw [model_eval_binary_eq] at hNilEval
             exact hNilEval
           injection hEvalEq with hWidthEq hPayloadEq
           subst wb
@@ -7867,11 +7605,7 @@ private theorem bvAnd_list_meq_rel_eval
         Term.Boolean true := by
     simpa [hCList, hDList, __eo_requires, native_ite,
       native_teq, native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
-  have hSplit := eo_and_eq_true_cases_local
-    (__eo_list_minclude_rec (__eo_get_elements_rec c)
-      (__eo_get_elements_rec d) (Term.Boolean true))
-    (__eo_list_minclude_rec (__eo_get_elements_rec d)
-      (__eo_get_elements_rec c) (Term.Boolean true)) hAnd
+  have hSplit := eo_and_eq_true_both hAnd
   have hInclCD :
       __eo_list_minclude (Term.UOp UserOp.bvand) c d =
         Term.Boolean true := by
@@ -8012,103 +7746,98 @@ private theorem bvAnd_get_ai_norm_rec_rel_eval
       case Apply f x =>
         cases f
         case Apply g y =>
-          cases g
-          case Stuck =>
-            have hBad :
-                __smtx_typeof
-                  (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
-                  SmtType.None := by
-              change __smtx_typeof
-                (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
-                  (__eo_to_smt x)) = SmtType.None
-              exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
-            rw [hBad] at hTy
-            cases hTy
-          case UOp op =>
-            cases op
-            case bvand =>
-              have hTypes := bvAnd_args_of_bitvec_type y x w hTy
-              have hConcatNe := aci_ai_concat_ne_stuck (Term.UOp UserOp.bvand)
-                id y x (by decide) hIdNe hNormNe
-              have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
-              have hYRec :=
-                bvAnd_get_ai_norm_rec_rel_eval M hM id w
-                  hIdList hIdEval hIdCan hIdNe y hTypes.1
-                  (aci_ne_stuck_of_is_list hParts.1)
-              have hXRec :=
-                bvAnd_get_ai_norm_rec_rel_eval M hM id w
-                  hIdList hIdEval hIdCan hIdNe x hTypes.2
-                  (aci_ne_stuck_of_is_list hParts.2)
-              let ry := __get_ai_norm_rec (Term.UOp UserOp.bvand) id y
-              let rx := __get_ai_norm_rec (Term.UOp UserOp.bvand) id x
-              have hListConcat :
-                  __eo_is_list (Term.UOp UserOp.bvand)
-                      (__eo_list_concat_rec ry rx) =
-                    Term.Boolean true :=
-                eo_list_concat_rec_is_list_true_of_lists
-                  (Term.UOp UserOp.bvand) ry rx hYRec.1 hXRec.1
-              have hListConcatRaw :
-                  __eo_is_list (Term.UOp UserOp.bvand)
-                      (__eo_list_concat_rec
-                        (__get_ai_norm_rec (Term.UOp UserOp.bvand) id y)
-                        (__get_ai_norm_rec (Term.UOp UserOp.bvand) id x)) =
-                    Term.Boolean true := by
-                simpa [ry, rx] using hListConcat
-              have hRecEq :
-                  __get_ai_norm_rec (Term.UOp UserOp.bvand) id
-                      (mkBvAnd y x) =
-                    __eo_list_setof_rec (__eo_list_concat_rec ry rx) := by
-                dsimp only [ry, rx, mkBvAnd]
-                rw [aci_ai_norm_rec_unfold _ id y x (by decide) hIdNe,
-                  eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe,
-                  aci_list_setof_of_is_list _ _ hListConcatRaw]
-              have hListRel :=
-                bvAnd_list_concat_rec_rel_eval M w ry rx hYRec.1 hXRec.1
-                  hYRec.2.1 hXRec.2.1
-              have hSetRel :=
-                bvAnd_list_setof_rec_rel_eval M w
-                  (__eo_list_concat_rec ry rx) hListConcat hListRel.1
-              have hRyCan : BvEvalCanonicalWidth M w ry :=
-                bvAndListCanonical_eval M w ry hYRec.2.1
-              have hRxCan : BvEvalCanonicalWidth M w rx :=
-                bvAndListCanonical_eval M w rx hXRec.2.1
-              rcases hRyCan with ⟨nry, hryEval, _hryMod⟩
-              rcases hRxCan with ⟨nrx, hrxEval, _hrxMod⟩
-              have hCongr :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (mkBvAnd ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvAnd y x))) :=
-                bvAnd_smt_value_rel_congr_eval M ry y rx x w
-                  ⟨nry, hryEval⟩ ⟨nrx, hrxEval⟩
-                  hYRec.2.2 hXRec.2.2
-              have hRel :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M
-                      (__eo_to_smt
-                        (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvAnd y x))) :=
-                RuleProofs.smt_value_rel_trans
+          by_cases hG : g = Term.UOp UserOp.bvand
+          · subst hG
+            have hTypes := bvAnd_args_of_bitvec_type y x w hTy
+            have hConcatNe := aci_ai_concat_ne_stuck (Term.UOp UserOp.bvand)
+              id y x (by decide) hIdNe hNormNe
+            have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
+            have hYRec :=
+              bvAnd_get_ai_norm_rec_rel_eval M hM id w
+                hIdList hIdEval hIdCan hIdNe y hTypes.1
+                (aci_ne_stuck_of_is_list hParts.1)
+            have hXRec :=
+              bvAnd_get_ai_norm_rec_rel_eval M hM id w
+                hIdList hIdEval hIdCan hIdNe x hTypes.2
+                (aci_ne_stuck_of_is_list hParts.2)
+            let ry := __get_ai_norm_rec (Term.UOp UserOp.bvand) id y
+            let rx := __get_ai_norm_rec (Term.UOp UserOp.bvand) id x
+            have hListConcat :
+                __eo_is_list (Term.UOp UserOp.bvand)
+                    (__eo_list_concat_rec ry rx) =
+                  Term.Boolean true :=
+              eo_list_concat_rec_is_list_true_of_lists
+                (Term.UOp UserOp.bvand) ry rx hYRec.1 hXRec.1
+            have hListConcatRaw :
+                __eo_is_list (Term.UOp UserOp.bvand)
+                    (__eo_list_concat_rec
+                      (__get_ai_norm_rec (Term.UOp UserOp.bvand) id y)
+                      (__get_ai_norm_rec (Term.UOp UserOp.bvand) id x)) =
+                  Term.Boolean true := by
+              simpa [ry, rx] using hListConcat
+            have hRecEq :
+                __get_ai_norm_rec (Term.UOp UserOp.bvand) id
+                    (mkBvAnd y x) =
+                  __eo_list_setof_rec (__eo_list_concat_rec ry rx) := by
+              dsimp only [ry, rx, mkBvAnd]
+              rw [aci_ai_norm_rec_unfold _ id y x (by decide) hIdNe,
+                eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe,
+                aci_list_setof_of_is_list _ _ hListConcatRaw]
+            have hListRel :=
+              bvAnd_list_concat_rec_rel_eval M w ry rx hYRec.1 hXRec.1
+                hYRec.2.1 hXRec.2.1
+            have hSetRel :=
+              bvAnd_list_setof_rec_rel_eval M w
+                (__eo_list_concat_rec ry rx) hListConcat hListRel.1
+            have hRyCan : BvEvalCanonicalWidth M w ry :=
+              bvAndListCanonical_eval M w ry hYRec.2.1
+            have hRxCan : BvEvalCanonicalWidth M w rx :=
+              bvAndListCanonical_eval M w rx hXRec.2.1
+            rcases hRyCan with ⟨nry, hryEval, _hryMod⟩
+            rcases hRxCan with ⟨nrx, hrxEval, _hrxMod⟩
+            have hCongr :
+                RuleProofs.smt_value_rel
+                  (__smtx_model_eval M (__eo_to_smt (mkBvAnd ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkBvAnd y x))) :=
+              bvAnd_smt_value_rel_congr_eval M ry y rx x w
+                ⟨nry, hryEval⟩ ⟨nrx, hrxEval⟩
+                hYRec.2.2 hXRec.2.2
+            have hRel :
+                RuleProofs.smt_value_rel
                   (__smtx_model_eval M
                     (__eo_to_smt
                       (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
+                  (__smtx_model_eval M (__eo_to_smt (mkBvAnd y x))) :=
+              RuleProofs.smt_value_rel_trans
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
+                (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkBvAnd y x)))
+                hSetRel.2.2
+                (RuleProofs.smt_value_rel_trans
                   (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkBvAnd ry rx)))
                   (__smtx_model_eval M (__eo_to_smt (mkBvAnd y x)))
-                  hSetRel.2.2
-                  (RuleProofs.smt_value_rel_trans
-                    (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvAnd ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvAnd y x)))
-                    hListRel.2 hCongr)
-              rw [hRecEq]
-              exact ⟨hSetRel.1, hSetRel.2.1, hRel⟩
-            all_goals
-              simpa [__get_ai_norm_rec, __eo_eq, __eo_ite, native_ite,
-                native_teq] using
-                bvAnd_l1_norm_rec_rel_eval M hM id w hIdList hIdEval
-                  hIdCan hIdNe _ hTy
-          all_goals
-            simpa [__get_ai_norm_rec, __eo_eq, __eo_ite, native_ite,
-              native_teq, __eo_l_1___get_ai_norm_rec] using
+                  hListRel.2 hCongr)
+            rw [hRecEq]
+            exact ⟨hSetRel.1, hSetRel.2.1, hRel⟩
+          · -- Another head: the normal form is `__eo_l_1___get_ai_norm_rec`'s.
+            have hGNe : g ≠ Term.Stuck := by
+              rintro rfl
+              have hBad :
+                  __smtx_typeof
+                    (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
+                    SmtType.None := by
+                change __smtx_typeof
+                  (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
+                    (__eo_to_smt x)) = SmtType.None
+                exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
+              rw [hBad] at hTy
+              cases hTy
+            have hHeadEq : __eo_eq (Term.UOp UserOp.bvand) g = Term.Boolean false :=
+              eo_eq_eq_false_of_distinct (Ne.symm hG) (by simp) hGNe
+            simpa [__get_ai_norm_rec, hHeadEq, __eo_ite, native_ite, native_teq] using
               bvAnd_l1_norm_rec_rel_eval M hM id w hIdList hIdEval
                 hIdCan hIdNe _ hTy
         all_goals
@@ -8168,9 +7897,9 @@ private theorem bvAnd_flat_list_concat_rec :
             exact eo_requires_eq_of_ne_stuck
               (__eo_is_list_nil (Term.UOp UserOp.bvand) nil)
               (Term.Boolean true) nil hReq
-          rw [show __eo_list_concat_rec nil z = z by
-            cases nil <;> cases z <;>
-              simp [__eo_is_list_nil, __eo_list_concat_rec] at hNilTrue hZ ⊢]
+          -- `nil` is no cons cell, so the last arm applies: its side conditions are the
+          -- hypotheses of this case.
+          rw [show __eo_list_concat_rec nil z = z by simp only [__eo_list_concat_rec]]
           exact hZFlat
 
 private theorem bvAnd_l1_norm_rec_flat_list_of_head_flat
@@ -8228,11 +7957,14 @@ private theorem bvAnd_get_ai_norm_rec_non_apply
     __get_ai_norm_rec (Term.UOp UserOp.bvand) id t =
       __eo_l_1___get_ai_norm_rec (Term.UOp UserOp.bvand) id t := by
   intro hNot
-  cases t
-  case Apply f x =>
-    exact False.elim (hNot f x rfl)
-  all_goals
-    cases id <;> simp [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec]
+  -- Both sides are stuck when `id` or `t` is; otherwise the last arm applies.
+  by_cases hId : id = Term.Stuck
+  · subst hId
+    simp [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec]
+  by_cases hT : t = Term.Stuck
+  · subst hT
+    simp [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec]
+  simp [__get_ai_norm_rec, hNot]
 
 private theorem bvAnd_get_ai_norm_rec_apply_non_apply
     (id f x : Term) :
@@ -8241,11 +7973,11 @@ private theorem bvAnd_get_ai_norm_rec_apply_non_apply
       __eo_l_1___get_ai_norm_rec
         (Term.UOp UserOp.bvand) id (Term.Apply f x) := by
   intro hNot
-  cases f
-  case Apply g y =>
-    exact False.elim (hNot g y rfl)
-  all_goals
-    cases id <;> simp [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec]
+  -- Both sides are stuck when `id` is; otherwise the last arm applies.
+  by_cases hId : id = Term.Stuck
+  · subst hId
+    simp [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec]
+  simp [__get_ai_norm_rec, hNot]
 
 private theorem bvAnd_get_ai_norm_rec_apply_apply_ne_bvand
     (id g y x : Term) :
@@ -8258,7 +7990,7 @@ private theorem bvAnd_get_ai_norm_rec_apply_apply_ne_bvand
   intro hG hGNe
   have hEq :
       __eo_eq (Term.UOp UserOp.bvand) g = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := Term.UOp UserOp.bvand) (y := g)
       (by
         intro h
@@ -8308,26 +8040,22 @@ private theorem bvAnd_erase_all_rec_flat_list
           by_cases hEq : e = x
           · have hEqTerm : __eo_eq e x = Term.Boolean true :=
               eo_eq_eq_true_of_eq_local hEq hENe hXNe
-            cases hTail : __eo_list_erase_all_rec y e <;>
-              simp [__eo_list_erase_all_rec, __eo_prepend_if, hEqTerm,
-                __eo_not, native_not, hTail,
-                BvAndFlatList] at hTailFlat ⊢
-            all_goals simpa [BvAndFlatList] using hTailFlat
+            -- `x` is dropped, so the result is the erased tail.
+            by_cases hTail : __eo_list_erase_all_rec y e = Term.Stuck
+            · simp [__eo_list_erase_all_rec, __eo_prepend_if, hTail, BvAndFlatList]
+            · simpa [__eo_list_erase_all_rec, __eo_prepend_if, hEqTerm, __eo_not, native_not,
+                hTail] using hTailFlat
           · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-              eo_eq_eq_false_of_ne_local hEq hENe hXNe
-            cases hTail : __eo_list_erase_all_rec y e <;>
-              simp [__eo_list_erase_all_rec, __eo_prepend_if, hEqTerm,
-                __eo_not, native_not, hTail,
-                BvAndFlatList] at hTailFlat ⊢
-            all_goals first
-              | exact ⟨hXFlat, by simpa [BvAndFlatList] using hTailFlat⟩
-              | exact hXFlat
-              | simpa [BvAndFlatList] using hTailFlat
+              eo_eq_eq_false_of_distinct hEq hENe hXNe
+            -- `x` is kept in front of the erased tail, unless that is stuck.
+            by_cases hTail : __eo_list_erase_all_rec y e = Term.Stuck
+            · simp [__eo_list_erase_all_rec, __eo_prepend_if, hTail, BvAndFlatList]
+            · simp [__eo_list_erase_all_rec, __eo_prepend_if, hEqTerm, __eo_not, native_not,
+                BvAndFlatList]
+              exact ⟨hXFlat, hTailFlat⟩
       | case4 nil e =>
-          have hENe : e ≠ Term.Stuck := bvEvalCanonicalWidth_ne_stuck hECan
-          cases e <;>
-            simp [__eo_list_erase_all_rec] at hENe hCFlat ⊢
-          all_goals simpa [BvAndFlatList] using hCFlat
+          -- `nil` is no cons cell, so the last arm applies.
+          simpa only [__eo_list_erase_all_rec] using hCFlat
 
 private theorem bvAnd_setof_rec_flat_list
     (M : SmtModel) (w : Nat) :
@@ -8505,7 +8233,7 @@ private theorem bvAnd_nil_allOnes_of_is_list_nil_true
     BitVec.ofInt w nnil = BitVec.allOnes w := by
   intro hNilTrue hNilEval hNilMod
   cases nil <;>
-    simp [__eo_is_list_nil, __eo_is_list_nil_bvand, __eo_to_z,
+    simp [eo_is_list_nil_bvand_eq, __eo_is_list_nil_bvand, __eo_to_z,
       __eo_not, __eo_is_eq, native_and, native_not, native_teq] at hNilTrue
   case Binary wb nb =>
     have hEvalEq :
@@ -8513,7 +8241,7 @@ private theorem bvAnd_nil_allOnes_of_is_list_nil_true
           SmtValue.Binary (native_nat_to_int w) nnil := by
       rw [show __eo_to_smt (Term.Binary wb nb) =
           SmtTerm.Binary wb nb by rfl] at hNilEval
-      rw [__smtx_model_eval] at hNilEval
+      rw [model_eval_binary_eq] at hNilEval
       exact hNilEval
     injection hEvalEq with hWidthEq hPayloadEq
     subst wb
@@ -8589,14 +8317,6 @@ private theorem bvAnd_nil_allOnes_of_is_list_nil_true
       Int.ofNat_sub Nat.one_le_two_pow
     exact Int.ofNat.inj (hToNat.trans hRhs.symm)
 
-private theorem bvAnd_is_list_nil_boolean_of_ne_stuck (t : Term) :
-    t ≠ Term.Stuck ->
-    ∃ b, __eo_is_list_nil (Term.UOp UserOp.bvand) t = Term.Boolean b := by
-  intro hNe
-  cases t <;>
-    simp [__eo_is_list_nil, __eo_is_list_nil_bvand, __eo_to_z, __eo_not,
-      __eo_is_eq, native_and, native_not, native_teq] at hNe ⊢
-
 private theorem bvAnd_singleton_elim_rel_eval
     (M : SmtModel) (c : Term) (w : Nat) :
     __eo_is_list (Term.UOp UserOp.bvand) c = Term.Boolean true ->
@@ -8632,7 +8352,7 @@ private theorem bvAnd_singleton_elim_rel_eval
               (Term.UOp UserOp.bvand) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             bvAnd_is_list_true_ne_stuck hTailList
-          rcases bvAnd_is_list_nil_boolean_of_ne_stuck tail hTailNe with
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.bvand) nofun hTailNe with
             ⟨b, hNil⟩
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]
@@ -8688,7 +8408,7 @@ private theorem bvAnd_singleton_elim_list_canonical
               (Term.UOp UserOp.bvand) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             bvAnd_is_list_true_ne_stuck hTailList
-          rcases bvAnd_is_list_nil_boolean_of_ne_stuck tail hTailNe with
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.bvand) nofun hTailNe with
             ⟨b, hNil⟩
           cases b <;>
             simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
@@ -8723,7 +8443,7 @@ private theorem bvAnd_allOnes_is_list_nil (w : Nat) :
         (Term.Binary (native_nat_to_int w)
           (native_int_pow2 (native_nat_to_int w) - 1)) =
       Term.Boolean true := by
-  simp [__eo_is_list_nil, __eo_is_list_nil_bvand, __eo_to_z, __eo_not,
+  simp [eo_is_list_nil_bvand_eq, __eo_is_list_nil_bvand, __eo_to_z, __eo_not,
     __eo_is_eq, native_binary_not, native_zplus, native_zneg,
     native_mod_total, native_and, native_not, SmtEval.native_not,
     native_teq]
@@ -8814,7 +8534,7 @@ private theorem bvOr_zero_is_list_nil (w : Nat) :
     __eo_is_list_nil (Term.UOp UserOp.bvor)
         (Term.Binary (native_nat_to_int w) 0) =
       Term.Boolean true := by
-  simp [__eo_is_list_nil, __eo_is_list_nil_bvor, __eo_and, __eo_is_bin,
+  simp [eo_is_list_nil_bvor_eq, __eo_is_list_nil_bvor, __eo_and, __eo_is_bin,
       __eo_is_bin_internal, __eo_to_z, __eo_is_eq,
     native_and, native_not, SmtEval.native_not, native_teq]
 
@@ -8822,7 +8542,7 @@ private theorem bvXor_zero_is_list_nil (w : Nat) :
     __eo_is_list_nil (Term.UOp UserOp.bvxor)
         (Term.Binary (native_nat_to_int w) 0) =
       Term.Boolean true := by
-  simp [__eo_is_list_nil, __eo_is_list_nil_bvxor, __eo_and, __eo_is_bin,
+  simp [eo_is_list_nil_bvxor_eq, __eo_is_list_nil_bvxor, __eo_and, __eo_is_bin,
       __eo_is_bin_internal, __eo_to_z, __eo_is_eq,
     native_and, native_not, SmtEval.native_not, native_teq]
 
@@ -8851,7 +8571,7 @@ private theorem bvOr_nil_eq_zero_of_type
           Term.Stuck := by
       have hBoundFalse : ¬ native_nat_to_int w < 4294967296 := by
         simpa [native_zlt_eq] using hBound
-      simp [__eo_nil, __eo_nil_bvor, __eo_to_bin, hBoundFalse,
+      simp [eo_nil_bvor_eq, __eo_nil_bvor, __eo_to_bin, hBoundFalse,
         native_ite, native_zleq, native_zlt_eq, native_and]
     exact False.elim (hNe hStuck)
 
@@ -8880,7 +8600,7 @@ private theorem bvXor_nil_eq_zero_of_type
           Term.Stuck := by
       have hBoundFalse : ¬ native_nat_to_int w < 4294967296 := by
         simpa [native_zlt_eq] using hBound
-      simp [__eo_nil, __eo_nil_bvxor, __eo_to_bin, hBoundFalse,
+      simp [eo_nil_bvxor_eq, __eo_nil_bvxor, __eo_to_bin, hBoundFalse,
         native_ite, native_zleq, native_zlt_eq, native_and]
     exact False.elim (hNe hStuck)
 
@@ -9174,7 +8894,7 @@ private theorem bvXor_list_erase_rec_cons_ne
       mkBvXor x (__eo_list_erase_rec xs e) := by
   intro hNe hX hE hTail
   have hEqTerm : __eo_eq x e = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local hNe hX hE
+    eo_eq_eq_false_of_distinct hNe hX hE
   cases hRec : __eo_list_erase_rec xs e <;>
     simp [mkBvXor, __eo_list_erase_rec, hEqTerm, __eo_ite,
       __eo_mk_apply, native_ite, native_teq, hRec] at hTail ⊢
@@ -9194,7 +8914,7 @@ private theorem bvXor_list_erase_rec_rel_eval
             (__eo_to_smt (mkBvXor e (__eo_list_erase_rec c e))))
           (__smtx_model_eval M (__eo_to_smt c)))
   | c, e, hCList, hCCan, hECan => by
-      induction c, e using __eo_list_erase_rec.induct with
+      induction c, e using list_erase_rec_induction with
       | case1 e =>
           simp [__eo_is_list] at hCList
       | case2 c hC =>
@@ -9423,7 +9143,7 @@ private theorem bvXor_get_elements_erase_rec_eq
     __eo_get_elements_rec (__eo_list_erase_rec c e) =
       __eo_list_erase_rec (__eo_get_elements_rec c) e := by
   intro hCList hCCan hECan
-  induction c, e using __eo_list_erase_rec.induct with
+  induction c, e using list_erase_rec_induction with
   | case1 e =>
       simp [__eo_is_list] at hCList
   | case2 c hEStuck =>
@@ -9472,7 +9192,7 @@ private theorem bvXor_get_elements_erase_rec_eq
           rw [← ih hYList hYCan hECan]
           exact hElemsTailNe
         have hNeTerm : __eo_eq x e = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hEq hXNe hENe
+          eo_eq_eq_false_of_distinct hEq hXNe hENe
         have hConsFnNe : Term.Apply Term.__eo_List_cons x ≠ Term.Stuck := by
           intro h
           cases h
@@ -9560,7 +9280,7 @@ private theorem bvXor_tail_minclude_of_cons_right
       __eo_not (__eo_eq z (__eo_get_elements_rec c)) =
         Term.Boolean true := by
     have hEqTerm : __eo_eq z (__eo_get_elements_rec c) = Term.Boolean false :=
-      eo_eq_eq_false_of_ne_local hZChanged hZNe hElemsCNe
+      eo_eq_eq_false_of_distinct hZChanged hZNe hElemsCNe
     simp [__eo_not, hEqTerm, native_not]
   have hTailInclRec :
       __eo_list_minclude_rec z (__eo_get_elements_rec xs)
@@ -9673,7 +9393,7 @@ private theorem raw_list_erase_rec_cons_ne
         (__eo_list_erase_rec xs e) := by
   intro hNe hX hE hTail
   have hEqTerm : __eo_eq x e = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local hNe hX hE
+    eo_eq_eq_false_of_distinct hNe hX hE
   cases hRec : __eo_list_erase_rec xs e <;>
     simp [__eo_list_erase_rec, hEqTerm, __eo_ite, __eo_mk_apply,
       native_ite, native_teq, hRec] at hTail ⊢
@@ -9701,8 +9421,7 @@ private theorem raw_minclude_rec_false_ne_true
     __eo_list_minclude_rec y z (Term.Boolean false) ≠
       Term.Boolean true := by
   intro hY hZ hIncl
-  cases y <;> cases z <;>
-    simp [__eo_list_minclude_rec] at hIncl hY hZ
+  simp [__eo_list_minclude_rec] at hIncl
 
 private theorem raw_minclude_rec_eq_not_flag_true
     {y z orig : Term} :
@@ -9723,7 +9442,7 @@ private theorem raw_minclude_rec_eq_not_flag_true
     rw [hFlag] at hBad
     exact False.elim (raw_minclude_rec_false_ne_true hY hZ hBad)
   · have hEqTerm : __eo_eq y orig = Term.Boolean false :=
-      eo_eq_eq_false_of_ne_local hEq hY hOrig
+      eo_eq_eq_false_of_distinct hEq hY hOrig
     simp [__eo_not, hEqTerm, native_not]
 
 private theorem raw_minclude_cons_left_tail_after_right_erase :
@@ -9792,7 +9511,7 @@ private theorem raw_minclude_cons_left_tail_after_right_erase :
             intro hXE
             exact hEq hXE.symm
           have hEqTermXE : __eo_eq x e = Term.Boolean false :=
-            eo_eq_eq_false_of_ne_local hXNeE hX hENe
+            eo_eq_eq_false_of_distinct hXNeE hX hENe
           have hXsEraseNe :
               __eo_list_erase_rec xs e ≠ Term.Stuck := by
             intro hXsErase
@@ -9882,7 +9601,7 @@ private theorem raw_minclude_cons_left_tail_after_right_erase :
             have hEqTerm :
                 __eo_eq (__eo_list_erase_rec xs e) xs =
                   Term.Boolean false :=
-              eo_eq_eq_false_of_ne_local hXsEraseChanged hXsEraseNe hXs
+              eo_eq_eq_false_of_distinct hXsEraseChanged hXsEraseNe hXs
             simp [__eo_not, hEqTerm, native_not]
           rw [hEraseRight]
           simpa [__eo_list_minclude_rec, hFlagXs] using hIH
@@ -9966,7 +9685,7 @@ private theorem bvXor_nil_zero_of_is_list_nil_true
     nnil = 0 := by
   intro hNilTrue hNilEval _hNilMod
   cases nil <;>
-    simp [__eo_is_list_nil, __eo_is_list_nil_bvxor, __eo_and, __eo_is_bin,
+    simp [eo_is_list_nil_bvxor_eq, __eo_is_list_nil_bvxor, __eo_and, __eo_is_bin,
       __eo_is_bin_internal, __eo_to_z,
       __eo_is_eq, native_and, native_not, SmtEval.native_not, native_teq,
       native_zeq] at hNilTrue
@@ -9976,7 +9695,7 @@ private theorem bvXor_nil_zero_of_is_list_nil_true
           SmtValue.Binary (native_nat_to_int w) nnil := by
       rw [show __eo_to_smt (Term.Binary wb nb) =
           SmtTerm.Binary wb nb by rfl] at hNilEval
-      rw [__smtx_model_eval] at hNilEval
+      rw [model_eval_binary_eq] at hNilEval
       exact hNilEval
     injection hEvalEq with hWidthEq hPayloadEq
     subst wb
@@ -9989,7 +9708,7 @@ private theorem bvXor_get_elements_rec_eq_nil_of_is_list_nil_true
     __eo_get_elements_rec nil = Term.__eo_List_nil := by
   intro hNilTrue
   cases nil <;>
-    simp [__eo_is_list_nil, __eo_is_list_nil_bvxor, __eo_and, __eo_is_bin,
+    simp [eo_is_list_nil_bvxor_eq, __eo_is_list_nil_bvxor, __eo_and, __eo_is_bin,
       __eo_is_bin_internal, __eo_to_z,
       __eo_is_eq, native_and, native_not, SmtEval.native_not, native_teq,
       native_zeq, __eo_get_elements_rec] at hNilTrue ⊢
@@ -10097,19 +9816,13 @@ private theorem bvXor_l1_eq_xor_of_ne_id (id t : Term) :
       mkBvXor t id := by
   intro hId hT hNe
   have hEq : __eo_eq id t = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := id) (y := t) (by
         intro h
         exact hNe h.symm) hId hT
-  rw [show __eo_l_1___get_a_norm_rec (Term.UOp UserOp.bvxor) id t =
-      __eo_ite (__eo_eq id t) id
-        (__eo_l_2___get_a_norm_rec (Term.UOp UserOp.bvxor) id t) by
-    cases id <;> cases t <;>
-      simp [__eo_l_1___get_a_norm_rec] at hId hT ⊢]
-  rw [hEq]
-  cases id <;> cases t <;>
-    simp [__eo_l_2___get_a_norm_rec, __eo_ite, native_ite, native_teq] at hId hT ⊢ <;>
-    contradiction
+  -- The fall-through arms apply: their side conditions are `hId` and `hT`.
+  simp [__eo_l_1___get_a_norm_rec, __eo_l_2___get_a_norm_rec, hEq, __eo_ite, native_ite,
+    native_teq]
 
 private theorem bvXor_l1_norm_rec_rel_eval
     (M : SmtModel) (hM : model_wf M) (id : Term) (w : Nat)
@@ -10248,9 +9961,9 @@ private theorem bvXor_list_concat_rec_rel_eval
             bvXor_nil_zero_of_is_list_nil_true M nil w nnil
               hNilTrue hNilEval hNilMod
           subst nnil
-          rw [show __eo_list_concat_rec nil z = z by
-            cases nil <;> cases z <;>
-              simp [__eo_is_list_nil, __eo_list_concat_rec] at hNilTrue ⊢]
+          -- `nil` is no cons cell, so the last arm applies: its side conditions are the
+          -- hypotheses of this case.
+          rw [show __eo_list_concat_rec nil z = z by simp only [__eo_list_concat_rec]]
           exact ⟨hZCan,
             RuleProofs.smt_value_rel_symm _ _
               (bvXor_smt_value_rel_left_zero_eval M nil z w
@@ -10311,9 +10024,9 @@ private theorem bvXor_flat_list_concat_rec :
             exact eo_requires_eq_of_ne_stuck
               (__eo_is_list_nil (Term.UOp UserOp.bvxor) nil)
               (Term.Boolean true) nil hReq
-          rw [show __eo_list_concat_rec nil z = z by
-            cases nil <;> cases z <;>
-              simp [__eo_is_list_nil, __eo_list_concat_rec] at hNilTrue hZ ⊢]
+          -- `nil` is no cons cell, so the last arm applies: its side conditions are the
+          -- hypotheses of this case.
+          rw [show __eo_list_concat_rec nil z = z by simp only [__eo_list_concat_rec]]
           exact hZFlat
 
 private theorem bvXor_l1_norm_rec_flat_list_of_head_flat
@@ -10371,11 +10084,14 @@ private theorem bvXor_get_a_norm_rec_non_apply
     __get_a_norm_rec (Term.UOp UserOp.bvxor) id t =
       __eo_l_1___get_a_norm_rec (Term.UOp UserOp.bvxor) id t := by
   intro hNot
-  cases t
-  case Apply f x =>
-    exact False.elim (hNot f x rfl)
-  all_goals
-    cases id <;> simp [__get_a_norm_rec, __eo_l_1___get_a_norm_rec]
+  -- Both sides are stuck when `id` or `t` is; otherwise the last arm applies.
+  by_cases hId : id = Term.Stuck
+  · subst hId
+    simp [__get_a_norm_rec, __eo_l_1___get_a_norm_rec]
+  by_cases hT : t = Term.Stuck
+  · subst hT
+    simp [__get_a_norm_rec, __eo_l_1___get_a_norm_rec]
+  simp [__get_a_norm_rec, hNot]
 
 private theorem bvXor_get_a_norm_rec_apply_non_apply
     (id f x : Term) :
@@ -10384,11 +10100,11 @@ private theorem bvXor_get_a_norm_rec_apply_non_apply
       __eo_l_1___get_a_norm_rec
         (Term.UOp UserOp.bvxor) id (Term.Apply f x) := by
   intro hNot
-  cases f
-  case Apply g y =>
-    exact False.elim (hNot g y rfl)
-  all_goals
-    cases id <;> simp [__get_a_norm_rec, __eo_l_1___get_a_norm_rec]
+  -- Both sides are stuck when `id` is; otherwise the last arm applies.
+  by_cases hId : id = Term.Stuck
+  · subst hId
+    simp [__get_a_norm_rec, __eo_l_1___get_a_norm_rec]
+  simp [__get_a_norm_rec, hNot]
 
 private theorem bvXor_get_a_norm_rec_apply_apply_ne_bvxor
     (id g y x : Term) :
@@ -10401,7 +10117,7 @@ private theorem bvXor_get_a_norm_rec_apply_apply_ne_bvxor
   intro hG hGNe
   have hEq :
       __eo_eq (Term.UOp UserOp.bvxor) g = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := Term.UOp UserOp.bvxor) (y := g)
       (by
         intro h
@@ -10441,83 +10157,78 @@ private theorem bvXor_get_a_norm_rec_rel_eval
       case Apply f x =>
         cases f
         case Apply g y =>
-          cases g
-          case Stuck =>
-            have hBad :
-                __smtx_typeof
-                  (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
-                  SmtType.None := by
-              change __smtx_typeof
-                (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
-                  (__eo_to_smt x)) = SmtType.None
-              exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
-            rw [hBad] at hTy
-            cases hTy
-          case UOp op =>
-            cases op
-            case bvxor =>
-              have hTypes := bvXor_args_of_bitvec_type y x w hTy
-              have hConcatNe := aci_a_concat_ne_stuck (Term.UOp UserOp.bvxor)
-                id y x (by decide) (aci_ne_stuck_of_is_list hIdList) hNormNe
-              have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
-              have hYRec :=
-                bvXor_get_a_norm_rec_rel_eval M hM id w
-                  hIdList hIdEval hIdCan hIdNe y hTypes.1
-                (aci_ne_stuck_of_is_list hParts.1)
-              have hXRec :=
-                bvXor_get_a_norm_rec_rel_eval M hM id w
-                  hIdList hIdEval hIdCan hIdNe x hTypes.2
-                (aci_ne_stuck_of_is_list hParts.2)
-              let ry := __get_a_norm_rec (Term.UOp UserOp.bvxor) id y
-              let rx := __get_a_norm_rec (Term.UOp UserOp.bvxor) id x
-              have hRecEq :
-                  __get_a_norm_rec (Term.UOp UserOp.bvxor) id
-                      (mkBvXor y x) =
-                    __eo_list_concat_rec ry rx := by
-                dsimp only [ry, rx, mkBvXor]
-                rw [aci_a_norm_rec_unfold _ id y x (by decide) (aci_ne_stuck_of_is_list hIdList),
-                  eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe]
-              have hListConcat :
-                  __eo_is_list (Term.UOp UserOp.bvxor)
-                      (__eo_list_concat_rec ry rx) =
-                    Term.Boolean true :=
-                eo_list_concat_rec_is_list_true_of_lists
-                  (Term.UOp UserOp.bvxor) ry rx hYRec.1 hXRec.1
-              have hListRel :=
-                bvXor_list_concat_rec_rel_eval M w ry rx hYRec.1 hXRec.1
-                  hYRec.2.1 hXRec.2.1
-              have hRyCan : BvEvalCanonicalWidth M w ry :=
-                bvXorListCanonical_eval M w ry hYRec.2.1
-              have hRxCan : BvEvalCanonicalWidth M w rx :=
-                bvXorListCanonical_eval M w rx hXRec.2.1
-              rcases hRyCan with ⟨nry, hryEval, _hryMod⟩
-              rcases hRxCan with ⟨nrx, hrxEval, _hrxMod⟩
-              have hCongr :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (mkBvXor ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvXor y x))) :=
-                bvXor_smt_value_rel_congr_eval M ry y rx x w
-                  ⟨nry, hryEval⟩ ⟨nrx, hrxEval⟩
-                  hYRec.2.2 hXRec.2.2
-              have hRel :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvXor y x))) :=
-                RuleProofs.smt_value_rel_trans
-                  (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+          by_cases hG : g = Term.UOp UserOp.bvxor
+          · subst hG
+            have hTypes := bvXor_args_of_bitvec_type y x w hTy
+            have hConcatNe := aci_a_concat_ne_stuck (Term.UOp UserOp.bvxor)
+              id y x (by decide) (aci_ne_stuck_of_is_list hIdList) hNormNe
+            have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
+            have hYRec :=
+              bvXor_get_a_norm_rec_rel_eval M hM id w
+                hIdList hIdEval hIdCan hIdNe y hTypes.1
+              (aci_ne_stuck_of_is_list hParts.1)
+            have hXRec :=
+              bvXor_get_a_norm_rec_rel_eval M hM id w
+                hIdList hIdEval hIdCan hIdNe x hTypes.2
+              (aci_ne_stuck_of_is_list hParts.2)
+            let ry := __get_a_norm_rec (Term.UOp UserOp.bvxor) id y
+            let rx := __get_a_norm_rec (Term.UOp UserOp.bvxor) id x
+            have hRecEq :
+                __get_a_norm_rec (Term.UOp UserOp.bvxor) id
+                    (mkBvXor y x) =
+                  __eo_list_concat_rec ry rx := by
+              dsimp only [ry, rx, mkBvXor]
+              rw [aci_a_norm_rec_unfold _ id y x (by decide) (aci_ne_stuck_of_is_list hIdList),
+                eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe]
+            have hListConcat :
+                __eo_is_list (Term.UOp UserOp.bvxor)
+                    (__eo_list_concat_rec ry rx) =
+                  Term.Boolean true :=
+              eo_list_concat_rec_is_list_true_of_lists
+                (Term.UOp UserOp.bvxor) ry rx hYRec.1 hXRec.1
+            have hListRel :=
+              bvXor_list_concat_rec_rel_eval M w ry rx hYRec.1 hXRec.1
+                hYRec.2.1 hXRec.2.1
+            have hRyCan : BvEvalCanonicalWidth M w ry :=
+              bvXorListCanonical_eval M w ry hYRec.2.1
+            have hRxCan : BvEvalCanonicalWidth M w rx :=
+              bvXorListCanonical_eval M w rx hXRec.2.1
+            rcases hRyCan with ⟨nry, hryEval, _hryMod⟩
+            rcases hRxCan with ⟨nrx, hrxEval, _hrxMod⟩
+            have hCongr :
+                RuleProofs.smt_value_rel
                   (__smtx_model_eval M (__eo_to_smt (mkBvXor ry rx)))
-                  (__smtx_model_eval M (__eo_to_smt (mkBvXor y x)))
-                  hListRel.2 hCongr
-              rw [hRecEq]
-              exact ⟨hListConcat, hListRel.1, hRel⟩
-            all_goals
-              simpa [__get_a_norm_rec, __eo_eq, __eo_ite, native_ite,
-                native_teq] using
-                bvXor_l1_norm_rec_rel_eval M hM id w hIdList hIdEval
-                  hIdCan hIdNe _ hTy
-          all_goals
-            simpa [__get_a_norm_rec, __eo_eq, __eo_ite, native_ite,
-              native_teq, __eo_l_1___get_a_norm_rec] using
+                  (__smtx_model_eval M (__eo_to_smt (mkBvXor y x))) :=
+              bvXor_smt_value_rel_congr_eval M ry y rx x w
+                ⟨nry, hryEval⟩ ⟨nrx, hrxEval⟩
+                hYRec.2.2 hXRec.2.2
+            have hRel :
+                RuleProofs.smt_value_rel
+                  (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkBvXor y x))) :=
+              RuleProofs.smt_value_rel_trans
+                (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkBvXor ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkBvXor y x)))
+                hListRel.2 hCongr
+            rw [hRecEq]
+            exact ⟨hListConcat, hListRel.1, hRel⟩
+          · -- Another head: the normal form is `__eo_l_1___get_a_norm_rec`'s.
+            have hGNe : g ≠ Term.Stuck := by
+              rintro rfl
+              have hBad :
+                  __smtx_typeof
+                    (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
+                    SmtType.None := by
+                change __smtx_typeof
+                  (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
+                    (__eo_to_smt x)) = SmtType.None
+                exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
+              rw [hBad] at hTy
+              cases hTy
+            have hHeadEq : __eo_eq (Term.UOp UserOp.bvxor) g = Term.Boolean false :=
+              eo_eq_eq_false_of_distinct (Ne.symm hG) (by simp) hGNe
+            simpa [__get_a_norm_rec, hHeadEq, __eo_ite, native_ite, native_teq] using
               bvXor_l1_norm_rec_rel_eval M hM id w hIdList hIdEval
                 hIdCan hIdNe _ hTy
         all_goals
@@ -10625,15 +10336,6 @@ private theorem bvXor_get_a_norm_rec_flat_list
               apply hApp
               exact ⟨Term.Apply (Term.UOp UserOp.bvxor) y', x', h⟩)
 
-private theorem bvXor_is_list_nil_boolean_of_ne_stuck (t : Term) :
-    t ≠ Term.Stuck ->
-    ∃ b, __eo_is_list_nil (Term.UOp UserOp.bvxor) t = Term.Boolean b := by
-  intro hNe
-  cases t <;>
-    simp [__eo_is_list_nil, __eo_is_list_nil_bvxor, __eo_and, __eo_is_bin,
-      __eo_is_bin_internal, __eo_to_z,
-      __eo_is_eq, native_and, native_not, native_teq, native_zeq] at hNe ⊢
-
 private theorem bvXor_singleton_elim_rel_eval
     (M : SmtModel) (c : Term) (w : Nat) :
     __eo_is_list (Term.UOp UserOp.bvxor) c = Term.Boolean true ->
@@ -10669,7 +10371,7 @@ private theorem bvXor_singleton_elim_rel_eval
               (Term.UOp UserOp.bvxor) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             bvXor_is_list_true_ne_stuck hTailList
-          rcases bvXor_is_list_nil_boolean_of_ne_stuck tail hTailNe with
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.bvxor) nofun hTailNe with
             ⟨b, hNil⟩
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]
@@ -10723,7 +10425,7 @@ private theorem bvXor_singleton_elim_eval_canonical
               (Term.UOp UserOp.bvxor) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             bvXor_is_list_true_ne_stuck hTailList
-          rcases bvXor_is_list_nil_boolean_of_ne_stuck tail hTailNe with
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.bvxor) nofun hTailNe with
             ⟨b, hNil⟩
           cases b <;>
             simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
@@ -10769,7 +10471,7 @@ private theorem bvXor_singleton_elim_list_canonical_of_flat
               (Term.UOp UserOp.bvxor) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             bvXor_is_list_true_ne_stuck hTailList
-          rcases bvXor_is_list_nil_boolean_of_ne_stuck tail hTailNe with
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.bvxor) nofun hTailNe with
             ⟨b, hNil⟩
           cases b <;>
             simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
@@ -10810,7 +10512,7 @@ private theorem bvXor_get_a_norm_eval_canonical
     dsimp [t, mkBvXor]
     change __smtx_typeof (SmtTerm.bvxor (__eo_to_smt y) (__eo_to_smt x)) =
       SmtType.BitVec w
-    rw [__smtx_typeof.eq_44]
+    rw [typeof_bvxor_eq]
     simp [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
       SmtEval.native_nateq]
   have hTypeMatch :=
@@ -10844,7 +10546,7 @@ private theorem bvXor_get_a_norm_eval_canonical
     rw [hIdEq]
     rw [show __eo_to_smt (Term.Binary (native_nat_to_int w) 0) =
       SmtTerm.Binary (native_nat_to_int w) 0 by rfl]
-    rw [__smtx_model_eval]
+    rw [model_eval_binary_eq]
   have hIdCan : BvXorListCanonical M w id := by
     rw [hIdEq]
     exact ⟨0, by simpa [hIdEq] using hIdEval, by
@@ -10878,7 +10580,7 @@ private theorem smt_value_rel_get_a_norm_bvxor
     dsimp [t, mkBvXor]
     change __smtx_typeof (SmtTerm.bvxor (__eo_to_smt y) (__eo_to_smt x)) =
       SmtType.BitVec w
-    rw [__smtx_typeof.eq_44]
+    rw [typeof_bvxor_eq]
     simp [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
       SmtEval.native_nateq]
   have hTypeMatch :=
@@ -10912,7 +10614,7 @@ private theorem smt_value_rel_get_a_norm_bvxor
     rw [hIdEq]
     rw [show __eo_to_smt (Term.Binary (native_nat_to_int w) 0) =
       SmtTerm.Binary (native_nat_to_int w) 0 by rfl]
-    rw [__smtx_model_eval]
+    rw [model_eval_binary_eq]
   have hIdCan : BvXorListCanonical M w id := by
     rw [hIdEq]
     exact ⟨0, by simpa [hIdEq] using hIdEval, by
@@ -10997,7 +10699,7 @@ private theorem bvXor_get_a_norm_list_canonical_of_type
     rw [hIdEq]
     rw [show __eo_to_smt (Term.Binary (native_nat_to_int w) 0) =
       SmtTerm.Binary (native_nat_to_int w) 0 by rfl]
-    rw [__smtx_model_eval]
+    rw [model_eval_binary_eq]
   have hIdCan : BvXorListCanonical M w id := by
     rw [hIdEq]
     exact ⟨0, by simpa [hIdEq] using hIdEval, by
@@ -11464,7 +11166,7 @@ private theorem bvOr_nil_zero_of_is_list_nil_true
     nnil = 0 := by
   intro hNilTrue hNilEval _hNilMod
   cases nil <;>
-    simp [__eo_is_list_nil, __eo_is_list_nil_bvor, __eo_and, __eo_is_bin,
+    simp [eo_is_list_nil_bvor_eq, __eo_is_list_nil_bvor, __eo_and, __eo_is_bin,
       __eo_is_bin_internal, __eo_to_z,
       __eo_is_eq, native_and, native_not, SmtEval.native_not, native_teq,
       native_zeq] at hNilTrue
@@ -11474,7 +11176,7 @@ private theorem bvOr_nil_zero_of_is_list_nil_true
           SmtValue.Binary (native_nat_to_int w) nnil := by
       rw [show __eo_to_smt (Term.Binary wb nb) =
           SmtTerm.Binary wb nb by rfl] at hNilEval
-      rw [__smtx_model_eval] at hNilEval
+      rw [model_eval_binary_eq] at hNilEval
       exact hNilEval
     injection hEvalEq with hWidthEq hPayloadEq
     subst wb
@@ -11497,19 +11199,13 @@ private theorem bvOr_l1_eq_or_of_ne_id (id t : Term) :
       mkBvOr t id := by
   intro hId hT hNe
   have hEq : __eo_eq id t = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := id) (y := t) (by
         intro h
         exact hNe h.symm) hId hT
-  rw [show __eo_l_1___get_ai_norm_rec (Term.UOp UserOp.bvor) id t =
-      __eo_ite (__eo_eq id t) id
-        (__eo_l_2___get_ai_norm_rec (Term.UOp UserOp.bvor) id t) by
-    cases id <;> cases t <;>
-      simp [__eo_l_1___get_ai_norm_rec] at hId hT ⊢]
-  rw [hEq]
-  cases id <;> cases t <;>
-    simp [__eo_l_2___get_ai_norm_rec, __eo_ite, native_ite, native_teq] at hId hT ⊢ <;>
-    contradiction
+  -- The fall-through arms apply: their side conditions are `hId` and `hT`.
+  simp [__eo_l_1___get_ai_norm_rec, __eo_l_2___get_ai_norm_rec, hEq, __eo_ite, native_ite,
+    native_teq]
 
 private theorem bvOr_l1_norm_rec_rel_eval
     (M : SmtModel) (hM : model_wf M) (id : Term) (w : Nat)
@@ -11648,9 +11344,9 @@ private theorem bvOr_list_concat_rec_rel_eval
             bvOr_nil_zero_of_is_list_nil_true M nil w nnil
               hNilTrue hNilEval hNilMod
           subst nnil
-          rw [show __eo_list_concat_rec nil z = z by
-            cases nil <;> cases z <;>
-              simp [__eo_is_list_nil, __eo_list_concat_rec] at hNilTrue ⊢]
+          -- `nil` is no cons cell, so the last arm applies: its side conditions are the
+          -- hypotheses of this case.
+          rw [show __eo_list_concat_rec nil z = z by simp only [__eo_list_concat_rec]]
           exact ⟨hZCan,
             RuleProofs.smt_value_rel_symm _ _
               (bvOr_smt_value_rel_left_zero_eval M nil z w
@@ -11730,7 +11426,7 @@ private theorem bvOr_list_erase_all_rec_rel_eval
                   (__eo_to_smt (mkBvOr x (mkBvOr x y))))
                 hIH.2.2 hDup⟩
           · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-              eo_eq_eq_false_of_ne_local (x := e) (y := x) hEq hENe hXNe
+              eo_eq_eq_false_of_distinct (x := e) (y := x) hEq hENe hXNe
             have hEraseEq :
                 __eo_list_erase_all_rec (mkBvOr x y) e =
                   mkBvOr x (__eo_list_erase_all_rec y e) := by
@@ -11843,7 +11539,7 @@ private theorem bvOr_list_erase_rec_cons_ne
       mkBvOr x (__eo_list_erase_rec xs e) := by
   intro hNe hX hE hTail
   have hEqTerm : __eo_eq x e = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local hNe hX hE
+    eo_eq_eq_false_of_distinct hNe hX hE
   cases hRec : __eo_list_erase_rec xs e <;>
     simp [mkBvOr, __eo_list_erase_rec, hEqTerm, __eo_ite,
       __eo_mk_apply, native_ite, native_teq, hRec] at hTail ⊢
@@ -11863,7 +11559,7 @@ private theorem bvOr_list_erase_rec_rel_eval
             (__eo_to_smt (mkBvOr e (__eo_list_erase_rec c e))))
           (__smtx_model_eval M (__eo_to_smt c)))
   | c, e, hCList, hCCan, hECan => by
-      induction c, e using __eo_list_erase_rec.induct with
+      induction c, e using list_erase_rec_induction with
       | case1 e =>
           simp [__eo_is_list] at hCList
       | case2 c hC =>
@@ -12092,7 +11788,7 @@ private theorem bvOr_get_elements_erase_rec_eq
     __eo_get_elements_rec (__eo_list_erase_rec c e) =
       __eo_list_erase_rec (__eo_get_elements_rec c) e := by
   intro hCList hCCan hECan
-  induction c, e using __eo_list_erase_rec.induct with
+  induction c, e using list_erase_rec_induction with
   | case1 e =>
       simp [__eo_is_list] at hCList
   | case2 c hEStuck =>
@@ -12141,7 +11837,7 @@ private theorem bvOr_get_elements_erase_rec_eq
           rw [← ih hYList hYCan hECan]
           exact hElemsTailNe
         have hNeTerm : __eo_eq x e = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hEq hXNe hENe
+          eo_eq_eq_false_of_distinct hEq hXNe hENe
         have hConsFnNe : Term.Apply Term.__eo_List_cons x ≠ Term.Stuck := by
           intro h
           cases h
@@ -12237,7 +11933,7 @@ private theorem bvOr_absorbs_of_minclude_true
       have hNotEqTerm :
           __eo_not (__eo_eq z (__eo_get_elements_rec c)) = Term.Boolean true := by
         have hEqTerm : __eo_eq z (__eo_get_elements_rec c) = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hZChanged hZNe hElemsCNe
+          eo_eq_eq_false_of_distinct hZChanged hZNe hElemsCNe
         simp [__eo_not, hEqTerm, native_not]
       have hTailInclRec :
           __eo_list_minclude_rec z (__eo_get_elements_rec xs)
@@ -12379,11 +12075,7 @@ private theorem bvOr_list_meq_rel_eval
         Term.Boolean true := by
     simpa [hCList, hDList, __eo_requires, native_ite,
       native_teq, native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
-  have hSplit := eo_and_eq_true_cases_local
-    (__eo_list_minclude_rec (__eo_get_elements_rec c)
-      (__eo_get_elements_rec d) (Term.Boolean true))
-    (__eo_list_minclude_rec (__eo_get_elements_rec d)
-      (__eo_get_elements_rec c) (Term.Boolean true)) hAnd
+  have hSplit := eo_and_eq_true_both hAnd
   have hInclCD :
       __eo_list_minclude (Term.UOp UserOp.bvor) c d =
         Term.Boolean true := by
@@ -12523,103 +12215,98 @@ private theorem bvOr_get_ai_norm_rec_rel_eval
       case Apply f x =>
         cases f
         case Apply g y =>
-          cases g
-          case Stuck =>
-            have hBad :
-                __smtx_typeof
-                  (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
-                  SmtType.None := by
-              change __smtx_typeof
-                (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
-                  (__eo_to_smt x)) = SmtType.None
-              exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
-            rw [hBad] at hTy
-            cases hTy
-          case UOp op =>
-            cases op
-            case bvor =>
-              have hTypes := bvOr_args_of_bitvec_type y x w hTy
-              have hConcatNe := aci_ai_concat_ne_stuck (Term.UOp UserOp.bvor)
-                id y x (by decide) (aci_ne_stuck_of_is_list hIdList) hNormNe
-              have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
-              have hYRec :=
-                bvOr_get_ai_norm_rec_rel_eval M hM id w
-                  hIdList hIdEval hIdCan hIdNe y hTypes.1
-                (aci_ne_stuck_of_is_list hParts.1)
-              have hXRec :=
-                bvOr_get_ai_norm_rec_rel_eval M hM id w
-                  hIdList hIdEval hIdCan hIdNe x hTypes.2
-                (aci_ne_stuck_of_is_list hParts.2)
-              let ry := __get_ai_norm_rec (Term.UOp UserOp.bvor) id y
-              let rx := __get_ai_norm_rec (Term.UOp UserOp.bvor) id x
-              have hListConcat :
-                  __eo_is_list (Term.UOp UserOp.bvor)
-                      (__eo_list_concat_rec ry rx) =
-                    Term.Boolean true :=
-                eo_list_concat_rec_is_list_true_of_lists
-                  (Term.UOp UserOp.bvor) ry rx hYRec.1 hXRec.1
-              have hListConcatRaw :
-                  __eo_is_list (Term.UOp UserOp.bvor)
-                      (__eo_list_concat_rec
-                        (__get_ai_norm_rec (Term.UOp UserOp.bvor) id y)
-                        (__get_ai_norm_rec (Term.UOp UserOp.bvor) id x)) =
-                    Term.Boolean true := by
-                simpa [ry, rx] using hListConcat
-              have hRecEq :
-                  __get_ai_norm_rec (Term.UOp UserOp.bvor) id
-                      (mkBvOr y x) =
-                    __eo_list_setof_rec (__eo_list_concat_rec ry rx) := by
-                dsimp only [ry, rx, mkBvOr]
-                rw [aci_ai_norm_rec_unfold _ id y x (by decide) (aci_ne_stuck_of_is_list hIdList),
-                  eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe,
-                  aci_list_setof_of_is_list _ _ hListConcatRaw]
-              have hListRel :=
-                bvOr_list_concat_rec_rel_eval M w ry rx hYRec.1 hXRec.1
-                  hYRec.2.1 hXRec.2.1
-              have hSetRel :=
-                bvOr_list_setof_rec_rel_eval M w
-                  (__eo_list_concat_rec ry rx) hListConcat hListRel.1
-              have hRyCan : BvEvalCanonicalWidth M w ry :=
-                bvOrListCanonical_eval M w ry hYRec.2.1
-              have hRxCan : BvEvalCanonicalWidth M w rx :=
-                bvOrListCanonical_eval M w rx hXRec.2.1
-              rcases hRyCan with ⟨nry, hryEval, _hryMod⟩
-              rcases hRxCan with ⟨nrx, hrxEval, _hrxMod⟩
-              have hCongr :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (mkBvOr ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvOr y x))) :=
-                bvOr_smt_value_rel_congr_eval M ry y rx x w
-                  ⟨nry, hryEval⟩ ⟨nrx, hrxEval⟩
-                  hYRec.2.2 hXRec.2.2
-              have hRel :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M
-                      (__eo_to_smt
-                        (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvOr y x))) :=
-                RuleProofs.smt_value_rel_trans
+          by_cases hG : g = Term.UOp UserOp.bvor
+          · subst hG
+            have hTypes := bvOr_args_of_bitvec_type y x w hTy
+            have hConcatNe := aci_ai_concat_ne_stuck (Term.UOp UserOp.bvor)
+              id y x (by decide) (aci_ne_stuck_of_is_list hIdList) hNormNe
+            have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
+            have hYRec :=
+              bvOr_get_ai_norm_rec_rel_eval M hM id w
+                hIdList hIdEval hIdCan hIdNe y hTypes.1
+              (aci_ne_stuck_of_is_list hParts.1)
+            have hXRec :=
+              bvOr_get_ai_norm_rec_rel_eval M hM id w
+                hIdList hIdEval hIdCan hIdNe x hTypes.2
+              (aci_ne_stuck_of_is_list hParts.2)
+            let ry := __get_ai_norm_rec (Term.UOp UserOp.bvor) id y
+            let rx := __get_ai_norm_rec (Term.UOp UserOp.bvor) id x
+            have hListConcat :
+                __eo_is_list (Term.UOp UserOp.bvor)
+                    (__eo_list_concat_rec ry rx) =
+                  Term.Boolean true :=
+              eo_list_concat_rec_is_list_true_of_lists
+                (Term.UOp UserOp.bvor) ry rx hYRec.1 hXRec.1
+            have hListConcatRaw :
+                __eo_is_list (Term.UOp UserOp.bvor)
+                    (__eo_list_concat_rec
+                      (__get_ai_norm_rec (Term.UOp UserOp.bvor) id y)
+                      (__get_ai_norm_rec (Term.UOp UserOp.bvor) id x)) =
+                  Term.Boolean true := by
+              simpa [ry, rx] using hListConcat
+            have hRecEq :
+                __get_ai_norm_rec (Term.UOp UserOp.bvor) id
+                    (mkBvOr y x) =
+                  __eo_list_setof_rec (__eo_list_concat_rec ry rx) := by
+              dsimp only [ry, rx, mkBvOr]
+              rw [aci_ai_norm_rec_unfold _ id y x (by decide) (aci_ne_stuck_of_is_list hIdList),
+                eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe,
+                aci_list_setof_of_is_list _ _ hListConcatRaw]
+            have hListRel :=
+              bvOr_list_concat_rec_rel_eval M w ry rx hYRec.1 hXRec.1
+                hYRec.2.1 hXRec.2.1
+            have hSetRel :=
+              bvOr_list_setof_rec_rel_eval M w
+                (__eo_list_concat_rec ry rx) hListConcat hListRel.1
+            have hRyCan : BvEvalCanonicalWidth M w ry :=
+              bvOrListCanonical_eval M w ry hYRec.2.1
+            have hRxCan : BvEvalCanonicalWidth M w rx :=
+              bvOrListCanonical_eval M w rx hXRec.2.1
+            rcases hRyCan with ⟨nry, hryEval, _hryMod⟩
+            rcases hRxCan with ⟨nrx, hrxEval, _hrxMod⟩
+            have hCongr :
+                RuleProofs.smt_value_rel
+                  (__smtx_model_eval M (__eo_to_smt (mkBvOr ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkBvOr y x))) :=
+              bvOr_smt_value_rel_congr_eval M ry y rx x w
+                ⟨nry, hryEval⟩ ⟨nrx, hrxEval⟩
+                hYRec.2.2 hXRec.2.2
+            have hRel :
+                RuleProofs.smt_value_rel
                   (__smtx_model_eval M
                     (__eo_to_smt
                       (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
+                  (__smtx_model_eval M (__eo_to_smt (mkBvOr y x))) :=
+              RuleProofs.smt_value_rel_trans
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
+                (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkBvOr y x)))
+                hSetRel.2.2
+                (RuleProofs.smt_value_rel_trans
                   (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkBvOr ry rx)))
                   (__smtx_model_eval M (__eo_to_smt (mkBvOr y x)))
-                  hSetRel.2.2
-                  (RuleProofs.smt_value_rel_trans
-                    (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvOr ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvOr y x)))
-                    hListRel.2 hCongr)
-              rw [hRecEq]
-              exact ⟨hSetRel.1, hSetRel.2.1, hRel⟩
-            all_goals
-              simpa [__get_ai_norm_rec, __eo_eq, __eo_ite, native_ite,
-                native_teq] using
-                bvOr_l1_norm_rec_rel_eval M hM id w hIdList hIdEval
-                  hIdCan hIdNe _ hTy
-          all_goals
-            simpa [__get_ai_norm_rec, __eo_eq, __eo_ite, native_ite,
-              native_teq, __eo_l_1___get_ai_norm_rec] using
+                  hListRel.2 hCongr)
+            rw [hRecEq]
+            exact ⟨hSetRel.1, hSetRel.2.1, hRel⟩
+          · -- Another head: the normal form is `__eo_l_1___get_ai_norm_rec`'s.
+            have hGNe : g ≠ Term.Stuck := by
+              rintro rfl
+              have hBad :
+                  __smtx_typeof
+                    (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
+                    SmtType.None := by
+                change __smtx_typeof
+                  (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
+                    (__eo_to_smt x)) = SmtType.None
+                exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
+              rw [hBad] at hTy
+              cases hTy
+            have hHeadEq : __eo_eq (Term.UOp UserOp.bvor) g = Term.Boolean false :=
+              eo_eq_eq_false_of_distinct (Ne.symm hG) (by simp) hGNe
+            simpa [__get_ai_norm_rec, hHeadEq, __eo_ite, native_ite, native_teq] using
               bvOr_l1_norm_rec_rel_eval M hM id w hIdList hIdEval
                 hIdCan hIdNe _ hTy
         all_goals
@@ -12679,9 +12366,9 @@ private theorem bvOr_flat_list_concat_rec :
             exact eo_requires_eq_of_ne_stuck
               (__eo_is_list_nil (Term.UOp UserOp.bvor) nil)
               (Term.Boolean true) nil hReq
-          rw [show __eo_list_concat_rec nil z = z by
-            cases nil <;> cases z <;>
-              simp [__eo_is_list_nil, __eo_list_concat_rec] at hNilTrue hZ ⊢]
+          -- `nil` is no cons cell, so the last arm applies: its side conditions are the
+          -- hypotheses of this case.
+          rw [show __eo_list_concat_rec nil z = z by simp only [__eo_list_concat_rec]]
           exact hZFlat
 
 private theorem bvOr_l1_norm_rec_flat_list_of_head_flat
@@ -12739,11 +12426,14 @@ private theorem bvOr_get_ai_norm_rec_non_apply
     __get_ai_norm_rec (Term.UOp UserOp.bvor) id t =
       __eo_l_1___get_ai_norm_rec (Term.UOp UserOp.bvor) id t := by
   intro hNot
-  cases t
-  case Apply f x =>
-    exact False.elim (hNot f x rfl)
-  all_goals
-    cases id <;> simp [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec]
+  -- Both sides are stuck when `id` or `t` is; otherwise the last arm applies.
+  by_cases hId : id = Term.Stuck
+  · subst hId
+    simp [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec]
+  by_cases hT : t = Term.Stuck
+  · subst hT
+    simp [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec]
+  simp [__get_ai_norm_rec, hNot]
 
 private theorem bvOr_get_ai_norm_rec_apply_non_apply
     (id f x : Term) :
@@ -12752,11 +12442,11 @@ private theorem bvOr_get_ai_norm_rec_apply_non_apply
       __eo_l_1___get_ai_norm_rec
         (Term.UOp UserOp.bvor) id (Term.Apply f x) := by
   intro hNot
-  cases f
-  case Apply g y =>
-    exact False.elim (hNot g y rfl)
-  all_goals
-    cases id <;> simp [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec]
+  -- Both sides are stuck when `id` is; otherwise the last arm applies.
+  by_cases hId : id = Term.Stuck
+  · subst hId
+    simp [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec]
+  simp [__get_ai_norm_rec, hNot]
 
 private theorem bvOr_get_ai_norm_rec_apply_apply_ne_bvor
     (id g y x : Term) :
@@ -12769,7 +12459,7 @@ private theorem bvOr_get_ai_norm_rec_apply_apply_ne_bvor
   intro hG hGNe
   have hEq :
       __eo_eq (Term.UOp UserOp.bvor) g = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := Term.UOp UserOp.bvor) (y := g)
       (by
         intro h
@@ -12819,26 +12509,22 @@ private theorem bvOr_erase_all_rec_flat_list
           by_cases hEq : e = x
           · have hEqTerm : __eo_eq e x = Term.Boolean true :=
               eo_eq_eq_true_of_eq_local hEq hENe hXNe
-            cases hTail : __eo_list_erase_all_rec y e <;>
-              simp [__eo_list_erase_all_rec, __eo_prepend_if, hEqTerm,
-                __eo_not, native_not, hTail,
-                BvOrFlatList] at hTailFlat ⊢
-            all_goals simpa [BvOrFlatList] using hTailFlat
+            -- `x` is dropped, so the result is the erased tail.
+            by_cases hTail : __eo_list_erase_all_rec y e = Term.Stuck
+            · simp [__eo_list_erase_all_rec, __eo_prepend_if, hTail, BvOrFlatList]
+            · simpa [__eo_list_erase_all_rec, __eo_prepend_if, hEqTerm, __eo_not, native_not,
+                hTail] using hTailFlat
           · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-              eo_eq_eq_false_of_ne_local hEq hENe hXNe
-            cases hTail : __eo_list_erase_all_rec y e <;>
-              simp [__eo_list_erase_all_rec, __eo_prepend_if, hEqTerm,
-                __eo_not, native_not, hTail,
-                BvOrFlatList] at hTailFlat ⊢
-            all_goals first
-              | exact ⟨hXFlat, by simpa [BvOrFlatList] using hTailFlat⟩
-              | exact hXFlat
-              | simpa [BvOrFlatList] using hTailFlat
+              eo_eq_eq_false_of_distinct hEq hENe hXNe
+            -- `x` is kept in front of the erased tail, unless that is stuck.
+            by_cases hTail : __eo_list_erase_all_rec y e = Term.Stuck
+            · simp [__eo_list_erase_all_rec, __eo_prepend_if, hTail, BvOrFlatList]
+            · simp [__eo_list_erase_all_rec, __eo_prepend_if, hEqTerm, __eo_not, native_not,
+                BvOrFlatList]
+              exact ⟨hXFlat, hTailFlat⟩
       | case4 nil e =>
-          have hENe : e ≠ Term.Stuck := bvEvalCanonicalWidth_ne_stuck hECan
-          cases e <;>
-            simp [__eo_list_erase_all_rec] at hENe hCFlat ⊢
-          all_goals simpa [BvOrFlatList] using hCFlat
+          -- `nil` is no cons cell, so the last arm applies.
+          simpa only [__eo_list_erase_all_rec] using hCFlat
 
 private theorem bvOr_setof_rec_flat_list
     (M : SmtModel) (w : Nat) :
@@ -13006,15 +12692,6 @@ private theorem bvOr_get_ai_norm_rec_flat_list
               apply hApp
               exact ⟨Term.Apply (Term.UOp UserOp.bvor) y', x', h⟩)
 
-private theorem bvOr_is_list_nil_boolean_of_ne_stuck (t : Term) :
-    t ≠ Term.Stuck ->
-    ∃ b, __eo_is_list_nil (Term.UOp UserOp.bvor) t = Term.Boolean b := by
-  intro hNe
-  cases t <;>
-    simp [__eo_is_list_nil, __eo_is_list_nil_bvor, __eo_and, __eo_is_bin,
-      __eo_is_bin_internal, __eo_to_z,
-      __eo_is_eq, native_and, native_not, native_teq, native_zeq] at hNe ⊢
-
 private theorem bvOr_singleton_elim_rel_eval
     (M : SmtModel) (c : Term) (w : Nat) :
     __eo_is_list (Term.UOp UserOp.bvor) c = Term.Boolean true ->
@@ -13050,7 +12727,7 @@ private theorem bvOr_singleton_elim_rel_eval
               (Term.UOp UserOp.bvor) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             bvOr_is_list_true_ne_stuck hTailList
-          rcases bvOr_is_list_nil_boolean_of_ne_stuck tail hTailNe with
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.bvor) nofun hTailNe with
             ⟨b, hNil⟩
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]
@@ -13106,7 +12783,7 @@ private theorem bvOr_singleton_elim_list_canonical
               (Term.UOp UserOp.bvor) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             bvOr_is_list_true_ne_stuck hTailList
-          rcases bvOr_is_list_nil_boolean_of_ne_stuck tail hTailNe with
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.bvor) nofun hTailNe with
             ⟨b, hNil⟩
           cases b <;>
             simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
@@ -13134,7 +12811,7 @@ private theorem smt_value_rel_get_ai_norm_bvor
     dsimp [t, mkBvOr]
     change __smtx_typeof (SmtTerm.bvor (__eo_to_smt y) (__eo_to_smt x)) =
       SmtType.BitVec w
-    rw [__smtx_typeof.eq_41]
+    rw [typeof_bvor_eq]
     simp [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
       SmtEval.native_nateq]
   have hTypeMatch :=
@@ -13172,7 +12849,7 @@ private theorem smt_value_rel_get_ai_norm_bvor
     rw [hIdEq]
     rw [show __eo_to_smt (Term.Binary (native_nat_to_int w) 0) =
       SmtTerm.Binary (native_nat_to_int w) 0 by rfl]
-    rw [__smtx_model_eval]
+    rw [model_eval_binary_eq]
   have hIdCan : BvOrListCanonical M w id := by
     rw [hIdEq]
     exact ⟨0, by simpa [hIdEq] using hIdEval, by
@@ -13253,7 +12930,7 @@ private theorem bvOr_get_ai_norm_list_canonical_of_type
     rw [hIdEq]
     rw [show __eo_to_smt (Term.Binary (native_nat_to_int w) 0) =
       SmtTerm.Binary (native_nat_to_int w) 0 by rfl]
-    rw [__smtx_model_eval]
+    rw [model_eval_binary_eq]
   have hIdCan : BvOrListCanonical M w id := by
     rw [hIdEq]
     exact ⟨0, by simpa [hIdEq] using hIdEval, by
@@ -13318,7 +12995,7 @@ private theorem smt_value_rel_get_ai_norm_bvand
     dsimp [t, mkBvAnd]
     change __smtx_typeof (SmtTerm.bvand (__eo_to_smt y) (__eo_to_smt x)) =
       SmtType.BitVec w
-    rw [__smtx_typeof.eq_40]
+    rw [typeof_bvand_eq]
     simp [__smtx_typeof_bv_op_2, hyTy, hxTy, native_ite, native_nateq,
       SmtEval.native_nateq]
   have hTypeMatch :=
@@ -13362,7 +13039,7 @@ private theorem smt_value_rel_get_ai_norm_bvand
           (native_int_pow2 (native_nat_to_int w) - 1)) =
       SmtTerm.Binary (native_nat_to_int w)
         (native_int_pow2 (native_nat_to_int w) - 1) by rfl]
-    rw [__smtx_model_eval]
+    rw [model_eval_binary_eq]
   have hIdCan : BvAndListCanonical M w id := by
     rw [hIdEq]
     exact ⟨native_int_pow2 (native_nat_to_int w) - 1,
@@ -13450,7 +13127,7 @@ private theorem bvAnd_get_ai_norm_list_canonical_of_type
           (native_int_pow2 (native_nat_to_int w) - 1)) =
       SmtTerm.Binary (native_nat_to_int w)
         (native_int_pow2 (native_nat_to_int w) - 1) by rfl]
-    rw [__smtx_model_eval]
+    rw [model_eval_binary_eq]
   have hIdCan : BvAndListCanonical M w id := by
     rw [hIdEq]
     exact ⟨native_int_pow2 (native_nat_to_int w) - 1,
@@ -14163,69 +13840,23 @@ private theorem bvConcat_l1_eq_concat_of_ne_id (id t : Term) :
       mkBvConcat t id := by
   intro hId hT hNe
   have hEq : __eo_eq id t = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := id) (y := t) (by
         intro h
         exact hNe h.symm) hId hT
-  rw [show __eo_l_1___get_a_norm_rec (Term.UOp UserOp.concat) id t =
-      __eo_ite (__eo_eq id t) id
-        (__eo_l_2___get_a_norm_rec (Term.UOp UserOp.concat) id t) by
-    cases id <;> cases t <;>
-      simp [__eo_l_1___get_a_norm_rec] at hId hT ⊢]
-  rw [hEq]
-  cases id <;> cases t <;>
-    simp [__eo_l_2___get_a_norm_rec, __eo_ite, native_ite, native_teq] at hId hT ⊢ <;>
-    contradiction
-
-private theorem eo_list_concat_rec_bvConcat_nil_eq_of_nil_true
-    (nil z : Term)
-    (hNil :
-      __eo_is_list_nil (Term.UOp UserOp.concat) nil = Term.Boolean true) :
-    __eo_list_concat_rec nil z = z := by
-  cases nil <;>
-    simp [__eo_is_list_nil] at hNil ⊢
-  case Binary w n =>
-    cases z <;> rfl
+  -- The fall-through arms apply: their side conditions are `hId` and `hT`.
+  simp [__eo_l_1___get_a_norm_rec, __eo_l_2___get_a_norm_rec, hEq, __eo_ite, native_ite,
+    native_teq]
 
 private theorem bvConcat_nil_eval_binary_zero_of_is_list_nil_true
     (M : SmtModel) (nil : Term)
     (hNil :
       __eo_is_list_nil (Term.UOp UserOp.concat) nil = Term.Boolean true) :
     __smtx_model_eval M (__eo_to_smt nil) = SmtValue.Binary 0 0 := by
-  cases nil
-  all_goals try simp [__eo_is_list_nil] at hNil
-  all_goals try contradiction
-  case Binary w n =>
-    split at hNil <;> simp_all
-    rw [show __eo_to_smt (Term.Binary 0 0) = SmtTerm.Binary 0 0 by rfl]
-    rw [__smtx_model_eval]
-
-private theorem bvConcat_is_list_nil_binary_is_boolean
-    (w n : native_Int) :
-    ∃ b,
-      __eo_is_list_nil (Term.UOp UserOp.concat) (Term.Binary w n) =
-        Term.Boolean b := by
-  by_cases h : w = 0 ∧ n = 0
-  · rcases h with ⟨rfl, rfl⟩
-    exact ⟨true, by simp [__eo_is_list_nil]⟩
-  · have hTerm : Term.Binary w n ≠ Term.Binary 0 0 := by
-      intro hEq
-      cases hEq
-      exact h ⟨rfl, rfl⟩
-    exact ⟨false, by simp [__eo_is_list_nil, hTerm]⟩
-
-private theorem bvConcat_is_list_nil_boolean_of_ne_stuck
-    (t : Term) :
-    t ≠ Term.Stuck ->
-    ∃ b, __eo_is_list_nil (Term.UOp UserOp.concat) t = Term.Boolean b := by
-  intro hNe
-  cases t
-  case Stuck =>
-    exact False.elim (hNe rfl)
-  case Binary w n =>
-    exact bvConcat_is_list_nil_binary_is_boolean w n
-  all_goals
-    exact ⟨false, by simp [__eo_is_list_nil]⟩
+  -- `hNil` holds only for the empty bit-vector.
+  rw [eo_is_list_nil_concat_nil_unique hNil]
+  rw [show __eo_to_smt (Term.Binary 0 0) = SmtTerm.Binary 0 0 by rfl]
+  rw [model_eval_binary_eq]
 
 private theorem bvConcat_smt_value_rel_left_empty_eval
     (M : SmtModel) (nil x : Term) :
@@ -14442,7 +14073,9 @@ private theorem bvConcat_list_concat_rec_rel_eval
             exact eo_requires_eq_of_ne_stuck
               (__eo_is_list_nil (Term.UOp UserOp.concat) nil)
               (Term.Boolean true) nil hReq
-          rw [eo_list_concat_rec_bvConcat_nil_eq_of_nil_true nil z hNilTrue]
+          -- `nil` is no cons cell, so the last arm applies: its side conditions are the
+          -- hypotheses of this case.
+          rw [show __eo_list_concat_rec nil z = z by simp only [__eo_list_concat_rec]]
           have hNilEval :=
             bvConcat_nil_eval_binary_zero_of_is_list_nil_true M nil hNilTrue
           exact ⟨hZCan,
@@ -14475,84 +14108,79 @@ private theorem bvConcat_get_a_norm_rec_rel_eval
       case Apply f x =>
         cases f
         case Apply g y =>
-          cases g
-          case Stuck =>
-            have hBad :
-                __smtx_typeof
-                  (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
-                  SmtType.None := by
-              change __smtx_typeof
-                (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
-                  (__eo_to_smt x)) = SmtType.None
-              exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
-            rw [hBad] at hTy
-            cases hTy
-          case UOp op =>
-            cases op
-            case concat =>
-              rcases bvConcat_args_of_bitvec_type y x w hTy with
-                ⟨wy, wx, hyTy, hxTy⟩
-              have hConcatNe := aci_a_concat_ne_stuck (Term.UOp UserOp.concat)
-                id y x (by decide) (aci_ne_stuck_of_is_list hIdList) hNormNe
-              have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
-              have hYRec :=
-                bvConcat_get_a_norm_rec_rel_eval M hM id hIdList hIdEval
-                  hIdCan hIdNe y wy hyTy
-                (aci_ne_stuck_of_is_list hParts.1)
-              have hXRec :=
-                bvConcat_get_a_norm_rec_rel_eval M hM id hIdList hIdEval
-                  hIdCan hIdNe x wx hxTy
-                (aci_ne_stuck_of_is_list hParts.2)
-              let ry := __get_a_norm_rec (Term.UOp UserOp.concat) id y
-              let rx := __get_a_norm_rec (Term.UOp UserOp.concat) id x
-              have hRecEq :
-                  __get_a_norm_rec (Term.UOp UserOp.concat) id
-                      (mkBvConcat y x) =
-                    __eo_list_concat_rec ry rx := by
-                dsimp only [ry, rx, mkBvConcat]
-                rw [aci_a_norm_rec_unfold _ id y x (by decide) (aci_ne_stuck_of_is_list hIdList),
-                  eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe]
-              have hListConcat :
-                  __eo_is_list (Term.UOp UserOp.concat)
-                      (__eo_list_concat_rec ry rx) =
-                    Term.Boolean true :=
-                eo_list_concat_rec_is_list_true_of_lists
-                  (Term.UOp UserOp.concat) ry rx hYRec.1 hXRec.1
-              have hListRel :=
-                bvConcat_list_concat_rec_rel_eval M ry rx hYRec.1 hXRec.1
-                  hYRec.2.1 hXRec.2.1
-              have hRyCan : BvEvalCanonical M ry :=
-                bvConcatListCanonical_eval M ry hYRec.2.1
-              have hRxCan : BvEvalCanonical M rx :=
-                bvConcatListCanonical_eval M rx hXRec.2.1
-              rcases hRyCan with ⟨wry, nry, hryEval, _hryWidth, _hryMod⟩
-              rcases hRxCan with ⟨wrx, nrx, hrxEval, _hrxWidth, _hrxMod⟩
-              have hCongr :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (mkBvConcat ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvConcat y x))) :=
-                bvConcat_smt_value_rel_congr_eval M ry y rx x wry wrx
-                  ⟨nry, hryEval⟩ ⟨nrx, hrxEval⟩
-                  hYRec.2.2 hXRec.2.2
-              have hRel :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkBvConcat y x))) :=
-                RuleProofs.smt_value_rel_trans
-                  (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+          by_cases hG : g = Term.UOp UserOp.concat
+          · subst hG
+            rcases bvConcat_args_of_bitvec_type y x w hTy with
+              ⟨wy, wx, hyTy, hxTy⟩
+            have hConcatNe := aci_a_concat_ne_stuck (Term.UOp UserOp.concat)
+              id y x (by decide) (aci_ne_stuck_of_is_list hIdList) hNormNe
+            have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
+            have hYRec :=
+              bvConcat_get_a_norm_rec_rel_eval M hM id hIdList hIdEval
+                hIdCan hIdNe y wy hyTy
+              (aci_ne_stuck_of_is_list hParts.1)
+            have hXRec :=
+              bvConcat_get_a_norm_rec_rel_eval M hM id hIdList hIdEval
+                hIdCan hIdNe x wx hxTy
+              (aci_ne_stuck_of_is_list hParts.2)
+            let ry := __get_a_norm_rec (Term.UOp UserOp.concat) id y
+            let rx := __get_a_norm_rec (Term.UOp UserOp.concat) id x
+            have hRecEq :
+                __get_a_norm_rec (Term.UOp UserOp.concat) id
+                    (mkBvConcat y x) =
+                  __eo_list_concat_rec ry rx := by
+              dsimp only [ry, rx, mkBvConcat]
+              rw [aci_a_norm_rec_unfold _ id y x (by decide) (aci_ne_stuck_of_is_list hIdList),
+                eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe]
+            have hListConcat :
+                __eo_is_list (Term.UOp UserOp.concat)
+                    (__eo_list_concat_rec ry rx) =
+                  Term.Boolean true :=
+              eo_list_concat_rec_is_list_true_of_lists
+                (Term.UOp UserOp.concat) ry rx hYRec.1 hXRec.1
+            have hListRel :=
+              bvConcat_list_concat_rec_rel_eval M ry rx hYRec.1 hXRec.1
+                hYRec.2.1 hXRec.2.1
+            have hRyCan : BvEvalCanonical M ry :=
+              bvConcatListCanonical_eval M ry hYRec.2.1
+            have hRxCan : BvEvalCanonical M rx :=
+              bvConcatListCanonical_eval M rx hXRec.2.1
+            rcases hRyCan with ⟨wry, nry, hryEval, _hryWidth, _hryMod⟩
+            rcases hRxCan with ⟨wrx, nrx, hrxEval, _hrxWidth, _hrxMod⟩
+            have hCongr :
+                RuleProofs.smt_value_rel
                   (__smtx_model_eval M (__eo_to_smt (mkBvConcat ry rx)))
-                  (__smtx_model_eval M (__eo_to_smt (mkBvConcat y x)))
-                  hListRel.2 hCongr
-              rw [hRecEq]
-              exact ⟨hListConcat, hListRel.1, hRel⟩
-            all_goals
-              simpa [__get_a_norm_rec, __eo_eq, __eo_ite, native_ite,
-                native_teq] using
-                bvConcat_l1_norm_rec_rel_eval M hM id hIdList hIdEval
-                  hIdCan hIdNe _ w hTy
-          all_goals
-            simpa [__get_a_norm_rec, __eo_eq, __eo_ite, native_ite,
-              native_teq, __eo_l_1___get_a_norm_rec] using
+                  (__smtx_model_eval M (__eo_to_smt (mkBvConcat y x))) :=
+              bvConcat_smt_value_rel_congr_eval M ry y rx x wry wrx
+                ⟨nry, hryEval⟩ ⟨nrx, hrxEval⟩
+                hYRec.2.2 hXRec.2.2
+            have hRel :
+                RuleProofs.smt_value_rel
+                  (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkBvConcat y x))) :=
+              RuleProofs.smt_value_rel_trans
+                (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkBvConcat ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkBvConcat y x)))
+                hListRel.2 hCongr
+            rw [hRecEq]
+            exact ⟨hListConcat, hListRel.1, hRel⟩
+          · -- Another head: the normal form is `__eo_l_1___get_a_norm_rec`'s.
+            have hGNe : g ≠ Term.Stuck := by
+              rintro rfl
+              have hBad :
+                  __smtx_typeof
+                    (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
+                    SmtType.None := by
+                change __smtx_typeof
+                  (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
+                    (__eo_to_smt x)) = SmtType.None
+                exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
+              rw [hBad] at hTy
+              cases hTy
+            have hHeadEq : __eo_eq (Term.UOp UserOp.concat) g = Term.Boolean false :=
+              eo_eq_eq_false_of_distinct (Ne.symm hG) (by simp) hGNe
+            simpa [__get_a_norm_rec, hHeadEq, __eo_ite, native_ite, native_teq] using
               bvConcat_l1_norm_rec_rel_eval M hM id hIdList hIdEval
                 hIdCan hIdNe _ w hTy
         all_goals
@@ -14601,7 +14229,7 @@ private theorem bvConcat_singleton_elim_rel_eval
             intro h
             subst tail
             simp [__eo_is_list] at hTailList
-          rcases bvConcat_is_list_nil_boolean_of_ne_stuck tail hTailNe with
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.concat) nofun hTailNe with
             ⟨b, hNil⟩
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]
@@ -14647,22 +14275,17 @@ private theorem smt_value_rel_get_a_norm_concat
     rw [h] at hTypeBitVec
     simp [__eo_to_smt_type] at hTypeBitVec
   let id := __eo_nil (Term.UOp UserOp.concat) (__eo_typeof t)
-  have hIdEq : id = Term.Binary 0 0 := by
-    dsimp [id]
-    cases hTy : __eo_typeof t
-    case Stuck =>
-      exact False.elim (hTypeNe hTy)
-    all_goals rfl
+  have hIdEq : id = Term.Binary 0 0 := eo_nil_concat_eq hTypeNe
   have hIdList :
       __eo_is_list (Term.UOp UserOp.concat) id = Term.Boolean true := by
     rw [hIdEq]
-    simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil, __eo_requires,
+    simp [__eo_is_list, __eo_get_nil_rec, eo_is_list_nil_concat_eq, __eo_requires,
       __eo_is_ok, native_teq, native_ite, native_not, SmtEval.native_not]
   have hIdEval :
       __smtx_model_eval M (__eo_to_smt id) = SmtValue.Binary 0 0 := by
     rw [hIdEq]
     rw [show __eo_to_smt (Term.Binary 0 0) = SmtTerm.Binary 0 0 by rfl]
-    rw [__smtx_model_eval]
+    rw [model_eval_binary_eq]
   have hIdCan : BvConcatListCanonical M id := by
     rw [hIdEq]
     exact ⟨0, 0, by simpa [hIdEq] using hIdEval,
@@ -15305,14 +14928,8 @@ private theorem aci_sorted_marker_not_reglan_eval
         payload) := by
   intro hEval
   rcases hEval with ⟨r, hEval⟩
-  change __smtx_model_eval M
-      (SmtTerm.Apply
-        (SmtTerm.Apply SmtTerm.None (__eo_to_smt f))
-        (__eo_to_smt payload)) =
-    SmtValue.RegLan r at hEval
-  cases hf : __smtx_model_eval M (__eo_to_smt f) <;>
-    cases hp : __smtx_model_eval M (__eo_to_smt payload) <;>
-      simp [__smtx_model_eval, __smtx_model_eval_apply, hf, hp] at hEval
+  rw [aci_sorted_marker_eval_notvalue] at hEval
+  cases hEval
 
 private theorem aci_norm_same_marker_eq_true_cases_of_payload_reglan_eval
     (M : SmtModel) (f payload rhsPayload : Term) :
@@ -15509,19 +15126,13 @@ private theorem reConcat_l1_eq_concat_of_ne_id (id t : Term) :
       mkReConcat t id := by
   intro hId hT hNe
   have hEq : __eo_eq id t = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := id) (y := t) (by
         intro h
         exact hNe h.symm) hId hT
-  rw [show __eo_l_1___get_a_norm_rec (Term.UOp UserOp.re_concat) id t =
-      __eo_ite (__eo_eq id t) id
-        (__eo_l_2___get_a_norm_rec (Term.UOp UserOp.re_concat) id t) by
-    cases id <;> cases t <;>
-      simp [__eo_l_1___get_a_norm_rec] at hId hT ⊢]
-  rw [hEq]
-  cases id <;> cases t <;>
-    simp [__eo_l_2___get_a_norm_rec, __eo_ite, native_ite, native_teq] at hId hT ⊢ <;>
-    contradiction
+  -- The fall-through arms apply: their side conditions are `hId` and `hT`.
+  simp [__eo_l_1___get_a_norm_rec, __eo_l_2___get_a_norm_rec, hEq, __eo_ite, native_ite,
+    native_teq]
 
 private def ReUnionListCanonical (M : SmtModel) : Term -> Prop
   | Term.Apply (Term.Apply (Term.UOp UserOp.re_union) x) xs =>
@@ -15602,57 +15213,21 @@ private theorem reConcat_l1_norm_rec_list_rel_eval
       ⟨⟨rt, htEval⟩, hIdCan⟩,
       reConcat_smt_value_rel_right_empty_eval M t id rt htEval hIdEval⟩
 
-private theorem eo_list_concat_rec_reConcat_nil_eq_of_nil_true
-    (nil z : Term)
-    (hNil :
-      __eo_is_list_nil (Term.UOp UserOp.re_concat) nil = Term.Boolean true) :
-    __eo_list_concat_rec nil z = z := by
-  cases nil <;>
-    simp [__eo_is_list_nil] at hNil ⊢
-  case Apply f x =>
-    cases f
-    all_goals try simp  at hNil ⊢
-    case UOp op =>
-      cases op
-      all_goals try simp  at hNil
-      all_goals try simp [__eo_list_concat_rec]
-      case str_to_re =>
-        cases x <;>
-          (rw [__eo_list_concat_rec.eq_def]; cases z <;> rfl)
-
 private theorem reConcat_nil_eval_empty_of_is_list_nil_true
     (M : SmtModel) (nil : Term)
     (hNil :
       __eo_is_list_nil (Term.UOp UserOp.re_concat) nil = Term.Boolean true) :
     __smtx_model_eval M (__eo_to_smt nil) =
       SmtValue.RegLan (native_str_to_re (native_string_lit "")) := by
-  cases nil
-  all_goals try simp [__eo_is_list_nil] at hNil
-  all_goals try contradiction
-  case Apply f x =>
-    cases f
-    all_goals try simp  at hNil
-    case UOp op =>
-      cases op
-      all_goals try simp  at hNil
-      case str_to_re =>
-        cases x
-        all_goals try simp  at hNil
-        case String s =>
-          by_cases hs : s = native_string_lit ""
-          · subst s
-            change __smtx_model_eval M
-                (SmtTerm.str_to_re (SmtTerm.String (native_string_lit ""))) =
-              SmtValue.RegLan (native_str_to_re (native_string_lit ""))
-            simp [__smtx_model_eval, __smtx_model_eval_str_to_re,
-              native_str_to_re, impl_native_re_of_list, native_pack_string,
-              impl_native_string_to_values, native_pack_seq, native_unpack_seq,
-              native_string_lit_empty]
-          · cases s with
-            | nil =>
-                exact False.elim (hs native_string_lit_empty.symm)
-            | cons c cs =>
-                simp  at hNil
+  -- `hNil` holds only for the regular expression of the empty string.
+  rw [eo_is_list_nil_re_concat_nil_unique hNil, ← native_string_lit_empty]
+  change __smtx_model_eval M
+      (SmtTerm.str_to_re (SmtTerm.String (native_string_lit ""))) =
+    SmtValue.RegLan (native_str_to_re (native_string_lit ""))
+  simp [__smtx_model_eval, __smtx_model_eval_str_to_re,
+    native_str_to_re, impl_native_re_of_list, native_pack_string,
+    impl_native_string_to_values, native_pack_seq, native_unpack_seq,
+    native_string_lit_empty]
 
 private theorem reConcat_list_concat_rec_rel_eval
     (M : SmtModel) :
@@ -15747,7 +15322,9 @@ private theorem reConcat_list_concat_rec_rel_eval
             exact eo_requires_eq_of_ne_stuck
               (__eo_is_list_nil (Term.UOp UserOp.re_concat) nil)
               (Term.Boolean true) nil hReq
-          rw [eo_list_concat_rec_reConcat_nil_eq_of_nil_true nil z hNilTrue]
+          -- `nil` is no cons cell, so the last arm applies: its side conditions are the
+          -- hypotheses of this case.
+          rw [show __eo_list_concat_rec nil z = z by simp only [__eo_list_concat_rec]]
           have hNilEval :=
             reConcat_nil_eval_empty_of_is_list_nil_true M nil hNilTrue
           rcases reConcatListCanonical_eval M z hZCan with ⟨rz, hzEval⟩
@@ -15782,80 +15359,75 @@ private theorem reConcat_get_a_norm_rec_rel_eval
       case Apply f x =>
         cases f
         case Apply g y =>
-          cases g
-          case Stuck =>
-            have hBad :
-                __smtx_typeof
-                  (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
-                  SmtType.None := by
-              change __smtx_typeof
-                (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
-                  (__eo_to_smt x)) = SmtType.None
-              exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
-            rw [hBad] at hTy
-            cases hTy
-          case UOp op =>
-            cases op
-            case re_concat =>
-              have hTypes := reConcat_args_of_reglan_type y x hTy
-              have hConcatNe := aci_a_concat_ne_stuck (Term.UOp UserOp.re_concat)
-                id y x (by decide) (aci_ne_stuck_of_is_list hIdList) hNormNe
-              have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
-              have hYRec :=
-                reConcat_get_a_norm_rec_rel_eval M hM id hIdList hIdEval
-                  hIdCan hIdNe y hTypes.1
-                (aci_ne_stuck_of_is_list hParts.1)
-              have hXRec :=
-                reConcat_get_a_norm_rec_rel_eval M hM id hIdList hIdEval
-                  hIdCan hIdNe x hTypes.2
-                (aci_ne_stuck_of_is_list hParts.2)
-              let ry := __get_a_norm_rec (Term.UOp UserOp.re_concat) id y
-              let rx := __get_a_norm_rec (Term.UOp UserOp.re_concat) id x
-              have hRecEq :
-                  __get_a_norm_rec (Term.UOp UserOp.re_concat) id
-                      (mkReConcat y x) =
-                    __eo_list_concat_rec ry rx := by
-                dsimp only [ry, rx, mkReConcat]
-                rw [aci_a_norm_rec_unfold _ id y x (by decide) (aci_ne_stuck_of_is_list hIdList),
-                  eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe]
-              have hListConcat :
-                  __eo_is_list (Term.UOp UserOp.re_concat)
-                      (__eo_list_concat_rec ry rx) =
-                    Term.Boolean true :=
-                eo_list_concat_rec_is_list_true_of_lists
-                  (Term.UOp UserOp.re_concat) ry rx hYRec.1 hXRec.1
-              have hListRel :=
-                reConcat_list_concat_rec_rel_eval M ry rx hYRec.1 hXRec.1
-                  hYRec.2.1 hXRec.2.1
-              have hRyCan : RegLanEval M ry :=
-                reConcatListCanonical_eval M ry hYRec.2.1
-              have hRxCan : RegLanEval M rx :=
-                reConcatListCanonical_eval M rx hXRec.2.1
-              have hCongr :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (mkReConcat ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkReConcat y x))) :=
-                reConcat_smt_value_rel_congr_eval M ry y rx x
-                  hRyCan hRxCan hYRec.2.2 hXRec.2.2
-              have hRel :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkReConcat y x))) :=
-                RuleProofs.smt_value_rel_trans
-                  (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+          by_cases hG : g = Term.UOp UserOp.re_concat
+          · subst hG
+            have hTypes := reConcat_args_of_reglan_type y x hTy
+            have hConcatNe := aci_a_concat_ne_stuck (Term.UOp UserOp.re_concat)
+              id y x (by decide) (aci_ne_stuck_of_is_list hIdList) hNormNe
+            have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
+            have hYRec :=
+              reConcat_get_a_norm_rec_rel_eval M hM id hIdList hIdEval
+                hIdCan hIdNe y hTypes.1
+              (aci_ne_stuck_of_is_list hParts.1)
+            have hXRec :=
+              reConcat_get_a_norm_rec_rel_eval M hM id hIdList hIdEval
+                hIdCan hIdNe x hTypes.2
+              (aci_ne_stuck_of_is_list hParts.2)
+            let ry := __get_a_norm_rec (Term.UOp UserOp.re_concat) id y
+            let rx := __get_a_norm_rec (Term.UOp UserOp.re_concat) id x
+            have hRecEq :
+                __get_a_norm_rec (Term.UOp UserOp.re_concat) id
+                    (mkReConcat y x) =
+                  __eo_list_concat_rec ry rx := by
+              dsimp only [ry, rx, mkReConcat]
+              rw [aci_a_norm_rec_unfold _ id y x (by decide) (aci_ne_stuck_of_is_list hIdList),
+                eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe]
+            have hListConcat :
+                __eo_is_list (Term.UOp UserOp.re_concat)
+                    (__eo_list_concat_rec ry rx) =
+                  Term.Boolean true :=
+              eo_list_concat_rec_is_list_true_of_lists
+                (Term.UOp UserOp.re_concat) ry rx hYRec.1 hXRec.1
+            have hListRel :=
+              reConcat_list_concat_rec_rel_eval M ry rx hYRec.1 hXRec.1
+                hYRec.2.1 hXRec.2.1
+            have hRyCan : RegLanEval M ry :=
+              reConcatListCanonical_eval M ry hYRec.2.1
+            have hRxCan : RegLanEval M rx :=
+              reConcatListCanonical_eval M rx hXRec.2.1
+            have hCongr :
+                RuleProofs.smt_value_rel
                   (__smtx_model_eval M (__eo_to_smt (mkReConcat ry rx)))
-                  (__smtx_model_eval M (__eo_to_smt (mkReConcat y x)))
-                  hListRel.2 hCongr
-              rw [hRecEq]
-              exact ⟨hListConcat, hListRel.1, hRel⟩
-            all_goals
-              simpa [__get_a_norm_rec, __eo_eq, __eo_ite, native_ite,
-                native_teq] using
-                reConcat_l1_norm_rec_list_rel_eval M hM id hIdList hIdEval
-                  hIdCan hIdNe _ hTy
-          all_goals
-            simpa [__get_a_norm_rec, __eo_eq, __eo_ite, native_ite,
-              native_teq, __eo_l_1___get_a_norm_rec] using
+                  (__smtx_model_eval M (__eo_to_smt (mkReConcat y x))) :=
+              reConcat_smt_value_rel_congr_eval M ry y rx x
+                hRyCan hRxCan hYRec.2.2 hXRec.2.2
+            have hRel :
+                RuleProofs.smt_value_rel
+                  (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkReConcat y x))) :=
+              RuleProofs.smt_value_rel_trans
+                (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkReConcat ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkReConcat y x)))
+                hListRel.2 hCongr
+            rw [hRecEq]
+            exact ⟨hListConcat, hListRel.1, hRel⟩
+          · -- Another head: the normal form is `__eo_l_1___get_a_norm_rec`'s.
+            have hGNe : g ≠ Term.Stuck := by
+              rintro rfl
+              have hBad :
+                  __smtx_typeof
+                    (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
+                    SmtType.None := by
+                change __smtx_typeof
+                  (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
+                    (__eo_to_smt x)) = SmtType.None
+                exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
+              rw [hBad] at hTy
+              cases hTy
+            have hHeadEq : __eo_eq (Term.UOp UserOp.re_concat) g = Term.Boolean false :=
+              eo_eq_eq_false_of_distinct (Ne.symm hG) (by simp) hGNe
+            simpa [__get_a_norm_rec, hHeadEq, __eo_ite, native_ite, native_teq] using
               reConcat_l1_norm_rec_list_rel_eval M hM id hIdList hIdEval
                 hIdCan hIdNe _ hTy
         all_goals
@@ -15866,37 +15438,6 @@ private theorem reConcat_get_a_norm_rec_rel_eval
         simpa [__get_a_norm_rec, __eo_l_1___get_a_norm_rec] using
           reConcat_l1_norm_rec_list_rel_eval M hM id hIdList hIdEval hIdCan hIdNe
             _ hTy
-
-private theorem reConcat_is_list_nil_boolean_of_ne_stuck (t : Term) :
-    t ≠ Term.Stuck ->
-    ∃ b, __eo_is_list_nil (Term.UOp UserOp.re_concat) t = Term.Boolean b := by
-  intro hNe
-  cases t
-  case Stuck =>
-    exact False.elim (hNe rfl)
-  case Apply f x =>
-    cases f
-    case UOp op =>
-      cases op
-      case str_to_re =>
-        cases x
-        case String s =>
-          by_cases hs : s = native_string_lit ""
-          · subst s
-            exact ⟨true, by simp [__eo_is_list_nil, native_string_lit_empty]⟩
-          · cases s with
-            | nil =>
-                exact False.elim (hs native_string_lit_empty.symm)
-            | cons c cs =>
-                exact ⟨false, by simp [__eo_is_list_nil]⟩
-        all_goals
-          exact ⟨false, by simp [__eo_is_list_nil]⟩
-      all_goals
-        exact ⟨false, by simp [__eo_is_list_nil]⟩
-    all_goals
-      exact ⟨false, by simp [__eo_is_list_nil]⟩
-  all_goals
-    exact ⟨false, by simp [__eo_is_list_nil]⟩
 
 private theorem reConcat_singleton_elim_rel_eval
     (M : SmtModel) (c : Term) :
@@ -15934,8 +15475,8 @@ private theorem reConcat_singleton_elim_rel_eval
             intro h
             subst tail
             simp [__eo_is_list] at hTailList
-          rcases reConcat_is_list_nil_boolean_of_ne_stuck tail hTailNe with
-            ⟨b, hNil⟩
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.re_concat) nofun
+            hTailNe with ⟨b, hNil⟩
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]
           cases b
@@ -15982,14 +15523,11 @@ private theorem smt_value_rel_get_a_norm_re_concat
   let id := __eo_nil (Term.UOp UserOp.re_concat) (__eo_typeof t)
   have hIdEq : id = mkReEps := by
     dsimp [id, mkReEps]
-    cases hTy : __eo_typeof t
-    case Stuck =>
-      exact False.elim (hTypeNe hTy)
-    all_goals rfl
+    rw [eo_nil_re_concat_eq hTypeNe, native_string_lit_empty]
   have hIdList :
       __eo_is_list (Term.UOp UserOp.re_concat) id = Term.Boolean true := by
     rw [hIdEq]
-    simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
+    simp [__eo_is_list, __eo_get_nil_rec, eo_is_list_nil_re_concat_eq,
       __eo_requires, __eo_is_ok, native_teq, native_ite, native_not,
       SmtEval.native_not, native_string_lit_empty]
   have hIdEval :
@@ -16092,11 +15630,14 @@ private theorem reUnion_args_reglan_eval_of_eval
   change __smtx_model_eval M
       (SmtTerm.re_union (__eo_to_smt x) (__eo_to_smt xs)) =
     SmtValue.RegLan r at hEval
-  cases hx : __smtx_model_eval M (__eo_to_smt x) <;>
-    cases hxs : __smtx_model_eval M (__eo_to_smt xs) <;>
-      simp [__smtx_model_eval, __smtx_model_eval_re_union, hx, hxs] at hEval
-  case RegLan.RegLan rx rxs =>
-    exact ⟨⟨rx, hx⟩, ⟨rxs, hxs⟩⟩
+  rw [model_eval_re_union_eq] at hEval
+  -- Only the arm on two regular languages gives a regular language.
+  cases hx : __smtx_model_eval M (__eo_to_smt x)
+  case RegLan rx =>
+    cases hxs : __smtx_model_eval M (__eo_to_smt xs)
+    case RegLan rxs => exact ⟨⟨rx, hx⟩, ⟨rxs, hxs⟩⟩
+    all_goals simp [hx, hxs, __smtx_model_eval_re_union] at hEval
+  all_goals simp [hx, __smtx_model_eval_re_union] at hEval
 
 private theorem reUnionListCanonical_of_is_list_true_of_reglan_eval
     (M : SmtModel) :
@@ -16240,19 +15781,13 @@ private theorem reUnion_l1_eq_union_of_ne_id (id t : Term) :
       mkReUnion t id := by
   intro hId hT hNe
   have hEq : __eo_eq id t = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := id) (y := t) (by
         intro h
         exact hNe h.symm) hId hT
-  rw [show __eo_l_1___get_ai_norm_rec (Term.UOp UserOp.re_union) id t =
-      __eo_ite (__eo_eq id t) id
-        (__eo_l_2___get_ai_norm_rec (Term.UOp UserOp.re_union) id t) by
-    cases id <;> cases t <;>
-      simp [__eo_l_1___get_ai_norm_rec] at hId hT ⊢]
-  rw [hEq]
-  cases id <;> cases t <;>
-    simp [__eo_l_2___get_ai_norm_rec, __eo_ite, native_ite, native_teq] at hId hT ⊢ <;>
-    contradiction
+  -- The fall-through arms apply: their side conditions are `hId` and `hT`.
+  simp [__eo_l_1___get_ai_norm_rec, __eo_l_2___get_ai_norm_rec, hEq, __eo_ite, native_ite,
+    native_teq]
 
 private theorem reUnion_l1_norm_rec_rel_eval
     (M : SmtModel) (hM : model_wf M) (id : Term)
@@ -16296,10 +15831,8 @@ private theorem reUnion_nil_eval_none_of_is_list_nil_true
     __smtx_model_eval M (__eo_to_smt nil) =
       SmtValue.RegLan native_re_none := by
   intro hNilTrue
-  cases nil <;> simp [__eo_is_list_nil] at hNilTrue ⊢
-  case UOp op =>
-    cases op <;> simp  at hNilTrue ⊢
-    rw [__smtx_model_eval.eq_106]
+  rw [eo_is_list_nil_re_union_nil_unique hNilTrue]
+  exact model_eval_re_none_eq M
 
 private theorem reUnion_list_concat_rec_rel_eval
     (M : SmtModel) :
@@ -16400,9 +15933,9 @@ private theorem reUnion_list_concat_rec_rel_eval
             exact reUnion_nil_eval_none_of_is_list_nil_true M nil hNilTrue
           rcases reUnionListCanonical_eval M z hZCan with
             ⟨rz, hzEval⟩
-          rw [show __eo_list_concat_rec nil z = z by
-            cases nil <;> cases z <;>
-              simp [__eo_is_list_nil, __eo_list_concat_rec] at hNilTrue ⊢]
+          -- `nil` is no cons cell, so the last arm applies: its side conditions are the
+          -- hypotheses of this case.
+          rw [show __eo_list_concat_rec nil z = z by simp only [__eo_list_concat_rec]]
           exact ⟨hZCan,
             RuleProofs.smt_value_rel_symm _ _
               (reUnion_smt_value_rel_left_none_eval M nil z rz
@@ -16476,7 +16009,7 @@ private theorem reUnion_list_erase_all_rec_rel_eval
                   (__eo_to_smt (mkReUnion x (mkReUnion x y))))
                 hIH.2.2 hDup⟩
           · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-              eo_eq_eq_false_of_ne_local (x := e) (y := x) hEq hENe hXNe
+              eo_eq_eq_false_of_distinct (x := e) (y := x) hEq hENe hXNe
             have hEraseEq :
                 __eo_list_erase_all_rec (mkReUnion x y) e =
                   mkReUnion x (__eo_list_erase_all_rec y e) := by
@@ -16643,16 +16176,6 @@ private theorem reUnion_list_setof_rec_rel_eval
                 (RuleProofs.smt_value_rel_refl
                   (__smtx_model_eval M (__eo_to_smt nil)))))
 
-/-- The only nil of `re_union` is `re_none`. -/
-private theorem aci_reUnion_nil_unique :
-    ∀ t, __eo_is_list_nil (Term.UOp UserOp.re_union) t = Term.Boolean true ->
-      t = Term.UOp UserOp.re_none := by
-  intro t hNil
-  cases t <;> try cases hNil
-  case UOp op =>
-    cases op <;> try cases hNil
-    rfl
-
 private theorem reUnion_get_ai_norm_rec_rel_eval
     (M : SmtModel) (hM : model_wf M) (id : Term)
     (hIdList :
@@ -16678,96 +16201,92 @@ private theorem reUnion_get_ai_norm_rec_rel_eval
       case Apply f x =>
         cases f
         case Apply g y =>
-          cases g
-          case Stuck =>
-            have hBad :
-                __smtx_typeof
-                  (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
-                  SmtType.None := by
-              change __smtx_typeof
-                (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
-                  (__eo_to_smt x)) = SmtType.None
-              exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
-            rw [hBad] at hTy
-            cases hTy
-          case UOp op =>
-            cases op
-            case re_union =>
-              have hTypes := reUnion_args_of_reglan_type y x hTy
-              have hYRec :=
-                reUnion_get_ai_norm_rec_rel_eval M hM id
-                  hIdList hIdEval hIdCan hIdNe y hTypes.1
-              have hXRec :=
-                reUnion_get_ai_norm_rec_rel_eval M hM id
-                  hIdList hIdEval hIdCan hIdNe x hTypes.2
-              let ry := __get_ai_norm_rec (Term.UOp UserOp.re_union) id y
-              let rx := __get_ai_norm_rec (Term.UOp UserOp.re_union) id x
-              have hListConcat :
-                  __eo_is_list (Term.UOp UserOp.re_union)
-                      (__eo_list_concat_rec ry rx) =
-                    Term.Boolean true :=
-                eo_list_concat_rec_is_list_true_of_lists
-                  (Term.UOp UserOp.re_union) ry rx hYRec.1 hXRec.1
-              have hListConcatRaw :
-                  __eo_is_list (Term.UOp UserOp.re_union)
-                      (__eo_list_concat_rec
-                        (__get_ai_norm_rec (Term.UOp UserOp.re_union) id y)
-                        (__get_ai_norm_rec (Term.UOp UserOp.re_union) id x)) =
-                    Term.Boolean true := by
-                simpa [ry, rx] using hListConcat
-              have hRecEq :
-                  __get_ai_norm_rec (Term.UOp UserOp.re_union) id
-                      (mkReUnion y x) =
-                    __eo_list_setof_rec (__eo_list_concat_rec ry rx) := by
-                dsimp only [ry, rx, mkReUnion]
-                rw [aci_ai_norm_rec_unfold _ id y x (by decide) hIdNe,
-                  eo_list_concat_eq_rec_of_unique_nil aci_reUnion_nil_unique hYRec.1 hXRec.1,
-                  aci_list_setof_of_is_list _ _ hListConcatRaw]
-              have hListRel :=
-                reUnion_list_concat_rec_rel_eval M ry rx hYRec.1 hXRec.1
-                  hYRec.2.1 hXRec.2.1
-              have hSetRel :=
-                reUnion_list_setof_rec_rel_eval M
-                  (__eo_list_concat_rec ry rx) hListConcat hListRel.1
-              rcases reUnionListCanonical_eval M ry hYRec.2.1 with
-                ⟨rry, hryEval⟩
-              rcases reUnionListCanonical_eval M rx hXRec.2.1 with
-                ⟨rrx, hrxEval⟩
-              have hCongr :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (mkReUnion ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkReUnion y x))) :=
-                reUnion_smt_value_rel_congr_eval M ry y rx x
-                  ⟨rry, hryEval⟩ ⟨rrx, hrxEval⟩
-                  hYRec.2.2 hXRec.2.2
-              have hRel :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M
-                      (__eo_to_smt
-                        (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
-                    (__smtx_model_eval M (__eo_to_smt (mkReUnion y x))) :=
-                RuleProofs.smt_value_rel_trans
+          by_cases hG : g = Term.UOp UserOp.re_union
+          · subst hG
+            have hTypes := reUnion_args_of_reglan_type y x hTy
+            have hYRec :=
+              reUnion_get_ai_norm_rec_rel_eval M hM id
+                hIdList hIdEval hIdCan hIdNe y hTypes.1
+            have hXRec :=
+              reUnion_get_ai_norm_rec_rel_eval M hM id
+                hIdList hIdEval hIdCan hIdNe x hTypes.2
+            let ry := __get_ai_norm_rec (Term.UOp UserOp.re_union) id y
+            let rx := __get_ai_norm_rec (Term.UOp UserOp.re_union) id x
+            have hListConcat :
+                __eo_is_list (Term.UOp UserOp.re_union)
+                    (__eo_list_concat_rec ry rx) =
+                  Term.Boolean true :=
+              eo_list_concat_rec_is_list_true_of_lists
+                (Term.UOp UserOp.re_union) ry rx hYRec.1 hXRec.1
+            have hListConcatRaw :
+                __eo_is_list (Term.UOp UserOp.re_union)
+                    (__eo_list_concat_rec
+                      (__get_ai_norm_rec (Term.UOp UserOp.re_union) id y)
+                      (__get_ai_norm_rec (Term.UOp UserOp.re_union) id x)) =
+                  Term.Boolean true := by
+              simpa [ry, rx] using hListConcat
+            have hRecEq :
+                __get_ai_norm_rec (Term.UOp UserOp.re_union) id
+                    (mkReUnion y x) =
+                  __eo_list_setof_rec (__eo_list_concat_rec ry rx) := by
+              dsimp only [ry, rx, mkReUnion]
+              rw [aci_ai_norm_rec_unfold _ id y x (by decide) hIdNe,
+                eo_list_concat_eq_rec_of_unique_nil
+                  (fun _ h => eo_is_list_nil_re_union_nil_unique h) hYRec.1 hXRec.1,
+                aci_list_setof_of_is_list _ _ hListConcatRaw]
+            have hListRel :=
+              reUnion_list_concat_rec_rel_eval M ry rx hYRec.1 hXRec.1
+                hYRec.2.1 hXRec.2.1
+            have hSetRel :=
+              reUnion_list_setof_rec_rel_eval M
+                (__eo_list_concat_rec ry rx) hListConcat hListRel.1
+            rcases reUnionListCanonical_eval M ry hYRec.2.1 with
+              ⟨rry, hryEval⟩
+            rcases reUnionListCanonical_eval M rx hXRec.2.1 with
+              ⟨rrx, hrxEval⟩
+            have hCongr :
+                RuleProofs.smt_value_rel
+                  (__smtx_model_eval M (__eo_to_smt (mkReUnion ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkReUnion y x))) :=
+              reUnion_smt_value_rel_congr_eval M ry y rx x
+                ⟨rry, hryEval⟩ ⟨rrx, hrxEval⟩
+                hYRec.2.2 hXRec.2.2
+            have hRel :
+                RuleProofs.smt_value_rel
                   (__smtx_model_eval M
                     (__eo_to_smt
                       (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
+                  (__smtx_model_eval M (__eo_to_smt (mkReUnion y x))) :=
+              RuleProofs.smt_value_rel_trans
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
+                (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkReUnion y x)))
+                hSetRel.2.2
+                (RuleProofs.smt_value_rel_trans
                   (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkReUnion ry rx)))
                   (__smtx_model_eval M (__eo_to_smt (mkReUnion y x)))
-                  hSetRel.2.2
-                  (RuleProofs.smt_value_rel_trans
-                    (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkReUnion ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkReUnion y x)))
-                    hListRel.2 hCongr)
-              rw [hRecEq]
-              exact ⟨hSetRel.1, hSetRel.2.1, hRel⟩
-            all_goals
-              simpa [__get_ai_norm_rec, __eo_eq, __eo_ite, native_ite,
-                native_teq] using
-                reUnion_l1_norm_rec_rel_eval M hM id hIdList hIdEval
-                  hIdCan hIdNe _ hTy
-          all_goals
-            simpa [__get_ai_norm_rec, __eo_eq, __eo_ite, native_ite,
-              native_teq, __eo_l_1___get_ai_norm_rec] using
+                  hListRel.2 hCongr)
+            rw [hRecEq]
+            exact ⟨hSetRel.1, hSetRel.2.1, hRel⟩
+          · -- Another head: the normal form is `__eo_l_1___get_ai_norm_rec`'s.
+            have hGNe : g ≠ Term.Stuck := by
+              rintro rfl
+              have hBad :
+                  __smtx_typeof
+                    (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
+                    SmtType.None := by
+                change __smtx_typeof
+                  (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
+                    (__eo_to_smt x)) = SmtType.None
+                exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
+              rw [hBad] at hTy
+              cases hTy
+            have hHeadEq : __eo_eq (Term.UOp UserOp.re_union) g = Term.Boolean false :=
+              eo_eq_eq_false_of_distinct (Ne.symm hG) (by simp) hGNe
+            simpa [__get_ai_norm_rec, hHeadEq, __eo_ite, native_ite, native_teq] using
               reUnion_l1_norm_rec_rel_eval M hM id hIdList hIdEval
                 hIdCan hIdNe _ hTy
         all_goals
@@ -16778,18 +16297,6 @@ private theorem reUnion_get_ai_norm_rec_rel_eval
         simpa [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec] using
           reUnion_l1_norm_rec_rel_eval M hM id hIdList hIdEval hIdCan hIdNe
             _ hTy
-
-private theorem reUnion_is_list_nil_boolean_of_ne_stuck (t : Term) :
-    t ≠ Term.Stuck ->
-    ∃ b, __eo_is_list_nil (Term.UOp UserOp.re_union) t = Term.Boolean b := by
-  intro hNe
-  cases t
-  case Stuck =>
-    exact False.elim (hNe rfl)
-  case UOp op =>
-    cases op <;> simp [__eo_is_list_nil]
-  all_goals
-    exact ⟨false, by simp [__eo_is_list_nil]⟩
 
 private theorem reUnion_singleton_elim_rel_eval
     (M : SmtModel) (c : Term) :
@@ -16826,8 +16333,8 @@ private theorem reUnion_singleton_elim_rel_eval
               (Term.UOp UserOp.re_union) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             reUnion_is_list_true_ne_stuck hTailList
-          rcases reUnion_is_list_nil_boolean_of_ne_stuck tail hTailNe with
-            ⟨b, hNil⟩
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.re_union) nofun
+            hTailNe with ⟨b, hNil⟩
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]
           cases b
@@ -16876,8 +16383,8 @@ private theorem reUnion_singleton_elim_reglan_eval
               (Term.UOp UserOp.re_union) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             reUnion_is_list_true_ne_stuck hTailList
-          rcases reUnion_is_list_nil_boolean_of_ne_stuck tail hTailNe with
-            ⟨b, hNil⟩
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.re_union) nofun
+            hTailNe with ⟨b, hNil⟩
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]
           cases b
@@ -16916,16 +16423,11 @@ private theorem reUnion_get_ai_norm_reglan_eval
     rw [h] at hTypeRegLan
     simp [__eo_to_smt_type] at hTypeRegLan
   let id := __eo_nil (Term.UOp UserOp.re_union) (__eo_typeof t)
-  have hIdEq : id = Term.UOp UserOp.re_none := by
-    dsimp [id]
-    cases hTy : __eo_typeof t
-    case Stuck =>
-      exact False.elim (hTypeNe hTy)
-    all_goals rfl
+  have hIdEq : id = Term.UOp UserOp.re_none := eo_nil_re_union_eq hTypeNe
   have hIdList :
       __eo_is_list (Term.UOp UserOp.re_union) id = Term.Boolean true := by
     rw [hIdEq]
-    simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
+    simp [__eo_is_list, __eo_get_nil_rec, eo_is_list_nil_re_union_eq,
       __eo_requires, __eo_is_ok, native_ite, native_teq, native_not,
       SmtEval.native_not]
   have hIdEval :
@@ -16974,7 +16476,7 @@ private theorem reUnion_list_erase_rec_cons_ne
       mkReUnion x (__eo_list_erase_rec xs e) := by
   intro hNe hX hE hTail
   have hEqTerm : __eo_eq x e = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local hNe hX hE
+    eo_eq_eq_false_of_distinct hNe hX hE
   cases hRec : __eo_list_erase_rec xs e <;>
     simp [mkReUnion, __eo_list_erase_rec, hEqTerm, __eo_ite,
       __eo_mk_apply, native_ite, native_teq, hRec] at hTail ⊢
@@ -16987,7 +16489,7 @@ private theorem reUnion_erase_rec_preserves_list
     __eo_is_list (Term.UOp UserOp.re_union) (__eo_list_erase_rec c e) =
       Term.Boolean true := by
   intro hCList hCCan hECan
-  induction c, e using __eo_list_erase_rec.induct with
+  induction c, e using list_erase_rec_induction with
   | case1 e =>
       simp [__eo_is_list] at hCList
   | case2 c hEStuck =>
@@ -17046,7 +16548,7 @@ private theorem reUnion_erase_rec_preserves_canonical
     RegLanEval M e ->
     ReUnionListCanonical M (__eo_list_erase_rec c e) := by
   intro hCList hCCan hECan
-  induction c, e using __eo_list_erase_rec.induct with
+  induction c, e using list_erase_rec_induction with
   | case1 e =>
       simp [__eo_is_list] at hCList
   | case2 c hEStuck =>
@@ -17145,7 +16647,7 @@ private theorem reUnion_get_elements_erase_rec_eq
     __eo_get_elements_rec (__eo_list_erase_rec c e) =
       __eo_list_erase_rec (__eo_get_elements_rec c) e := by
   intro hCList hCCan hECan
-  induction c, e using __eo_list_erase_rec.induct with
+  induction c, e using list_erase_rec_induction with
   | case1 e =>
       simp [__eo_is_list] at hCList
   | case2 c hEStuck =>
@@ -17194,7 +16696,7 @@ private theorem reUnion_get_elements_erase_rec_eq
           rw [← ih hYList hYCan hECan]
           exact hElemsTailNe
         have hNeTerm : __eo_eq x e = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hEq hXNe hENe
+          eo_eq_eq_false_of_distinct hEq hXNe hENe
         have hConsFnNe : Term.Apply Term.__eo_List_cons x ≠ Term.Stuck := by
           intro h
           cases h
@@ -17248,7 +16750,7 @@ private theorem reUnion_erase_rec_contains_implies_original_contains
     RegLanContains M (__eo_list_erase_rec c e) str ->
     RegLanContains M c str
   | c, e, str, hCList, hCCan, hECan, hEraseIn => by
-      induction c, e using __eo_list_erase_rec.induct with
+      induction c, e using list_erase_rec_induction with
       | case1 e =>
           simp [__eo_is_list] at hCList
       | case2 c hEStuck =>
@@ -17326,7 +16828,7 @@ private theorem reUnion_erase_rec_changed_and_lit_contains_implies_original_cont
     __eo_list_erase_rec c e ≠ c ->
     RegLanContains M c str
   | c, e, str, hCList, hCCan, hECan, hEIn, hChanged => by
-      induction c, e using __eo_list_erase_rec.induct with
+      induction c, e using list_erase_rec_induction with
       | case1 e =>
           simp [__eo_is_list] at hCList
       | case2 c hEStuck =>
@@ -17458,7 +16960,7 @@ private theorem reUnion_contains_of_minclude_true
       have hNotEqTerm :
           __eo_not (__eo_eq z (__eo_get_elements_rec c)) = Term.Boolean true := by
         have hEqTerm : __eo_eq z (__eo_get_elements_rec c) = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hZChanged hZNe hElemsCNe
+          eo_eq_eq_false_of_distinct hZChanged hZNe hElemsCNe
         simp [__eo_not, hEqTerm, native_not]
       have hTailInclRec :
           __eo_list_minclude_rec z (__eo_get_elements_rec xs)
@@ -17544,11 +17046,7 @@ private theorem reUnion_list_meq_contains_iff
         Term.Boolean true := by
     simpa [hCList, hDList, __eo_requires, native_ite,
       native_teq, native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
-  have hSplit := eo_and_eq_true_cases_local
-    (__eo_list_minclude_rec (__eo_get_elements_rec c)
-      (__eo_get_elements_rec d) (Term.Boolean true))
-    (__eo_list_minclude_rec (__eo_get_elements_rec d)
-      (__eo_get_elements_rec c) (Term.Boolean true)) hAnd
+  have hSplit := eo_and_eq_true_both hAnd
   have hInclCD :
       __eo_list_minclude (Term.UOp UserOp.re_union) c d =
         Term.Boolean true := by
@@ -17716,16 +17214,11 @@ private theorem smt_value_rel_get_ai_norm_re_union
     dsimp [t, id, mkReUnion] at hIdStuck ⊢
     simp [__get_ai_norm, __get_ai_norm_rec, __eo_list_singleton_elim,
       __eo_is_list, __eo_requires, hIdStuck, native_ite, native_teq]
-  have hIdEq : id = Term.UOp UserOp.re_none := by
-    dsimp [id]
-    cases hTy : __eo_typeof t
-    case Stuck =>
-      exact False.elim (hTypeNe hTy)
-    all_goals rfl
+  have hIdEq : id = Term.UOp UserOp.re_none := eo_nil_re_union_eq hTypeNe
   have hIdList :
       __eo_is_list (Term.UOp UserOp.re_union) id = Term.Boolean true := by
     rw [hIdEq]
-    simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
+    simp [__eo_is_list, __eo_get_nil_rec, eo_is_list_nil_re_union_eq,
       __eo_requires, __eo_is_ok, native_ite, native_teq, native_not,
       SmtEval.native_not]
   have hIdEval :
@@ -17824,11 +17317,14 @@ private theorem reInter_args_reglan_eval_of_eval
   change __smtx_model_eval M
       (SmtTerm.re_inter (__eo_to_smt x) (__eo_to_smt xs)) =
     SmtValue.RegLan r at hEval
-  cases hx : __smtx_model_eval M (__eo_to_smt x) <;>
-    cases hxs : __smtx_model_eval M (__eo_to_smt xs) <;>
-      simp [__smtx_model_eval, __smtx_model_eval_re_inter, hx, hxs] at hEval
-  case RegLan.RegLan rx rxs =>
-    exact ⟨⟨rx, hx⟩, ⟨rxs, hxs⟩⟩
+  rw [model_eval_re_inter_eq] at hEval
+  -- Only the arm on two regular languages gives a regular language.
+  cases hx : __smtx_model_eval M (__eo_to_smt x)
+  case RegLan rx =>
+    cases hxs : __smtx_model_eval M (__eo_to_smt xs)
+    case RegLan rxs => exact ⟨⟨rx, hx⟩, ⟨rxs, hxs⟩⟩
+    all_goals simp [hx, hxs, __smtx_model_eval_re_inter] at hEval
+  all_goals simp [hx, __smtx_model_eval_re_inter] at hEval
 
 private theorem reInterListCanonical_of_is_list_true_of_reglan_eval
     (M : SmtModel) :
@@ -17972,19 +17468,13 @@ private theorem reInter_l1_eq_inter_of_ne_id (id t : Term) :
       mkReInter t id := by
   intro hId hT hNe
   have hEq : __eo_eq id t = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local
+    eo_eq_eq_false_of_distinct
       (x := id) (y := t) (by
         intro h
         exact hNe h.symm) hId hT
-  rw [show __eo_l_1___get_ai_norm_rec (Term.UOp UserOp.re_inter) id t =
-      __eo_ite (__eo_eq id t) id
-        (__eo_l_2___get_ai_norm_rec (Term.UOp UserOp.re_inter) id t) by
-    cases id <;> cases t <;>
-      simp [__eo_l_1___get_ai_norm_rec] at hId hT ⊢]
-  rw [hEq]
-  cases id <;> cases t <;>
-    simp [__eo_l_2___get_ai_norm_rec, __eo_ite, native_ite, native_teq] at hId hT ⊢ <;>
-    contradiction
+  -- The fall-through arms apply: their side conditions are `hId` and `hT`.
+  simp [__eo_l_1___get_ai_norm_rec, __eo_l_2___get_ai_norm_rec, hEq, __eo_ite, native_ite,
+    native_teq]
 
 private theorem reInter_l1_norm_rec_rel_eval
     (M : SmtModel) (hM : model_wf M) (id : Term)
@@ -18028,10 +17518,8 @@ private theorem reInter_nil_eval_all_of_is_list_nil_true
     __smtx_model_eval M (__eo_to_smt nil) =
       SmtValue.RegLan native_re_all := by
   intro hNilTrue
-  cases nil <;> simp [__eo_is_list_nil] at hNilTrue ⊢
-  case UOp op =>
-    cases op <;> simp  at hNilTrue ⊢
-    rw [__smtx_model_eval.eq_107]
+  rw [eo_is_list_nil_re_inter_nil_unique hNilTrue]
+  exact model_eval_re_all_eq M
 
 private theorem reInter_list_concat_rec_rel_eval
     (M : SmtModel) :
@@ -18132,9 +17620,9 @@ private theorem reInter_list_concat_rec_rel_eval
             exact reInter_nil_eval_all_of_is_list_nil_true M nil hNilTrue
           rcases reInterListCanonical_eval M z hZCan with
             ⟨rz, hzEval⟩
-          rw [show __eo_list_concat_rec nil z = z by
-            cases nil <;> cases z <;>
-              simp [__eo_is_list_nil, __eo_list_concat_rec] at hNilTrue ⊢]
+          -- `nil` is no cons cell, so the last arm applies: its side conditions are the
+          -- hypotheses of this case.
+          rw [show __eo_list_concat_rec nil z = z by simp only [__eo_list_concat_rec]]
           exact ⟨hZCan,
             RuleProofs.smt_value_rel_symm _ _
               (reInter_smt_value_rel_left_all_eval M nil z rz
@@ -18208,7 +17696,7 @@ private theorem reInter_list_erase_all_rec_rel_eval
                   (__eo_to_smt (mkReInter x (mkReInter x y))))
                 hIH.2.2 hDup⟩
           · have hEqTerm : __eo_eq e x = Term.Boolean false :=
-              eo_eq_eq_false_of_ne_local (x := e) (y := x) hEq hENe hXNe
+              eo_eq_eq_false_of_distinct (x := e) (y := x) hEq hENe hXNe
             have hEraseEq :
                 __eo_list_erase_all_rec (mkReInter x y) e =
                   mkReInter x (__eo_list_erase_all_rec y e) := by
@@ -18375,16 +17863,6 @@ private theorem reInter_list_setof_rec_rel_eval
                 (RuleProofs.smt_value_rel_refl
                   (__smtx_model_eval M (__eo_to_smt nil)))))
 
-/-- The only nil of `re_inter` is `re_all`. -/
-private theorem aci_reInter_nil_unique :
-    ∀ t, __eo_is_list_nil (Term.UOp UserOp.re_inter) t = Term.Boolean true ->
-      t = Term.UOp UserOp.re_all := by
-  intro t hNil
-  cases t <;> try cases hNil
-  case UOp op =>
-    cases op <;> try cases hNil
-    rfl
-
 private theorem reInter_get_ai_norm_rec_rel_eval
     (M : SmtModel) (hM : model_wf M) (id : Term)
     (hIdList :
@@ -18410,96 +17888,92 @@ private theorem reInter_get_ai_norm_rec_rel_eval
       case Apply f x =>
         cases f
         case Apply g y =>
-          cases g
-          case Stuck =>
-            have hBad :
-                __smtx_typeof
-                  (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
-                  SmtType.None := by
-              change __smtx_typeof
-                (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
-                  (__eo_to_smt x)) = SmtType.None
-              exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
-            rw [hBad] at hTy
-            cases hTy
-          case UOp op =>
-            cases op
-            case re_inter =>
-              have hTypes := reInter_args_of_reglan_type y x hTy
-              have hYRec :=
-                reInter_get_ai_norm_rec_rel_eval M hM id
-                  hIdList hIdEval hIdCan hIdNe y hTypes.1
-              have hXRec :=
-                reInter_get_ai_norm_rec_rel_eval M hM id
-                  hIdList hIdEval hIdCan hIdNe x hTypes.2
-              let ry := __get_ai_norm_rec (Term.UOp UserOp.re_inter) id y
-              let rx := __get_ai_norm_rec (Term.UOp UserOp.re_inter) id x
-              have hListConcat :
-                  __eo_is_list (Term.UOp UserOp.re_inter)
-                      (__eo_list_concat_rec ry rx) =
-                    Term.Boolean true :=
-                eo_list_concat_rec_is_list_true_of_lists
-                  (Term.UOp UserOp.re_inter) ry rx hYRec.1 hXRec.1
-              have hListConcatRaw :
-                  __eo_is_list (Term.UOp UserOp.re_inter)
-                      (__eo_list_concat_rec
-                        (__get_ai_norm_rec (Term.UOp UserOp.re_inter) id y)
-                        (__get_ai_norm_rec (Term.UOp UserOp.re_inter) id x)) =
-                    Term.Boolean true := by
-                simpa [ry, rx] using hListConcat
-              have hRecEq :
-                  __get_ai_norm_rec (Term.UOp UserOp.re_inter) id
-                      (mkReInter y x) =
-                    __eo_list_setof_rec (__eo_list_concat_rec ry rx) := by
-                dsimp only [ry, rx, mkReInter]
-                rw [aci_ai_norm_rec_unfold _ id y x (by decide) hIdNe,
-                  eo_list_concat_eq_rec_of_unique_nil aci_reInter_nil_unique hYRec.1 hXRec.1,
-                  aci_list_setof_of_is_list _ _ hListConcatRaw]
-              have hListRel :=
-                reInter_list_concat_rec_rel_eval M ry rx hYRec.1 hXRec.1
-                  hYRec.2.1 hXRec.2.1
-              have hSetRel :=
-                reInter_list_setof_rec_rel_eval M
-                  (__eo_list_concat_rec ry rx) hListConcat hListRel.1
-              rcases reInterListCanonical_eval M ry hYRec.2.1 with
-                ⟨rry, hryEval⟩
-              rcases reInterListCanonical_eval M rx hXRec.2.1 with
-                ⟨rrx, hrxEval⟩
-              have hCongr :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (mkReInter ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkReInter y x))) :=
-                reInter_smt_value_rel_congr_eval M ry y rx x
-                  ⟨rry, hryEval⟩ ⟨rrx, hrxEval⟩
-                  hYRec.2.2 hXRec.2.2
-              have hRel :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M
-                      (__eo_to_smt
-                        (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
-                    (__smtx_model_eval M (__eo_to_smt (mkReInter y x))) :=
-                RuleProofs.smt_value_rel_trans
+          by_cases hG : g = Term.UOp UserOp.re_inter
+          · subst hG
+            have hTypes := reInter_args_of_reglan_type y x hTy
+            have hYRec :=
+              reInter_get_ai_norm_rec_rel_eval M hM id
+                hIdList hIdEval hIdCan hIdNe y hTypes.1
+            have hXRec :=
+              reInter_get_ai_norm_rec_rel_eval M hM id
+                hIdList hIdEval hIdCan hIdNe x hTypes.2
+            let ry := __get_ai_norm_rec (Term.UOp UserOp.re_inter) id y
+            let rx := __get_ai_norm_rec (Term.UOp UserOp.re_inter) id x
+            have hListConcat :
+                __eo_is_list (Term.UOp UserOp.re_inter)
+                    (__eo_list_concat_rec ry rx) =
+                  Term.Boolean true :=
+              eo_list_concat_rec_is_list_true_of_lists
+                (Term.UOp UserOp.re_inter) ry rx hYRec.1 hXRec.1
+            have hListConcatRaw :
+                __eo_is_list (Term.UOp UserOp.re_inter)
+                    (__eo_list_concat_rec
+                      (__get_ai_norm_rec (Term.UOp UserOp.re_inter) id y)
+                      (__get_ai_norm_rec (Term.UOp UserOp.re_inter) id x)) =
+                  Term.Boolean true := by
+              simpa [ry, rx] using hListConcat
+            have hRecEq :
+                __get_ai_norm_rec (Term.UOp UserOp.re_inter) id
+                    (mkReInter y x) =
+                  __eo_list_setof_rec (__eo_list_concat_rec ry rx) := by
+              dsimp only [ry, rx, mkReInter]
+              rw [aci_ai_norm_rec_unfold _ id y x (by decide) hIdNe,
+                eo_list_concat_eq_rec_of_unique_nil
+                  (fun _ h => eo_is_list_nil_re_inter_nil_unique h) hYRec.1 hXRec.1,
+                aci_list_setof_of_is_list _ _ hListConcatRaw]
+            have hListRel :=
+              reInter_list_concat_rec_rel_eval M ry rx hYRec.1 hXRec.1
+                hYRec.2.1 hXRec.2.1
+            have hSetRel :=
+              reInter_list_setof_rec_rel_eval M
+                (__eo_list_concat_rec ry rx) hListConcat hListRel.1
+            rcases reInterListCanonical_eval M ry hYRec.2.1 with
+              ⟨rry, hryEval⟩
+            rcases reInterListCanonical_eval M rx hXRec.2.1 with
+              ⟨rrx, hrxEval⟩
+            have hCongr :
+                RuleProofs.smt_value_rel
+                  (__smtx_model_eval M (__eo_to_smt (mkReInter ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkReInter y x))) :=
+              reInter_smt_value_rel_congr_eval M ry y rx x
+                ⟨rry, hryEval⟩ ⟨rrx, hrxEval⟩
+                hYRec.2.2 hXRec.2.2
+            have hRel :
+                RuleProofs.smt_value_rel
                   (__smtx_model_eval M
                     (__eo_to_smt
                       (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
+                  (__smtx_model_eval M (__eo_to_smt (mkReInter y x))) :=
+              RuleProofs.smt_value_rel_trans
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (__eo_list_setof_rec (__eo_list_concat_rec ry rx))))
+                (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkReInter y x)))
+                hSetRel.2.2
+                (RuleProofs.smt_value_rel_trans
                   (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkReInter ry rx)))
                   (__smtx_model_eval M (__eo_to_smt (mkReInter y x)))
-                  hSetRel.2.2
-                  (RuleProofs.smt_value_rel_trans
-                    (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkReInter ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkReInter y x)))
-                    hListRel.2 hCongr)
-              rw [hRecEq]
-              exact ⟨hSetRel.1, hSetRel.2.1, hRel⟩
-            all_goals
-              simpa [__get_ai_norm_rec, __eo_eq, __eo_ite, native_ite,
-                native_teq] using
-                reInter_l1_norm_rec_rel_eval M hM id hIdList hIdEval
-                  hIdCan hIdNe _ hTy
-          all_goals
-            simpa [__get_ai_norm_rec, __eo_eq, __eo_ite, native_ite,
-              native_teq, __eo_l_1___get_ai_norm_rec] using
+                  hListRel.2 hCongr)
+            rw [hRecEq]
+            exact ⟨hSetRel.1, hSetRel.2.1, hRel⟩
+          · -- Another head: the normal form is `__eo_l_1___get_ai_norm_rec`'s.
+            have hGNe : g ≠ Term.Stuck := by
+              rintro rfl
+              have hBad :
+                  __smtx_typeof
+                    (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
+                    SmtType.None := by
+                change __smtx_typeof
+                  (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
+                    (__eo_to_smt x)) = SmtType.None
+                exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
+              rw [hBad] at hTy
+              cases hTy
+            have hHeadEq : __eo_eq (Term.UOp UserOp.re_inter) g = Term.Boolean false :=
+              eo_eq_eq_false_of_distinct (Ne.symm hG) (by simp) hGNe
+            simpa [__get_ai_norm_rec, hHeadEq, __eo_ite, native_ite, native_teq] using
               reInter_l1_norm_rec_rel_eval M hM id hIdList hIdEval
                 hIdCan hIdNe _ hTy
         all_goals
@@ -18510,18 +17984,6 @@ private theorem reInter_get_ai_norm_rec_rel_eval
         simpa [__get_ai_norm_rec, __eo_l_1___get_ai_norm_rec] using
           reInter_l1_norm_rec_rel_eval M hM id hIdList hIdEval hIdCan hIdNe
             _ hTy
-
-private theorem reInter_is_list_nil_boolean_of_ne_stuck (t : Term) :
-    t ≠ Term.Stuck ->
-    ∃ b, __eo_is_list_nil (Term.UOp UserOp.re_inter) t = Term.Boolean b := by
-  intro hNe
-  cases t
-  case Stuck =>
-    exact False.elim (hNe rfl)
-  case UOp op =>
-    cases op <;> simp [__eo_is_list_nil]
-  all_goals
-    exact ⟨false, by simp [__eo_is_list_nil]⟩
 
 private theorem reInter_singleton_elim_rel_eval
     (M : SmtModel) (c : Term) :
@@ -18558,8 +18020,8 @@ private theorem reInter_singleton_elim_rel_eval
               (Term.UOp UserOp.re_inter) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             reInter_is_list_true_ne_stuck hTailList
-          rcases reInter_is_list_nil_boolean_of_ne_stuck tail hTailNe with
-            ⟨b, hNil⟩
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.re_inter) nofun
+            hTailNe with ⟨b, hNil⟩
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]
           cases b
@@ -18608,8 +18070,8 @@ private theorem reInter_singleton_elim_reglan_eval
               (Term.UOp UserOp.re_inter) head tail hList
           have hTailNe : tail ≠ Term.Stuck :=
             reInter_is_list_true_ne_stuck hTailList
-          rcases reInter_is_list_nil_boolean_of_ne_stuck tail hTailNe with
-            ⟨b, hNil⟩
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.re_inter) nofun
+            hTailNe with ⟨b, hNil⟩
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]
           cases b
@@ -18648,16 +18110,11 @@ private theorem reInter_get_ai_norm_reglan_eval
     rw [h] at hTypeRegLan
     simp [__eo_to_smt_type] at hTypeRegLan
   let id := __eo_nil (Term.UOp UserOp.re_inter) (__eo_typeof t)
-  have hIdEq : id = Term.UOp UserOp.re_all := by
-    dsimp [id]
-    cases hTy : __eo_typeof t
-    case Stuck =>
-      exact False.elim (hTypeNe hTy)
-    all_goals rfl
+  have hIdEq : id = Term.UOp UserOp.re_all := eo_nil_re_inter_eq hTypeNe
   have hIdList :
       __eo_is_list (Term.UOp UserOp.re_inter) id = Term.Boolean true := by
     rw [hIdEq]
-    simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
+    simp [__eo_is_list, __eo_get_nil_rec, eo_is_list_nil_re_inter_eq,
       __eo_requires, __eo_is_ok, native_ite, native_teq, native_not,
       SmtEval.native_not]
   have hIdEval :
@@ -18706,7 +18163,7 @@ private theorem reInter_list_erase_rec_cons_ne
       mkReInter x (__eo_list_erase_rec xs e) := by
   intro hNe hX hE hTail
   have hEqTerm : __eo_eq x e = Term.Boolean false :=
-    eo_eq_eq_false_of_ne_local hNe hX hE
+    eo_eq_eq_false_of_distinct hNe hX hE
   cases hRec : __eo_list_erase_rec xs e <;>
     simp [mkReInter, __eo_list_erase_rec, hEqTerm, __eo_ite,
       __eo_mk_apply, native_ite, native_teq, hRec] at hTail ⊢
@@ -18719,7 +18176,7 @@ private theorem reInter_erase_rec_preserves_list
     __eo_is_list (Term.UOp UserOp.re_inter) (__eo_list_erase_rec c e) =
       Term.Boolean true := by
   intro hCList hCCan hECan
-  induction c, e using __eo_list_erase_rec.induct with
+  induction c, e using list_erase_rec_induction with
   | case1 e =>
       simp [__eo_is_list] at hCList
   | case2 c hEStuck =>
@@ -18778,7 +18235,7 @@ private theorem reInter_erase_rec_preserves_canonical
     RegLanEval M e ->
     ReInterListCanonical M (__eo_list_erase_rec c e) := by
   intro hCList hCCan hECan
-  induction c, e using __eo_list_erase_rec.induct with
+  induction c, e using list_erase_rec_induction with
   | case1 e =>
       simp [__eo_is_list] at hCList
   | case2 c hEStuck =>
@@ -18877,7 +18334,7 @@ private theorem reInter_get_elements_erase_rec_eq
     __eo_get_elements_rec (__eo_list_erase_rec c e) =
       __eo_list_erase_rec (__eo_get_elements_rec c) e := by
   intro hCList hCCan hECan
-  induction c, e using __eo_list_erase_rec.induct with
+  induction c, e using list_erase_rec_induction with
   | case1 e =>
       simp [__eo_is_list] at hCList
   | case2 c hEStuck =>
@@ -18926,7 +18383,7 @@ private theorem reInter_get_elements_erase_rec_eq
           rw [← ih hYList hYCan hECan]
           exact hElemsTailNe
         have hNeTerm : __eo_eq x e = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hEq hXNe hENe
+          eo_eq_eq_false_of_distinct hEq hXNe hENe
         have hConsFnNe : Term.Apply Term.__eo_List_cons x ≠ Term.Stuck := by
           intro h
           cases h
@@ -18978,7 +18435,7 @@ private theorem reInter_erase_rec_original_contains_implies_erase_contains
     RegLanContains M c str ->
     RegLanContains M (__eo_list_erase_rec c e) str
   | c, e, str, hCList, hCCan, hECan, hCIn => by
-      induction c, e using __eo_list_erase_rec.induct with
+      induction c, e using list_erase_rec_induction with
       | case1 e =>
           simp [__eo_is_list] at hCList
       | case2 c hEStuck =>
@@ -19058,7 +18515,7 @@ private theorem reInter_erase_rec_changed_and_original_contains_implies_lit_cont
     __eo_list_erase_rec c e ≠ c ->
     RegLanContains M e str
   | c, e, str, hCList, hCCan, hECan, hCIn, hChanged => by
-      induction c, e using __eo_list_erase_rec.induct with
+      induction c, e using list_erase_rec_induction with
       | case1 e =>
           simp [__eo_is_list] at hCList
       | case2 c hEStuck =>
@@ -19188,7 +18645,7 @@ private theorem reInter_contains_of_minclude_true
       have hNotEqTerm :
           __eo_not (__eo_eq z (__eo_get_elements_rec c)) = Term.Boolean true := by
         have hEqTerm : __eo_eq z (__eo_get_elements_rec c) = Term.Boolean false :=
-          eo_eq_eq_false_of_ne_local hZChanged hZNe hElemsCNe
+          eo_eq_eq_false_of_distinct hZChanged hZNe hElemsCNe
         simp [__eo_not, hEqTerm, native_not]
       have hTailInclRec :
           __eo_list_minclude_rec z (__eo_get_elements_rec xs)
@@ -19273,11 +18730,7 @@ private theorem reInter_list_meq_contains_iff
         Term.Boolean true := by
     simpa [hCList, hDList, __eo_requires, native_ite,
       native_teq, native_not, SmtEval.native_not] using eo_list_meq_and_of_eq_true hMeq
-  have hSplit := eo_and_eq_true_cases_local
-    (__eo_list_minclude_rec (__eo_get_elements_rec c)
-      (__eo_get_elements_rec d) (Term.Boolean true))
-    (__eo_list_minclude_rec (__eo_get_elements_rec d)
-      (__eo_get_elements_rec c) (Term.Boolean true)) hAnd
+  have hSplit := eo_and_eq_true_both hAnd
   have hInclCD :
       __eo_list_minclude (Term.UOp UserOp.re_inter) c d =
         Term.Boolean true := by
@@ -19445,16 +18898,11 @@ private theorem smt_value_rel_get_ai_norm_re_inter
     dsimp [t, id, mkReInter] at hIdStuck ⊢
     simp [__get_ai_norm, __get_ai_norm_rec, __eo_list_singleton_elim,
       __eo_is_list, __eo_requires, hIdStuck, native_ite, native_teq]
-  have hIdEq : id = Term.UOp UserOp.re_all := by
-    dsimp [id]
-    cases hTy : __eo_typeof t
-    case Stuck =>
-      exact False.elim (hTypeNe hTy)
-    all_goals rfl
+  have hIdEq : id = Term.UOp UserOp.re_all := eo_nil_re_inter_eq hTypeNe
   have hIdList :
       __eo_is_list (Term.UOp UserOp.re_inter) id = Term.Boolean true := by
     rw [hIdEq]
-    simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
+    simp [__eo_is_list, __eo_get_nil_rec, eo_is_list_nil_re_inter_eq,
       __eo_requires, __eo_is_ok, native_ite, native_teq, native_not,
       SmtEval.native_not]
   have hIdEval :
@@ -19578,98 +19026,93 @@ private theorem strConcat_get_a_norm_rec_rel_eval
       case Apply f x =>
         cases f
         case Apply g y =>
-          cases g
-          case Stuck =>
-            have hBad :
+          by_cases hG : g = Term.UOp UserOp.str_concat
+          · subst hG
+            have hTypes := strConcat_args_of_seq_type y x T hTy
+            have hConcatNe := aci_a_concat_ne_stuck (Term.UOp UserOp.str_concat)
+              id y x (by decide) (aci_ne_stuck_of_is_list hIdList) hNormNe
+            have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
+            have hYRec :=
+              strConcat_get_a_norm_rec_rel_eval M hM id T
+                hIdNil hIdList hIdTy y hTypes.1
+              (aci_ne_stuck_of_is_list hParts.1)
+            have hXRec :=
+              strConcat_get_a_norm_rec_rel_eval M hM id T
+                hIdNil hIdList hIdTy x hTypes.2
+              (aci_ne_stuck_of_is_list hParts.2)
+            let ry := __get_a_norm_rec (Term.UOp UserOp.str_concat) id y
+            let rx := __get_a_norm_rec (Term.UOp UserOp.str_concat) id x
+            have hRecEq :
+                __get_a_norm_rec (Term.UOp UserOp.str_concat) id
+                    (mkStrConcat y x) =
+                  __eo_list_concat_rec ry rx := by
+              dsimp only [ry, rx, mkStrConcat]
+              rw [aci_a_norm_rec_unfold _ id y x (by decide) (aci_ne_stuck_of_is_list hIdList),
+                eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe]
+            have hListConcat :
+                __eo_is_list (Term.UOp UserOp.str_concat)
+                    (__eo_list_concat_rec ry rx) =
+                  Term.Boolean true :=
+              strConcat_is_list_concat_rec_of_lists ry rx hYRec.1 hXRec.1
+            have hListConcatTy :
                 __smtx_typeof
-                  (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
-                  SmtType.None := by
-              change __smtx_typeof
-                (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
-                  (__eo_to_smt x)) = SmtType.None
-              exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
-            rw [hBad] at hTy
-            cases hTy
-          case UOp op =>
-            cases op
-            case str_concat =>
-              have hTypes := strConcat_args_of_seq_type y x T hTy
-              have hConcatNe := aci_a_concat_ne_stuck (Term.UOp UserOp.str_concat)
-                id y x (by decide) (aci_ne_stuck_of_is_list hIdList) hNormNe
-              have hParts := eo_list_concat_lists_of_ne_stuck _ _ _ hConcatNe
-              have hYRec :=
-                strConcat_get_a_norm_rec_rel_eval M hM id T
-                  hIdNil hIdList hIdTy y hTypes.1
-                (aci_ne_stuck_of_is_list hParts.1)
-              have hXRec :=
-                strConcat_get_a_norm_rec_rel_eval M hM id T
-                  hIdNil hIdList hIdTy x hTypes.2
-                (aci_ne_stuck_of_is_list hParts.2)
-              let ry := __get_a_norm_rec (Term.UOp UserOp.str_concat) id y
-              let rx := __get_a_norm_rec (Term.UOp UserOp.str_concat) id x
-              have hRecEq :
-                  __get_a_norm_rec (Term.UOp UserOp.str_concat) id
-                      (mkStrConcat y x) =
-                    __eo_list_concat_rec ry rx := by
-                dsimp only [ry, rx, mkStrConcat]
-                rw [aci_a_norm_rec_unfold _ id y x (by decide) (aci_ne_stuck_of_is_list hIdList),
-                  eo_list_concat_eq_rec_of_ne_stuck _ _ _ hConcatNe]
-              have hListConcat :
-                  __eo_is_list (Term.UOp UserOp.str_concat)
-                      (__eo_list_concat_rec ry rx) =
-                    Term.Boolean true :=
-                strConcat_is_list_concat_rec_of_lists ry rx hYRec.1 hXRec.1
-              have hListConcatTy :
-                  __smtx_typeof
-                      (__eo_to_smt (__eo_list_concat_rec ry rx)) =
-                    SmtType.Seq T :=
-                strConcat_typeof_list_concat_rec_of_seq ry rx T
-                  hYRec.1 hYRec.2.1 hXRec.2.1
-              have hListRel :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkStrConcat ry rx))) :=
-                strConcat_smt_value_rel_list_concat_rec_eval M hM ry rx T
-                  hYRec.1 hYRec.2.1 hXRec.2.1
-              have hConcatRecSeq :
-                  ∃ s,
-                    __smtx_model_eval M (__eo_to_smt (mkStrConcat ry rx)) =
-                      SmtValue.Seq s :=
-                strConcat_eval_concat_seq_of_args_eval_seq M ry rx
-                  hYRec.2.2.1 hXRec.2.2.1
-              have hListSeq :=
-                smt_value_rel_eval_seq_left hListRel hConcatRecSeq
-              rcases smt_eval_seq_of_smt_type_seq M hM (__eo_to_smt y) T
-                  hTypes.1 with
-                ⟨sy, hyEval⟩
-              rcases smt_eval_seq_of_smt_type_seq M hM (__eo_to_smt x) T
-                  hTypes.2 with
-                ⟨sx, hxEval⟩
-              have hCongr :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (mkStrConcat ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkStrConcat y x))) :=
-                strConcat_smt_value_rel_congr_eval M ry y rx x sy sx
-                  hyEval hxEval hYRec.2.2.2 hXRec.2.2.2
-              have hRel :
-                  RuleProofs.smt_value_rel
-                    (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
-                    (__smtx_model_eval M (__eo_to_smt (mkStrConcat y x))) :=
-                RuleProofs.smt_value_rel_trans
+                    (__eo_to_smt (__eo_list_concat_rec ry rx)) =
+                  SmtType.Seq T :=
+              strConcat_typeof_list_concat_rec_of_seq ry rx T
+                hYRec.1 hYRec.2.1 hXRec.2.1
+            have hListRel :
+                RuleProofs.smt_value_rel
                   (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkStrConcat ry rx))) :=
+              strConcat_smt_value_rel_list_concat_rec_eval M hM ry rx T
+                hYRec.1 hYRec.2.1 hXRec.2.1
+            have hConcatRecSeq :
+                ∃ s,
+                  __smtx_model_eval M (__eo_to_smt (mkStrConcat ry rx)) =
+                    SmtValue.Seq s :=
+              strConcat_eval_concat_seq_of_args_eval_seq M ry rx
+                hYRec.2.2.1 hXRec.2.2.1
+            have hListSeq :=
+              smt_value_rel_eval_seq_left hListRel hConcatRecSeq
+            rcases smt_eval_seq_of_smt_type_seq M hM (__eo_to_smt y) T
+                hTypes.1 with
+              ⟨sy, hyEval⟩
+            rcases smt_eval_seq_of_smt_type_seq M hM (__eo_to_smt x) T
+                hTypes.2 with
+              ⟨sx, hxEval⟩
+            have hCongr :
+                RuleProofs.smt_value_rel
                   (__smtx_model_eval M (__eo_to_smt (mkStrConcat ry rx)))
-                  (__smtx_model_eval M (__eo_to_smt (mkStrConcat y x)))
-                  hListRel hCongr
-              rw [hRecEq]
-              exact ⟨hListConcat, hListConcatTy, hListSeq, hRel⟩
-            all_goals
-              simpa [__get_a_norm_rec, __eo_eq, __eo_ite, native_ite,
-                native_teq, hIdNe] using
-                strConcat_l1_norm_rec_rel_eval M hM id T hIdNil hIdList
-                  hIdTy _ hTy
-          all_goals
-            simpa [__get_a_norm_rec, __eo_eq, __eo_ite, native_ite,
-              native_teq, __eo_l_1___get_a_norm_rec, hIdNe] using
+                  (__smtx_model_eval M (__eo_to_smt (mkStrConcat y x))) :=
+              strConcat_smt_value_rel_congr_eval M ry y rx x sy sx
+                hyEval hxEval hYRec.2.2.2 hXRec.2.2.2
+            have hRel :
+                RuleProofs.smt_value_rel
+                  (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                  (__smtx_model_eval M (__eo_to_smt (mkStrConcat y x))) :=
+              RuleProofs.smt_value_rel_trans
+                (__smtx_model_eval M (__eo_to_smt (__eo_list_concat_rec ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkStrConcat ry rx)))
+                (__smtx_model_eval M (__eo_to_smt (mkStrConcat y x)))
+                hListRel hCongr
+            rw [hRecEq]
+            exact ⟨hListConcat, hListConcatTy, hListSeq, hRel⟩
+          · -- Another head: the normal form is `__eo_l_1___get_a_norm_rec`'s.
+            have hGNe : g ≠ Term.Stuck := by
+              rintro rfl
+              have hBad :
+                  __smtx_typeof
+                    (__eo_to_smt (Term.Apply (Term.Apply Term.Stuck y) x)) =
+                    SmtType.None := by
+                change __smtx_typeof
+                  (SmtTerm.Apply (SmtTerm.Apply SmtTerm.None (__eo_to_smt y))
+                    (__eo_to_smt x)) = SmtType.None
+                exact smtx_typeof_apply_apply_none (__eo_to_smt x) (__eo_to_smt y)
+              rw [hBad] at hTy
+              cases hTy
+            have hHeadEq : __eo_eq (Term.UOp UserOp.str_concat) g = Term.Boolean false :=
+              eo_eq_eq_false_of_distinct (Ne.symm hG) (by simp) hGNe
+            simpa [__get_a_norm_rec, hHeadEq, __eo_ite, native_ite, native_teq, hIdNe] using
               strConcat_l1_norm_rec_rel_eval M hM id T hIdNil hIdList
                 hIdTy _ hTy
         all_goals
@@ -19989,84 +19432,20 @@ private theorem smt_value_rel_of_aci_norm_eq_true_right_translation
       (eo_ite_else_eq_true_of_cond_ne_true
         (__eo_eq x y) (Term.Boolean true)
         (__eo_l_1___aci_norm_eq x y) hTermEq hEqIte).2
-    let x0 := x
-    change __eo_l_1___aci_norm_eq x0 y = Term.Boolean true at hL1
-    change RuleProofs.smt_value_rel
-      (__smtx_model_eval M (__eo_to_smt (aciNormPayload x0)))
-      (__smtx_model_eval M (__eo_to_smt y))
-    cases x
-    case neg.Stuck =>
-      exact False.elim (hXNe rfl)
-    case neg.Apply f payload =>
-      change RuleProofs.smt_value_rel
-        (__smtx_model_eval M (__eo_to_smt (aciNormPayload x0)))
-        (__smtx_model_eval M (__eo_to_smt y))
-      cases f
-      case Apply g markerArg =>
-        cases g
-        case UOp op =>
-          cases op
-          case _at__at_aci_sorted =>
-            exact
-              smt_value_rel_of_aci_norm_l1_marker_eq_true_right_translation
-                M markerArg payload y hYTrans hL1
-          all_goals
-            have hNotMarker :
-                ∀ markerOp markerPayload,
-                  x0 ≠
-                    Term.Apply
-                      (Term.Apply (Term.UOp UserOp._at__at_aci_sorted) markerOp)
-                      markerPayload := by
-              intro markerOp markerPayload h
-              unfold x0 at h
-              cases h
-            have hFalse :=
-              aci_norm_l1_nonmarker_left_eq_false
-                x0 y hNotMarker hXNe hYNe
-            rw [hFalse] at hL1
-            contradiction
-        all_goals
-          have hNotMarker :
-              ∀ markerOp markerPayload,
-                x0 ≠
-                  Term.Apply
-                    (Term.Apply (Term.UOp UserOp._at__at_aci_sorted) markerOp)
-                    markerPayload := by
-            intro markerOp markerPayload h
-            unfold x0 at h
-            cases h
-          have hFalse :=
-            aci_norm_l1_nonmarker_left_eq_false
-              x0 y hNotMarker hXNe hYNe
-          rw [hFalse] at hL1
-          contradiction
-      all_goals
-        have hNotMarker :
-            ∀ markerArg markerPayload,
-              x0 ≠
-                Term.Apply
-                  (Term.Apply (Term.UOp UserOp._at__at_aci_sorted) markerArg)
-                  markerPayload := by
-          intro markerArg markerPayload h
-          unfold x0 at h
-          cases h
-        have hFalse :=
-          aci_norm_l1_nonmarker_left_eq_false
-            x0 y hNotMarker hXNe hYNe
-        rw [hFalse] at hL1
-        contradiction
-    all_goals
-      have hNotMarker :
+    -- Only a marker has an `__eo_l_1___aci_norm_eq` that is `true`.
+    by_cases hMarker : ∃ markerArg payload,
+        x = Term.Apply (Term.Apply (Term.UOp UserOp._at__at_aci_sorted) markerArg) payload
+    · rcases hMarker with ⟨markerArg, payload, rfl⟩
+      exact smt_value_rel_of_aci_norm_l1_marker_eq_true_right_translation
+        M markerArg payload y hYTrans hL1
+    · have hNotMarker :
           ∀ markerArg markerPayload,
-            x0 ≠
+            x ≠
               Term.Apply
                 (Term.Apply (Term.UOp UserOp._at__at_aci_sorted) markerArg)
-                markerPayload := by
-        intro markerArg markerPayload h
-        unfold x0 at h
-        cases h
-      have hFalse :=
-        aci_norm_l1_nonmarker_left_eq_false x0 y hNotMarker hXNe hYNe
+                markerPayload :=
+        fun markerArg markerPayload h => hMarker ⟨markerArg, markerPayload, h⟩
+      have hFalse := aci_norm_l1_nonmarker_left_eq_false x y hNotMarker hXNe hYNe
       rw [hFalse] at hL1
       contradiction
 
@@ -20115,12 +19494,7 @@ private theorem bvXor_list_minclude_rel_eval
                 (__eo_get_elements_rec c) (Term.Boolean true)) =
             Term.Boolean true := by
         exact hCD
-      have hSplit := eo_and_eq_true_cases_local
-        (__eo_list_minclude_rec (__eo_get_elements_rec c)
-          (__eo_get_elements_rec (mkBvXor x xs)) (Term.Boolean true))
-        (__eo_list_minclude_rec
-          (__eo_get_elements_rec (mkBvXor x xs))
-          (__eo_get_elements_rec c) (Term.Boolean true)) hAnd
+      have hSplit := eo_and_eq_true_both hAnd
       have hInclCD :
           __eo_list_minclude (Term.UOp UserOp.bvxor) c
               (mkBvXor x xs) =
@@ -20222,11 +19596,7 @@ private theorem bvXor_list_minclude_rel_eval
                 (__eo_get_elements_rec c) (Term.Boolean true)) =
             Term.Boolean true := by
         exact hCD
-      have hSplit := eo_and_eq_true_cases_local
-        (__eo_list_minclude_rec (__eo_get_elements_rec c)
-          (__eo_get_elements_rec nil) (Term.Boolean true))
-        (__eo_list_minclude_rec (__eo_get_elements_rec nil)
-          (__eo_get_elements_rec c) (Term.Boolean true)) hAnd
+      have hSplit := eo_and_eq_true_both hAnd
       have hInclDC :
           __eo_list_minclude (Term.UOp UserOp.bvxor) nil c =
             Term.Boolean true := by
@@ -20711,6 +20081,2378 @@ private theorem smt_value_rel_of_bvxor_left_normal_form_eq_true
   all_goals
     contradiction
 
+/-- The case of `smt_value_rel_of_aci_norm_eq_true_normal_forms` whose left side is
+an `or`, by the shape of the right side. -/
+private theorem smt_value_rel_of_aci_norm_eq_true_normal_forms_or
+    (M : SmtModel) (hM : model_wf M) (ay ax b : Term)
+    (hATrans : RuleProofs.eo_has_smt_translation
+      (Term.Apply (Term.Apply (Term.UOp UserOp.or) ay) ax))
+    (hBTrans : RuleProofs.eo_has_smt_translation b)
+    (hEq :
+      __aci_norm_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.or) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hTermEq :
+      ¬ __eo_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.or) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hBSpecial : aciNormSpecialInput b) :
+    RuleProofs.smt_value_rel
+      (__smtx_model_eval M
+        (__eo_to_smt
+          (aciNormPayload
+            (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.or) ay) ax)))))
+      (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form b)))) := by
+  cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
+  case Apply bf bx =>
+    cases bf <;> (try simp  at hBSpecial)
+    case Apply bg byArg =>
+      cases bg <;> (try simp  at hBSpecial)
+      case UOp bop =>
+        let leftPayloadOr :=
+          __get_ai_norm
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.or) ay) ax)
+        have hLeftPayloadOrBool :
+            RuleProofs.eo_has_bool_type leftPayloadOr := by
+          dsimp [leftPayloadOr]
+          exact eo_has_bool_type_get_ai_norm_or ay ax hATrans
+        have hLeftPayloadOrTrans :
+            RuleProofs.eo_has_smt_translation leftPayloadOr :=
+          RuleProofs.eo_has_smt_translation_of_has_bool_type
+            leftPayloadOr hLeftPayloadOrBool
+        have hLeftNFOr :
+            __get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.or) ay) ax) =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.or))
+                leftPayloadOr := by
+          dsimp [leftPayloadOr]
+          exact get_aci_normal_form_or_eq_marker ay ax hATrans
+        have hLeftMkOr :
+            __eo_mk_apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.or))
+                leftPayloadOr =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.or))
+                leftPayloadOr := by
+          simpa [leftPayloadOr, __get_aci_normal_form] using
+            hLeftNFOr
+        cases bop <;> (try simp  at hBSpecial)
+        case or =>
+          exact smt_value_rel_of_or_normal_forms_eq_true
+            M hM ay ax byArg bx hATrans hBTrans hEq
+        case and =>
+          let leftPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.or) ay) ax)
+          let rightPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.and) byArg) bx)
+          have hLeftPayloadBool :
+              RuleProofs.eo_has_bool_type leftPayload := by
+            dsimp [leftPayload]
+            exact eo_has_bool_type_get_ai_norm_or ay ax hATrans
+          have hLeftPayloadTrans :
+              RuleProofs.eo_has_smt_translation leftPayload :=
+            RuleProofs.eo_has_smt_translation_of_has_bool_type
+              leftPayload hLeftPayloadBool
+          have hLeftNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.or) ay) ax) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.or))
+                  leftPayload := by
+            dsimp [leftPayload]
+            exact get_aci_normal_form_or_eq_marker ay ax
+              hATrans
+          have hRightNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.and) byArg)
+                    bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.and))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_and_eq_marker byArg bx
+              hBTrans
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    leftPayload)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayload, rightPayload, hLeftNF,
+              hRightNF] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.or) (Term.UOp UserOp.and)
+              leftPayload rightPayload hLeftPayloadTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
+              M hM (Term.UOp UserOp.or) leftPayloadOr
+              (__get_a_norm (mkBvConcat byArg bx))
+              hLeftPayloadOrTrans
+              (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              (by
+                simpa [leftPayloadOr, hLeftMkOr, mkBvConcat,
+                  __get_aci_normal_form] using hTermEq)
+              (by
+                simpa [leftPayloadOr, hLeftMkOr, mkBvConcat,
+                  __get_aci_normal_form] using hEq)
+          simpa [leftPayloadOr, hLeftMkOr, mkBvConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case bvand =>
+          let rightPayload :=
+            __get_ai_norm (mkBvAnd byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvAnd byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.or) ay) ax))
+              (__get_aci_normal_form (mkBvAnd byArg bx))
+              (by simpa [mkBvAnd] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvAnd byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvand))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    leftPayloadOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadOr, rightPayload, hLeftNFOr,
+              hRightNF, mkBvAnd] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.or) (Term.UOp UserOp.bvand)
+              leftPayloadOr rightPayload hLeftPayloadOrTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case bvor =>
+          let rightPayload :=
+            __get_ai_norm (mkBvOr byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvOr byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.or) ay) ax))
+              (__get_aci_normal_form (mkBvOr byArg bx))
+              (by simpa [mkBvOr] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvOr byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    leftPayloadOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadOr, rightPayload, hLeftNFOr,
+              hRightNF, mkBvOr] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.or) (Term.UOp UserOp.bvor)
+              leftPayloadOr rightPayload hLeftPayloadOrTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case bvxor =>
+          let rightPayload :=
+            __get_a_norm (mkBvXor byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvXor byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.or) ay) ax))
+              (__get_aci_normal_form (mkBvXor byArg bx))
+              (by simpa [mkBvXor] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvXor byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvxor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    leftPayloadOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvxor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadOr, rightPayload, hLeftNFOr,
+              hRightNF, mkBvXor] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.or) (Term.UOp UserOp.bvxor)
+              leftPayloadOr rightPayload hLeftPayloadOrTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case str_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
+              M hM (Term.UOp UserOp.or) leftPayloadOr
+              (__get_a_norm (mkStrConcat byArg bx))
+              hLeftPayloadOrTrans
+              (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              (by
+                simpa [leftPayloadOr, hLeftMkOr, mkStrConcat,
+                  __get_aci_normal_form] using hTermEq)
+              (by
+                simpa [leftPayloadOr, hLeftMkOr, mkStrConcat,
+                  __get_aci_normal_form] using hEq)
+          simpa [leftPayloadOr, hLeftMkOr, mkStrConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case re_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
+              M hM (Term.UOp UserOp.or) leftPayloadOr
+              (__get_a_norm (mkReConcat byArg bx))
+              hLeftPayloadOrTrans
+              (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              (by
+                simpa [leftPayloadOr, hLeftMkOr, mkReConcat,
+                  __get_aci_normal_form] using hTermEq)
+              (by
+                simpa [leftPayloadOr, hLeftMkOr, mkReConcat,
+                  __get_aci_normal_form] using hEq)
+          simpa [leftPayloadOr, hLeftMkOr, mkReConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case re_inter =>
+          let rightPayload :=
+            __get_ai_norm (mkReInter byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkReInter byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.or) ay) ax))
+              (__get_aci_normal_form (mkReInter byArg bx))
+              (by simpa [mkReInter] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkReInter byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.re_inter))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    leftPayloadOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadOr, rightPayload, hLeftNFOr,
+              hRightNF, mkReInter] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.or) (Term.UOp UserOp.re_inter)
+              leftPayloadOr rightPayload hLeftPayloadOrTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case re_union =>
+          let rightPayload :=
+            __get_ai_norm (mkReUnion byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkReUnion byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.or) ay) ax))
+              (__get_aci_normal_form (mkReUnion byArg bx))
+              (by simpa [mkReUnion] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkReUnion byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.re_union))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    leftPayloadOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadOr, rightPayload, hLeftNFOr,
+              hRightNF, mkReUnion] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.or) (Term.UOp UserOp.re_union)
+              leftPayloadOr rightPayload hLeftPayloadOrTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        all_goals
+          contradiction
+    all_goals
+      contradiction
+  all_goals
+    contradiction
+
+/-- The case of `smt_value_rel_of_aci_norm_eq_true_normal_forms` whose left side is
+an `and`, by the shape of the right side. -/
+private theorem smt_value_rel_of_aci_norm_eq_true_normal_forms_and
+    (M : SmtModel) (hM : model_wf M) (ay ax b : Term)
+    (hATrans : RuleProofs.eo_has_smt_translation
+      (Term.Apply (Term.Apply (Term.UOp UserOp.and) ay) ax))
+    (hBTrans : RuleProofs.eo_has_smt_translation b)
+    (hEq :
+      __aci_norm_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.and) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hTermEq :
+      ¬ __eo_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.and) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hBSpecial : aciNormSpecialInput b) :
+    RuleProofs.smt_value_rel
+      (__smtx_model_eval M
+        (__eo_to_smt
+          (aciNormPayload
+            (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.and) ay) ax)))))
+      (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form b)))) := by
+  cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
+  case Apply bf bx =>
+    cases bf <;> (try simp  at hBSpecial)
+    case Apply bg byArg =>
+      cases bg <;> (try simp  at hBSpecial)
+      case UOp bop =>
+        let leftPayloadAnd :=
+          __get_ai_norm
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.and) ay) ax)
+        have hLeftPayloadAndBool :
+            RuleProofs.eo_has_bool_type leftPayloadAnd := by
+          dsimp [leftPayloadAnd]
+          exact eo_has_bool_type_get_ai_norm_and ay ax hATrans
+        have hLeftPayloadAndTrans :
+            RuleProofs.eo_has_smt_translation leftPayloadAnd :=
+          RuleProofs.eo_has_smt_translation_of_has_bool_type
+            leftPayloadAnd hLeftPayloadAndBool
+        have hLeftNFAnd :
+            __get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.and) ay) ax) =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.and))
+                leftPayloadAnd := by
+          dsimp [leftPayloadAnd]
+          exact get_aci_normal_form_and_eq_marker ay ax hATrans
+        have hLeftMkAnd :
+            __eo_mk_apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.and))
+                leftPayloadAnd =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.and))
+                leftPayloadAnd := by
+          simpa [leftPayloadAnd, __get_aci_normal_form] using
+            hLeftNFAnd
+        cases bop <;> (try simp  at hBSpecial)
+        case or =>
+          let rightPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.or) byArg) bx)
+          have hRightNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.or) byArg)
+                    bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.or))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_or_eq_marker byArg bx
+              hBTrans
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    leftPayloadAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
+              hRightNF] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.and) (Term.UOp UserOp.or)
+              leftPayloadAnd rightPayload hLeftPayloadAndTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case and =>
+          exact smt_value_rel_of_and_normal_forms_eq_true
+            M hM ay ax byArg bx hATrans hBTrans hEq
+        case concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
+              M hM (Term.UOp UserOp.and) leftPayloadAnd
+              (__get_a_norm (mkBvConcat byArg bx))
+              hLeftPayloadAndTrans
+              (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              (by
+                simpa [leftPayloadAnd, hLeftMkAnd, mkBvConcat,
+                  __get_aci_normal_form] using hTermEq)
+              (by
+                simpa [leftPayloadAnd, hLeftMkAnd, mkBvConcat,
+                  __get_aci_normal_form] using hEq)
+          simpa [leftPayloadAnd, hLeftMkAnd, mkBvConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case bvand =>
+          let rightPayload :=
+            __get_ai_norm (mkBvAnd byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvAnd byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.and) ay) ax))
+              (__get_aci_normal_form (mkBvAnd byArg bx))
+              (by simpa [mkBvAnd] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvAnd byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvand))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    leftPayloadAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
+              hRightNF, mkBvAnd] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.and) (Term.UOp UserOp.bvand)
+              leftPayloadAnd rightPayload hLeftPayloadAndTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case bvor =>
+          let rightPayload :=
+            __get_ai_norm (mkBvOr byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvOr byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.and) ay) ax))
+              (__get_aci_normal_form (mkBvOr byArg bx))
+              (by simpa [mkBvOr] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvOr byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    leftPayloadAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
+              hRightNF, mkBvOr] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.and) (Term.UOp UserOp.bvor)
+              leftPayloadAnd rightPayload hLeftPayloadAndTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case bvxor =>
+          let rightPayload :=
+            __get_a_norm (mkBvXor byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvXor byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.and) ay) ax))
+              (__get_aci_normal_form (mkBvXor byArg bx))
+              (by simpa [mkBvXor] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvXor byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvxor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    leftPayloadAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvxor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
+              hRightNF, mkBvXor] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.and) (Term.UOp UserOp.bvxor)
+              leftPayloadAnd rightPayload hLeftPayloadAndTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case str_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
+              M hM (Term.UOp UserOp.and) leftPayloadAnd
+              (__get_a_norm (mkStrConcat byArg bx))
+              hLeftPayloadAndTrans
+              (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              (by
+                simpa [leftPayloadAnd, hLeftMkAnd, mkStrConcat,
+                  __get_aci_normal_form] using hTermEq)
+              (by
+                simpa [leftPayloadAnd, hLeftMkAnd, mkStrConcat,
+                  __get_aci_normal_form] using hEq)
+          simpa [leftPayloadAnd, hLeftMkAnd, mkStrConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case re_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
+              M hM (Term.UOp UserOp.and) leftPayloadAnd
+              (__get_a_norm (mkReConcat byArg bx))
+              hLeftPayloadAndTrans
+              (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              (by
+                simpa [leftPayloadAnd, hLeftMkAnd, mkReConcat,
+                  __get_aci_normal_form] using hTermEq)
+              (by
+                simpa [leftPayloadAnd, hLeftMkAnd, mkReConcat,
+                  __get_aci_normal_form] using hEq)
+          simpa [leftPayloadAnd, hLeftMkAnd, mkReConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case re_inter =>
+          let rightPayload :=
+            __get_ai_norm (mkReInter byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkReInter byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.and) ay) ax))
+              (__get_aci_normal_form (mkReInter byArg bx))
+              (by simpa [mkReInter] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkReInter byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.re_inter))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    leftPayloadAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
+              hRightNF, mkReInter] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.and) (Term.UOp UserOp.re_inter)
+              leftPayloadAnd rightPayload hLeftPayloadAndTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case re_union =>
+          let rightPayload :=
+            __get_ai_norm (mkReUnion byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkReUnion byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.and) ay) ax))
+              (__get_aci_normal_form (mkReUnion byArg bx))
+              (by simpa [mkReUnion] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkReUnion byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.re_union))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    leftPayloadAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
+              hRightNF, mkReUnion] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
+              (Term.UOp UserOp.and) (Term.UOp UserOp.re_union)
+              leftPayloadAnd rightPayload hLeftPayloadAndTrans
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        all_goals
+          contradiction
+    all_goals
+      contradiction
+  all_goals
+    contradiction
+
+/-- The case of `smt_value_rel_of_aci_norm_eq_true_normal_forms` whose left side is
+an `re.union`, by the shape of the right side. -/
+private theorem smt_value_rel_of_aci_norm_eq_true_normal_forms_re_union
+    (M : SmtModel) (hM : model_wf M) (ay ax b : Term)
+    (hATrans : RuleProofs.eo_has_smt_translation
+      (Term.Apply (Term.Apply (Term.UOp UserOp.re_union) ay) ax))
+    (hBTrans : RuleProofs.eo_has_smt_translation b)
+    (hEq :
+      __aci_norm_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.re_union) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hTermEq :
+      ¬ __eo_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.re_union) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hBSpecial : aciNormSpecialInput b) :
+    RuleProofs.smt_value_rel
+      (__smtx_model_eval M
+        (__eo_to_smt
+          (aciNormPayload
+            (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.re_union) ay) ax)))))
+      (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form b)))) := by
+  cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
+  case Apply bf bx =>
+    cases bf <;> (try simp  at hBSpecial)
+    case Apply bg byArg =>
+      cases bg <;> (try simp  at hBSpecial)
+      case UOp bop =>
+        let leftPayloadReUnion :=
+          __get_ai_norm (mkReUnion ay ax)
+        have hLeftPayloadReUnionEval :
+            RegLanEval M leftPayloadReUnion := by
+          dsimp [leftPayloadReUnion]
+          exact reUnion_get_ai_norm_reglan_eval M hM ay ax
+            hATrans
+        have hLeftPayloadReUnionEvalNe :
+            __smtx_model_eval M
+                (__eo_to_smt leftPayloadReUnion) ≠
+              SmtValue.NotValue :=
+          regLanEval_eval_ne_notvalue M leftPayloadReUnion
+            hLeftPayloadReUnionEval
+        have hLeftNFReUnionNe :
+            __get_aci_normal_form (mkReUnion ay ax) ≠
+              Term.Stuck :=
+          aci_norm_eq_true_left_ne_stuck
+            (__get_aci_normal_form (mkReUnion ay ax))
+            (__get_aci_normal_form
+              (Term.Apply (Term.Apply (Term.UOp bop) byArg)
+                bx))
+            (by simpa [mkReUnion] using hEq)
+        have hLeftNFReUnion :
+            __get_aci_normal_form (mkReUnion ay ax) =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.re_union))
+                leftPayloadReUnion := by
+          dsimp [leftPayloadReUnion]
+          exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
+            ay ax hLeftNFReUnionNe
+        have hLeftMkReUnion :
+            __eo_mk_apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.re_union))
+                leftPayloadReUnion =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.re_union))
+                leftPayloadReUnion := by
+          simpa [leftPayloadReUnion, mkReUnion,
+            __get_aci_normal_form] using hLeftNFReUnion
+        cases bop <;> (try simp  at hBSpecial)
+        case or =>
+          let rightPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.or) byArg) bx)
+          have hRightNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.or) byArg)
+                    bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.or))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_or_eq_marker byArg bx
+              hBTrans
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    leftPayloadReUnion)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReUnion, rightPayload,
+              hLeftNFReUnion, hRightNF, mkReUnion] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_union)
+              (Term.UOp UserOp.or) leftPayloadReUnion
+              rightPayload hLeftPayloadReUnionEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case and =>
+          let rightPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.and) byArg) bx)
+          have hRightNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.and) byArg)
+                    bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.and))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_and_eq_marker byArg bx
+              hBTrans
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    leftPayloadReUnion)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReUnion, rightPayload,
+              hLeftNFReUnion, hRightNF, mkReUnion] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_union)
+              (Term.UOp UserOp.and) leftPayloadReUnion
+              rightPayload hLeftPayloadReUnionEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.re_union)
+              leftPayloadReUnion
+              (__get_a_norm (mkBvConcat byArg bx))
+              (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadReUnionEvalNe
+              (by
+                simpa [leftPayloadReUnion, hLeftMkReUnion,
+                  mkBvConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadReUnion, hLeftMkReUnion,
+                  mkBvConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadReUnion, hLeftMkReUnion,
+            mkBvConcat, __get_aci_normal_form, aciNormPayload]
+            using hRel
+        case bvand =>
+          let rightPayload :=
+            __get_ai_norm (mkBvAnd byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvAnd byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkReUnion ay ax))
+              (__get_aci_normal_form (mkBvAnd byArg bx))
+              (by simpa [mkReUnion, mkBvAnd] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvAnd byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvand))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    leftPayloadReUnion)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReUnion, rightPayload,
+              hLeftNFReUnion, hRightNF, mkReUnion, mkBvAnd]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_union)
+              (Term.UOp UserOp.bvand) leftPayloadReUnion
+              rightPayload hLeftPayloadReUnionEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case bvor =>
+          let rightPayload :=
+            __get_ai_norm (mkBvOr byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvOr byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkReUnion ay ax))
+              (__get_aci_normal_form (mkBvOr byArg bx))
+              (by simpa [mkReUnion, mkBvOr] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvOr byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    leftPayloadReUnion)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReUnion, rightPayload,
+              hLeftNFReUnion, hRightNF, mkReUnion, mkBvOr]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_union)
+              (Term.UOp UserOp.bvor) leftPayloadReUnion
+              rightPayload hLeftPayloadReUnionEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case bvxor =>
+          let rightPayload :=
+            __get_a_norm (mkBvXor byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvXor byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkReUnion ay ax))
+              (__get_aci_normal_form (mkBvXor byArg bx))
+              (by simpa [mkReUnion, mkBvXor] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvXor byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvxor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    leftPayloadReUnion)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvxor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReUnion, rightPayload,
+              hLeftNFReUnion, hRightNF, mkReUnion, mkBvXor]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_union)
+              (Term.UOp UserOp.bvxor) leftPayloadReUnion
+              rightPayload hLeftPayloadReUnionEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case str_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.re_union)
+              leftPayloadReUnion
+              (__get_a_norm (mkStrConcat byArg bx))
+              (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadReUnionEvalNe
+              (by
+                simpa [leftPayloadReUnion, hLeftMkReUnion,
+                  mkStrConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadReUnion, hLeftMkReUnion,
+                  mkStrConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadReUnion, hLeftMkReUnion,
+            mkStrConcat, __get_aci_normal_form, aciNormPayload]
+            using hRel
+        case re_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.re_union)
+              leftPayloadReUnion
+              (__get_a_norm (mkReConcat byArg bx))
+              (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadReUnionEvalNe
+              (by
+                simpa [leftPayloadReUnion, hLeftMkReUnion,
+                  mkReConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadReUnion, hLeftMkReUnion,
+                  mkReConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadReUnion, hLeftMkReUnion,
+            mkReConcat, __get_aci_normal_form, aciNormPayload]
+            using hRel
+        case re_inter =>
+          let rightPayload :=
+            __get_ai_norm (mkReInter byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkReInter byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkReUnion ay ax))
+              (__get_aci_normal_form (mkReInter byArg bx))
+              (by simpa [mkReUnion, mkReInter] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkReInter byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.re_inter))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    leftPayloadReUnion)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReUnion, rightPayload,
+              hLeftNFReUnion, hRightNF, mkReUnion, mkReInter]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_union)
+              (Term.UOp UserOp.re_inter) leftPayloadReUnion
+              rightPayload hLeftPayloadReUnionEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case re_union =>
+          exact smt_value_rel_of_re_union_normal_forms_eq_true
+            M hM ay ax byArg bx hATrans hBTrans hEq
+        all_goals
+          contradiction
+    all_goals
+      contradiction
+  all_goals
+    contradiction
+
+/-- The case of `smt_value_rel_of_aci_norm_eq_true_normal_forms` whose left side is
+an `re.inter`, by the shape of the right side. -/
+private theorem smt_value_rel_of_aci_norm_eq_true_normal_forms_re_inter
+    (M : SmtModel) (hM : model_wf M) (ay ax b : Term)
+    (hATrans : RuleProofs.eo_has_smt_translation
+      (Term.Apply (Term.Apply (Term.UOp UserOp.re_inter) ay) ax))
+    (hBTrans : RuleProofs.eo_has_smt_translation b)
+    (hEq :
+      __aci_norm_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.re_inter) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hTermEq :
+      ¬ __eo_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.re_inter) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hBSpecial : aciNormSpecialInput b) :
+    RuleProofs.smt_value_rel
+      (__smtx_model_eval M
+        (__eo_to_smt
+          (aciNormPayload
+            (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.re_inter) ay) ax)))))
+      (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form b)))) := by
+  cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
+  case Apply bf bx =>
+    cases bf <;> (try simp  at hBSpecial)
+    case Apply bg byArg =>
+      cases bg <;> (try simp  at hBSpecial)
+      case UOp bop =>
+        let leftPayloadReInter :=
+          __get_ai_norm (mkReInter ay ax)
+        have hLeftPayloadReInterEval :
+            RegLanEval M leftPayloadReInter := by
+          dsimp [leftPayloadReInter]
+          exact reInter_get_ai_norm_reglan_eval M hM ay ax
+            hATrans
+        have hLeftPayloadReInterEvalNe :
+            __smtx_model_eval M
+                (__eo_to_smt leftPayloadReInter) ≠
+              SmtValue.NotValue :=
+          regLanEval_eval_ne_notvalue M leftPayloadReInter
+            hLeftPayloadReInterEval
+        have hLeftNFReInterNe :
+            __get_aci_normal_form (mkReInter ay ax) ≠
+              Term.Stuck :=
+          aci_norm_eq_true_left_ne_stuck
+            (__get_aci_normal_form (mkReInter ay ax))
+            (__get_aci_normal_form
+              (Term.Apply (Term.Apply (Term.UOp bop) byArg)
+                bx))
+            (by simpa [mkReInter] using hEq)
+        have hLeftNFReInter :
+            __get_aci_normal_form (mkReInter ay ax) =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.re_inter))
+                leftPayloadReInter := by
+          dsimp [leftPayloadReInter]
+          exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
+            ay ax hLeftNFReInterNe
+        have hLeftMkReInter :
+            __eo_mk_apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.re_inter))
+                leftPayloadReInter =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.re_inter))
+                leftPayloadReInter := by
+          simpa [leftPayloadReInter, mkReInter,
+            __get_aci_normal_form] using hLeftNFReInter
+        cases bop <;> (try simp  at hBSpecial)
+        case or =>
+          let rightPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.or) byArg) bx)
+          have hRightNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.or) byArg)
+                    bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.or))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_or_eq_marker byArg bx
+              hBTrans
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    leftPayloadReInter)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReInter, rightPayload,
+              hLeftNFReInter, hRightNF, mkReInter] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_inter)
+              (Term.UOp UserOp.or) leftPayloadReInter
+              rightPayload hLeftPayloadReInterEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case and =>
+          let rightPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.and) byArg) bx)
+          have hRightNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.and) byArg)
+                    bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.and))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_and_eq_marker byArg bx
+              hBTrans
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    leftPayloadReInter)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReInter, rightPayload,
+              hLeftNFReInter, hRightNF, mkReInter] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_inter)
+              (Term.UOp UserOp.and) leftPayloadReInter
+              rightPayload hLeftPayloadReInterEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.re_inter)
+              leftPayloadReInter
+              (__get_a_norm (mkBvConcat byArg bx))
+              (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadReInterEvalNe
+              (by
+                simpa [leftPayloadReInter, hLeftMkReInter,
+                  mkBvConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadReInter, hLeftMkReInter,
+                  mkBvConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadReInter, hLeftMkReInter,
+            mkBvConcat, __get_aci_normal_form, aciNormPayload]
+            using hRel
+        case bvand =>
+          let rightPayload :=
+            __get_ai_norm (mkBvAnd byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvAnd byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkReInter ay ax))
+              (__get_aci_normal_form (mkBvAnd byArg bx))
+              (by simpa [mkReInter, mkBvAnd] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvAnd byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvand))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    leftPayloadReInter)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReInter, rightPayload,
+              hLeftNFReInter, hRightNF, mkReInter, mkBvAnd]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_inter)
+              (Term.UOp UserOp.bvand) leftPayloadReInter
+              rightPayload hLeftPayloadReInterEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case bvor =>
+          let rightPayload :=
+            __get_ai_norm (mkBvOr byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvOr byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkReInter ay ax))
+              (__get_aci_normal_form (mkBvOr byArg bx))
+              (by simpa [mkReInter, mkBvOr] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvOr byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    leftPayloadReInter)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReInter, rightPayload,
+              hLeftNFReInter, hRightNF, mkReInter, mkBvOr]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_inter)
+              (Term.UOp UserOp.bvor) leftPayloadReInter
+              rightPayload hLeftPayloadReInterEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case bvxor =>
+          let rightPayload :=
+            __get_a_norm (mkBvXor byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvXor byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkReInter ay ax))
+              (__get_aci_normal_form (mkBvXor byArg bx))
+              (by simpa [mkReInter, mkBvXor] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvXor byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvxor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    leftPayloadReInter)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvxor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReInter, rightPayload,
+              hLeftNFReInter, hRightNF, mkReInter, mkBvXor]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_inter)
+              (Term.UOp UserOp.bvxor) leftPayloadReInter
+              rightPayload hLeftPayloadReInterEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        case str_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.re_inter)
+              leftPayloadReInter
+              (__get_a_norm (mkStrConcat byArg bx))
+              (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadReInterEvalNe
+              (by
+                simpa [leftPayloadReInter, hLeftMkReInter,
+                  mkStrConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadReInter, hLeftMkReInter,
+                  mkStrConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadReInter, hLeftMkReInter,
+            mkStrConcat, __get_aci_normal_form, aciNormPayload]
+            using hRel
+        case re_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.re_inter)
+              leftPayloadReInter
+              (__get_a_norm (mkReConcat byArg bx))
+              (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadReInterEvalNe
+              (by
+                simpa [leftPayloadReInter, hLeftMkReInter,
+                  mkReConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadReInter, hLeftMkReInter,
+                  mkReConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadReInter, hLeftMkReInter,
+            mkReConcat, __get_aci_normal_form, aciNormPayload]
+            using hRel
+        case re_inter =>
+          exact smt_value_rel_of_re_inter_normal_forms_eq_true
+            M hM ay ax byArg bx hATrans hBTrans hEq
+        case re_union =>
+          let rightPayload :=
+            __get_ai_norm (mkReUnion byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkReUnion byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkReInter ay ax))
+              (__get_aci_normal_form (mkReUnion byArg bx))
+              (by simpa [mkReInter, mkReUnion] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkReUnion byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.re_union))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    leftPayloadReInter)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadReInter, rightPayload,
+              hLeftNFReInter, hRightNF, mkReInter, mkReUnion]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.re_inter)
+              (Term.UOp UserOp.re_union) leftPayloadReInter
+              rightPayload hLeftPayloadReInterEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq])
+              hEqMarkers)
+        all_goals
+          contradiction
+    all_goals
+      contradiction
+  all_goals
+    contradiction
+
+/-- The case of `smt_value_rel_of_aci_norm_eq_true_normal_forms` whose left side is
+a `bvor`, by the shape of the right side. -/
+private theorem smt_value_rel_of_aci_norm_eq_true_normal_forms_bvor
+    (M : SmtModel) (hM : model_wf M) (ay ax b : Term)
+    (hATrans : RuleProofs.eo_has_smt_translation
+      (Term.Apply (Term.Apply (Term.UOp UserOp.bvor) ay) ax))
+    (hBTrans : RuleProofs.eo_has_smt_translation b)
+    (hSameType :
+      __smtx_typeof (__eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.bvor) ay) ax)) =
+        __smtx_typeof (__eo_to_smt b))
+    (hEq :
+      __aci_norm_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.bvor) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hTermEq :
+      ¬ __eo_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.bvor) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hBSpecial : aciNormSpecialInput b) :
+    RuleProofs.smt_value_rel
+      (__smtx_model_eval M
+        (__eo_to_smt
+          (aciNormPayload
+            (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.bvor) ay) ax)))))
+      (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form b)))) := by
+  cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
+  case Apply bf bx =>
+    cases bf <;> (try simp  at hBSpecial)
+    case Apply bg byArg =>
+      cases bg <;> (try simp  at hBSpecial)
+      case UOp bop =>
+        let leftPayloadBvOr :=
+          __get_ai_norm (mkBvOr ay ax)
+        have hLeftNFBvOrNe :
+            __get_aci_normal_form (mkBvOr ay ax) ≠
+              Term.Stuck :=
+          aci_norm_eq_true_left_ne_stuck
+            (__get_aci_normal_form (mkBvOr ay ax))
+            (__get_aci_normal_form
+              (Term.Apply (Term.Apply (Term.UOp bop) byArg)
+                bx))
+            (by simpa [mkBvOr] using hEq)
+        rcases
+            bvOr_get_ai_norm_eval_canonical_of_normal_form_ne_stuck
+              M hM ay ax hATrans hLeftNFBvOrNe with
+          ⟨wLeftBvOr, hLeftPayloadBvOrCan⟩
+        have hLeftPayloadBvOrEvalNe :
+            __smtx_model_eval M
+                (__eo_to_smt leftPayloadBvOr) ≠
+              SmtValue.NotValue :=
+          bvEvalCanonicalWidth_eval_ne_notvalue M wLeftBvOr
+            leftPayloadBvOr hLeftPayloadBvOrCan
+        have hLeftNFBvOr :
+            __get_aci_normal_form (mkBvOr ay ax) =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.bvor))
+                leftPayloadBvOr := by
+          dsimp [leftPayloadBvOr]
+          exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
+            ay ax hLeftNFBvOrNe
+        have hLeftMkBvOr :
+            __eo_mk_apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.bvor))
+                leftPayloadBvOr =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.bvor))
+                leftPayloadBvOr := by
+          simpa [leftPayloadBvOr, mkBvOr,
+            __get_aci_normal_form] using hLeftNFBvOr
+        cases bop <;> (try simp  at hBSpecial)
+        case or =>
+          let rightPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.or) byArg) bx)
+          have hRightNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.or) byArg)
+                    bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.or))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_or_eq_marker byArg bx
+              hBTrans
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    leftPayloadBvOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvOr, rightPayload,
+              hLeftNFBvOr, hRightNF, mkBvOr] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvor) (Term.UOp UserOp.or)
+              leftPayloadBvOr rightPayload
+              hLeftPayloadBvOrEvalNe (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        case and =>
+          let rightPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.and) byArg) bx)
+          have hRightNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.and) byArg)
+                    bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.and))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_and_eq_marker byArg bx
+              hBTrans
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    leftPayloadBvOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvOr, rightPayload,
+              hLeftNFBvOr, hRightNF, mkBvOr] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvor) (Term.UOp UserOp.and)
+              leftPayloadBvOr rightPayload
+              hLeftPayloadBvOrEvalNe (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        case concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.bvor) leftPayloadBvOr
+              (__get_a_norm (mkBvConcat byArg bx))
+              (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadBvOrEvalNe
+              (by
+                simpa [leftPayloadBvOr, hLeftMkBvOr,
+                  mkBvConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadBvOr, hLeftMkBvOr,
+                  mkBvConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadBvOr, hLeftMkBvOr, mkBvConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case bvand =>
+          let rightPayload :=
+            __get_ai_norm (mkBvAnd byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvAnd byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkBvOr ay ax))
+              (__get_aci_normal_form (mkBvAnd byArg bx))
+              (by simpa [mkBvOr, mkBvAnd] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvAnd byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvand))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    leftPayloadBvOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvOr, rightPayload,
+              hLeftNFBvOr, hRightNF, mkBvOr, mkBvAnd] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvor)
+              (Term.UOp UserOp.bvand) leftPayloadBvOr
+              rightPayload hLeftPayloadBvOrEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        case bvor =>
+          exact smt_value_rel_of_bvor_normal_forms_eq_true
+            M hM ay ax byArg bx hATrans hBTrans hSameType hEq
+        case bvxor =>
+          let rightPayload :=
+            __get_a_norm (mkBvXor byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvXor byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkBvOr ay ax))
+              (__get_aci_normal_form (mkBvXor byArg bx))
+              (by simpa [mkBvOr, mkBvXor] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvXor byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvxor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    leftPayloadBvOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvxor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvOr, rightPayload,
+              hLeftNFBvOr, hRightNF, mkBvOr, mkBvXor] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvor)
+              (Term.UOp UserOp.bvxor) leftPayloadBvOr
+              rightPayload hLeftPayloadBvOrEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        case str_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.bvor) leftPayloadBvOr
+              (__get_a_norm (mkStrConcat byArg bx))
+              (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadBvOrEvalNe
+              (by
+                simpa [leftPayloadBvOr, hLeftMkBvOr,
+                  mkStrConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadBvOr, hLeftMkBvOr,
+                  mkStrConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadBvOr, hLeftMkBvOr, mkStrConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case re_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.bvor) leftPayloadBvOr
+              (__get_a_norm (mkReConcat byArg bx))
+              (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadBvOrEvalNe
+              (by
+                simpa [leftPayloadBvOr, hLeftMkBvOr,
+                  mkReConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadBvOr, hLeftMkBvOr,
+                  mkReConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadBvOr, hLeftMkBvOr, mkReConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case re_inter =>
+          let rightPayload :=
+            __get_ai_norm (mkReInter byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkReInter byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkBvOr ay ax))
+              (__get_aci_normal_form (mkReInter byArg bx))
+              (by simpa [mkBvOr, mkReInter] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkReInter byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.re_inter))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    leftPayloadBvOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvOr, rightPayload,
+              hLeftNFBvOr, hRightNF, mkBvOr, mkReInter]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvor)
+              (Term.UOp UserOp.re_inter) leftPayloadBvOr
+              rightPayload hLeftPayloadBvOrEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        case re_union =>
+          let rightPayload :=
+            __get_ai_norm (mkReUnion byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkReUnion byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkBvOr ay ax))
+              (__get_aci_normal_form (mkReUnion byArg bx))
+              (by simpa [mkBvOr, mkReUnion] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkReUnion byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.re_union))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    leftPayloadBvOr)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvOr, rightPayload,
+              hLeftNFBvOr, hRightNF, mkBvOr, mkReUnion]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvor)
+              (Term.UOp UserOp.re_union) leftPayloadBvOr
+              rightPayload hLeftPayloadBvOrEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        all_goals
+          contradiction
+    all_goals
+      contradiction
+  all_goals
+    contradiction
+
+/-- The case of `smt_value_rel_of_aci_norm_eq_true_normal_forms` whose left side is
+a `bvand`, by the shape of the right side. -/
+private theorem smt_value_rel_of_aci_norm_eq_true_normal_forms_bvand
+    (M : SmtModel) (hM : model_wf M) (ay ax b : Term)
+    (hATrans : RuleProofs.eo_has_smt_translation
+      (Term.Apply (Term.Apply (Term.UOp UserOp.bvand) ay) ax))
+    (hBTrans : RuleProofs.eo_has_smt_translation b)
+    (hSameType :
+      __smtx_typeof (__eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.bvand) ay) ax)) =
+        __smtx_typeof (__eo_to_smt b))
+    (hEq :
+      __aci_norm_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.bvand) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hTermEq :
+      ¬ __eo_eq
+          (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.bvand) ay) ax))
+          (__get_aci_normal_form b) =
+        Term.Boolean true)
+    (hBSpecial : aciNormSpecialInput b) :
+    RuleProofs.smt_value_rel
+      (__smtx_model_eval M
+        (__eo_to_smt
+          (aciNormPayload
+            (__get_aci_normal_form (Term.Apply (Term.Apply (Term.UOp UserOp.bvand) ay) ax)))))
+      (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form b)))) := by
+  cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
+  case Apply bf bx =>
+    cases bf <;> (try simp  at hBSpecial)
+    case Apply bg byArg =>
+      cases bg <;> (try simp  at hBSpecial)
+      case UOp bop =>
+        let leftPayloadBvAnd :=
+          __get_ai_norm (mkBvAnd ay ax)
+        have hLeftNFBvAndNe :
+            __get_aci_normal_form (mkBvAnd ay ax) ≠
+              Term.Stuck :=
+          aci_norm_eq_true_left_ne_stuck
+            (__get_aci_normal_form (mkBvAnd ay ax))
+            (__get_aci_normal_form
+              (Term.Apply (Term.Apply (Term.UOp bop) byArg)
+                bx))
+            (by simpa [mkBvAnd] using hEq)
+        rcases
+            bvAnd_get_ai_norm_eval_canonical_of_normal_form_ne_stuck
+              M hM ay ax hATrans hLeftNFBvAndNe with
+          ⟨wLeftBvAnd, hLeftPayloadBvAndCan⟩
+        have hLeftPayloadBvAndEvalNe :
+            __smtx_model_eval M
+                (__eo_to_smt leftPayloadBvAnd) ≠
+              SmtValue.NotValue :=
+          bvEvalCanonicalWidth_eval_ne_notvalue M wLeftBvAnd
+            leftPayloadBvAnd hLeftPayloadBvAndCan
+        have hLeftNFBvAnd :
+            __get_aci_normal_form (mkBvAnd ay ax) =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.bvand))
+                leftPayloadBvAnd := by
+          dsimp [leftPayloadBvAnd]
+          exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
+            ay ax hLeftNFBvAndNe
+        have hLeftMkBvAnd :
+            __eo_mk_apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.bvand))
+                leftPayloadBvAnd =
+              Term.Apply
+                (Term.Apply
+                  (Term.UOp UserOp._at__at_aci_sorted)
+                  (Term.UOp UserOp.bvand))
+                leftPayloadBvAnd := by
+          simpa [leftPayloadBvAnd, mkBvAnd,
+            __get_aci_normal_form] using hLeftNFBvAnd
+        cases bop <;> (try simp  at hBSpecial)
+        case or =>
+          let rightPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.or) byArg) bx)
+          have hRightNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.or) byArg)
+                    bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.or))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_or_eq_marker byArg bx
+              hBTrans
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    leftPayloadBvAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.or))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvAnd, rightPayload,
+              hLeftNFBvAnd, hRightNF, mkBvAnd] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvand) (Term.UOp UserOp.or)
+              leftPayloadBvAnd rightPayload
+              hLeftPayloadBvAndEvalNe (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        case and =>
+          let rightPayload :=
+            __get_ai_norm
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.and) byArg) bx)
+          have hRightNF :
+              __get_aci_normal_form
+                  (Term.Apply
+                    (Term.Apply (Term.UOp UserOp.and) byArg)
+                    bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.and))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_and_eq_marker byArg bx
+              hBTrans
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    leftPayloadBvAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.and))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvAnd, rightPayload,
+              hLeftNFBvAnd, hRightNF, mkBvAnd] using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvand) (Term.UOp UserOp.and)
+              leftPayloadBvAnd rightPayload
+              hLeftPayloadBvAndEvalNe (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        case concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.bvand) leftPayloadBvAnd
+              (__get_a_norm (mkBvConcat byArg bx))
+              (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadBvAndEvalNe
+              (by
+                simpa [leftPayloadBvAnd, hLeftMkBvAnd,
+                  mkBvConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadBvAnd, hLeftMkBvAnd,
+                  mkBvConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadBvAnd, hLeftMkBvAnd, mkBvConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case bvand =>
+          exact smt_value_rel_of_bvand_normal_forms_eq_true
+            M hM ay ax byArg bx hATrans hBTrans hSameType hEq
+        case bvor =>
+          let rightPayload :=
+            __get_ai_norm (mkBvOr byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvOr byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkBvAnd ay ax))
+              (__get_aci_normal_form (mkBvOr byArg bx))
+              (by simpa [mkBvAnd, mkBvOr] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvOr byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    leftPayloadBvAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvAnd, rightPayload,
+              hLeftNFBvAnd, hRightNF, mkBvAnd, mkBvOr]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvand)
+              (Term.UOp UserOp.bvor) leftPayloadBvAnd
+              rightPayload hLeftPayloadBvAndEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        case bvxor =>
+          let rightPayload :=
+            __get_a_norm (mkBvXor byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkBvXor byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkBvAnd ay ax))
+              (__get_aci_normal_form (mkBvXor byArg bx))
+              (by simpa [mkBvAnd, mkBvXor] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkBvXor byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.bvxor))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    leftPayloadBvAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvxor))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvAnd, rightPayload,
+              hLeftNFBvAnd, hRightNF, mkBvAnd, mkBvXor]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvand)
+              (Term.UOp UserOp.bvxor) leftPayloadBvAnd
+              rightPayload hLeftPayloadBvAndEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        case str_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.bvand) leftPayloadBvAnd
+              (__get_a_norm (mkStrConcat byArg bx))
+              (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadBvAndEvalNe
+              (by
+                simpa [leftPayloadBvAnd, hLeftMkBvAnd,
+                  mkStrConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadBvAnd, hLeftMkBvAnd,
+                  mkStrConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadBvAnd, hLeftMkBvAnd, mkStrConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case re_concat =>
+          have hRel :=
+            smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
+              M (Term.UOp UserOp.bvand) leftPayloadBvAnd
+              (__get_a_norm (mkReConcat byArg bx))
+              (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
+                M hM byArg bx hBTrans)
+              hLeftPayloadBvAndEvalNe
+              (by
+                simpa [leftPayloadBvAnd, hLeftMkBvAnd,
+                  mkReConcat, __get_aci_normal_form] using
+                  hTermEq)
+              (by
+                simpa [leftPayloadBvAnd, hLeftMkBvAnd,
+                  mkReConcat, __get_aci_normal_form] using hEq)
+          simpa [leftPayloadBvAnd, hLeftMkBvAnd, mkReConcat,
+            __get_aci_normal_form, aciNormPayload] using hRel
+        case re_inter =>
+          let rightPayload :=
+            __get_ai_norm (mkReInter byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkReInter byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkBvAnd ay ax))
+              (__get_aci_normal_form (mkReInter byArg bx))
+              (by simpa [mkBvAnd, mkReInter] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkReInter byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.re_inter))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    leftPayloadBvAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_inter))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvAnd, rightPayload,
+              hLeftNFBvAnd, hRightNF, mkBvAnd, mkReInter]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvand)
+              (Term.UOp UserOp.re_inter) leftPayloadBvAnd
+              rightPayload hLeftPayloadBvAndEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        case re_union =>
+          let rightPayload :=
+            __get_ai_norm (mkReUnion byArg bx)
+          have hRightNFNe :
+              __get_aci_normal_form (mkReUnion byArg bx) ≠
+                Term.Stuck :=
+            aci_norm_eq_true_right_ne_stuck
+              (__get_aci_normal_form (mkBvAnd ay ax))
+              (__get_aci_normal_form (mkReUnion byArg bx))
+              (by simpa [mkBvAnd, mkReUnion] using hEq)
+          have hRightNF :
+              __get_aci_normal_form (mkReUnion byArg bx) =
+                Term.Apply
+                  (Term.Apply
+                    (Term.UOp UserOp._at__at_aci_sorted)
+                    (Term.UOp UserOp.re_union))
+                  rightPayload := by
+            dsimp [rightPayload]
+            exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
+              byArg bx hRightNFNe
+          have hEqMarkers :
+              __aci_norm_eq
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.bvand))
+                    leftPayloadBvAnd)
+                  (Term.Apply
+                    (Term.Apply
+                      (Term.UOp UserOp._at__at_aci_sorted)
+                      (Term.UOp UserOp.re_union))
+                    rightPayload) =
+                Term.Boolean true := by
+            simpa [leftPayloadBvAnd, rightPayload,
+              hLeftNFBvAnd, hRightNF, mkBvAnd, mkReUnion]
+              using hEq
+          exact False.elim
+            (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
+              M (Term.UOp UserOp.bvand)
+              (Term.UOp UserOp.re_union) leftPayloadBvAnd
+              rightPayload hLeftPayloadBvAndEvalNe
+              (by intro h; cases h)
+              (by simp [__eo_eq, native_teq]) hEqMarkers)
+        all_goals
+          contradiction
+    all_goals
+      contradiction
+  all_goals
+    contradiction
+
 private theorem smt_value_rel_of_aci_norm_eq_true_normal_forms
     (M : SmtModel) (hM : model_wf M) (a b : Term) :
   RuleProofs.eo_has_smt_translation a ->
@@ -20770,2227 +22512,23 @@ private theorem smt_value_rel_of_aci_norm_eq_true_normal_forms
             case UOp aop =>
               cases aop <;> (try simp  at hASpecial)
               case or =>
-                cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
-                case Apply bf bx =>
-                  cases bf <;> (try simp  at hBSpecial)
-                  case Apply bg byArg =>
-                    cases bg <;> (try simp  at hBSpecial)
-                    case UOp bop =>
-                      let leftPayloadOr :=
-                        __get_ai_norm
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.or) ay) ax)
-                      have hLeftPayloadOrBool :
-                          RuleProofs.eo_has_bool_type leftPayloadOr := by
-                        dsimp [leftPayloadOr]
-                        exact eo_has_bool_type_get_ai_norm_or ay ax hATrans
-                      have hLeftPayloadOrTrans :
-                          RuleProofs.eo_has_smt_translation leftPayloadOr :=
-                        RuleProofs.eo_has_smt_translation_of_has_bool_type
-                          leftPayloadOr hLeftPayloadOrBool
-                      have hLeftNFOr :
-                          __get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.or) ay) ax) =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.or))
-                              leftPayloadOr := by
-                        dsimp [leftPayloadOr]
-                        exact get_aci_normal_form_or_eq_marker ay ax hATrans
-                      have hLeftMkOr :
-                          __eo_mk_apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.or))
-                              leftPayloadOr =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.or))
-                              leftPayloadOr := by
-                        simpa [leftPayloadOr, __get_aci_normal_form] using
-                          hLeftNFOr
-                      cases bop <;> (try simp  at hBSpecial)
-                      case or =>
-                        exact smt_value_rel_of_or_normal_forms_eq_true
-                          M hM ay ax byArg bx hATrans hBTrans hEq
-                      case and =>
-                        let leftPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.or) ay) ax)
-                        let rightPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.and) byArg) bx)
-                        have hLeftPayloadBool :
-                            RuleProofs.eo_has_bool_type leftPayload := by
-                          dsimp [leftPayload]
-                          exact eo_has_bool_type_get_ai_norm_or ay ax hATrans
-                        have hLeftPayloadTrans :
-                            RuleProofs.eo_has_smt_translation leftPayload :=
-                          RuleProofs.eo_has_smt_translation_of_has_bool_type
-                            leftPayload hLeftPayloadBool
-                        have hLeftNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.or) ay) ax) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.or))
-                                leftPayload := by
-                          dsimp [leftPayload]
-                          exact get_aci_normal_form_or_eq_marker ay ax
-                            hATrans
-                        have hRightNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.and) byArg)
-                                  bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.and))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_and_eq_marker byArg bx
-                            hBTrans
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  leftPayload)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayload, rightPayload, hLeftNF,
-                            hRightNF] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.or) (Term.UOp UserOp.and)
-                            leftPayload rightPayload hLeftPayloadTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
-                            M hM (Term.UOp UserOp.or) leftPayloadOr
-                            (__get_a_norm (mkBvConcat byArg bx))
-                            hLeftPayloadOrTrans
-                            (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            (by
-                              simpa [leftPayloadOr, hLeftMkOr, mkBvConcat,
-                                __get_aci_normal_form] using hTermEq)
-                            (by
-                              simpa [leftPayloadOr, hLeftMkOr, mkBvConcat,
-                                __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadOr, hLeftMkOr, mkBvConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case bvand =>
-                        let rightPayload :=
-                          __get_ai_norm (mkBvAnd byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvAnd byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.or) ay) ax))
-                            (__get_aci_normal_form (mkBvAnd byArg bx))
-                            (by simpa [mkBvAnd] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvAnd byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvand))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  leftPayloadOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadOr, rightPayload, hLeftNFOr,
-                            hRightNF, mkBvAnd] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.or) (Term.UOp UserOp.bvand)
-                            leftPayloadOr rightPayload hLeftPayloadOrTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case bvor =>
-                        let rightPayload :=
-                          __get_ai_norm (mkBvOr byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvOr byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.or) ay) ax))
-                            (__get_aci_normal_form (mkBvOr byArg bx))
-                            (by simpa [mkBvOr] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvOr byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  leftPayloadOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadOr, rightPayload, hLeftNFOr,
-                            hRightNF, mkBvOr] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.or) (Term.UOp UserOp.bvor)
-                            leftPayloadOr rightPayload hLeftPayloadOrTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case bvxor =>
-                        let rightPayload :=
-                          __get_a_norm (mkBvXor byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvXor byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.or) ay) ax))
-                            (__get_aci_normal_form (mkBvXor byArg bx))
-                            (by simpa [mkBvXor] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvXor byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvxor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  leftPayloadOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvxor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadOr, rightPayload, hLeftNFOr,
-                            hRightNF, mkBvXor] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.or) (Term.UOp UserOp.bvxor)
-                            leftPayloadOr rightPayload hLeftPayloadOrTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case str_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
-                            M hM (Term.UOp UserOp.or) leftPayloadOr
-                            (__get_a_norm (mkStrConcat byArg bx))
-                            hLeftPayloadOrTrans
-                            (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            (by
-                              simpa [leftPayloadOr, hLeftMkOr, mkStrConcat,
-                                __get_aci_normal_form] using hTermEq)
-                            (by
-                              simpa [leftPayloadOr, hLeftMkOr, mkStrConcat,
-                                __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadOr, hLeftMkOr, mkStrConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case re_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
-                            M hM (Term.UOp UserOp.or) leftPayloadOr
-                            (__get_a_norm (mkReConcat byArg bx))
-                            hLeftPayloadOrTrans
-                            (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            (by
-                              simpa [leftPayloadOr, hLeftMkOr, mkReConcat,
-                                __get_aci_normal_form] using hTermEq)
-                            (by
-                              simpa [leftPayloadOr, hLeftMkOr, mkReConcat,
-                                __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadOr, hLeftMkOr, mkReConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case re_inter =>
-                        let rightPayload :=
-                          __get_ai_norm (mkReInter byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkReInter byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.or) ay) ax))
-                            (__get_aci_normal_form (mkReInter byArg bx))
-                            (by simpa [mkReInter] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkReInter byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.re_inter))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  leftPayloadOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadOr, rightPayload, hLeftNFOr,
-                            hRightNF, mkReInter] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.or) (Term.UOp UserOp.re_inter)
-                            leftPayloadOr rightPayload hLeftPayloadOrTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case re_union =>
-                        let rightPayload :=
-                          __get_ai_norm (mkReUnion byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkReUnion byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.or) ay) ax))
-                            (__get_aci_normal_form (mkReUnion byArg bx))
-                            (by simpa [mkReUnion] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkReUnion byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.re_union))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  leftPayloadOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadOr, rightPayload, hLeftNFOr,
-                            hRightNF, mkReUnion] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.or) (Term.UOp UserOp.re_union)
-                            leftPayloadOr rightPayload hLeftPayloadOrTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      all_goals
-                        contradiction
-                  all_goals
-                    contradiction
-                all_goals
-                  contradiction
+                exact smt_value_rel_of_aci_norm_eq_true_normal_forms_or
+                  M hM ay ax b hATrans hBTrans hEq hTermEq hBSpecial
               case and =>
-                cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
-                case Apply bf bx =>
-                  cases bf <;> (try simp  at hBSpecial)
-                  case Apply bg byArg =>
-                    cases bg <;> (try simp  at hBSpecial)
-                    case UOp bop =>
-                      let leftPayloadAnd :=
-                        __get_ai_norm
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.and) ay) ax)
-                      have hLeftPayloadAndBool :
-                          RuleProofs.eo_has_bool_type leftPayloadAnd := by
-                        dsimp [leftPayloadAnd]
-                        exact eo_has_bool_type_get_ai_norm_and ay ax hATrans
-                      have hLeftPayloadAndTrans :
-                          RuleProofs.eo_has_smt_translation leftPayloadAnd :=
-                        RuleProofs.eo_has_smt_translation_of_has_bool_type
-                          leftPayloadAnd hLeftPayloadAndBool
-                      have hLeftNFAnd :
-                          __get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.and) ay) ax) =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.and))
-                              leftPayloadAnd := by
-                        dsimp [leftPayloadAnd]
-                        exact get_aci_normal_form_and_eq_marker ay ax hATrans
-                      have hLeftMkAnd :
-                          __eo_mk_apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.and))
-                              leftPayloadAnd =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.and))
-                              leftPayloadAnd := by
-                        simpa [leftPayloadAnd, __get_aci_normal_form] using
-                          hLeftNFAnd
-                      cases bop <;> (try simp  at hBSpecial)
-                      case or =>
-                        let rightPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.or) byArg) bx)
-                        have hRightNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.or) byArg)
-                                  bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.or))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_or_eq_marker byArg bx
-                            hBTrans
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  leftPayloadAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
-                            hRightNF] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.and) (Term.UOp UserOp.or)
-                            leftPayloadAnd rightPayload hLeftPayloadAndTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case and =>
-                        exact smt_value_rel_of_and_normal_forms_eq_true
-                          M hM ay ax byArg bx hATrans hBTrans hEq
-                      case concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
-                            M hM (Term.UOp UserOp.and) leftPayloadAnd
-                            (__get_a_norm (mkBvConcat byArg bx))
-                            hLeftPayloadAndTrans
-                            (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            (by
-                              simpa [leftPayloadAnd, hLeftMkAnd, mkBvConcat,
-                                __get_aci_normal_form] using hTermEq)
-                            (by
-                              simpa [leftPayloadAnd, hLeftMkAnd, mkBvConcat,
-                                __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadAnd, hLeftMkAnd, mkBvConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case bvand =>
-                        let rightPayload :=
-                          __get_ai_norm (mkBvAnd byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvAnd byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.and) ay) ax))
-                            (__get_aci_normal_form (mkBvAnd byArg bx))
-                            (by simpa [mkBvAnd] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvAnd byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvand))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  leftPayloadAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
-                            hRightNF, mkBvAnd] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.and) (Term.UOp UserOp.bvand)
-                            leftPayloadAnd rightPayload hLeftPayloadAndTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case bvor =>
-                        let rightPayload :=
-                          __get_ai_norm (mkBvOr byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvOr byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.and) ay) ax))
-                            (__get_aci_normal_form (mkBvOr byArg bx))
-                            (by simpa [mkBvOr] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvOr byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  leftPayloadAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
-                            hRightNF, mkBvOr] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.and) (Term.UOp UserOp.bvor)
-                            leftPayloadAnd rightPayload hLeftPayloadAndTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case bvxor =>
-                        let rightPayload :=
-                          __get_a_norm (mkBvXor byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvXor byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.and) ay) ax))
-                            (__get_aci_normal_form (mkBvXor byArg bx))
-                            (by simpa [mkBvXor] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvXor byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvxor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  leftPayloadAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvxor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
-                            hRightNF, mkBvXor] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.and) (Term.UOp UserOp.bvxor)
-                            leftPayloadAnd rightPayload hLeftPayloadAndTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case str_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
-                            M hM (Term.UOp UserOp.and) leftPayloadAnd
-                            (__get_a_norm (mkStrConcat byArg bx))
-                            hLeftPayloadAndTrans
-                            (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            (by
-                              simpa [leftPayloadAnd, hLeftMkAnd, mkStrConcat,
-                                __get_aci_normal_form] using hTermEq)
-                            (by
-                              simpa [leftPayloadAnd, hLeftMkAnd, mkStrConcat,
-                                __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadAnd, hLeftMkAnd, mkStrConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case re_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker_payload_translation
-                            M hM (Term.UOp UserOp.and) leftPayloadAnd
-                            (__get_a_norm (mkReConcat byArg bx))
-                            hLeftPayloadAndTrans
-                            (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            (by
-                              simpa [leftPayloadAnd, hLeftMkAnd, mkReConcat,
-                                __get_aci_normal_form] using hTermEq)
-                            (by
-                              simpa [leftPayloadAnd, hLeftMkAnd, mkReConcat,
-                                __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadAnd, hLeftMkAnd, mkReConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case re_inter =>
-                        let rightPayload :=
-                          __get_ai_norm (mkReInter byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkReInter byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.and) ay) ax))
-                            (__get_aci_normal_form (mkReInter byArg bx))
-                            (by simpa [mkReInter] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkReInter byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.re_inter))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  leftPayloadAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
-                            hRightNF, mkReInter] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.and) (Term.UOp UserOp.re_inter)
-                            leftPayloadAnd rightPayload hLeftPayloadAndTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case re_union =>
-                        let rightPayload :=
-                          __get_ai_norm (mkReUnion byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkReUnion byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.and) ay) ax))
-                            (__get_aci_normal_form (mkReUnion byArg bx))
-                            (by simpa [mkReUnion] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkReUnion byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.re_union))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  leftPayloadAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadAnd, rightPayload, hLeftNFAnd,
-                            hRightNF, mkReUnion] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_translation
-                            (Term.UOp UserOp.and) (Term.UOp UserOp.re_union)
-                            leftPayloadAnd rightPayload hLeftPayloadAndTrans
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      all_goals
-                        contradiction
-                  all_goals
-                    contradiction
-                all_goals
-                  contradiction
+                exact smt_value_rel_of_aci_norm_eq_true_normal_forms_and
+                  M hM ay ax b hATrans hBTrans hEq hTermEq hBSpecial
               case re_union =>
-                cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
-                case Apply bf bx =>
-                  cases bf <;> (try simp  at hBSpecial)
-                  case Apply bg byArg =>
-                    cases bg <;> (try simp  at hBSpecial)
-                    case UOp bop =>
-                      let leftPayloadReUnion :=
-                        __get_ai_norm (mkReUnion ay ax)
-                      have hLeftPayloadReUnionEval :
-                          RegLanEval M leftPayloadReUnion := by
-                        dsimp [leftPayloadReUnion]
-                        exact reUnion_get_ai_norm_reglan_eval M hM ay ax
-                          hATrans
-                      have hLeftPayloadReUnionEvalNe :
-                          __smtx_model_eval M
-                              (__eo_to_smt leftPayloadReUnion) ≠
-                            SmtValue.NotValue :=
-                        regLanEval_eval_ne_notvalue M leftPayloadReUnion
-                          hLeftPayloadReUnionEval
-                      have hLeftNFReUnionNe :
-                          __get_aci_normal_form (mkReUnion ay ax) ≠
-                            Term.Stuck :=
-                        aci_norm_eq_true_left_ne_stuck
-                          (__get_aci_normal_form (mkReUnion ay ax))
-                          (__get_aci_normal_form
-                            (Term.Apply (Term.Apply (Term.UOp bop) byArg)
-                              bx))
-                          (by simpa [mkReUnion] using hEq)
-                      have hLeftNFReUnion :
-                          __get_aci_normal_form (mkReUnion ay ax) =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.re_union))
-                              leftPayloadReUnion := by
-                        dsimp [leftPayloadReUnion]
-                        exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
-                          ay ax hLeftNFReUnionNe
-                      have hLeftMkReUnion :
-                          __eo_mk_apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.re_union))
-                              leftPayloadReUnion =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.re_union))
-                              leftPayloadReUnion := by
-                        simpa [leftPayloadReUnion, mkReUnion,
-                          __get_aci_normal_form] using hLeftNFReUnion
-                      cases bop <;> (try simp  at hBSpecial)
-                      case or =>
-                        let rightPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.or) byArg) bx)
-                        have hRightNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.or) byArg)
-                                  bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.or))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_or_eq_marker byArg bx
-                            hBTrans
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  leftPayloadReUnion)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReUnion, rightPayload,
-                            hLeftNFReUnion, hRightNF, mkReUnion] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_union)
-                            (Term.UOp UserOp.or) leftPayloadReUnion
-                            rightPayload hLeftPayloadReUnionEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case and =>
-                        let rightPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.and) byArg) bx)
-                        have hRightNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.and) byArg)
-                                  bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.and))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_and_eq_marker byArg bx
-                            hBTrans
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  leftPayloadReUnion)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReUnion, rightPayload,
-                            hLeftNFReUnion, hRightNF, mkReUnion] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_union)
-                            (Term.UOp UserOp.and) leftPayloadReUnion
-                            rightPayload hLeftPayloadReUnionEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.re_union)
-                            leftPayloadReUnion
-                            (__get_a_norm (mkBvConcat byArg bx))
-                            (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadReUnionEvalNe
-                            (by
-                              simpa [leftPayloadReUnion, hLeftMkReUnion,
-                                mkBvConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadReUnion, hLeftMkReUnion,
-                                mkBvConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadReUnion, hLeftMkReUnion,
-                          mkBvConcat, __get_aci_normal_form, aciNormPayload]
-                          using hRel
-                      case bvand =>
-                        let rightPayload :=
-                          __get_ai_norm (mkBvAnd byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvAnd byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkReUnion ay ax))
-                            (__get_aci_normal_form (mkBvAnd byArg bx))
-                            (by simpa [mkReUnion, mkBvAnd] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvAnd byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvand))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  leftPayloadReUnion)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReUnion, rightPayload,
-                            hLeftNFReUnion, hRightNF, mkReUnion, mkBvAnd]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_union)
-                            (Term.UOp UserOp.bvand) leftPayloadReUnion
-                            rightPayload hLeftPayloadReUnionEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case bvor =>
-                        let rightPayload :=
-                          __get_ai_norm (mkBvOr byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvOr byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkReUnion ay ax))
-                            (__get_aci_normal_form (mkBvOr byArg bx))
-                            (by simpa [mkReUnion, mkBvOr] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvOr byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  leftPayloadReUnion)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReUnion, rightPayload,
-                            hLeftNFReUnion, hRightNF, mkReUnion, mkBvOr]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_union)
-                            (Term.UOp UserOp.bvor) leftPayloadReUnion
-                            rightPayload hLeftPayloadReUnionEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case bvxor =>
-                        let rightPayload :=
-                          __get_a_norm (mkBvXor byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvXor byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkReUnion ay ax))
-                            (__get_aci_normal_form (mkBvXor byArg bx))
-                            (by simpa [mkReUnion, mkBvXor] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvXor byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvxor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  leftPayloadReUnion)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvxor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReUnion, rightPayload,
-                            hLeftNFReUnion, hRightNF, mkReUnion, mkBvXor]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_union)
-                            (Term.UOp UserOp.bvxor) leftPayloadReUnion
-                            rightPayload hLeftPayloadReUnionEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case str_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.re_union)
-                            leftPayloadReUnion
-                            (__get_a_norm (mkStrConcat byArg bx))
-                            (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadReUnionEvalNe
-                            (by
-                              simpa [leftPayloadReUnion, hLeftMkReUnion,
-                                mkStrConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadReUnion, hLeftMkReUnion,
-                                mkStrConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadReUnion, hLeftMkReUnion,
-                          mkStrConcat, __get_aci_normal_form, aciNormPayload]
-                          using hRel
-                      case re_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.re_union)
-                            leftPayloadReUnion
-                            (__get_a_norm (mkReConcat byArg bx))
-                            (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadReUnionEvalNe
-                            (by
-                              simpa [leftPayloadReUnion, hLeftMkReUnion,
-                                mkReConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadReUnion, hLeftMkReUnion,
-                                mkReConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadReUnion, hLeftMkReUnion,
-                          mkReConcat, __get_aci_normal_form, aciNormPayload]
-                          using hRel
-                      case re_inter =>
-                        let rightPayload :=
-                          __get_ai_norm (mkReInter byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkReInter byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkReUnion ay ax))
-                            (__get_aci_normal_form (mkReInter byArg bx))
-                            (by simpa [mkReUnion, mkReInter] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkReInter byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.re_inter))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  leftPayloadReUnion)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReUnion, rightPayload,
-                            hLeftNFReUnion, hRightNF, mkReUnion, mkReInter]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_union)
-                            (Term.UOp UserOp.re_inter) leftPayloadReUnion
-                            rightPayload hLeftPayloadReUnionEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case re_union =>
-                        exact smt_value_rel_of_re_union_normal_forms_eq_true
-                          M hM ay ax byArg bx hATrans hBTrans hEq
-                      all_goals
-                        contradiction
-                  all_goals
-                    contradiction
-                all_goals
-                  contradiction
+                exact smt_value_rel_of_aci_norm_eq_true_normal_forms_re_union
+                  M hM ay ax b hATrans hBTrans hEq hTermEq hBSpecial
               case re_inter =>
-                cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
-                case Apply bf bx =>
-                  cases bf <;> (try simp  at hBSpecial)
-                  case Apply bg byArg =>
-                    cases bg <;> (try simp  at hBSpecial)
-                    case UOp bop =>
-                      let leftPayloadReInter :=
-                        __get_ai_norm (mkReInter ay ax)
-                      have hLeftPayloadReInterEval :
-                          RegLanEval M leftPayloadReInter := by
-                        dsimp [leftPayloadReInter]
-                        exact reInter_get_ai_norm_reglan_eval M hM ay ax
-                          hATrans
-                      have hLeftPayloadReInterEvalNe :
-                          __smtx_model_eval M
-                              (__eo_to_smt leftPayloadReInter) ≠
-                            SmtValue.NotValue :=
-                        regLanEval_eval_ne_notvalue M leftPayloadReInter
-                          hLeftPayloadReInterEval
-                      have hLeftNFReInterNe :
-                          __get_aci_normal_form (mkReInter ay ax) ≠
-                            Term.Stuck :=
-                        aci_norm_eq_true_left_ne_stuck
-                          (__get_aci_normal_form (mkReInter ay ax))
-                          (__get_aci_normal_form
-                            (Term.Apply (Term.Apply (Term.UOp bop) byArg)
-                              bx))
-                          (by simpa [mkReInter] using hEq)
-                      have hLeftNFReInter :
-                          __get_aci_normal_form (mkReInter ay ax) =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.re_inter))
-                              leftPayloadReInter := by
-                        dsimp [leftPayloadReInter]
-                        exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
-                          ay ax hLeftNFReInterNe
-                      have hLeftMkReInter :
-                          __eo_mk_apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.re_inter))
-                              leftPayloadReInter =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.re_inter))
-                              leftPayloadReInter := by
-                        simpa [leftPayloadReInter, mkReInter,
-                          __get_aci_normal_form] using hLeftNFReInter
-                      cases bop <;> (try simp  at hBSpecial)
-                      case or =>
-                        let rightPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.or) byArg) bx)
-                        have hRightNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.or) byArg)
-                                  bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.or))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_or_eq_marker byArg bx
-                            hBTrans
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  leftPayloadReInter)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReInter, rightPayload,
-                            hLeftNFReInter, hRightNF, mkReInter] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_inter)
-                            (Term.UOp UserOp.or) leftPayloadReInter
-                            rightPayload hLeftPayloadReInterEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case and =>
-                        let rightPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.and) byArg) bx)
-                        have hRightNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.and) byArg)
-                                  bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.and))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_and_eq_marker byArg bx
-                            hBTrans
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  leftPayloadReInter)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReInter, rightPayload,
-                            hLeftNFReInter, hRightNF, mkReInter] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_inter)
-                            (Term.UOp UserOp.and) leftPayloadReInter
-                            rightPayload hLeftPayloadReInterEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.re_inter)
-                            leftPayloadReInter
-                            (__get_a_norm (mkBvConcat byArg bx))
-                            (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadReInterEvalNe
-                            (by
-                              simpa [leftPayloadReInter, hLeftMkReInter,
-                                mkBvConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadReInter, hLeftMkReInter,
-                                mkBvConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadReInter, hLeftMkReInter,
-                          mkBvConcat, __get_aci_normal_form, aciNormPayload]
-                          using hRel
-                      case bvand =>
-                        let rightPayload :=
-                          __get_ai_norm (mkBvAnd byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvAnd byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkReInter ay ax))
-                            (__get_aci_normal_form (mkBvAnd byArg bx))
-                            (by simpa [mkReInter, mkBvAnd] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvAnd byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvand))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  leftPayloadReInter)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReInter, rightPayload,
-                            hLeftNFReInter, hRightNF, mkReInter, mkBvAnd]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_inter)
-                            (Term.UOp UserOp.bvand) leftPayloadReInter
-                            rightPayload hLeftPayloadReInterEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case bvor =>
-                        let rightPayload :=
-                          __get_ai_norm (mkBvOr byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvOr byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkReInter ay ax))
-                            (__get_aci_normal_form (mkBvOr byArg bx))
-                            (by simpa [mkReInter, mkBvOr] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvOr byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  leftPayloadReInter)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReInter, rightPayload,
-                            hLeftNFReInter, hRightNF, mkReInter, mkBvOr]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_inter)
-                            (Term.UOp UserOp.bvor) leftPayloadReInter
-                            rightPayload hLeftPayloadReInterEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case bvxor =>
-                        let rightPayload :=
-                          __get_a_norm (mkBvXor byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvXor byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkReInter ay ax))
-                            (__get_aci_normal_form (mkBvXor byArg bx))
-                            (by simpa [mkReInter, mkBvXor] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvXor byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvxor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  leftPayloadReInter)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvxor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReInter, rightPayload,
-                            hLeftNFReInter, hRightNF, mkReInter, mkBvXor]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_inter)
-                            (Term.UOp UserOp.bvxor) leftPayloadReInter
-                            rightPayload hLeftPayloadReInterEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      case str_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.re_inter)
-                            leftPayloadReInter
-                            (__get_a_norm (mkStrConcat byArg bx))
-                            (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadReInterEvalNe
-                            (by
-                              simpa [leftPayloadReInter, hLeftMkReInter,
-                                mkStrConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadReInter, hLeftMkReInter,
-                                mkStrConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadReInter, hLeftMkReInter,
-                          mkStrConcat, __get_aci_normal_form, aciNormPayload]
-                          using hRel
-                      case re_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.re_inter)
-                            leftPayloadReInter
-                            (__get_a_norm (mkReConcat byArg bx))
-                            (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadReInterEvalNe
-                            (by
-                              simpa [leftPayloadReInter, hLeftMkReInter,
-                                mkReConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadReInter, hLeftMkReInter,
-                                mkReConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadReInter, hLeftMkReInter,
-                          mkReConcat, __get_aci_normal_form, aciNormPayload]
-                          using hRel
-                      case re_inter =>
-                        exact smt_value_rel_of_re_inter_normal_forms_eq_true
-                          M hM ay ax byArg bx hATrans hBTrans hEq
-                      case re_union =>
-                        let rightPayload :=
-                          __get_ai_norm (mkReUnion byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkReUnion byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkReInter ay ax))
-                            (__get_aci_normal_form (mkReUnion byArg bx))
-                            (by simpa [mkReInter, mkReUnion] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkReUnion byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.re_union))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  leftPayloadReInter)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadReInter, rightPayload,
-                            hLeftNFReInter, hRightNF, mkReInter, mkReUnion]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.re_inter)
-                            (Term.UOp UserOp.re_union) leftPayloadReInter
-                            rightPayload hLeftPayloadReInterEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq])
-                            hEqMarkers)
-                      all_goals
-                        contradiction
-                  all_goals
-                    contradiction
-                all_goals
-                  contradiction
+                exact smt_value_rel_of_aci_norm_eq_true_normal_forms_re_inter
+                  M hM ay ax b hATrans hBTrans hEq hTermEq hBSpecial
               case bvor =>
-                cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
-                case Apply bf bx =>
-                  cases bf <;> (try simp  at hBSpecial)
-                  case Apply bg byArg =>
-                    cases bg <;> (try simp  at hBSpecial)
-                    case UOp bop =>
-                      let leftPayloadBvOr :=
-                        __get_ai_norm (mkBvOr ay ax)
-                      have hLeftNFBvOrNe :
-                          __get_aci_normal_form (mkBvOr ay ax) ≠
-                            Term.Stuck :=
-                        aci_norm_eq_true_left_ne_stuck
-                          (__get_aci_normal_form (mkBvOr ay ax))
-                          (__get_aci_normal_form
-                            (Term.Apply (Term.Apply (Term.UOp bop) byArg)
-                              bx))
-                          (by simpa [mkBvOr] using hEq)
-                      rcases
-                          bvOr_get_ai_norm_eval_canonical_of_normal_form_ne_stuck
-                            M hM ay ax hATrans hLeftNFBvOrNe with
-                        ⟨wLeftBvOr, hLeftPayloadBvOrCan⟩
-                      have hLeftPayloadBvOrEvalNe :
-                          __smtx_model_eval M
-                              (__eo_to_smt leftPayloadBvOr) ≠
-                            SmtValue.NotValue :=
-                        bvEvalCanonicalWidth_eval_ne_notvalue M wLeftBvOr
-                          leftPayloadBvOr hLeftPayloadBvOrCan
-                      have hLeftNFBvOr :
-                          __get_aci_normal_form (mkBvOr ay ax) =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.bvor))
-                              leftPayloadBvOr := by
-                        dsimp [leftPayloadBvOr]
-                        exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
-                          ay ax hLeftNFBvOrNe
-                      have hLeftMkBvOr :
-                          __eo_mk_apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.bvor))
-                              leftPayloadBvOr =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.bvor))
-                              leftPayloadBvOr := by
-                        simpa [leftPayloadBvOr, mkBvOr,
-                          __get_aci_normal_form] using hLeftNFBvOr
-                      cases bop <;> (try simp  at hBSpecial)
-                      case or =>
-                        let rightPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.or) byArg) bx)
-                        have hRightNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.or) byArg)
-                                  bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.or))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_or_eq_marker byArg bx
-                            hBTrans
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  leftPayloadBvOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvOr, rightPayload,
-                            hLeftNFBvOr, hRightNF, mkBvOr] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvor) (Term.UOp UserOp.or)
-                            leftPayloadBvOr rightPayload
-                            hLeftPayloadBvOrEvalNe (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      case and =>
-                        let rightPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.and) byArg) bx)
-                        have hRightNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.and) byArg)
-                                  bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.and))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_and_eq_marker byArg bx
-                            hBTrans
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  leftPayloadBvOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvOr, rightPayload,
-                            hLeftNFBvOr, hRightNF, mkBvOr] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvor) (Term.UOp UserOp.and)
-                            leftPayloadBvOr rightPayload
-                            hLeftPayloadBvOrEvalNe (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      case concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.bvor) leftPayloadBvOr
-                            (__get_a_norm (mkBvConcat byArg bx))
-                            (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadBvOrEvalNe
-                            (by
-                              simpa [leftPayloadBvOr, hLeftMkBvOr,
-                                mkBvConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadBvOr, hLeftMkBvOr,
-                                mkBvConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadBvOr, hLeftMkBvOr, mkBvConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case bvand =>
-                        let rightPayload :=
-                          __get_ai_norm (mkBvAnd byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvAnd byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkBvOr ay ax))
-                            (__get_aci_normal_form (mkBvAnd byArg bx))
-                            (by simpa [mkBvOr, mkBvAnd] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvAnd byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvand))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  leftPayloadBvOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvOr, rightPayload,
-                            hLeftNFBvOr, hRightNF, mkBvOr, mkBvAnd] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvor)
-                            (Term.UOp UserOp.bvand) leftPayloadBvOr
-                            rightPayload hLeftPayloadBvOrEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      case bvor =>
-                        exact smt_value_rel_of_bvor_normal_forms_eq_true
-                          M hM ay ax byArg bx hATrans hBTrans hSameType hEq
-                      case bvxor =>
-                        let rightPayload :=
-                          __get_a_norm (mkBvXor byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvXor byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkBvOr ay ax))
-                            (__get_aci_normal_form (mkBvXor byArg bx))
-                            (by simpa [mkBvOr, mkBvXor] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvXor byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvxor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  leftPayloadBvOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvxor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvOr, rightPayload,
-                            hLeftNFBvOr, hRightNF, mkBvOr, mkBvXor] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvor)
-                            (Term.UOp UserOp.bvxor) leftPayloadBvOr
-                            rightPayload hLeftPayloadBvOrEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      case str_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.bvor) leftPayloadBvOr
-                            (__get_a_norm (mkStrConcat byArg bx))
-                            (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadBvOrEvalNe
-                            (by
-                              simpa [leftPayloadBvOr, hLeftMkBvOr,
-                                mkStrConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadBvOr, hLeftMkBvOr,
-                                mkStrConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadBvOr, hLeftMkBvOr, mkStrConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case re_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.bvor) leftPayloadBvOr
-                            (__get_a_norm (mkReConcat byArg bx))
-                            (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadBvOrEvalNe
-                            (by
-                              simpa [leftPayloadBvOr, hLeftMkBvOr,
-                                mkReConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadBvOr, hLeftMkBvOr,
-                                mkReConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadBvOr, hLeftMkBvOr, mkReConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case re_inter =>
-                        let rightPayload :=
-                          __get_ai_norm (mkReInter byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkReInter byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkBvOr ay ax))
-                            (__get_aci_normal_form (mkReInter byArg bx))
-                            (by simpa [mkBvOr, mkReInter] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkReInter byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.re_inter))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  leftPayloadBvOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvOr, rightPayload,
-                            hLeftNFBvOr, hRightNF, mkBvOr, mkReInter]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvor)
-                            (Term.UOp UserOp.re_inter) leftPayloadBvOr
-                            rightPayload hLeftPayloadBvOrEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      case re_union =>
-                        let rightPayload :=
-                          __get_ai_norm (mkReUnion byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkReUnion byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkBvOr ay ax))
-                            (__get_aci_normal_form (mkReUnion byArg bx))
-                            (by simpa [mkBvOr, mkReUnion] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkReUnion byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.re_union))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  leftPayloadBvOr)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvOr, rightPayload,
-                            hLeftNFBvOr, hRightNF, mkBvOr, mkReUnion]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvor)
-                            (Term.UOp UserOp.re_union) leftPayloadBvOr
-                            rightPayload hLeftPayloadBvOrEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      all_goals
-                        contradiction
-                  all_goals
-                    contradiction
-                all_goals
-                  contradiction
+                exact smt_value_rel_of_aci_norm_eq_true_normal_forms_bvor
+                  M hM ay ax b hATrans hBTrans hSameType hEq hTermEq hBSpecial
               case bvand =>
-                cases b <;> (try simp [aciNormSpecialInput] at hBSpecial)
-                case Apply bf bx =>
-                  cases bf <;> (try simp  at hBSpecial)
-                  case Apply bg byArg =>
-                    cases bg <;> (try simp  at hBSpecial)
-                    case UOp bop =>
-                      let leftPayloadBvAnd :=
-                        __get_ai_norm (mkBvAnd ay ax)
-                      have hLeftNFBvAndNe :
-                          __get_aci_normal_form (mkBvAnd ay ax) ≠
-                            Term.Stuck :=
-                        aci_norm_eq_true_left_ne_stuck
-                          (__get_aci_normal_form (mkBvAnd ay ax))
-                          (__get_aci_normal_form
-                            (Term.Apply (Term.Apply (Term.UOp bop) byArg)
-                              bx))
-                          (by simpa [mkBvAnd] using hEq)
-                      rcases
-                          bvAnd_get_ai_norm_eval_canonical_of_normal_form_ne_stuck
-                            M hM ay ax hATrans hLeftNFBvAndNe with
-                        ⟨wLeftBvAnd, hLeftPayloadBvAndCan⟩
-                      have hLeftPayloadBvAndEvalNe :
-                          __smtx_model_eval M
-                              (__eo_to_smt leftPayloadBvAnd) ≠
-                            SmtValue.NotValue :=
-                        bvEvalCanonicalWidth_eval_ne_notvalue M wLeftBvAnd
-                          leftPayloadBvAnd hLeftPayloadBvAndCan
-                      have hLeftNFBvAnd :
-                          __get_aci_normal_form (mkBvAnd ay ax) =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.bvand))
-                              leftPayloadBvAnd := by
-                        dsimp [leftPayloadBvAnd]
-                        exact get_aci_normal_form_bvand_eq_marker_of_ne_stuck
-                          ay ax hLeftNFBvAndNe
-                      have hLeftMkBvAnd :
-                          __eo_mk_apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.bvand))
-                              leftPayloadBvAnd =
-                            Term.Apply
-                              (Term.Apply
-                                (Term.UOp UserOp._at__at_aci_sorted)
-                                (Term.UOp UserOp.bvand))
-                              leftPayloadBvAnd := by
-                        simpa [leftPayloadBvAnd, mkBvAnd,
-                          __get_aci_normal_form] using hLeftNFBvAnd
-                      cases bop <;> (try simp  at hBSpecial)
-                      case or =>
-                        let rightPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.or) byArg) bx)
-                        have hRightNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.or) byArg)
-                                  bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.or))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_or_eq_marker byArg bx
-                            hBTrans
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  leftPayloadBvAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.or))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvAnd, rightPayload,
-                            hLeftNFBvAnd, hRightNF, mkBvAnd] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvand) (Term.UOp UserOp.or)
-                            leftPayloadBvAnd rightPayload
-                            hLeftPayloadBvAndEvalNe (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      case and =>
-                        let rightPayload :=
-                          __get_ai_norm
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.and) byArg) bx)
-                        have hRightNF :
-                            __get_aci_normal_form
-                                (Term.Apply
-                                  (Term.Apply (Term.UOp UserOp.and) byArg)
-                                  bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.and))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_and_eq_marker byArg bx
-                            hBTrans
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  leftPayloadBvAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.and))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvAnd, rightPayload,
-                            hLeftNFBvAnd, hRightNF, mkBvAnd] using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvand) (Term.UOp UserOp.and)
-                            leftPayloadBvAnd rightPayload
-                            hLeftPayloadBvAndEvalNe (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      case concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.bvand) leftPayloadBvAnd
-                            (__get_a_norm (mkBvConcat byArg bx))
-                            (get_a_norm_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadBvAndEvalNe
-                            (by
-                              simpa [leftPayloadBvAnd, hLeftMkBvAnd,
-                                mkBvConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadBvAnd, hLeftMkBvAnd,
-                                mkBvConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadBvAnd, hLeftMkBvAnd, mkBvConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case bvand =>
-                        exact smt_value_rel_of_bvand_normal_forms_eq_true
-                          M hM ay ax byArg bx hATrans hBTrans hSameType hEq
-                      case bvor =>
-                        let rightPayload :=
-                          __get_ai_norm (mkBvOr byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvOr byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkBvAnd ay ax))
-                            (__get_aci_normal_form (mkBvOr byArg bx))
-                            (by simpa [mkBvAnd, mkBvOr] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvOr byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  leftPayloadBvAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvAnd, rightPayload,
-                            hLeftNFBvAnd, hRightNF, mkBvAnd, mkBvOr]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvand)
-                            (Term.UOp UserOp.bvor) leftPayloadBvAnd
-                            rightPayload hLeftPayloadBvAndEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      case bvxor =>
-                        let rightPayload :=
-                          __get_a_norm (mkBvXor byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkBvXor byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkBvAnd ay ax))
-                            (__get_aci_normal_form (mkBvXor byArg bx))
-                            (by simpa [mkBvAnd, mkBvXor] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkBvXor byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.bvxor))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_bvxor_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  leftPayloadBvAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvxor))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvAnd, rightPayload,
-                            hLeftNFBvAnd, hRightNF, mkBvAnd, mkBvXor]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvand)
-                            (Term.UOp UserOp.bvxor) leftPayloadBvAnd
-                            rightPayload hLeftPayloadBvAndEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      case str_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.bvand) leftPayloadBvAnd
-                            (__get_a_norm (mkStrConcat byArg bx))
-                            (get_a_norm_str_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadBvAndEvalNe
-                            (by
-                              simpa [leftPayloadBvAnd, hLeftMkBvAnd,
-                                mkStrConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadBvAnd, hLeftMkBvAnd,
-                                mkStrConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadBvAnd, hLeftMkBvAnd, mkStrConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case re_concat =>
-                        have hRel :=
-                          smt_value_rel_of_aci_norm_eq_true_left_marker_right_nonmarker
-                            M (Term.UOp UserOp.bvand) leftPayloadBvAnd
-                            (__get_a_norm (mkReConcat byArg bx))
-                            (get_a_norm_re_concat_not_aci_sorted_marker_of_has_smt_translation
-                              M hM byArg bx hBTrans)
-                            hLeftPayloadBvAndEvalNe
-                            (by
-                              simpa [leftPayloadBvAnd, hLeftMkBvAnd,
-                                mkReConcat, __get_aci_normal_form] using
-                                hTermEq)
-                            (by
-                              simpa [leftPayloadBvAnd, hLeftMkBvAnd,
-                                mkReConcat, __get_aci_normal_form] using hEq)
-                        simpa [leftPayloadBvAnd, hLeftMkBvAnd, mkReConcat,
-                          __get_aci_normal_form, aciNormPayload] using hRel
-                      case re_inter =>
-                        let rightPayload :=
-                          __get_ai_norm (mkReInter byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkReInter byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkBvAnd ay ax))
-                            (__get_aci_normal_form (mkReInter byArg bx))
-                            (by simpa [mkBvAnd, mkReInter] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkReInter byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.re_inter))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_re_inter_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  leftPayloadBvAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_inter))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvAnd, rightPayload,
-                            hLeftNFBvAnd, hRightNF, mkBvAnd, mkReInter]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvand)
-                            (Term.UOp UserOp.re_inter) leftPayloadBvAnd
-                            rightPayload hLeftPayloadBvAndEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      case re_union =>
-                        let rightPayload :=
-                          __get_ai_norm (mkReUnion byArg bx)
-                        have hRightNFNe :
-                            __get_aci_normal_form (mkReUnion byArg bx) ≠
-                              Term.Stuck :=
-                          aci_norm_eq_true_right_ne_stuck
-                            (__get_aci_normal_form (mkBvAnd ay ax))
-                            (__get_aci_normal_form (mkReUnion byArg bx))
-                            (by simpa [mkBvAnd, mkReUnion] using hEq)
-                        have hRightNF :
-                            __get_aci_normal_form (mkReUnion byArg bx) =
-                              Term.Apply
-                                (Term.Apply
-                                  (Term.UOp UserOp._at__at_aci_sorted)
-                                  (Term.UOp UserOp.re_union))
-                                rightPayload := by
-                          dsimp [rightPayload]
-                          exact get_aci_normal_form_re_union_eq_marker_of_ne_stuck
-                            byArg bx hRightNFNe
-                        have hEqMarkers :
-                            __aci_norm_eq
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.bvand))
-                                  leftPayloadBvAnd)
-                                (Term.Apply
-                                  (Term.Apply
-                                    (Term.UOp UserOp._at__at_aci_sorted)
-                                    (Term.UOp UserOp.re_union))
-                                  rightPayload) =
-                              Term.Boolean true := by
-                          simpa [leftPayloadBvAnd, rightPayload,
-                            hLeftNFBvAnd, hRightNF, mkBvAnd, mkReUnion]
-                            using hEq
-                        exact False.elim
-                          (aci_norm_marker_marker_eq_true_false_of_heads_ne_payload_eval
-                            M (Term.UOp UserOp.bvand)
-                            (Term.UOp UserOp.re_union) leftPayloadBvAnd
-                            rightPayload hLeftPayloadBvAndEvalNe
-                            (by intro h; cases h)
-                            (by simp [__eo_eq, native_teq]) hEqMarkers)
-                      all_goals
-                        contradiction
-                  all_goals
-                    contradiction
-                all_goals
-                  contradiction
+                exact smt_value_rel_of_aci_norm_eq_true_normal_forms_bvand
+                  M hM ay ax b hATrans hBTrans hSameType hEq hTermEq hBSpecial
               all_goals
                 first
                 | case concat =>
@@ -23088,8 +22626,7 @@ private theorem smt_value_rel_get_aci_normal_form_payload
     case Apply g y =>
       cases g <;> try exact RuleProofs.smt_value_rel_refl _
       case UOp op =>
-        cases op <;> simp  <;>
-          try exact RuleProofs.smt_value_rel_refl _
+        cases op
         case or =>
           change RuleProofs.smt_value_rel
             (__smtx_model_eval M
@@ -23275,6 +22812,8 @@ private theorem smt_value_rel_get_aci_normal_form_payload
           exact hNormRel
         case _at__at_aci_sorted =>
           exact False.elim (aci_sorted_marker_not_has_smt_translation y x hTrans)
+        -- Off the special operators, the normal form and its payload are the term itself.
+        all_goals exact RuleProofs.smt_value_rel_refl _
 
 private theorem smt_value_rel_of_aci_norm_guard_true
     (M : SmtModel) (hM : model_wf M) (a b : Term) :
@@ -23299,73 +22838,63 @@ private theorem smt_value_rel_of_aci_norm_guard_true
   have hSameType :
       __smtx_typeof (__eo_to_smt a) = __smtx_typeof (__eo_to_smt b) :=
     (RuleProofs.eo_eq_operands_same_smt_type_of_has_bool_type a b hEqBool).1
-  cases hLeft : __aci_norm_eq (__get_aci_normal_form a) b
-  all_goals
-    simp [aciNormGuard, __eo_ite, native_teq, hLeft] at hGuard
-  case Boolean left =>
-    cases left
-    · cases hRight : __aci_norm_eq (__get_aci_normal_form b) a
-      all_goals
-        simp [hRight] at hGuard
-      case Boolean right =>
-        cases right
-        · have hNFARel :=
-            smt_value_rel_get_aci_normal_form_payload M hM a hAHas
-              (aci_norm_eq_true_left_ne_stuck
-                (__get_aci_normal_form a) (__get_aci_normal_form b) hGuard)
-          have hNFBRel :=
-            smt_value_rel_get_aci_normal_form_payload M hM b hBHas
-              (aci_norm_eq_true_right_ne_stuck
-                (__get_aci_normal_form a) (__get_aci_normal_form b) hGuard)
-          have hNFRel :=
-            smt_value_rel_of_aci_norm_eq_true_normal_forms M hM
-              a b hAHas hBHas hSameType hGuard
-          exact RuleProofs.smt_value_rel_trans
-            (__smtx_model_eval M (__eo_to_smt a))
-            (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form a))))
-            (__smtx_model_eval M (__eo_to_smt b))
-            hNFARel
-            (RuleProofs.smt_value_rel_trans
-              (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form a))))
-              (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form b))))
-              (__smtx_model_eval M (__eo_to_smt b))
-              hNFRel
-              (RuleProofs.smt_value_rel_symm _ _ hNFBRel))
-        · have hNFBRel :=
-            smt_value_rel_get_aci_normal_form_payload M hM b hBHas
-              (aci_norm_eq_true_left_ne_stuck
-                (__get_aci_normal_form b) a hRight)
-          have hRel :=
-            smt_value_rel_of_aci_norm_eq_true_right_translation M
-              (__get_aci_normal_form b) a hAHas hRight
-          have hBA : RuleProofs.smt_value_rel
-              (__smtx_model_eval M (__eo_to_smt b))
-              (__smtx_model_eval M (__eo_to_smt a)) :=
-            RuleProofs.smt_value_rel_trans
-              (__smtx_model_eval M (__eo_to_smt b))
-              (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form b))))
-              (__smtx_model_eval M (__eo_to_smt a))
-              hNFBRel hRel
-          exact RuleProofs.smt_value_rel_symm
-            (__smtx_model_eval M (__eo_to_smt b))
-            (__smtx_model_eval M (__eo_to_smt a))
-            hBA
-      all_goals
-        contradiction
-    · have hNFARel :=
-        smt_value_rel_get_aci_normal_form_payload M hM a hAHas
-          (aci_norm_eq_true_left_ne_stuck
-            (__get_aci_normal_form a) b hLeft)
-      have hRel :=
-        smt_value_rel_of_aci_norm_eq_true_right_translation M
-          (__get_aci_normal_form a) b hBHas hLeft
-      exact RuleProofs.smt_value_rel_trans
-        (__smtx_model_eval M (__eo_to_smt a))
-        (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form a))))
+  -- `aciNormGuard` tries three comparisons in turn, and one of them is `true`.
+  unfold aciNormGuard at hGuard
+  rcases eo_ite_eq_true_cases _ _ _ hGuard with ⟨hLeft, -⟩ | ⟨-, hGuard⟩
+  · have hNFARel :=
+      smt_value_rel_get_aci_normal_form_payload M hM a hAHas
+        (aci_norm_eq_true_left_ne_stuck
+          (__get_aci_normal_form a) b hLeft)
+    have hRel :=
+      smt_value_rel_of_aci_norm_eq_true_right_translation M
+        (__get_aci_normal_form a) b hBHas hLeft
+    exact RuleProofs.smt_value_rel_trans
+      (__smtx_model_eval M (__eo_to_smt a))
+      (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form a))))
+      (__smtx_model_eval M (__eo_to_smt b))
+      hNFARel hRel
+  rcases eo_ite_eq_true_cases _ _ _ hGuard with ⟨hRight, -⟩ | ⟨-, hGuard⟩
+  · have hNFBRel :=
+      smt_value_rel_get_aci_normal_form_payload M hM b hBHas
+        (aci_norm_eq_true_left_ne_stuck
+          (__get_aci_normal_form b) a hRight)
+    have hRel :=
+      smt_value_rel_of_aci_norm_eq_true_right_translation M
+        (__get_aci_normal_form b) a hAHas hRight
+    have hBA : RuleProofs.smt_value_rel
         (__smtx_model_eval M (__eo_to_smt b))
-        hNFARel hRel
-  all_goals
-    contradiction
+        (__smtx_model_eval M (__eo_to_smt a)) :=
+      RuleProofs.smt_value_rel_trans
+        (__smtx_model_eval M (__eo_to_smt b))
+        (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form b))))
+        (__smtx_model_eval M (__eo_to_smt a))
+        hNFBRel hRel
+    exact RuleProofs.smt_value_rel_symm
+      (__smtx_model_eval M (__eo_to_smt b))
+      (__smtx_model_eval M (__eo_to_smt a))
+      hBA
+  have hNFARel :=
+    smt_value_rel_get_aci_normal_form_payload M hM a hAHas
+      (aci_norm_eq_true_left_ne_stuck
+        (__get_aci_normal_form a) (__get_aci_normal_form b) hGuard)
+  have hNFBRel :=
+    smt_value_rel_get_aci_normal_form_payload M hM b hBHas
+      (aci_norm_eq_true_right_ne_stuck
+        (__get_aci_normal_form a) (__get_aci_normal_form b) hGuard)
+  have hNFRel :=
+    smt_value_rel_of_aci_norm_eq_true_normal_forms M hM
+      a b hAHas hBHas hSameType hGuard
+  exact RuleProofs.smt_value_rel_trans
+    (__smtx_model_eval M (__eo_to_smt a))
+    (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form a))))
+    (__smtx_model_eval M (__eo_to_smt b))
+    hNFARel
+    (RuleProofs.smt_value_rel_trans
+      (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form a))))
+      (__smtx_model_eval M (__eo_to_smt (aciNormPayload (__get_aci_normal_form b))))
+      (__smtx_model_eval M (__eo_to_smt b))
+      hNFRel
+      (RuleProofs.smt_value_rel_symm _ _ hNFBRel))
 
 private theorem facts___eo_prog_aci_norm_impl
     (M : SmtModel) (hM : model_wf M) (a1 : Term) :

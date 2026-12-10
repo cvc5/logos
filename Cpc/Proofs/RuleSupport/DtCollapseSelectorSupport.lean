@@ -33,18 +33,21 @@ private theorem eo_to_smt_apply_dt_sel
 
 private theorem assoc_nil_nth_nil_stuck (f n : Term) :
     __assoc_nil_nth f Term.__eo_List_nil n = Term.Stuck := by
-  cases f <;> cases n <;>
-    simp [__assoc_nil_nth, __eo_l_1___assoc_nil_nth]
+  by_cases hf : f = Term.Stuck
+  · simp [__assoc_nil_nth, hf]
+  by_cases hn : n = Term.Stuck
+  · simp [__assoc_nil_nth, hn]
+  -- `hf` and `hn` discharge the fall-through arms, which find no cons cell.
+  simp [__assoc_nil_nth, __eo_l_1___assoc_nil_nth]
 
 private theorem assoc_nil_nth_index_stuck (f xs : Term) :
     __assoc_nil_nth f xs Term.Stuck = Term.Stuck := by
-  cases f <;> cases xs <;>
-    simp [__assoc_nil_nth]
+  by_cases hf : f = Term.Stuck <;> by_cases hxs : xs = Term.Stuck <;>
+    simp [__assoc_nil_nth, hf, hxs]
 
 private theorem assoc_nil_nth_list_stuck (f n : Term) :
     __assoc_nil_nth f Term.Stuck n = Term.Stuck := by
-  cases f <;> cases n <;>
-    simp [__assoc_nil_nth]
+  by_cases hf : f = Term.Stuck <;> simp [__assoc_nil_nth, hf]
 
 
 private def eoTermList : List Term -> Term
@@ -133,6 +136,7 @@ private theorem tuple_arg_list_eq_eoTermList_of_ne_stuck :
   | Term.USort _, hArgs => by simp [__tuple_arg_list] at hArgs
   | Term.UConst _ _, hArgs => by simp [__tuple_arg_list] at hArgs
 termination_by t hArgs => t
+decreasing_by all_goals simp +arith
 
 private theorem tuple_arg_list_tupleArgs_of_tuple_value :
     ∀ (t : Term),
@@ -188,6 +192,7 @@ private theorem tuple_arg_list_tupleArgs_of_tuple_value :
   | Term.USort _, hTuple, _ => by simp [isTupleValue] at hTuple
   | Term.UConst _ _, hTuple, _ => by simp [isTupleValue] at hTuple
 termination_by t hTuple hNe => t
+decreasing_by all_goals simp +arith
 
 private theorem dt_arg_list_eq_tuple_arg_list_of_tuple_value :
     ∀ (t : Term),
@@ -409,6 +414,7 @@ private theorem eo_to_smt_dtAppSpineRev_dtcons
   | _ =>
       simp [dtAppSpineRev] at hHead
 termination_by t
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem vsm_apply_head_mkDtSmtValueSpineRev_dtcons
     (s : native_String) (d : SmtDatatypeDecl) (i : native_Nat) :
@@ -683,6 +689,7 @@ private theorem get_arg_list_rec_eoTermList_appArgs :
   | Term.USort _, xs, _ => by cases xs <;> simp [appArgs, __get_arg_list_rec, eoTermList]
   | Term.UConst _ _, xs, _ => by cases xs <;> simp [appArgs, __get_arg_list_rec, eoTermList]
 termination_by t xs hHead => t
+decreasing_by all_goals simp +arith
 
 private theorem get_arg_list_rec_stuck_of_appHead_stuck :
     ∀ (t acc : Term),
@@ -719,6 +726,7 @@ private theorem get_arg_list_rec_stuck_of_appHead_stuck :
   | Term.USort _, acc, hHead => by simp [appHead] at hHead
   | Term.UConst _ _, acc, hHead => by simp [appHead] at hHead
 termination_by t acc hHead => t
+decreasing_by all_goals simp +arith
 
 private theorem dt_arg_list_eq_eoTermList_of_ne_stuck :
     ∀ (t : Term),
@@ -950,6 +958,25 @@ private theorem term_num_ne_zero_of_int_ne {z : native_Int} (hz : z ≠ 0) :
   injection hEq with hInt
   exact hz hInt
 
+/-! The arms of `__assoc_nil_nth`, `__eo_l_1___assoc_nil_nth` that this module and its importers
+rewrite with. Lean makes the equation lemmas of a `Cpc/Logos.lean` function again in each module
+that uses them, and numbers them by arm (`eq_N`), so the arms are named here once. -/
+
+/-- The last arm of `__assoc_nil_nth`, when no earlier arm matches. -/
+theorem assoc_nil_nth_other_eq
+    (f a b : Term) (hF : f ≠ Term.Stuck) (hA : a ≠ Term.Stuck) (hB : b ≠ Term.Stuck)
+    (hAApply : ∀ (f2 x x2 : Term), a = Term.Apply (Term.Apply f2 x) x2 → b ≠ Term.Numeral 0) :
+    __assoc_nil_nth f a b = __eo_l_1___assoc_nil_nth f a b := by
+  simp only [__assoc_nil_nth]
+
+/-- The arm of `__eo_l_1___assoc_nil_nth` for `apply (apply f2 x3) x2`. -/
+theorem assoc_nil_nth_l1_apply_eq
+    (f n f2 x3 x2 : Term) (hF : f ≠ Term.Stuck) (hN : n ≠ Term.Stuck) :
+    __eo_l_1___assoc_nil_nth f (Term.Apply (Term.Apply f2 x3) x2) n =
+      __eo_requires (__eo_eq f f2) (Term.Boolean true)
+        (__assoc_nil_nth f x2 (__eo_add n (Term.Numeral (-1)))) := by
+  simp only [__eo_l_1___assoc_nil_nth]
+
 private theorem assoc_nil_nth_eoTermList_cons_numeral_ne_zero
     (x : Term) (xs : List Term) (z : native_Int) (hz : z ≠ 0) :
     __assoc_nil_nth Term.__eo_List_cons (eoTermList (x :: xs))
@@ -961,7 +988,7 @@ private theorem assoc_nil_nth_eoTermList_cons_numeral_ne_zero
           (Term.Numeral z) =
         __eo_l_1___assoc_nil_nth Term.__eo_List_cons (eoTermList (x :: xs))
           (Term.Numeral z) := by
-    apply __assoc_nil_nth.eq_5
+    apply assoc_nil_nth_other_eq
     · intro h
       cases h
     · intro h
@@ -978,7 +1005,7 @@ private theorem assoc_nil_nth_eoTermList_cons_numeral_ne_zero
           (__assoc_nil_nth Term.__eo_List_cons (eoTermList xs)
             (__eo_add (Term.Numeral z) (Term.Numeral (-1 : native_Int)))) := by
     simpa [eoTermList] using
-      (__eo_l_1___assoc_nil_nth.eq_3 Term.__eo_List_cons
+      (assoc_nil_nth_l1_apply_eq Term.__eo_List_cons
         (Term.Numeral z) Term.__eo_List_cons x (eoTermList xs)
         (by intro h; cases h) (by intro h; cases h))
   calc
@@ -1031,7 +1058,7 @@ private theorem assoc_nil_nth_cons_succ_any
         __eo_l_1___assoc_nil_nth Term.__eo_List_cons
           (Term.Apply (Term.Apply Term.__eo_List_cons x) tailArgs)
           (Term.Numeral (Nat.succ n)) := by
-      apply __assoc_nil_nth.eq_5
+      apply assoc_nil_nth_other_eq
       · intro h
         cases h
       · intro h
@@ -1047,7 +1074,7 @@ private theorem assoc_nil_nth_cons_succ_any
             (__eo_add (Term.Numeral (Nat.succ n))
               (Term.Numeral (-1 : native_Int)))) := by
       simpa using
-        (__eo_l_1___assoc_nil_nth.eq_3 Term.__eo_List_cons
+        (assoc_nil_nth_l1_apply_eq Term.__eo_List_cons
           (Term.Numeral (Nat.succ n)) Term.__eo_List_cons x tailArgs
           (by intro h; cases h) (by intro h; cases h))
     _ =
@@ -1183,37 +1210,18 @@ private theorem dt_arg_list_of_appHead_dtcons
 private theorem dt_get_selectors_of_app_eq_appHead :
     ∀ (T t : Term),
       __dt_get_selectors_of_app T t = __dt_get_selectors T (appHead t)
-  | T, Term.Apply f x => by
-      cases T <;> simp [__dt_get_selectors_of_app, appHead]
-      all_goals first
-        | exact dt_get_selectors_of_app_eq_appHead _ f
-        | cases h : appHead f <;> simp [__dt_get_selectors]
-  | T, Term.UOp _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.UOp1 _ _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.UOp2 _ _ _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.UOp3 _ _ _ _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.__eo_List => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.__eo_List_nil => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.__eo_List_cons => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.Bool => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.Boolean _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.Numeral _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.Rational _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.String _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.Binary _ _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.Type => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.Stuck => by
-      cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.FunType => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.Var _ _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.DatatypeType _ _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.DatatypeTypeRef _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.DtcAppType _ _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.DtCons _ _ _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.DtSel _ _ _ _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.USort _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
-  | T, Term.UConst _ _ => by cases T <;> simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
+  | T, t => by
+      -- A stuck `T` makes both sides stuck. Otherwise `__dt_get_selectors_of_app` walks the
+      -- spine down to its head: only `Apply` recurses, and `T` needs no case split.
+      by_cases hT : T = Term.Stuck
+      · simp [__dt_get_selectors_of_app, __dt_get_selectors, hT]
+      cases t with
+      | Apply f x =>
+          simpa [__dt_get_selectors_of_app, appHead] using
+            dt_get_selectors_of_app_eq_appHead T f
+      | _ => simp [__dt_get_selectors_of_app, __dt_get_selectors, appHead]
 termination_by T t => t
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem dt_get_selectors_of_app_tuple_head_tuple
     (T1 T2 t : Term) :
@@ -1237,8 +1245,8 @@ private theorem dt_get_selectors_eq_fallback_of_not_special
     (T = Term.UOp UserOp.UnitTuple -> c ≠ Term.UOp UserOp.tuple_unit) ->
     __dt_get_selectors T c = __eo_dt_selectors c := by
   intro hT hC hTuple hUnit
-  cases T <;> cases c <;>
-    simp [__dt_get_selectors, __eo_dt_selectors] at hT hC hTuple hUnit ⊢
+  -- The hypotheses rule out each earlier arm, so simp's discharger reaches the fall-through.
+  simp [__dt_get_selectors]
 
 private theorem dt_arg_list_tupleArgs_of_tuple_value :
     ∀ (t : Term),
@@ -1317,6 +1325,7 @@ private theorem dt_get_selectors_of_app_of_appHead_dtcons
   | Term.UConst n T', _hT, hHead => by
       simp [appHead] at hHead
 termination_by t => t
+decreasing_by all_goals simp +arith
 
 private theorem eo_list_find_cons_self_zero_of_ne_stuck (x xs : Term) :
     x ≠ Term.Stuck ->
@@ -1358,20 +1367,8 @@ private theorem eo_list_find_rec_cons_self_eq (x xs n : Term) :
     __eo_list_find_rec
         (Term.Apply (Term.Apply Term.__eo_List_cons x) xs) x n = n := by
   intro hx hn
-  cases x <;> cases n <;>
-    simp [__eo_list_find_rec, __eo_eq, native_ite, native_teq] at hx hn ⊢
-
-private theorem eo_eq_eq_false_of_ne {x y : Term} :
-    x ≠ y ->
-    x ≠ Term.Stuck ->
-    y ≠ Term.Stuck ->
-    __eo_eq x y = Term.Boolean false := by
-  intro hNe hX hY
-  by_cases hEq : x = y
-  · exact False.elim (hNe hEq)
-  · cases x <;> cases y <;>
-      simp [__eo_eq, native_teq, eq_comm, hEq] at hNe hX hY ⊢ <;>
-        contradiction
+  -- `hx` and `hn` discharge the stuck arms; the head compares equal to the target.
+  simp [__eo_list_find_rec, __eo_eq, native_teq]
 
 private theorem eo_list_find_rec_target_stuck (xs start : Term) :
     __eo_list_find_rec xs Term.Stuck start = Term.Stuck := by
@@ -1379,7 +1376,8 @@ private theorem eo_list_find_rec_target_stuck (xs start : Term) :
 
 private theorem eo_list_find_rec_start_stuck (xs target : Term) :
     __eo_list_find_rec xs target Term.Stuck = Term.Stuck := by
-  cases xs <;> cases target <;> simp [__eo_list_find_rec]
+  by_cases hXs : xs = Term.Stuck <;> by_cases hTarget : target = Term.Stuck <;>
+    simp [__eo_list_find_rec, hXs, hTarget]
 
 private theorem eo_list_find_rec_cons_ne_eq_tail
     (x xs target start : Term) :
@@ -1394,7 +1392,7 @@ private theorem eo_list_find_rec_cons_ne_eq_tail
     cases start <;>
       simp [__eo_list_find_rec, __eo_add, eo_list_find_rec_target_stuck]
   · have hEqFalse : __eo_eq x target = Term.Boolean false :=
-      eo_eq_eq_false_of_ne hNe hx hTarget
+      eo_eq_eq_false_of_distinct hNe hx hTarget
     cases start <;>
       simp [__eo_list_find_rec, __eo_ite, __eo_add, hEqFalse, native_teq,
         eo_list_find_rec_start_stuck]
@@ -1425,7 +1423,7 @@ private theorem datatype_cons_selectors_rec_ctor_is_list_true
         Term.Boolean true
   | DatatypeCons.unit, rest, ai => by
       simp [__eo_datatype_cons_selectors_rec, __eo_is_list,
-        __eo_get_nil_rec, __eo_is_list_nil, __eo_is_ok, __eo_requires,
+        __eo_get_nil_rec, eo_is_list_nil_list_cons_eq, __eo_is_ok, __eo_requires,
         native_ite, native_teq, native_not, SmtEval.native_not]
   | DatatypeCons.cons U c, rest, ai => by
       let tail :=
@@ -1630,8 +1628,8 @@ private theorem assoc_nil_nth_eoTermList_find_rec_nil_stuck
     · have hFind :
           __eo_list_find_rec Term.__eo_List_nil target start =
             Term.Numeral (-1 : native_Int) := by
-        cases target <;> cases start <;>
-          simp [__eo_list_find_rec] at hTarget hStart ⊢
+        -- `hTarget` and `hStart` discharge the stuck arms.
+        simp [__eo_list_find_rec]
       rw [hFind]
       simpa [show (-1 : native_Int) = Int.negSucc 0 by rfl] using
         assoc_nil_nth_eoTermList_negSucc_stuck xs 0
@@ -1644,7 +1642,7 @@ private theorem assoc_nil_nth_eoTermList_list_find_nil_stuck
   by_cases hTarget : target = Term.Stuck
   · subst target
     simp [__eo_list_find, __eo_list_find_rec, __eo_is_list,
-      __eo_get_nil_rec, __eo_is_list_nil, __eo_is_ok, __eo_requires,
+      __eo_get_nil_rec, eo_is_list_nil_list_cons_eq, __eo_is_ok, __eo_requires,
       native_ite, native_teq, native_not, SmtEval.native_not,
       assoc_nil_nth_index_stuck]
   · have hFind :
@@ -1652,7 +1650,7 @@ private theorem assoc_nil_nth_eoTermList_list_find_nil_stuck
           Term.Numeral (-1 : native_Int) := by
       cases target <;>
         simp [__eo_list_find, __eo_list_find_rec, __eo_is_list,
-          __eo_get_nil_rec, __eo_is_list_nil, __eo_is_ok, __eo_requires,
+          __eo_get_nil_rec, eo_is_list_nil_list_cons_eq, __eo_is_ok, __eo_requires,
           native_ite, native_teq, native_not, SmtEval.native_not] at hTarget ⊢
     rw [hFind]
     simpa [show (-1 : native_Int) = Int.negSucc 0 by rfl] using
@@ -2034,7 +2032,7 @@ private theorem dt_eq_cons_dtcons_false_of_appHead_dtcons_ne
       have hEqFalse :
           __eo_eq (Term.DtCons s d i) (Term.DtCons ss' dd' ii') =
             Term.Boolean false :=
-        eo_eq_eq_false_of_ne hNe (by simp) (by simp)
+        eo_eq_eq_false_of_distinct hNe (by simp) (by simp)
       simp [__dt_eq_cons, __eo_requires, __eo_ite, __eo_is_eq,
         hTargetOk, hHeadOk, hEqFalse, native_ite, native_teq,
         native_not, SmtEval.native_not]
@@ -2233,23 +2231,11 @@ private theorem tuple_get_selectors_rec_stuck_of_not_tuple_or_unit
     (∀ T1 T2, T ≠ Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T1) T2) ->
     __tuple_get_selectors_rec T n = Term.Stuck := by
   intro hUnit hTuple
-  cases n <;> try rfl
-  all_goals
-    cases T with
-    | UOp op =>
-        cases op <;> simp [__tuple_get_selectors_rec] at hUnit ⊢
-    | Apply f x =>
-        cases f with
-        | Apply g y =>
-            cases g with
-            | UOp op =>
-                cases op <;> simp [__tuple_get_selectors_rec] at hTuple ⊢
-            | _ =>
-                simp [__tuple_get_selectors_rec]
-        | _ =>
-            simp [__tuple_get_selectors_rec]
-    | _ =>
-        simp [__tuple_get_selectors_rec]
+  -- No case split on `T` is needed: for a non-stuck `n`, `simp` discharges the
+  -- side conditions of the catch-all arm with `hUnit`, `hTuple` and `hn`.
+  by_cases hn : n = Term.Stuck
+  · simp [__tuple_get_selectors_rec, hn]
+  · simp [__tuple_get_selectors_rec]
 
 private theorem tuple_get_selectors_rec_find_rec_eq_index_of_assoc_ne_stuck :
     ∀ (T : Term) (start j : native_Nat) (xs : List Term) (ti : Term),
@@ -2367,6 +2353,7 @@ private theorem tuple_get_selectors_rec_find_rec_eq_index_of_assoc_ne_stuck :
       rw [hFind, assoc_nil_nth_index_stuck] at hAssoc
       exact False.elim (hTi hAssoc.symm)
 termination_by T start j xs ti hAssoc hTi => T
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem tuple_get_selectors_rec_find_eq_index_of_assoc_ne_stuck
     (T : Term) (j : native_Nat) (xs : List Term) (ti : Term) :
@@ -2503,6 +2490,7 @@ private theorem tuple_get_selectors_rec_find_rec_assoc_ne_stuck_implies_tuple_se
             simp [__eo_list_find_rec, assoc_nil_nth_index_stuck]
           exact False.elim (hTi (hAssoc.symm.trans hAssocStuck))
 termination_by T n start target xs ti hAssoc hTi => T
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem tuple_get_selectors_rec_find_assoc_ne_stuck_implies_tuple_select
     (T target : Term) (xs : List Term) (ti : Term) :
@@ -2830,7 +2818,7 @@ private theorem datatype_cons_selectors_rec_find_sel0_pair_eq_zero_of_assoc_ne_s
             Term.Numeral (-1 : native_Int) := by
         simp [__eo_datatype_cons_selectors_rec, __eo_list_find,
           __eo_list_find_rec, __eo_is_list, __eo_get_nil_rec,
-          __eo_is_list_nil, __eo_requires, __eo_is_ok, native_ite,
+          eo_is_list_nil_list_cons_eq, __eo_requires, __eo_is_ok, native_ite,
           native_teq, SmtEval.native_not]
       rw [hFind] at hAssoc
       simp [eoTermList, __assoc_nil_nth, __eo_l_1___assoc_nil_nth,
@@ -3008,7 +2996,7 @@ private theorem datatype_cons_selectors_rec_find_sel1_pair_eq_one_of_assoc_ne_st
             Term.Numeral (-1 : native_Int) := by
         simp [__eo_datatype_cons_selectors_rec, __eo_list_find,
           __eo_list_find_rec, __eo_is_list, __eo_get_nil_rec,
-          __eo_is_list_nil, __eo_requires, __eo_is_ok, native_ite,
+          eo_is_list_nil_list_cons_eq, __eo_requires, __eo_is_ok, native_ite,
           native_teq, SmtEval.native_not]
       rw [hFind] at hAssoc
       rw [assoc_nil_nth_pair_neg_one_stuck] at hAssoc
@@ -4207,6 +4195,7 @@ private theorem tuple_projection_eq_of_tuple_value_assoc
   | Term.UConst _ _, _ti, _c, _j, hTuple, _hTy, _hAssoc, _hTi, _hLt => by
       simp [isTupleValue] at hTuple
 termination_by tail ti c j hTuple hTy hAssoc hTi hLt => tail
+decreasing_by all_goals simp +arith
 
 
 private theorem tuple_guard_projection_tuple_zero_eq_true
@@ -4697,87 +4686,10 @@ private theorem tuple_select_translation_of_non_none
           (__smtx_typeof (__eo_to_smt t)) (__eo_to_smt idx)
           (__eo_to_smt t)) ≠
       SmtType.None at hNN
-  cases hTy : __smtx_typeof (__eo_to_smt t) with
-  | Datatype s d =>
-      by_cases hs : s = (native_string_lit "@Tuple")
-      · subst s
-        have hDecl :
-            ∃ body, d = __eo_to_smt_tuple_decl body := by
-          cases d with
-          | nil =>
-              exfalso
-              apply hNN
-              rw [hTy]
-              cases __eo_to_smt idx <;>
-                simp [__eo_to_smt_tuple_select]
-          | cons s2 body rest =>
-              cases rest with
-              | nil =>
-                  by_cases hs2 : s2 = native_string_lit "@Tuple"
-                  · subst s2
-                    exact ⟨body, rfl⟩
-                  · exfalso
-                    apply hNN
-                    rw [hTy]
-                    cases __eo_to_smt idx <;>
-                      simp [__eo_to_smt_tuple_select, hs2,
-                        native_streq, native_and, native_ite]
-              | cons s3 body3 rest3 =>
-                  exfalso
-                  apply hNN
-                  rw [hTy]
-                  cases __eo_to_smt idx <;>
-                    simp [__eo_to_smt_tuple_select]
-        rcases hDecl with ⟨body, rfl⟩
-        let tupleDD := __eo_to_smt_tuple_decl body
-        cases hIdx : __eo_to_smt idx with
-        | Numeral n =>
-            cases hNonneg : native_zleq 0 n
-            · exfalso
-              apply hNN
-              rw [hTy, hIdx]
-              simp [__eo_to_smt_tuple_select,
-                __eo_to_smt_tuple_decl, hNonneg, native_streq,
-                native_and, native_ite]
-            · refine ⟨body, n, ?_, rfl, hNonneg, ?_⟩
-              · simp
-              change
-                __eo_to_smt_tuple_select
-                    (__smtx_typeof (__eo_to_smt t)) (__eo_to_smt idx)
-                    (__eo_to_smt t) =
-                  SmtTerm.Apply
-                    (SmtTerm.DtSel (native_string_lit "@Tuple") tupleDD native_nat_zero
-                      (native_int_to_nat n))
-                    (__eo_to_smt t)
-              rw [hTy, hIdx]
-              simp [__eo_to_smt_tuple_select,
-                __eo_to_smt_tuple_decl, tupleDD, hNonneg,
-                native_streq, native_and, native_ite]
-        | _ =>
-            exfalso
-            apply hNN
-            rw [hTy, hIdx]
-            simp [__eo_to_smt_tuple_select]
-      · exfalso
-        apply hNN
-        rw [hTy]
-        cases d with
-        | nil =>
-            cases __eo_to_smt idx <;>
-              simp [__eo_to_smt_tuple_select]
-        | cons s2 body rest =>
-            cases rest with
-            | cons s3 body3 rest3 =>
-                cases __eo_to_smt idx <;>
-                  simp [__eo_to_smt_tuple_select]
-            | nil =>
-                cases __eo_to_smt idx <;>
-                  simp [__eo_to_smt_tuple_select, hs, native_streq,
-                    native_and, native_ite]
-  | _ =>
-      exfalso
-      apply hNN
-      simp [__eo_to_smt_tuple_select, hTy]
+  change ∃ d n, _ ∧ _ ∧ _ ∧
+    __eo_to_smt_tuple_select
+        (__smtx_typeof (__eo_to_smt t)) (__eo_to_smt idx) (__eo_to_smt t) = _
+  exact TranslationProofs.eo_to_smt_tuple_select_shape_of_non_none hNN
 
 private theorem tuple_select_translation_of_non_none_nat
     (idx t : Term) :
@@ -4936,13 +4848,6 @@ private theorem tuple_select_index_nat_of_collapse_hypotheses
     (Term.Apply (Term.UOp1 UserOp1.tuple_select idx) t) ti hBool
   exact tuple_select_translation_of_non_none_nat idx t hTypes.2
 
-private theorem assoc_nil_nth_raw_pair_neg_one_stuck (x y : Term) :
-    __assoc_nil_nth Term.__eo_List_cons
-        ((Term.__eo_List_cons.Apply x).Apply
-          ((Term.__eo_List_cons.Apply y).Apply Term.__eo_List_nil))
-        (Term.Numeral (-1 : native_Int)) = Term.Stuck := by
-  simpa [eoTermList] using assoc_nil_nth_pair_neg_one_stuck x y
-
 private theorem datatype_cons_selectors_rec_find_rec_tuple_select_stuck_or_neg
     (s : native_String) (d : DatatypeDecl) (i : native_Nat) (idx : Term) :
     ∀ (rest : Datatype) (ci ai : native_Nat) (start : Term),
@@ -5057,22 +4962,20 @@ private theorem tuple_select_find_dt_get_selectors_unit_tuple_stuck_or_neg
         (__dt_get_selectors (Term.UOp UserOp.UnitTuple) c)
         (Term.UOp1 UserOp1.tuple_select idx) =
           Term.Numeral (-1 : native_Int) := by
-  cases c with
-  | UOp op =>
-      cases op <;>
-        simp [__dt_get_selectors, __eo_dt_selectors,
-          __eo_dt_selectors_main, __eo_list_find, __eo_list_find_rec,
-          __eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
-          __eo_is_ok, __eo_requires, native_ite, native_teq,
-          native_not, SmtEval.native_not]
-  | DtCons s d i =>
-      simpa [__dt_get_selectors] using
-        eo_list_find_dt_selectors_tuple_select_stuck_or_neg
-          (Term.DtCons s d i) idx
-  | _ =>
-      simp [__dt_get_selectors, __eo_dt_selectors,
-        __eo_dt_selectors_main, __eo_list_find, __eo_is_list,
-        __eo_requires, native_ite, native_teq]
+  by_cases hUnit : c = Term.UOp UserOp.tuple_unit
+  · subst hUnit
+    simp [__dt_get_selectors, __eo_list_find, __eo_list_find_rec,
+      __eo_is_list, __eo_get_nil_rec, eo_is_list_nil_list_cons_eq,
+      __eo_is_ok, __eo_requires, native_ite, native_teq,
+      native_not, SmtEval.native_not]
+  · -- Every other constructor falls through to `__eo_dt_selectors`.
+    have hSel :
+        __dt_get_selectors (Term.UOp UserOp.UnitTuple) c = __eo_dt_selectors c := by
+      by_cases hC : c = Term.Stuck
+      · simp [__dt_get_selectors, __eo_dt_selectors, hC]
+      · simp [__dt_get_selectors, hUnit]
+    rw [hSel]
+    exact eo_list_find_dt_selectors_tuple_select_stuck_or_neg c idx
 
 private theorem tuple_select_find_dt_get_selectors_tuple_wrong_constructor_stuck_or_neg
     (T1 T2 c idx : Term) :
@@ -5087,20 +4990,15 @@ private theorem tuple_select_find_dt_get_selectors_tuple_wrong_constructor_stuck
         (Term.UOp1 UserOp1.tuple_select idx) =
           Term.Numeral (-1 : native_Int) := by
   intro hCtor
-  cases c with
-  | UOp op =>
-      cases op <;>
-        simp [__dt_get_selectors, hCtor, __eo_dt_selectors,
-          __eo_dt_selectors_main, __eo_list_find, __eo_is_list,
-          __eo_requires, native_ite, native_teq] at hCtor ⊢
-  | DtCons s d i =>
-      simpa [__dt_get_selectors] using
-        eo_list_find_dt_selectors_tuple_select_stuck_or_neg
-          (Term.DtCons s d i) idx
-  | _ =>
-      simp [__dt_get_selectors, __eo_dt_selectors,
-        __eo_dt_selectors_main, __eo_list_find, __eo_is_list,
-        __eo_requires, native_ite, native_teq]
+  -- Every constructor but `tuple` falls through to `__eo_dt_selectors`.
+  have hSel :
+      __dt_get_selectors (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T1) T2) c =
+        __eo_dt_selectors c := by
+    by_cases hC : c = Term.Stuck
+    · simp [__dt_get_selectors, __eo_dt_selectors, hC]
+    · simp [__dt_get_selectors, hCtor]
+  rw [hSel]
+  exact eo_list_find_dt_selectors_tuple_select_stuck_or_neg c idx
 
 private theorem tuple_select_guard_stuck_of_find_stuck_or_neg
     (idx t selectors : Term) :
@@ -5313,37 +5211,6 @@ private theorem smt_typeof_tuple_head_extra_application_eq_none
     eo_typeof_tuple_head_extra_application_stuck g x tail hHead hNe
   rw [hEo] at hMatch
   simpa [__eo_to_smt_type] using hMatch
-
-private theorem tuple_select_guard_stuck_of_uop_head_unit_tuple_type
-    (op : UserOp) (idx x tail : Term) :
-    __eo_typeof (((Term.UOp op).Apply x).Apply tail) =
-      Term.UOp UserOp.UnitTuple ->
-    mkDtCollapseSelectorGuard (Term.UOp1 UserOp1.tuple_select idx)
-      (((Term.UOp op).Apply x).Apply tail) = Term.Stuck := by
-  intro hType
-  cases op <;>
-    simp [mkDtCollapseSelectorGuard, hType, __dt_arg_list,
-      __get_arg_list_rec, __dt_get_selectors_of_app, __dt_get_selectors,
-      __eo_dt_selectors, __eo_dt_selectors_main, __eo_list_find,
-      __eo_list_find_rec, __eo_is_list, __eo_get_nil_rec,
-      __eo_is_list_nil, __eo_is_ok, __eo_requires, native_ite,
-      native_teq, native_not, SmtEval.native_not,
-      assoc_nil_nth_index_stuck, assoc_nil_nth_raw_pair_neg_one_stuck]
-
-private theorem tuple_select_guard_stuck_of_uop_head_tuple_type
-    (op : UserOp) (T1 T2 idx x tail : Term) :
-    op ≠ UserOp.tuple ->
-    __eo_typeof (((Term.UOp op).Apply x).Apply tail) =
-      Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T1) T2 ->
-    mkDtCollapseSelectorGuard (Term.UOp1 UserOp1.tuple_select idx)
-      (((Term.UOp op).Apply x).Apply tail) = Term.Stuck := by
-  intro hOp hType
-  cases op <;>
-    simp [mkDtCollapseSelectorGuard, hType, hOp, __dt_arg_list,
-      __get_arg_list_rec, __dt_get_selectors_of_app, __dt_get_selectors,
-      __eo_dt_selectors, __eo_dt_selectors_main, __eo_list_find,
-      __eo_is_list, __eo_requires, native_ite,
-      native_teq, assoc_nil_nth_index_stuck] at hOp ⊢
 
 
 private theorem tuple_guard_projection_eq_true

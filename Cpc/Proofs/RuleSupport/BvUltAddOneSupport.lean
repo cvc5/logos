@@ -113,10 +113,6 @@ private theorem listConcatNilEqOfNeStuck (f a b : Term)
   have h3 := eo_requires_result_ne_stuck_of_ne_stuck _ _ _ h2
   exact support_eq_of_eo_eq_true _ _ (eo_requires_eq_of_ne_stuck _ _ _ h3)
 
-private theorem eoEqSelfTrue (N : Term) (hN : N ≠ Term.Stuck) :
-    __eo_eq N N = Term.Boolean true := by
-  cases N <;> simp [__eo_eq, native_teq] at hN ⊢
-
 /-- Two lists ending in the same nil concatenate. -/
 private theorem listConcatReduce (f a b : Term) :
     __eo_is_list f a = Term.Boolean true ->
@@ -124,12 +120,26 @@ private theorem listConcatReduce (f a b : Term) :
     __eo_get_nil_rec f a = __eo_get_nil_rec f b ->
     __eo_list_concat f a b = __eo_list_concat_rec a b := by
   intro hA hB hNil
-  have hEq := eoEqSelfTrue (__eo_get_nil_rec f b)
+  have hEq := TranslationProofs.eo_eq_self_of_non_stuck (__eo_get_nil_rec f b)
     (eo_get_nil_rec_ne_stuck_of_is_list_true f b hB)
   simp only [eo_list_concat_eq_guarded]
   rw [hA, hB, hNil, hEq]
   simp [__eo_requires, native_ite, native_teq, native_not,
     SmtEval.native_not]
+
+/-- `__eo_prog_bv_ult_add_one` is stuck when no earlier arm matches. -/
+private theorem prog_bv_ult_add_one_other_eq
+    (x ys zs c w : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
+    (hZs : zs ≠ Term.Stuck) (hC : c ≠ Term.Stuck) (hW : w ≠ Term.Stuck)
+    (hPf : ∀ (c2 w2 w3 x2 : Term),
+      pf = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) c2)
+          (Term.Apply (Term.UOp1 UserOp1.int_to_bv w2) (Term.Numeral 1))) →
+      pf2 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w3)
+          (Term.Apply (Term.UOp UserOp._at_bvsize) x2))) :
+    __eo_prog_bv_ult_add_one x ys zs c w pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_ult_add_one]
 
 private theorem premiseShape (x ys zs c w P1 P2 : Term) :
     x ≠ Term.Stuck -> ys ≠ Term.Stuck -> zs ≠ Term.Stuck ->
@@ -146,7 +156,7 @@ private theorem premiseShape (x ys zs c w P1 P2 : Term) :
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_ult_add_one.eq_7 x ys zs c w
+    exact prog_bv_ult_add_one_other_eq x ys zs c w
       (Proof.pf P1) (Proof.pf P2) hX hYs hZs hC hW (by
         intro cRef wRef1 wRef2 xRef hP1 hP2
         cases hP1
@@ -160,8 +170,7 @@ private theorem programCanonical (x ys zs c w : Term) :
       skeleton x ys zs c w := by
   intro hX hYs hZs hC hW
   unfold program constPrem widthPrem bvConst
-  rw [__eo_prog_bv_ult_add_one.eq_6 x ys zs c w c w w x
-    hX hYs hZs hC hW]
+  simp only [__eo_prog_bv_ult_add_one]
   simp [skeleton, guardedLhs, guardedIncList, guardedRhs, guardedBase,
     guardedBaseList, maxValue, bvConst, add, op, __eo_requires,
     __eo_and, __eo_eq, native_ite, native_teq, native_not, native_and,
@@ -187,8 +196,7 @@ private theorem programNormalize (x ys zs c w P1 P2 : Term) :
   have hReq := hProg
   rw [hP1, hP2] at hReq
   unfold program constPrem widthPrem bvConst at hReq
-  rw [__eo_prog_bv_ult_add_one.eq_6 x ys zs c w
-    cRef wRef1 wRef2 xRef hX hYs hZs hC hW] at hReq
+  simp only [__eo_prog_bv_ult_add_one] at hReq
   have hGuard := bv_extract_support_requires_guard hReq
   rcases bv_extract_support_and_true hGuard with ⟨hFirst3, hXRef⟩
   rcases bv_extract_support_and_true hFirst3 with ⟨hFirst2, hWRef2⟩
@@ -517,7 +525,7 @@ private theorem hasBoolTypeBvult
   unfold RuleProofs.eo_has_bool_type
   change __smtx_typeof (SmtTerm.bvult (__eo_to_smt a) (__eo_to_smt b)) =
     SmtType.Bool
-  rw [__smtx_typeof.eq_56]
+  rw [typeof_bvult_eq]
   simp [__smtx_typeof_bv_op_2_ret, hA, hB, native_nateq, native_ite]
 
 theorem typedTerm (x ys zs c w : Term) :

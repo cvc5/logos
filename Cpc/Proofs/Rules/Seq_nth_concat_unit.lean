@@ -18,22 +18,22 @@ private theorem seq_nth_concat_unit_arg_types (A B : Term)
     subst A
     simp [__eo_typeof_seq_unit, __eo_typeof_str_concat, __eo_typeof_seq_nth] at h
   have hu : __eo_typeof_seq_unit A = Term.Apply Term.Seq A := by
-    cases A <;> simp [__eo_typeof_seq_unit] at ha ⊢
+    simp only [__eo_typeof_seq_unit]
   rw [hu] at h
   have hc : __eo_typeof_str_concat (Term.Apply Term.Seq A) B ≠ Term.Stuck := by
     intro he
     rw [he] at h
     exact h rfl
-  cases B <;> try simp [__eo_typeof_str_concat] at hc
-  case Apply f b =>
-    cases f <;> try simp at hc
-    case UOp op =>
-      cases op <;> try simp at hc
-      case Seq =>
-        have he : b = A := RuleProofs.eq_of_requires_eq_true_not_stuck A b
-          (Term.Apply Term.Seq A) hc
-        subst b
-        rfl
+  -- Only the `Seq, Seq` arm of `__eo_typeof_str_concat` is not `Stuck`.
+  unfold __eo_typeof_str_concat at hc
+  split at hc
+  next _ _ T b hT =>
+    cases hT
+    have he : b = A := RuleProofs.eq_of_requires_eq_true_not_stuck A b
+      (Term.Apply Term.Seq A) hc
+    subst b
+    rfl
+  next => exact absurd rfl hc
 
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -95,16 +95,6 @@ private theorem nthConcatTyped (x ys : Term)
   exact RuleProofs.eo_has_bool_type_eq_of_same_smt_type (nthConcatLhs x ys) x
     hLhs (by rw [hLhs]; exact hx)
 
-private theorem nthConcatEvalNth (M : SmtModel) (x i : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.seq_nth x i) =
-      __smtx_seq_nth M (__smtx_model_eval M x) (__smtx_model_eval M i) := by
-  rw [__smtx_model_eval.eq_def]
-
-private theorem nthConcatEvalConcat (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_concat x y) =
-      __smtx_model_eval_str_concat (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def]
-
 private theorem nthConcatEvalUnit (M : SmtModel) (x : SmtTerm) :
     __smtx_model_eval M (SmtTerm.seq_unit x) =
       SmtValue.Seq (SmtSeq.cons (__smtx_model_eval M x)
@@ -125,7 +115,7 @@ private theorem nthConcatFacts (M : SmtModel) (hM : model_wf M) (x ys : Term)
     change __smtx_model_eval M (SmtTerm.seq_nth
       (SmtTerm.str_concat (SmtTerm.seq_unit (__eo_to_smt x)) (__eo_to_smt ys))
       (SmtTerm.Numeral 0)) = _
-    rw [nthConcatEvalNth, nthConcatEvalConcat, nthConcatEvalUnit, hs]
+    rw [model_eval_seq_nth_eq, model_eval_str_concat_eq, nthConcatEvalUnit, hs]
     have hn : __smtx_model_eval M (SmtTerm.Numeral 0) = SmtValue.Numeral 0 := by
       rw [__smtx_model_eval.eq_def]
     rw [hn]
@@ -163,8 +153,8 @@ public theorem cmd_step_seq_nth_concat_unit_properties
           have hp : __eo_cmd_step_proven s CRule.seq_nth_concat_unit
               (.cons x (.cons ys .nil)) .nil = nthConcatConclusion x ys := by
             change __eo_prog_seq_nth_concat_unit x ys = nthConcatConclusion x ys
-            unfold __eo_prog_seq_nth_concat_unit
-            split <;> simp_all [nthConcatConclusion, nthConcatLhs]
+            -- `simp` discharges the main arm's side conditions with `hxn`, `hyn`.
+            simp only [__eo_prog_seq_nth_concat_unit]
           rw [hp] at hTy ⊢
           have hLhs : __eo_typeof (nthConcatLhs x ys) ≠ Term.Stuck :=
             (RuleProofs.eo_typeof_eq_bool_operands_not_stuck _ _ hTy).1

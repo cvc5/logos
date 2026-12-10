@@ -36,18 +36,6 @@ private theorem eo_to_smt_mod_total_eq (x y : Term) :
       SmtTerm.mod_total (__eo_to_smt x) (__eo_to_smt y) := by
   rfl
 
-private theorem eval_uneg (M : SmtModel) (a : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.uneg a) =
-      __smtx_model_eval_uneg (__smtx_model_eval M a) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_mod_total_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.mod_total x y) =
-      __smtx_model_eval_mod_total
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem smtx_typeof_of_eo_int
     (a : Term)
     (hTrans : RuleProofs.eo_has_smt_translation a)
@@ -93,32 +81,16 @@ private theorem typeof_args_of_prog_arith_int_mod_total_neg_bool
   change __eo_typeof_eq (__eo_typeof_div (__eo_typeof t) (__eo_typeof s))
       (__eo_typeof_div (__eo_typeof t) (__eo_typeof (negTerm s))) =
         Term.Bool at hResultTy
-  change __eo_typeof_eq (__eo_typeof_div (__eo_typeof t) (__eo_typeof s))
-      (__eo_typeof_div (__eo_typeof t) (__eo_typeof_abs (__eo_typeof s))) =
-        Term.Bool at hResultTy
-  cases ht : __eo_typeof t with
-  | UOp op =>
-      cases op <;>
-        simp [__eo_typeof_eq, __eo_typeof_div, __eo_typeof_abs,
-          __eo_requires, __is_arith_type, __eo_eq, native_ite,
-          native_teq, native_not, SmtEval.native_not, ht] at hResultTy ⊢
-      case Int =>
-        cases hs : __eo_typeof s with
-        | UOp op2 =>
-            cases op2 <;>
-              simp [__eo_typeof_eq, __eo_typeof_div, __eo_typeof_abs,
-                __eo_requires, __is_arith_type, __eo_eq, native_ite,
-                native_teq, native_not, SmtEval.native_not, ht, hs]
-                at hResultTy ⊢
-        | _ =>
-            simp [__eo_typeof_eq, __eo_typeof_div, __eo_typeof_abs,
-              __eo_requires, __is_arith_type, __eo_eq, native_ite,
-              native_teq, native_not, SmtEval.native_not, ht, hs]
-              at hResultTy
-  | _ =>
-      simp [__eo_typeof_eq, __eo_typeof_div, __eo_typeof_abs,
-        __eo_requires, __is_arith_type, __eo_eq, native_ite,
-        native_teq, native_not, SmtEval.native_not, ht] at hResultTy
+  -- The equality is well typed only if its left side is, and `div` accepts
+  -- only `Int, Int`: no split on both argument types and their operators.
+  have hLhs : __eo_typeof_div (__eo_typeof t) (__eo_typeof s) ≠ Term.Stuck := by
+    intro hSt
+    rw [hSt] at hResultTy
+    simp [__eo_typeof_eq] at hResultTy
+  unfold __eo_typeof_div at hLhs
+  split at hLhs
+  next ht hs => exact ⟨ht, hs⟩
+  next => contradiction
 
 private theorem int_uneg_smt_type
     (t : Term)
@@ -204,18 +176,18 @@ private theorem facts___eo_prog_arith_int_mod_total_neg_impl
   have hEvalNegS :
       __smtx_model_eval M (__eo_to_smt (negTerm s)) =
         SmtValue.Numeral (-si) := by
-    rw [eo_to_smt_uneg_eq, eval_uneg, hSEval]
+    rw [eo_to_smt_uneg_eq, model_eval_uneg_eq, hSEval]
     simp [__smtx_model_eval_uneg, native_zneg]
   have hEvalModTotal :
       __smtx_model_eval M (__eo_to_smt (modTotalTerm t s)) =
         SmtValue.Numeral (native_mod_total ti si) := by
-    rw [eo_to_smt_mod_total_eq, smtx_eval_mod_total_term_eq]
+    rw [eo_to_smt_mod_total_eq, model_eval_mod_total_eq]
     rw [hTEval, hSEval]
     simp [__smtx_model_eval_mod_total]
   have hEvalModTotalNegS :
       __smtx_model_eval M (__eo_to_smt (modTotalTerm t (negTerm s))) =
         SmtValue.Numeral (native_mod_total ti (-si)) := by
-    rw [eo_to_smt_mod_total_eq, smtx_eval_mod_total_term_eq]
+    rw [eo_to_smt_mod_total_eq, model_eval_mod_total_eq]
     rw [hTEval, hEvalNegS]
     simp [__smtx_model_eval_mod_total]
   have hModIdentity :

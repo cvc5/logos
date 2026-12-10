@@ -44,10 +44,11 @@ private theorem prog_bool_or_de_morgan_eq_of_ne_stuck (x y zs : Term) :
     __eo_prog_bool_or_de_morgan x y zs =
       __eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) (lhsOrDeMorgan x y zs))
         (rhsOrDeMorgan x y zs) := by
+  -- No case split on the arguments is needed: `simp` passes the program's
+  -- `Stuck` arms by discharging their side conditions with `hX`, `hY`, `hZs`.
   intro hX hY hZs
-  cases x <;> cases y <;> cases zs <;>
-    simp [__eo_prog_bool_or_de_morgan, lhsOrDeMorgan, rhsOrDeMorgan,
-      singletonOr, tailOr, mkNot, eoNot] at hX hY hZs ⊢
+  simp [__eo_prog_bool_or_de_morgan, lhsOrDeMorgan, rhsOrDeMorgan,
+    singletonOr, tailOr, mkNot, eoNot]
 
 private theorem typeof_eq_not_left_bool {A B : Term} :
     __eo_typeof_eq (__eo_typeof (eoNot A)) (__eo_typeof B) = Term.Bool ->
@@ -55,9 +56,13 @@ private theorem typeof_eq_not_left_bool {A B : Term} :
   intro hTy
   change __eo_typeof_eq (__eo_typeof_not (__eo_typeof A)) (__eo_typeof B) =
     Term.Bool at hTy
-  cases hA : __eo_typeof A <;> cases hB : __eo_typeof B <;>
-    simp [__eo_typeof_eq, __eo_typeof_not, __eo_requires, __eo_eq, native_ite,
-      native_teq, native_not, hA, hB] at hTy ⊢
+  -- No case split on the two types: off `Bool`, `__eo_typeof_not` is `Stuck`, and then so
+  -- is `__eo_typeof_eq`.
+  have hA : __eo_typeof A = Term.Bool := by
+    by_contra hA
+    simp [__eo_typeof_not, __eo_typeof_eq] at hTy
+  rw [hA] at hTy
+  exact ⟨hA, (support_eo_typeof_eq_bool_operands_eq _ _ hTy).symm⟩
 
 private theorem eo_has_bool_type_mk_and
     (A B : Term) :
@@ -247,34 +252,6 @@ private theorem typed___eo_prog_bool_or_de_morgan_impl (x y zs : Term) :
   exact CnfSupport.eo_has_bool_type_eq_of_bool_args
     (lhsOrDeMorgan x y zs) (rhsOrDeMorgan x y zs) hLeftBool hRhsBool
 
-private theorem bool_eval_eq_of_true_iff
-    (M : SmtModel) (hM : model_wf M) (A B : Term) :
-    RuleProofs.eo_has_bool_type A ->
-    RuleProofs.eo_has_bool_type B ->
-    (eo_interprets M A true ↔ eo_interprets M B true) ->
-    __smtx_model_eval M (__eo_to_smt A) =
-      __smtx_model_eval M (__eo_to_smt B) := by
-  intro hABool hBBool hIff
-  rcases RuleProofs.eo_eval_is_boolean_of_has_bool_type M hM A hABool with
-    ⟨a, hEvalA⟩
-  rcases RuleProofs.eo_eval_is_boolean_of_has_bool_type M hM B hBBool with
-    ⟨b, hEvalB⟩
-  cases a <;> cases b
-  · rw [hEvalA, hEvalB]
-  · have hBTrue : eo_interprets M B true :=
-      RuleProofs.eo_interprets_of_bool_eval M B true hBBool hEvalB
-    have hATrue : eo_interprets M A true := hIff.mpr hBTrue
-    have hAFalse : eo_interprets M A false :=
-      RuleProofs.eo_interprets_of_bool_eval M A false hABool hEvalA
-    exact False.elim ((RuleProofs.eo_interprets_true_not_false M A hATrue) hAFalse)
-  · have hATrue : eo_interprets M A true :=
-      RuleProofs.eo_interprets_of_bool_eval M A true hABool hEvalA
-    have hBTrue : eo_interprets M B true := hIff.mp hATrue
-    have hBFalse : eo_interprets M B false :=
-      RuleProofs.eo_interprets_of_bool_eval M B false hBBool hEvalB
-    exact False.elim ((RuleProofs.eo_interprets_true_not_false M B hBTrue) hBFalse)
-  · rw [hEvalA, hEvalB]
-
 private theorem facts___eo_prog_bool_or_de_morgan_impl
     (M : SmtModel) (hM : model_wf M) (x y zs : Term) :
     RuleProofs.eo_has_smt_translation x ->
@@ -336,7 +313,7 @@ private theorem facts___eo_prog_bool_or_de_morgan_impl
     have hSingletonEval :
         __smtx_model_eval M (__eo_to_smt (singletonOr y zs)) =
           __smtx_model_eval M (__eo_to_smt (tailOr y zs)) :=
-      bool_eval_eq_of_true_iff M hM (singletonOr y zs) (tailOr y zs)
+      RuleProofs.eo_eval_eq_of_interprets_true_iff M hM (singletonOr y zs) (tailOr y zs)
         hSingletonBool hTailBool
         (CnfSupport.orList_singleton_elim_true_iff M hM hTailList hTailBool)
     have hSingletonNe : singletonOr y zs ≠ Term.Stuck :=
@@ -377,9 +354,9 @@ private theorem facts___eo_prog_bool_or_de_morgan_impl
           (SmtTerm.Boolean true)) by
       rw [hRhsEq]
       rfl]
-    rw [__smtx_model_eval.eq_7, __smtx_model_eval.eq_8, __smtx_model_eval.eq_9,
-      __smtx_model_eval.eq_7, __smtx_model_eval.eq_9, __smtx_model_eval.eq_7,
-      __smtx_model_eval.eq_1, hEvalX, hEvalTail, hSingletonEval, hEvalTail]
+    rw [RuleProofs.model_eval_not_eq, RuleProofs.model_eval_or_eq, RuleProofs.model_eval_and_eq,
+      RuleProofs.model_eval_not_eq, RuleProofs.model_eval_and_eq, RuleProofs.model_eval_not_eq,
+      RuleProofs.model_eval_boolean_eq, hEvalX, hEvalTail, hSingletonEval, hEvalTail]
     cases bx <;> cases bt <;>
       simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq, __smtx_model_eval_and,
         __smtx_model_eval_or, __smtx_model_eval_not, native_veq, SmtEval.native_and,

@@ -359,8 +359,7 @@ theorem seq_binop_args_of_non_none
       | _ =>
           simp [hTy, __smtx_typeof_seq_op_2, h1, h2] at ht
   | _ =>
-      cases h2 : __smtx_typeof t2 <;>
-        simp [hTy, __smtx_typeof_seq_op_2, h1, h2] at ht
+      simp [hTy, __smtx_typeof_seq_op_2, h1] at ht
 
 /-- Derives `seq_binop_args` from `non_none` for `seq_op_2_ret`. -/
 theorem seq_binop_args_of_non_none_ret
@@ -386,8 +385,7 @@ theorem seq_binop_args_of_non_none_ret
       | _ =>
           simp [hTy, __smtx_typeof_seq_op_2_ret, h1, h2] at ht
   | _ =>
-      cases h2 : __smtx_typeof t2 <;>
-        simp [hTy, __smtx_typeof_seq_op_2_ret, h1, h2] at ht
+      simp [hTy, __smtx_typeof_seq_op_2_ret, h1] at ht
 
 /-- Derives `seq_triop_args` from `non_none`. -/
 theorem seq_triop_args_of_non_none
@@ -419,11 +417,9 @@ theorem seq_triop_args_of_non_none
           | _ =>
               simp [hTy, __smtx_typeof_seq_op_3, h1, h2, h3] at ht
       | _ =>
-          cases h3 : __smtx_typeof t3 <;>
-            simp [hTy, __smtx_typeof_seq_op_3, h1, h2, h3] at ht
+          simp [hTy, __smtx_typeof_seq_op_3, h1, h2] at ht
   | _ =>
-      cases h2 : __smtx_typeof t2 <;> cases h3 : __smtx_typeof t3 <;>
-        simp [hTy, __smtx_typeof_seq_op_3, h1, h2, h3] at ht
+      simp [hTy, __smtx_typeof_seq_op_3, h1] at ht
 
 /-- Derives `seq_nth_args` from `non_none`. -/
 theorem seq_nth_args_of_non_none
@@ -442,8 +438,7 @@ theorem seq_nth_args_of_non_none
       | _ =>
           simp [__smtx_typeof_seq_nth, h1, h2] at ht'
   | _ =>
-      cases h2 : __smtx_typeof t2 <;>
-        simp [__smtx_typeof_seq_nth, h1, h2] at ht'
+      simp [__smtx_typeof_seq_nth, h1] at ht'
 
 /-- Derives `seq_cons_typed` from `typeof_seq_value`. -/
 theorem seq_cons_typed_of_typeof_seq_value
@@ -567,12 +562,17 @@ theorem str_substr_args_of_non_none
     exact ht
   cases h1 : __smtx_typeof t1 with
   | Seq T =>
-      cases h2 : __smtx_typeof t2 <;> cases h3 : __smtx_typeof t3 <;>
-        simp [__smtx_typeof_str_substr, h1, h2, h3] at ht'
-      exact ⟨T, rfl, rfl, rfl⟩
+      cases h2 : __smtx_typeof t2 with
+      | Int =>
+          cases h3 : __smtx_typeof t3 with
+          | Int =>
+              exact ⟨T, rfl, rfl, rfl⟩
+          | _ =>
+              simp [__smtx_typeof_str_substr, h1, h2, h3] at ht'
+      | _ =>
+          simp [__smtx_typeof_str_substr, h1, h2] at ht'
   | _ =>
-      cases h2 : __smtx_typeof t2 <;> cases h3 : __smtx_typeof t3 <;>
-        simp [__smtx_typeof_str_substr, h1, h2, h3] at ht'
+      simp [__smtx_typeof_str_substr, h1] at ht'
 
 /-- Derives `str_indexof_args` from `non_none`. -/
 theorem str_indexof_args_of_non_none
@@ -602,11 +602,9 @@ theorem str_indexof_args_of_non_none
           | _ =>
               simp [__smtx_typeof_str_indexof, h1, h2, h3] at ht'
       | _ =>
-          cases h3 : __smtx_typeof t3 <;>
-            simp [__smtx_typeof_str_indexof, h1, h2, h3] at ht'
+          simp [__smtx_typeof_str_indexof, h1, h2] at ht'
   | _ =>
-      cases h2 : __smtx_typeof t2 <;> cases h3 : __smtx_typeof t3 <;>
-        simp [__smtx_typeof_str_indexof, h1, h2, h3] at ht'
+      simp [__smtx_typeof_str_indexof, h1] at ht'
 
 /-- Derives `str_at_args` from `non_none`. -/
 theorem str_at_args_of_non_none
@@ -622,8 +620,7 @@ theorem str_at_args_of_non_none
         simp [__smtx_typeof_str_at, h1, h2] at ht'
       exact ⟨T, rfl, rfl⟩
   | _ =>
-      cases h2 : __smtx_typeof t2 <;>
-        simp [__smtx_typeof_str_at, h1, h2] at ht'
+      simp [__smtx_typeof_str_at, h1] at ht'
 
 /-- Derives `str_update_args` from `non_none`. -/
 theorem str_update_args_of_non_none
@@ -653,11 +650,9 @@ theorem str_update_args_of_non_none
           | _ =>
               simp [__smtx_typeof_str_update, h1, h2, h3] at ht'
       | _ =>
-          cases h3 : __smtx_typeof t3 <;>
-            simp [__smtx_typeof_str_update, h1, h2, h3] at ht'
+          simp [__smtx_typeof_str_update, h1, h2] at ht'
   | _ =>
-      cases h2 : __smtx_typeof t2 <;> cases h3 : __smtx_typeof t3 <;>
-        simp [__smtx_typeof_str_update, h1, h2, h3] at ht'
+      simp [__smtx_typeof_str_update, h1] at ht'
 
 /-- Derives `reglan_arg` from `non_none`. -/
 theorem reglan_arg_of_non_none
@@ -685,9 +680,10 @@ theorem reglan_binop_args_of_non_none
     (ht : term_has_non_none_type (op t1 t2)) :
     __smtx_typeof t1 = SmtType.RegLan ∧ __smtx_typeof t2 = SmtType.RegLan := by
   unfold term_has_non_none_type at ht
-  cases h1 : __smtx_typeof t1 <;> cases h2 : __smtx_typeof t2 <;>
+  by_cases h1 : __smtx_typeof t1 = SmtType.RegLan <;>
+    by_cases h2 : __smtx_typeof t2 = SmtType.RegLan <;>
     simp [hTy, native_ite, native_Teq, h1, h2] at ht
-  exact ⟨rfl, rfl⟩
+  exact ⟨h1, h2⟩
 
 /-- Derives `re_exp_arg` from `non_none`. -/
 theorem re_exp_arg_of_non_none
@@ -794,8 +790,7 @@ theorem seq_char_binop_args_of_non_none
       | _ =>
           simp [hTy, native_ite, native_Teq, h1, h2] at ht
   | _ =>
-      cases h2 : __smtx_typeof t2 <;>
-        simp [hTy, native_ite, native_Teq, h1] at ht
+      simp [hTy, native_ite, native_Teq, h1] at ht
 
 /-- Derives `seq_char_reglan_args` from `non_none`. -/
 theorem seq_char_reglan_args_of_non_none
@@ -822,8 +817,7 @@ theorem seq_char_reglan_args_of_non_none
       | _ =>
           simp [hTy, native_ite, native_Teq, h1, h2] at ht
   | _ =>
-      cases h2 : __smtx_typeof t2 <;>
-        simp [hTy, native_ite, native_Teq, h1] at ht
+      simp [hTy, native_ite, native_Teq, h1] at ht
 
 /-- Derives `str_replace_re_args` from `non_none`. -/
 theorem str_replace_re_args_of_non_none
@@ -856,11 +850,9 @@ theorem str_replace_re_args_of_non_none
           | _ =>
               simp [hTy, native_ite, native_Teq, h1, h2, h3] at ht
       | _ =>
-          cases h3 : __smtx_typeof t3 <;>
-            simp [hTy, native_ite, native_Teq, h1, h2] at ht
+          simp [hTy, native_ite, native_Teq, h1, h2] at ht
   | _ =>
-      cases h2 : __smtx_typeof t2 <;> cases h3 : __smtx_typeof t3 <;>
-        simp [hTy, native_ite, native_Teq, h1] at ht
+      simp [hTy, native_ite, native_Teq, h1] at ht
 
 /-- Derives `str_indexof_re_args` from `non_none`. -/
 theorem str_indexof_re_args_of_non_none
@@ -893,11 +885,9 @@ theorem str_indexof_re_args_of_non_none
           | _ =>
               simp [native_ite, native_Teq, h1, h2, h3] at ht'
       | _ =>
-          cases h3 : __smtx_typeof t3 <;>
-            simp [native_ite, native_Teq, h1, h2] at ht'
+          simp [native_ite, native_Teq, h1, h2] at ht'
   | _ =>
-      cases h2 : __smtx_typeof t2 <;> cases h3 : __smtx_typeof t3 <;>
-        simp [native_ite, native_Teq, h1] at ht'
+      simp [native_ite, native_Teq, h1] at ht'
 
 /-- Derives `str_indexof_re_split_args` from `non_none`. -/
 theorem str_indexof_re_split_args_of_non_none
@@ -930,11 +920,9 @@ theorem str_indexof_re_split_args_of_non_none
           | _ =>
               simp [native_ite, native_Teq, h1, h2, h3] at ht'
       | _ =>
-          cases h3 : __smtx_typeof t3 <;>
-            simp [native_ite, native_Teq, h1, h2] at ht'
+          simp [native_ite, native_Teq, h1, h2] at ht'
   | _ =>
-      cases h2 : __smtx_typeof t2 <;> cases h3 : __smtx_typeof t3 <;>
-        simp [native_ite, native_Teq, h1] at ht'
+      simp [native_ite, native_Teq, h1] at ht'
 
 /-- Shows that evaluating `str_len` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_str_len
@@ -1048,7 +1036,9 @@ constructor specialised to `Int`. -/
 theorem seq_diff_typeof_fn_eq (A B : SmtType) :
     __smtx_typeof_seq_diff A B =
       __smtx_typeof_seq_op_2_ret A B SmtType.Int := by
-  cases A <;> cases B <;> rfl
+  cases A with
+  | Seq T1 => cases B <;> rfl
+  | _ => rfl
 
 /-- Rewrites the typing equation for `seq_diff`. Its result type matches the generic
 sequence binary-op return type with `Int`, so the existing seq helpers apply. -/
@@ -1825,7 +1815,7 @@ theorem typeof_value_model_eval_re_exp
       SmtType.RegLan by
     rw [typeof_re_exp_eq]
     simp [__smtx_typeof_re_exp, hArg, hn, native_ite]]
-  rw [__smtx_model_eval.eq_111, __smtx_model_eval.eq_2]
+  rw [model_eval_re_exp_eq, model_eval_numeral_eq]
   change __smtx_typeof_value (__smtx_model_eval_re_exp (SmtValue.Numeral n) (__smtx_model_eval M t)) =
     SmtType.RegLan
   rcases reglan_value_canonical (by simpa [hArg] using hpres) with ⟨r, hr⟩
@@ -2019,7 +2009,7 @@ theorem typeof_value_model_eval_re_loop
       (SmtTerm.re_loop (SmtTerm.Numeral n1) (SmtTerm.Numeral n2) t) = SmtType.RegLan by
     rw [typeof_re_loop_eq]
     simp [__smtx_typeof_re_loop, hArg, hn1, hn2, native_ite]]
-  rw [__smtx_model_eval.eq_119, __smtx_model_eval.eq_2, __smtx_model_eval.eq_2]
+  rw [model_eval_re_loop_eq, model_eval_numeral_eq, model_eval_numeral_eq]
   change __smtx_typeof_value
       (__smtx_model_eval_re_loop (SmtValue.Numeral n1) (SmtValue.Numeral n2)
         (__smtx_model_eval M t)) = SmtType.RegLan

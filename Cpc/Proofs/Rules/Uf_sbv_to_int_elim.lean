@@ -4,6 +4,8 @@ public import Cpc.Proofs.RuleSupport.Support
 import all Cpc.Proofs.RuleSupport.Support
 public import Cpc.Proofs.TypePreservation.BitVec
 import all Cpc.Proofs.TypePreservation.BitVec
+public import Cpc.Proofs.RuleSupport.TypeInversionSupport
+import all Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -87,11 +89,16 @@ private theorem args_ne_stuck_of_prog_not_stuck
     (t wm n p1 p2 : Term)
     (h : __eo_prog_uf_sbv_to_int_elim t wm n (Proof.pf p1) (Proof.pf p2) ≠ Term.Stuck) :
     t ≠ Term.Stuck ∧ wm ≠ Term.Stuck ∧ n ≠ Term.Stuck := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro hT; subst t; simp [__eo_prog_uf_sbv_to_int_elim] at h
-  · intro hWm; subst wm; cases t <;> simp [__eo_prog_uf_sbv_to_int_elim] at h
-  · intro hN; subst n
-    cases t <;> cases wm <;> simp [__eo_prog_uf_sbv_to_int_elim] at h
+  -- The first three arms are the `Stuck` ones, and the premise arm carries the
+  -- non-stuck facts; the program's equation lemmas are not needed.
+  unfold __eo_prog_uf_sbv_to_int_elim at h
+  split at h
+  · exact absurd rfl h
+  · exact absurd rfl h
+  · exact absurd rfl h
+  · rename_i hT hWm hN _ _
+    exact ⟨hT, hWm, hN⟩
+  · exact absurd rfl h
 
 /-- A non-stuck program forces both premises to be equalities of the expected
     shape. -/
@@ -113,63 +120,6 @@ private theorem shape_of_prog_uf_sbv_to_int_elim_not_stuck
     exact ⟨lwm, lt2, ln, lt3, heq1, heq2⟩
   · exact absurd rfl h
 
-private theorem eq_of_eo_eq_true (x y : Term)
-    (h : __eo_eq x y = Term.Boolean true) :
-    y = x := by
-  by_cases hx : x = Term.Stuck
-  · subst x; simp [__eo_eq] at h
-  · by_cases hy : y = Term.Stuck
-    · subst y; simp [__eo_eq] at h
-    · have hDec : native_teq y x = true := by
-        simpa [__eo_eq, hx, hy] using h
-      simpa [native_teq] using hDec
-
-private theorem eo_eq_self_true_of_ne_stuck (x : Term)
-    (hx : x ≠ Term.Stuck) :
-    __eo_eq x x = Term.Boolean true := by
-  cases x <;> simp [__eo_eq, native_teq] at hx ⊢
-
-/-- Stuck-or-Boolean dichotomy for `__eo_eq`. -/
-private theorem eo_eq_stuck_or_bool (a b : Term) :
-    __eo_eq a b = Term.Stuck ∨
-      ∃ c : native_Bool, __eo_eq a b = Term.Boolean c := by
-  by_cases ha : a = Term.Stuck
-  · subst a; exact Or.inl (by simp [__eo_eq])
-  · by_cases hb : b = Term.Stuck
-    · subst b; exact Or.inl (by simp [__eo_eq])
-    · exact Or.inr ⟨native_teq b a, by simp [__eo_eq]⟩
-
-/-- From the four-way conjunction guard being non-stuck, recover the four
-    equalities. -/
-private theorem eqs_of_requires_and4_eq_true_not_stuck
-    (x1 x2 y1 y2 z1 z2 w1 w2 B : Term) :
-    __eo_requires
-        (__eo_and
-          (__eo_and (__eo_and (__eo_eq x1 x2) (__eo_eq y1 y2)) (__eo_eq z1 z2))
-          (__eo_eq w1 w2))
-        (Term.Boolean true) B ≠ Term.Stuck ->
-    x2 = x1 ∧ y2 = y1 ∧ z2 = z1 ∧ w2 = w1 := by
-  intro hProg
-  have hProg' := hProg
-  simp [__eo_requires, native_ite, native_teq, native_not, SmtEval.native_not] at hProg'
-  have hAnd :
-      __eo_and
-        (__eo_and (__eo_and (__eo_eq x1 x2) (__eo_eq y1 y2)) (__eo_eq z1 z2))
-        (__eo_eq w1 w2) = Term.Boolean true := hProg'.1
-  -- Each leaf must be `Boolean true`.
-  rcases eo_eq_stuck_or_bool x1 x2 with hX | ⟨bx, hX⟩
-  · simp [__eo_and, hX] at hAnd
-  rcases eo_eq_stuck_or_bool y1 y2 with hY | ⟨by1, hY⟩
-  · simp [__eo_and, hX, hY] at hAnd
-  rcases eo_eq_stuck_or_bool z1 z2 with hZ | ⟨bz, hZ⟩
-  · simp [__eo_and, hX, hY, hZ] at hAnd
-  rcases eo_eq_stuck_or_bool w1 w2 with hW | ⟨bw, hW⟩
-  · simp [__eo_and, hX, hY, hZ, hW] at hAnd
-  cases bx <;> cases by1 <;> cases bz <;> cases bw <;>
-    simp [__eo_and, hX, hY, hZ, hW, native_and] at hAnd
-  exact ⟨eq_of_eo_eq_true x1 x2 hX, eq_of_eo_eq_true y1 y2 hY,
-    eq_of_eo_eq_true z1 z2 hZ, eq_of_eo_eq_true w1 w2 hW⟩
-
 /-- Discharge the guard when all leaves are reflexive. -/
 private theorem requires_and4_eq_self_true_body
     (t wm n body : Term)
@@ -180,17 +130,12 @@ private theorem requires_and4_eq_self_true_body
           (__eo_eq t t))
         (Term.Boolean true) body = body := by
   simp [__eo_requires, __eo_and,
-    eo_eq_self_true_of_ne_stuck wm hWm, eo_eq_self_true_of_ne_stuck t hT,
-    eo_eq_self_true_of_ne_stuck n hN, native_ite, native_teq,
+    TranslationProofs.eo_eq_self_of_non_stuck wm hWm,
+        TranslationProofs.eo_eq_self_of_non_stuck t hT,
+    TranslationProofs.eo_eq_self_of_non_stuck n hN, native_ite, native_teq,
     native_not, SmtEval.native_not, SmtEval.native_and]
 
 /-! ## SMT-level facts -/
-
-/-- Stable rewrite for typing SMT signed bit-vector-to-int terms. -/
-private theorem smtx_typeof_sbv_to_int_term_eq (x : SmtTerm) :
-    __smtx_typeof (SmtTerm.sbv_to_int x) =
-      __smtx_typeof_bv_op_1_ret (__smtx_typeof x) SmtType.Int := by
-  rw [__smtx_typeof.eq_def] <;> simp only
 
 /-- From an EO bit-vector type with a numeral width, get the SMT type. -/
 private theorem smt_bitvec_type_of_eo_bitvec_type_with_width
@@ -309,7 +254,7 @@ private theorem sign_bit_and_uts_of_canonical
     refine Or.inl ⟨hq, ?_⟩
     have hnEq : n = r := by
       rw [hq] at hDivMod; simp at hDivMod; exact hDivMod.symm
-    rw [native_binary_uts]
+    simp only [native_binary_uts]
     change native_zplus (native_zmult 2 (native_mod_total n p)) (native_zneg n) = n
     rw [hnEq]
     change native_zplus (native_zmult 2 (native_mod_total r p)) (native_zneg r) = r
@@ -327,7 +272,7 @@ private theorem sign_bit_and_uts_of_canonical
       change (p + r) % p = r
       rw [Int.add_emod, hPModInt, hRModInt]
       simpa using hRModInt
-    rw [native_binary_uts]
+    simp only [native_binary_uts]
     change native_zplus (native_zmult 2 (native_mod_total n p)) (native_zneg n)
       = n - native_int_pow2 w
     rw [hnEq, hPAddMod, hPow]
@@ -348,52 +293,9 @@ private theorem extract_sign_bit_payload
     omega
   rw [hExp]
   have hPow1 : native_int_pow2 (1 : native_Int) = 2 := by decide
-  rw [hPow1, native_binary_extract]
+  simp only [hPow1, native_binary_extract]
 
 /-! ## Typing inversion for the conclusion body -/
-
-/-- Inversion of `__eo_typeof_eq A B = Bool`: both sides equal (and non-stuck). -/
-private theorem typeof_eq_bool_inv (A B : Term)
-    (h : __eo_typeof_eq A B = Term.Bool) : B = A := by
-  have hNeStuck : __eo_typeof_eq A B ≠ Term.Stuck := by rw [h]; intro hc; cases hc
-  by_cases hAStuck : A = Term.Stuck
-  · subst A; simp [__eo_typeof_eq] at hNeStuck
-  · by_cases hBStuck : B = Term.Stuck
-    · subst B; cases A <;> simp [__eo_typeof_eq] at hNeStuck
-    · have hReqEq : __eo_typeof_eq A B =
-          __eo_requires (__eo_eq A B) (Term.Boolean true) Term.Bool := by
-        cases A <;> cases B <;> simp_all [__eo_typeof_eq]
-      rw [hReqEq] at hNeStuck
-      have hReq' := hNeStuck
-      simp [__eo_requires, native_ite, native_teq, native_not,
-        SmtEval.native_not] at hReq'
-      exact eq_of_eo_eq_true A B hReq'.1
-
-/-- `__eo_typeof_ite Bool A B = T` forces `A = B` and `T = A`. -/
-private theorem typeof_ite_inv (A B : Term)
-    (h : __eo_typeof_ite Term.Bool A B = Term.UOp UserOp.Int) :
-    A = Term.UOp UserOp.Int ∧ B = Term.UOp UserOp.Int := by
-  by_cases hA : A = Term.Stuck
-  · subst A; simp [__eo_typeof_ite] at h
-  · by_cases hB : B = Term.Stuck
-    · subst B; cases A <;> simp [__eo_typeof_ite] at h
-    · have hRed : __eo_typeof_ite Term.Bool A B
-          = __eo_requires (__eo_eq A B) (Term.Boolean true) A := by
-        cases A <;> cases B <;> simp_all [__eo_typeof_ite]
-      rw [hRed] at h
-      have hNeStuck : __eo_requires (__eo_eq A B) (Term.Boolean true) A ≠ Term.Stuck := by
-        rw [h]; intro hc; cases hc
-      have hReq' := hNeStuck
-      simp [__eo_requires, native_ite, native_teq, native_not,
-        SmtEval.native_not] at hReq'
-      have hBA : B = A := eq_of_eo_eq_true A B hReq'.1
-      subst B
-      -- now requires (eq A A) true A reduces to A, and that = Int
-      have hAEq : __eo_requires (__eo_eq A A) (Term.Boolean true) A = A := by
-        cases A <;> simp [__eo_requires, __eo_eq, native_ite, native_teq,
-          native_not, SmtEval.native_not] at hA ⊢
-      rw [hAEq] at h
-      exact ⟨h, h⟩
 
 /-- `__eo_typeof_plus Int (typeof n) = Int` forces `typeof n = Int`. -/
 private theorem typeof_plus_int_inv (B : Term)
@@ -415,7 +317,7 @@ private theorem typeof_plus_int_inv (B : Term)
     have hReq' := hNeStuck
     simp [__eo_requires, native_ite, native_teq, native_not,
       SmtEval.native_not] at hReq'
-    exact eq_of_eo_eq_true (Term.UOp UserOp.Int) B hReq'.1
+    exact support_eq_of_eo_eq_true (Term.UOp UserOp.Int) B hReq'.1
 
 /-- Reduction of the diagonal extract typeof for a numeral `wm` over a `BitVec`
     operand of numeral width. -/
@@ -463,11 +365,6 @@ private theorem requires_stuck_cond (b c : Term) :
   · simp [__eo_requires, native_ite, native_teq, native_not, SmtEval.native_not,
       hb]
 
-/-- `__eo_mk_apply` with a `Stuck` right argument is `Stuck`. -/
-private theorem mk_apply_stuck_right (x : Term) :
-    __eo_mk_apply x Term.Stuck = Term.Stuck := by
-  cases x <;> rfl
-
 /-- General reduction: with the `gt wm (-1)` guard `Stuck`, the `Int/Int/BitVec`
     extract arm collapses to `Stuck`; combined with all other arms this gives a
     `Stuck` result whenever that guard is stuck. -/
@@ -484,7 +381,7 @@ private theorem typeof_extract_diag_stuck_of_gt_stuck (A wm B : Term)
         | UOp o =>
             cases o <;>
               simp only [__eo_typeof_extract, hwmS, hgt, requires_stuck_cond,
-                mk_apply_stuck_right]
+                eo_mk_apply_stuck_arg_eq]
         | _ => simp only [__eo_typeof_extract, hwmS]
     | _ => simp only [__eo_typeof_extract, hwmS]
 
@@ -560,18 +457,6 @@ private theorem typeof_extract_diag_bitvec_inv (wm t : Term) (m : Term)
       (by intro k hk; exact hNum ⟨k, hk⟩)] at h
     exact absurd h (by simp)
 
-/-- `__eo_typeof_ite X A B = Int` forces the condition type `X = Bool`. -/
-private theorem typeof_ite_int_forces_bool (X A B : Term)
-    (h : __eo_typeof_ite X A B = Term.UOp UserOp.Int) :
-    X = Term.Bool := by
-  by_cases hA : A = Term.Stuck
-  · subst A; simp [__eo_typeof_ite] at h
-  · by_cases hB : B = Term.Stuck
-    · subst B; cases X <;> cases A <;> simp [__eo_typeof_ite] at h
-    · cases hX : X with
-      | Bool => rfl
-      | _ => simp_all [__eo_typeof_ite]
-
 /-- The `@bv 0 1` constant has EO type `BitVec (Numeral 1)`. -/
 private theorem typeof_bv_zero_one :
     __eo_typeof bvOneZeroTerm = Term.Apply (Term.UOp UserOp.BitVec) (Term.Numeral 1) := by
@@ -601,7 +486,7 @@ private theorem typeof_args_of_body_bool (t wm n : Term) :
               (__eo_typeof__at_bvsize (__eo_typeof t)) (__eo_typeof n))) := rfl
   rw [hBodyRed] at hTy
   -- Both sides of top eq agree.
-  have hLeqR := typeof_eq_bool_inv _ _ hTy
+  have hLeqR := (support_eo_typeof_eq_bool_operands_eq _ _ hTy).symm
   -- LHS type must be Int (so typeof t is BitVec): show by cases on typeof t.
   -- First establish typeof t is a BitVec.
   have hLNonStuck : __eo_typeof__at_bvsize (__eo_typeof t) ≠ Term.Stuck := by
@@ -624,44 +509,22 @@ private theorem typeof_args_of_body_bool (t wm n : Term) :
     rw [hTty]; rfl
   -- So typeof R = Int.
   rw [hLInt] at hLeqR
-  -- hLeqR : typeof_ite (...) Int (typeof_plus Int (typeof n)) = Int
-  have hREq := hLeqR
-  -- condition type is Bool
-  have hCondBool := typeof_ite_int_forces_bool _ _ _ hREq
-  -- destructure ite: branches are Int
-  rw [hCondBool] at hREq
-  obtain ⟨_hA, hB⟩ := typeof_ite_inv _ _ hREq
+  -- hLeqR : typeof_ite (...) Int (typeof_plus Int (typeof n)) = Int, so the
+  -- condition type is Bool and both branches are Int.
+  obtain ⟨hCondBool, _hA, hB⟩ :=
+    RuleProofs.eo_typeof_ite_eq_nonstuck_args _ _ _ _ hLeqR (by decide)
   -- hB : typeof_plus Int (typeof n) = Int  ⟹ typeof n = Int
   have hNInt := typeof_plus_int_inv _ hB
   -- condition type Bool : eq (typeof extract) (typeof @bv) = Bool
-  have hCondEq := typeof_eq_bool_inv _ _ hCondBool
-  -- hCondEq : typeof @bv = typeof extract
+  have hCondEq := support_eo_typeof_eq_bool_operands_eq _ _ hCondBool
+  -- hCondEq : typeof extract = typeof @bv
   rw [typeof_bv_zero_one] at hCondEq
   -- so typeof extract = BitVec (Numeral 1)
-  rcases typeof_extract_diag_bitvec_inv wm t (Term.Numeral 1) hCondEq.symm with
+  rcases typeof_extract_diag_bitvec_inv wm t (Term.Numeral 1) hCondEq with
     ⟨wmv, w, hwm, hTty', hg1, hg2⟩
   exact ⟨wmv, w, hwm, hTty', hNInt, hg1, hg2⟩
 
 /-! ## SMT eval rewrites for the operators in the conclusion -/
-
-private theorem smtx_eval_neg_term_eq (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.neg x y) =
-      __smtx_model_eval__ (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_int_pow2_term_eq (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.int_pow2 x) =
-      __smtx_model_eval_int_pow2 (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_purify_term_eq (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm._at_purify x) =
-      __smtx_model_eval__at_purify (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_numeral_eq (M : SmtModel) (n : native_Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 /-- The translation of `@bv 0 1` evaluates to `Binary 1 0`. -/
 private theorem eval_bv_zero_one (M : SmtModel) :
@@ -694,7 +557,7 @@ private theorem eval_bvsize_eq (M : SmtModel) (t : Term) (w : native_Int)
     rw [hSize]
     simp [native_ite, hNN]
   refine ⟨hTrans, ?_⟩
-  rw [hTrans, smtx_eval_purify_term_eq, smtx_eval_numeral_eq]
+  rw [hTrans, model_eval_at_purify_eq, model_eval_numeral_eq]
   rfl
 
 /-! ## SMT typing of the two sides of the top equation -/
@@ -705,7 +568,7 @@ private theorem smt_typeof_sbv_to_int_int (t : Term) (w : native_Int)
     (hTSmt : __smtx_typeof (__eo_to_smt t) = SmtType.BitVec (native_int_to_nat w)) :
     __smtx_typeof (__eo_to_smt (sbvToIntTerm t)) = SmtType.Int := by
   change __smtx_typeof (SmtTerm.sbv_to_int (__eo_to_smt t)) = SmtType.Int
-  rw [smtx_typeof_sbv_to_int_term_eq, hTSmt]
+  rw [typeof_sbv_to_int_eq, hTSmt]
   rfl
 
 /-- The two sides of the conclusion's top equation evaluate to equal values.
@@ -760,7 +623,7 @@ private theorem eval_sides_rel
         SmtValue.Binary 1 (native_mod_total (native_div_total p (native_int_pow2 wmv)) 2) := by
     change __smtx_model_eval M
         (SmtTerm.extract (SmtTerm.Numeral wmv) (SmtTerm.Numeral wmv) (__eo_to_smt t)) = _
-    rw [smtx_eval_extract_term_eq, hEvalT, smtx_eval_numeral_eq]
+    rw [smtx_eval_extract_term_eq, hEvalT, model_eval_numeral_eq]
     simp only [__smtx_model_eval_extract]
     have hWidth1 : native_zplus (native_zplus wmv 1) (native_zneg wmv) = 1 := by
       simp only [native_zplus, native_zneg, native_Int]; omega
@@ -856,7 +719,7 @@ private theorem eval_sides_rel
       rw [smtx_eval_ite_term_eq, hCondEval]
       change __smtx_model_eval M
           (SmtTerm.neg (__eo_to_smt (ubvToIntTerm t)) (__eo_to_smt nT)) = _
-      rw [smtx_eval_neg_term_eq, hEvalA, hNEval]
+      rw [model_eval_neg_eq, hEvalA, hNEval]
       rfl
     rw [hEvalLhs, hEvalRhs]
     have hUtsEq : native_binary_uts w p = native_zplus p (native_zneg (native_int_pow2 w)) := by
@@ -1053,7 +916,7 @@ private theorem facts_body_impl
         SmtValue.Numeral (native_zplus w (native_zneg 1)) := by
     change __smtx_model_eval M
         (SmtTerm.neg (__eo_to_smt (bvsizeTerm t)) (SmtTerm.Numeral 1)) = _
-    rw [smtx_eval_neg_term_eq, hBvsize.2, smtx_eval_numeral_eq]
+    rw [model_eval_neg_eq, hBvsize.2, model_eval_numeral_eq]
     rw [hwfit]
     rfl
   have hWmRel := RuleProofs.eo_interprets_eq_rel M wm
@@ -1064,7 +927,7 @@ private theorem facts_body_impl
   change __smtx_model_eval_eq (__smtx_model_eval M (SmtTerm.Numeral wmv))
       (SmtValue.Numeral (native_zplus w (native_zneg 1))) =
     SmtValue.Boolean true at hWmRel
-  rw [smtx_eval_numeral_eq] at hWmRel
+  rw [model_eval_numeral_eq] at hWmRel
   have hWmEq : wmv = native_zplus w (native_zneg 1) := by
     have := (smtx_model_eval_eq_true_iff_numeral hWmRel)
     exact this
@@ -1076,7 +939,7 @@ private theorem facts_body_impl
       __smtx_model_eval M (__eo_to_smt (intPow2Term (bvsizeTerm t))) =
         SmtValue.Numeral (native_int_pow2 w) := by
     change __smtx_model_eval M (SmtTerm.int_pow2 (__eo_to_smt (bvsizeTerm t))) = _
-    rw [smtx_eval_int_pow2_term_eq, hBvsize.2]
+    rw [model_eval_int_pow2_eq, hBvsize.2]
     rw [hwfit]
     rfl
   have hNRel := RuleProofs.eo_interprets_eq_rel M n
@@ -1192,7 +1055,7 @@ by
                                   hA1NS hA2NS hA3NS
                               rw [hProgEq] at hProgArg hResultTy
                               obtain ⟨hwm2, ht2, hn2, ht3⟩ :=
-                                eqs_of_requires_and4_eq_true_not_stuck a2 wm2 a1 t2 a3 nTerm2
+                                eqs_of_eo_requires_and4_eq_ne_stuck a2 wm2 a1 t2 a3 nTerm2
                                   a1 t3 _ hProgArg
                               rw [hwm2, ht2] at hP1eq
                               rw [hn2, ht3] at hP2eq

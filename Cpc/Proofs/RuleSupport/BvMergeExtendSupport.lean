@@ -58,7 +58,12 @@ private theorem sign_extend_amount_context
           (__eo_mk_apply (Term.UOp UserOp.BitVec)
             (__eo_add widthTerm k)) ≠ Term.Stuck := by
     unfold __eo_typeof_zero_extend at hSignNe
-    split at hSignNe <;> simp_all
+    split at hSignNe
+    · exact absurd rfl hSignNe
+    · rename_i hm hk
+      cases hm
+      exact ⟨hk, hSignNe⟩
+    · exact absurd rfl hSignNe
   have hGuard :
       __eo_gt k (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
     support_eo_requires_cond_eq_of_non_stuck hParts.2
@@ -225,13 +230,6 @@ private theorem typed_bv_merge_sign_extend_1_term
     (by rw [hLhsTy, hRhsTy, hWidthNat])
     (by rw [hLhsTy]; intro h; cases h)
 
-private theorem smtx_eval_plus_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.plus x y) =
-      __smtx_model_eval_plus
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem bool_of_true_eval
     {M : SmtModel} {t : Term} {b : Bool} :
     eo_interprets M t true ->
@@ -262,8 +260,8 @@ private theorem bv_merge_sign_extend_1_index_eq_of_premise
         (SmtTerm.eq (SmtTerm.Numeral kv)
           (SmtTerm.plus (SmtTerm.Numeral iv)
             (SmtTerm.plus (SmtTerm.Numeral jv) (SmtTerm.Numeral 0)))) = _
-    rw [smtx_eval_eq_term_eq, smtx_eval_plus_term_eq,
-      smtx_eval_plus_term_eq]
+    rw [smtx_eval_eq_term_eq, model_eval_plus_eq,
+      model_eval_plus_eq]
     simp [__smtx_model_eval, __smtx_model_eval_plus,
       __smtx_model_eval_eq, native_veq, SmtEval.native_zplus,
       SmtEval.native_zeq]
@@ -383,6 +381,44 @@ def bvMergeSignExtend1Program (x i j k : Term) : Term :=
   __eo_prog_bv_merge_sign_extend_1 x i j k
     (Proof.pf (bvMergeSignExtend1Prem i j k))
 
+/-! The arms of `__eo_prog_bv_merge_sign_extend_1` that this module and its importers rewrite with.
+Lean makes the equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them,
+and numbers them by arm (`eq_N`), so the arms are named here once. -/
+
+/-- `__eo_prog_bv_merge_sign_extend_1` is stuck when `x` is stuck. -/
+theorem prog_bv_merge_sign_extend_1_x_stuck_eq (i j k : Term) (pf : Proof) :
+    __eo_prog_bv_merge_sign_extend_1 Term.Stuck i j k pf = Term.Stuck := by
+  simp only [__eo_prog_bv_merge_sign_extend_1]
+
+/-- `__eo_prog_bv_merge_sign_extend_1` is stuck when `i` is stuck. -/
+theorem prog_bv_merge_sign_extend_1_i_stuck_eq (x j k : Term) (pf : Proof) (hX : x ≠ Term.Stuck) :
+    __eo_prog_bv_merge_sign_extend_1 x Term.Stuck j k pf = Term.Stuck := by
+  simp only [__eo_prog_bv_merge_sign_extend_1]
+
+/-- `__eo_prog_bv_merge_sign_extend_1` is stuck when `j` is stuck. -/
+theorem prog_bv_merge_sign_extend_1_j_stuck_eq
+    (x i k : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck) :
+    __eo_prog_bv_merge_sign_extend_1 x i Term.Stuck k pf = Term.Stuck := by
+  simp only [__eo_prog_bv_merge_sign_extend_1]
+
+/-- `__eo_prog_bv_merge_sign_extend_1` is stuck when `k` is stuck. -/
+theorem prog_bv_merge_sign_extend_1_k_stuck_eq
+    (x i j : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck) (hJ : j ≠ Term.Stuck) :
+    __eo_prog_bv_merge_sign_extend_1 x i j Term.Stuck pf = Term.Stuck := by
+  simp only [__eo_prog_bv_merge_sign_extend_1]
+
+/-- `__eo_prog_bv_merge_sign_extend_1` is stuck when no earlier arm matches. -/
+theorem prog_bv_merge_sign_extend_1_other_eq
+    (x i j k : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck)
+    (hJ : j ≠ Term.Stuck) (hK : k ≠ Term.Stuck)
+    (hPf : ∀ (k2 i2 j2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) k2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) i2)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) j2) (Term.Numeral 0))))) :
+    __eo_prog_bv_merge_sign_extend_1 x i j k pf = Term.Stuck := by
+  simp only [__eo_prog_bv_merge_sign_extend_1]
+
 theorem bv_merge_sign_extend_1_program_eq_term_of_ne_stuck
     (x i j k : Term) :
     x ≠ Term.Stuck -> i ≠ Term.Stuck -> j ≠ Term.Stuck ->
@@ -391,8 +427,7 @@ theorem bv_merge_sign_extend_1_program_eq_term_of_ne_stuck
       bvMergeSignExtend1Term x i j k := by
   intro hXNe hINe hJNe hKNe
   unfold bvMergeSignExtend1Program bvMergeSignExtend1Prem
-  rw [__eo_prog_bv_merge_sign_extend_1.eq_5
-    x i j k k i j hXNe hINe hJNe hKNe]
+  simp only [__eo_prog_bv_merge_sign_extend_1]
   simp [bvMergeSignExtend1Term, bvMergeSignExtend1Lhs,
     bvMergeSignExtend1Rhs, __eo_requires, __eo_and, __eo_eq,
     native_ite, native_teq, native_not, SmtEval.native_not,
@@ -410,54 +445,34 @@ theorem bv_merge_sign_extend_1_shape_of_ne_stuck
     intro hX
     subst x
     exact hProg
-      (__eo_prog_bv_merge_sign_extend_1.eq_1 i j k (Proof.pf P))
+      (prog_bv_merge_sign_extend_1_x_stuck_eq i j k (Proof.pf P))
   have hINe : i ≠ Term.Stuck := by
     intro hI
     subst i
     exact hProg
-      (__eo_prog_bv_merge_sign_extend_1.eq_2 x j k (Proof.pf P) hXNe)
+      (prog_bv_merge_sign_extend_1_i_stuck_eq x j k (Proof.pf P) hXNe)
   have hJNe : j ≠ Term.Stuck := by
     intro hJ
     subst j
     exact hProg
-      (__eo_prog_bv_merge_sign_extend_1.eq_3 x i k (Proof.pf P)
+      (prog_bv_merge_sign_extend_1_j_stuck_eq x i k (Proof.pf P)
         hXNe hINe)
   have hKNe : k ≠ Term.Stuck := by
     intro hK
     subst k
     exact hProg
-      (__eo_prog_bv_merge_sign_extend_1.eq_4 x i j (Proof.pf P)
+      (prog_bv_merge_sign_extend_1_k_stuck_eq x i j (Proof.pf P)
         hXNe hINe hJNe)
   refine ⟨hXNe, hINe, hJNe, hKNe, ?_⟩
   by_cases hShape :
       ∃ pk pi pj, P = bvMergeSignExtend1Prem pi pj pk
   · exact hShape
   · exact False.elim (hProg
-      (__eo_prog_bv_merge_sign_extend_1.eq_6 x i j k (Proof.pf P)
+      (prog_bv_merge_sign_extend_1_other_eq x i j k (Proof.pf P)
         hXNe hINe hJNe hKNe (by
           intro pk pi pj hP
           cases hP
           exact hShape ⟨pk, pi, pj, rfl⟩)))
-
-private theorem eo_and_eq_true_args (a b : Term) :
-    __eo_and a b = Term.Boolean true ->
-    a = Term.Boolean true ∧ b = Term.Boolean true := by
-  intro h
-  cases a <;> cases b <;>
-    simp [__eo_and, __eo_requires, native_ite, native_teq,
-      native_not, SmtEval.native_not, native_and, SmtEval.native_and]
-      at h ⊢
-  case Boolean.Boolean b1 b2 =>
-    cases b1 <;> cases b2 <;> simp at h ⊢
-  case Binary.Binary w1 n1 w2 n2 =>
-    by_cases hW : w1 = w2
-    · subst w2
-      simp at h
-    · have hNumNe : Term.Numeral w1 ≠ Term.Numeral w2 := by
-        intro hEq
-        cases hEq
-        exact hW rfl
-      simp [hW] at h
 
 theorem bv_merge_sign_extend_1_guard_eqs
     (x i j k pk pi pj body : Term) :
@@ -471,8 +486,8 @@ theorem bv_merge_sign_extend_1_guard_eqs
       __eo_and (__eo_and (__eo_eq k pk) (__eo_eq i pi))
           (__eo_eq j pj) = Term.Boolean true :=
     support_eo_requires_cond_eq_of_non_stuck hReq
-  rcases eo_and_eq_true_args _ _ hGuard with ⟨hInner, hJ⟩
-  rcases eo_and_eq_true_args _ _ hInner with ⟨hK, hI⟩
+  rcases RuleProofs.eo_and_eq_true_args _ _ hGuard with ⟨hInner, hJ⟩
+  rcases RuleProofs.eo_and_eq_true_args _ _ hInner with ⟨hK, hI⟩
   exact ⟨support_eq_of_eo_eq_true k pk hK,
     support_eq_of_eo_eq_true i pi hI,
     support_eq_of_eo_eq_true j pj hJ⟩
@@ -563,7 +578,12 @@ private theorem zero_extend_amount_context
           (__eo_mk_apply (Term.UOp UserOp.BitVec)
             (__eo_add widthTerm k)) ≠ Term.Stuck := by
     unfold __eo_typeof_zero_extend at hExtendNe
-    split at hExtendNe <;> simp_all
+    split at hExtendNe
+    · exact absurd rfl hExtendNe
+    · rename_i hm hk
+      cases hm
+      exact ⟨hk, hExtendNe⟩
+    · exact absurd rfl hExtendNe
   have hGuard :
       __eo_gt k (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
     support_eo_requires_cond_eq_of_non_stuck hParts.2
@@ -737,13 +757,6 @@ private theorem typed_bv_merge_sign_extend_2_term
     (by rw [hLhsTy, hRhsTy, hWidthNat])
     (by rw [hLhsTy]; intro h; cases h)
 
-private theorem smtx_eval_gt_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.gt x y) =
-      __smtx_model_eval_gt
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem bv_merge_sign_extend_2_pos_of_premise
     (M : SmtModel) (jv : native_Int) :
     eo_interprets M
@@ -760,7 +773,7 @@ private theorem bv_merge_sign_extend_2_pos_of_premise
         (SmtTerm.eq
           (SmtTerm.gt (SmtTerm.Numeral jv) (SmtTerm.Numeral 0))
           (SmtTerm.Boolean true)) = _
-    rw [smtx_eval_eq_term_eq, smtx_eval_gt_term_eq]
+    rw [smtx_eval_eq_term_eq, model_eval_gt_eq]
     simp [__smtx_model_eval, __smtx_model_eval_gt,
       __smtx_model_eval_lt, __smtx_model_eval_eq, native_veq,
       SmtEval.native_zlt]
@@ -933,6 +946,51 @@ def bvMergeSignExtend2Program (x i j k : Term) : Term :=
     (Proof.pf (bvMergeSignExtend2PremPos j))
     (Proof.pf (bvMergeSignExtend2PremSum i j k))
 
+/-! The arms of `__eo_prog_bv_merge_sign_extend_2` that this module and its importers rewrite with.
+Lean makes the equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them,
+and numbers them by arm (`eq_N`), so the arms are named here once. -/
+
+/-- `__eo_prog_bv_merge_sign_extend_2` is stuck when `x` is stuck. -/
+theorem prog_bv_merge_sign_extend_2_x_stuck_eq (i j k : Term) (pf pf2 : Proof) :
+    __eo_prog_bv_merge_sign_extend_2 Term.Stuck i j k pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_merge_sign_extend_2]
+
+/-- `__eo_prog_bv_merge_sign_extend_2` is stuck when `i` is stuck. -/
+theorem prog_bv_merge_sign_extend_2_i_stuck_eq
+    (x j k : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) :
+    __eo_prog_bv_merge_sign_extend_2 x Term.Stuck j k pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_merge_sign_extend_2]
+
+/-- `__eo_prog_bv_merge_sign_extend_2` is stuck when `j` is stuck. -/
+theorem prog_bv_merge_sign_extend_2_j_stuck_eq
+    (x i k : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck) :
+    __eo_prog_bv_merge_sign_extend_2 x i Term.Stuck k pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_merge_sign_extend_2]
+
+/-- `__eo_prog_bv_merge_sign_extend_2` is stuck when `k` is stuck. -/
+theorem prog_bv_merge_sign_extend_2_k_stuck_eq
+    (x i j : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck)
+    (hJ : j ≠ Term.Stuck) :
+    __eo_prog_bv_merge_sign_extend_2 x i j Term.Stuck pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_merge_sign_extend_2]
+
+/-- `__eo_prog_bv_merge_sign_extend_2` is stuck when no earlier arm matches. -/
+theorem prog_bv_merge_sign_extend_2_other_eq
+    (x i j k : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hI : i ≠ Term.Stuck)
+    (hJ : j ≠ Term.Stuck) (hK : k ≠ Term.Stuck)
+    (hPf : ∀ (j2 k2 i2 j3 : Term),
+      pf = Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.gt) j2) (Term.Numeral 0)))
+          (Term.Boolean true)) →
+      pf2 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) k2)
+          (Term.Apply (Term.Apply (Term.UOp UserOp.plus) i2)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.plus) j3) (Term.Numeral 0))))) :
+    __eo_prog_bv_merge_sign_extend_2 x i j k pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_merge_sign_extend_2]
+
 theorem bv_merge_sign_extend_2_program_eq_term_of_ne_stuck
     (x i j k : Term) :
     x ≠ Term.Stuck -> i ≠ Term.Stuck -> j ≠ Term.Stuck ->
@@ -942,8 +1000,7 @@ theorem bv_merge_sign_extend_2_program_eq_term_of_ne_stuck
   intro hXNe hINe hJNe hKNe
   unfold bvMergeSignExtend2Program bvMergeSignExtend2PremPos
     bvMergeSignExtend2PremSum bvMergeSignExtend1Prem
-  rw [__eo_prog_bv_merge_sign_extend_2.eq_5
-    x i j k j k i j hXNe hINe hJNe hKNe]
+  simp only [__eo_prog_bv_merge_sign_extend_2]
   simp [bvMergeSignExtend2Term, bvMergeSignExtend2Lhs,
     bvMergeSignExtend2Rhs, __eo_requires, __eo_and, __eo_eq,
     native_ite, native_teq, native_not, SmtEval.native_not,
@@ -963,25 +1020,25 @@ theorem bv_merge_sign_extend_2_shape_of_ne_stuck
     intro hX
     subst x
     exact hProg
-      (__eo_prog_bv_merge_sign_extend_2.eq_1 i j k
+      (prog_bv_merge_sign_extend_2_x_stuck_eq i j k
         (Proof.pf P1) (Proof.pf P2))
   have hINe : i ≠ Term.Stuck := by
     intro hI
     subst i
     exact hProg
-      (__eo_prog_bv_merge_sign_extend_2.eq_2 x j k
+      (prog_bv_merge_sign_extend_2_i_stuck_eq x j k
         (Proof.pf P1) (Proof.pf P2) hXNe)
   have hJNe : j ≠ Term.Stuck := by
     intro hJ
     subst j
     exact hProg
-      (__eo_prog_bv_merge_sign_extend_2.eq_3 x i k
+      (prog_bv_merge_sign_extend_2_j_stuck_eq x i k
         (Proof.pf P1) (Proof.pf P2) hXNe hINe)
   have hKNe : k ≠ Term.Stuck := by
     intro hK
     subst k
     exact hProg
-      (__eo_prog_bv_merge_sign_extend_2.eq_4 x i j
+      (prog_bv_merge_sign_extend_2_k_stuck_eq x i j
         (Proof.pf P1) (Proof.pf P2) hXNe hINe hJNe)
   refine ⟨hXNe, hINe, hJNe, hKNe, ?_⟩
   by_cases hShape :
@@ -990,7 +1047,7 @@ theorem bv_merge_sign_extend_2_shape_of_ne_stuck
         P2 = bvMergeSignExtend2PremSum pi pjSum pk
   · exact hShape
   · exact False.elim (hProg
-      (__eo_prog_bv_merge_sign_extend_2.eq_6 x i j k
+      (prog_bv_merge_sign_extend_2_other_eq x i j k
         (Proof.pf P1) (Proof.pf P2) hXNe hINe hJNe hKNe (by
           intro pjPos pk pi pjSum hP1 hP2
           cases hP1
@@ -1015,9 +1072,9 @@ theorem bv_merge_sign_extend_2_guard_eqs
             (__eo_eq i pi))
           (__eo_eq j pjSum) = Term.Boolean true :=
     support_eo_requires_cond_eq_of_non_stuck hReq
-  rcases eo_and_eq_true_args _ _ hGuard with ⟨hFirst3, hJSum⟩
-  rcases eo_and_eq_true_args _ _ hFirst3 with ⟨hFirst2, hI⟩
-  rcases eo_and_eq_true_args _ _ hFirst2 with ⟨hJPos, hK⟩
+  rcases RuleProofs.eo_and_eq_true_args _ _ hGuard with ⟨hFirst3, hJSum⟩
+  rcases RuleProofs.eo_and_eq_true_args _ _ hFirst3 with ⟨hFirst2, hI⟩
+  rcases RuleProofs.eo_and_eq_true_args _ _ hFirst2 with ⟨hJPos, hK⟩
   exact ⟨support_eq_of_eo_eq_true j pjPos hJPos,
     support_eq_of_eo_eq_true k pk hK,
     support_eq_of_eo_eq_true i pi hI,

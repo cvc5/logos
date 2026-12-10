@@ -29,8 +29,8 @@ records the step explicitly, so the kernel never has to reduce the comparison.
 The non-`rfl` proof is deliberate: an `rfl` proof would make `simp` treat this
 as a definitional unfolding again. -/
 theorem SmtEval.native_zlt_eq (x y : native_Int) :
-    native_zlt x y = decide (x < y) :=
-  (native_zlt.eq_1 x y).trans rfl
+    native_zlt x y = decide (x < y) := by
+  rw [native_zlt]
 
 /-- The checker-facing and rule-proof-facing translation predicates are the
 same property; expose that fact to `simp` at their interface boundary. -/
@@ -119,27 +119,6 @@ theorem smtx_eval_int_to_bv_term_eq
         (__smtx_model_eval M w) (__smtx_model_eval M x) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
-/-- Stable rewrite for evaluating SMT bit-vector negation terms. -/
-theorem smtx_eval_bvnot_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvnot x) =
-      __smtx_model_eval_bvnot (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-/-- Stable rewrite for evaluating SMT bit-vector comparison terms. -/
-theorem smtx_eval_bvcomp_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvcomp x y) =
-      __smtx_model_eval_bvcomp
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-/-- Stable rewrite for evaluating SMT bit-vector literals. -/
-theorem smtx_eval_binary_term_eq
-    (M : SmtModel) (w k : native_Int) :
-    __smtx_model_eval M (SmtTerm.Binary w k) = SmtValue.Binary w k := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 @[simp] theorem smtx_eval_int_to_bv_numerals
     (M : SmtModel) (w k : native_Int) :
     __smtx_model_eval M
@@ -195,7 +174,7 @@ theorem eo_requires_eq_true_stuck_of_ne (x y B : Term) :
       __eo_requires (__eo_eq x y) (Term.Boolean true) B = Term.Stuck
   · exact hReq
   · have hEq : y = x :=
-      support_eq_of_eo_eq_true x y (support_eo_requires_cond_eq_of_non_stuck hReq)
+      support_eq_of_eo_eq_true x y (eo_requires_args_eq hReq)
     exact False.elim (hNe hEq.symm)
 
 theorem bv_width_eq_of_typeof_bvand_at_bv_left_bool (n w : Term)
@@ -227,7 +206,7 @@ theorem bv_width_eq_of_typeof_bvand_at_bv_left_bool (n w : Term)
     simp [__eo_typeof_eq, __eo_typeof_bvand, hReq] at hTy'
   have hAtGuard :
       __eo_gt n (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
-    support_eo_requires_cond_eq_of_non_stuck hAtReqNN
+    eo_requires_args_eq hAtReqNN
   have hAtReqEq :
       __eo_requires (__eo_gt n (Term.Numeral (-1 : native_Int)))
           (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) n) =
@@ -255,7 +234,7 @@ theorem bv_width_eq_of_typeof_bvand_at_bv_left_bool (n w : Term)
     intro h
     cases h
   exact support_eq_of_eo_eq_true n w
-    (support_eo_requires_cond_eq_of_non_stuck hReqNN)
+    (eo_requires_args_eq hReqNN)
 
 theorem bv_width_eq_of_typeof_bvand_at_bv_right_bool (w n : Term)
     (hN : n ≠ Term.Stuck)
@@ -283,7 +262,7 @@ theorem bv_width_eq_of_typeof_bvand_at_bv_right_bool (w n : Term)
     simp [__eo_typeof_eq, __eo_typeof_bvand, hReq] at hTy'
   have hAtGuard :
       __eo_gt n (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
-    support_eo_requires_cond_eq_of_non_stuck hAtReqNN
+    eo_requires_args_eq hAtReqNN
   have hAtReqEq :
       __eo_requires (__eo_gt n (Term.Numeral (-1 : native_Int)))
           (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) n) =
@@ -309,7 +288,7 @@ theorem bv_width_eq_of_typeof_bvand_at_bv_right_bool (w n : Term)
     intro h
     cases h
   exact support_eq_of_eo_eq_true w n
-    (support_eo_requires_cond_eq_of_non_stuck hReqNN)
+    (eo_requires_args_eq hReqNN)
 
 theorem bv_width_eq_of_typeof_bvand_at_bv_right_at_bv_bool (w n : Term)
     (hN : n ≠ Term.Stuck)
@@ -338,7 +317,7 @@ theorem bv_width_eq_of_typeof_bvand_at_bv_right_at_bv_bool (w n : Term)
     simp [__eo_typeof_eq, __eo_typeof_bvand, hReq] at hTy'
   have hAtGuard :
       __eo_gt n (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
-    support_eo_requires_cond_eq_of_non_stuck hAtReqNN
+    eo_requires_args_eq hAtReqNN
   have hAtReqEq :
       __eo_requires (__eo_gt n (Term.Numeral (-1 : native_Int)))
           (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) n) =
@@ -365,7 +344,7 @@ theorem bv_width_eq_of_typeof_bvand_at_bv_right_at_bv_bool (w n : Term)
     intro h
     cases h
   exact support_eq_of_eo_eq_true w n
-    (support_eo_requires_cond_eq_of_non_stuck hReqNN)
+    (eo_requires_args_eq hReqNN)
 
 theorem bv_width_eq_of_typeof_bvand_at_bv_right_bvnot_at_bv_bool
     (w n : Term)
@@ -397,7 +376,7 @@ theorem bv_width_eq_of_typeof_bvand_at_bv_right_bvnot_at_bv_bool
     simp [__eo_typeof_eq, __eo_typeof_bvand, __eo_typeof_bvnot, hReq] at hTy'
   have hAtGuard :
       __eo_gt n (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
-    support_eo_requires_cond_eq_of_non_stuck hAtReqNN
+    eo_requires_args_eq hAtReqNN
   have hAtReqEq :
       __eo_requires (__eo_gt n (Term.Numeral (-1 : native_Int)))
           (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) n) =
@@ -425,7 +404,7 @@ theorem bv_width_eq_of_typeof_bvand_at_bv_right_bvnot_at_bv_bool
     intro h
     cases h
   exact support_eq_of_eo_eq_true w n
-    (support_eo_requires_cond_eq_of_non_stuck hReqNN)
+    (eo_requires_args_eq hReqNN)
 
 theorem bv_width_eq_of_typeof_bvult_at_bv_left_bool (n w : Term)
     (hN : n ≠ Term.Stuck)
@@ -455,7 +434,7 @@ theorem bv_width_eq_of_typeof_bvult_at_bv_left_bool (n w : Term)
     simp [__eo_typeof_eq, __eo_typeof_bvult, hReq] at hTy'
   have hAtGuard :
       __eo_gt n (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
-    support_eo_requires_cond_eq_of_non_stuck hAtReqNN
+    eo_requires_args_eq hAtReqNN
   have hAtReqEq :
       __eo_requires (__eo_gt n (Term.Numeral (-1 : native_Int)))
           (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) n) =
@@ -480,7 +459,7 @@ theorem bv_width_eq_of_typeof_bvult_at_bv_left_bool (n w : Term)
     intro h
     cases h
   exact support_eq_of_eo_eq_true n w
-    (support_eo_requires_cond_eq_of_non_stuck hReqNN)
+    (eo_requires_args_eq hReqNN)
 
 theorem bv_width_eq_of_typeof_bvult_at_bv_right_bool (w n : Term)
     (hN : n ≠ Term.Stuck)
@@ -508,7 +487,7 @@ theorem bv_width_eq_of_typeof_bvult_at_bv_right_bool (w n : Term)
     simp [__eo_typeof_eq, __eo_typeof_bvult, hReq] at hTy'
   have hAtGuard :
       __eo_gt n (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
-    support_eo_requires_cond_eq_of_non_stuck hAtReqNN
+    eo_requires_args_eq hAtReqNN
   have hAtReqEq :
       __eo_requires (__eo_gt n (Term.Numeral (-1 : native_Int)))
           (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) n) =
@@ -532,7 +511,7 @@ theorem bv_width_eq_of_typeof_bvult_at_bv_right_bool (w n : Term)
     intro h
     cases h
   exact support_eq_of_eo_eq_true w n
-    (support_eo_requires_cond_eq_of_non_stuck hReqNN)
+    (eo_requires_args_eq hReqNN)
 
 theorem bv_width_eq_of_typeof_bvult_at_bv_right_eq_bool (w n : Term)
     (hN : n ≠ Term.Stuck)
@@ -563,7 +542,7 @@ theorem bv_width_eq_of_typeof_bvult_at_bv_right_eq_bool (w n : Term)
     simp [__eo_typeof_eq, __eo_typeof_bvult, hReq] at hTy'
   have hAtGuard :
       __eo_gt n (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
-    support_eo_requires_cond_eq_of_non_stuck hAtReqNN
+    eo_requires_args_eq hAtReqNN
   have hAtReqEq :
       __eo_requires (__eo_gt n (Term.Numeral (-1 : native_Int)))
           (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) n) =
@@ -640,7 +619,7 @@ theorem bv_width_eq_of_typeof_bvult_at_bv_left_not_eq_bool (n w : Term)
     simp [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_not, hReq] at hTy'
   have hAtGuard :
       __eo_gt n (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
-    support_eo_requires_cond_eq_of_non_stuck hAtReqNN
+    eo_requires_args_eq hAtReqNN
   have hAtReqEq :
       __eo_requires (__eo_gt n (Term.Numeral (-1 : native_Int)))
           (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) n) =
@@ -676,39 +655,11 @@ theorem smtx_eval_extract_term_eq
         (__smtx_model_eval M x) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
-/-- Stable rewrite for evaluating SMT arithmetic `to_real` terms. -/
-theorem smtx_eval_to_real_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.to_real x) =
-      __smtx_model_eval_to_real (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-/-- Stable rewrite for evaluating SMT arithmetic `to_int` terms. -/
-theorem smtx_eval_to_int_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.to_int x) =
-      __smtx_model_eval_to_int (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-/-- Stable rewrite for evaluating SMT arithmetic `is_int` terms. -/
-theorem smtx_eval_is_int_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.is_int x) =
-      __smtx_model_eval_is_int (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 /-- Stable rewrite for evaluating SMT string/sequence length terms. -/
 theorem smtx_eval_str_len_term_eq
     (M : SmtModel) (x : SmtTerm) :
     __smtx_model_eval M (SmtTerm.str_len x) =
       __smtx_model_eval_str_len (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-/-- Stable rewrite for evaluating SMT empty sequence terms. -/
-theorem smtx_eval_seq_empty_term_eq
-    (M : SmtModel) (T : SmtType) :
-    __smtx_model_eval M (SmtTerm.seq_empty T) =
-      SmtValue.Seq (SmtSeq.empty T) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
 /-- Stable rewrite for evaluating SMT sequence singleton terms. -/
@@ -747,30 +698,6 @@ theorem smtx_eval_set_union_term_eq
     __smtx_model_eval M (SmtTerm.set_union x y) =
       __smtx_model_eval_set_union
         (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-/-- Stable rewrite for evaluating SMT total rational division terms. -/
-theorem smtx_eval_qdiv_total_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.qdiv_total x y) =
-      __smtx_model_eval_qdiv_total
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-/-- Stable rewrite for evaluating SMT rational division terms. -/
-theorem smtx_eval_qdiv_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.qdiv x y) =
-      (let yr := __smtx_to_real_coerce (__smtx_model_eval M y)
-       let xr := __smtx_to_real_coerce (__smtx_model_eval M x)
-       __smtx_model_eval_ite
-        (__smtx_model_eval_eq yr
-          (SmtValue.Real (native_mk_real 0 1)))
-        (__smtx_model_eval_apply M
-          (native_model_lookup M native_qdiv_by_zero_id
-            (SmtType.FunType SmtType.Real SmtType.Real))
-          xr)
-        (__smtx_model_eval_qdiv_total xr yr)) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
 /-- Stable rewrite for evaluating SMT choice witnesses. -/
@@ -877,21 +804,6 @@ theorem smtx_typeof_int_to_bv_term_eq
       __smtx_typeof_int_to_bv w (__smtx_typeof x) := by
   rw [__smtx_typeof.eq_def] <;> simp only
 
-/-- Stable rewrite for typing SMT bit-vector negation terms. -/
-theorem smtx_typeof_bvnot_term_eq
-    (x : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvnot x) =
-      __smtx_typeof_bv_op_1 (__smtx_typeof x) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
-/-- Stable rewrite for typing SMT bit-vector comparison terms. -/
-theorem smtx_typeof_bvcomp_term_eq
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvcomp x y) =
-      __smtx_typeof_bv_op_2_ret
-        (__smtx_typeof x) (__smtx_typeof y) (SmtType.BitVec 1) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
 @[simp] theorem smtx_typeof_int_to_bv_numerals
     (w k : native_Int)
     (hNonneg : native_zleq 0 w = true) :
@@ -944,6 +856,15 @@ by
         intro t ht
         exact hPremises t (by simp [ht])
 
+/-! The arms of `__eo_is_list` that this module and its importers rewrite with. Lean makes the
+equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them, and numbers them
+by arm (`eq_N`), so the arms are named here once. -/
+
+/-- The last arm of `__eo_is_list`, when no earlier arm matches. -/
+theorem eo_is_list_other_eq (f a : Term) (hF : f ≠ Term.Stuck) (hA : a ≠ Term.Stuck) :
+    __eo_is_list f a = __eo_is_ok (__eo_get_nil_rec f a) := by
+  simp only [__eo_is_list]
+
 /-- Shows that `premiseAndFormulaList` is recognized as an `and`-list by `__eo_is_list`. -/
 theorem premiseAndFormulaList_is_and_list :
   ∀ premises : List Term,
@@ -961,7 +882,7 @@ by
         unfold premiseAndFormulaList
         unfold __eo_get_nil_rec
         unfold __eo_requires
-        unfold __eo_is_list_nil
+        rw [eo_is_list_nil_and_eq]
         simp [native_ite, native_teq, native_not, SmtEval.native_not]
     | cons p premises ih =>
         unfold premiseAndFormulaList
@@ -993,9 +914,103 @@ by
   intro s premises
   induction premises with
   | nil =>
-      simp [__eo_mk_premise_list, premiseAndFormulaList, premiseTermList, __eo_nil]
+      simp [__eo_mk_premise_list, premiseAndFormulaList, premiseTermList, eo_nil_and_eq]
   | cons n premises ih =>
       simp [__eo_mk_premise_list, premiseAndFormulaList, premiseTermList, __eo_cons,
         __eo_requires, native_ite, native_teq, native_not, ih,
         premiseAndFormulaList_is_and_list, SmtEval.native_not]
 
+
+/-! ## Typed lists of the `distinct` rules
+
+The facts about EO typed lists (`@@TypedList_cons` chains ending in `@@TypedList_nil`) and the SMT
+translation of `distinct` that the `distinct` rules share. -/
+
+/-- The elements of an EO typed list. -/
+def typedListTerms : Term -> List Term
+  | Term.Apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) x) xs =>
+      x :: typedListTerms xs
+  | Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) _ => []
+  | _ => []
+
+/-- The values of a typed list's elements in `M`. -/
+noncomputable def typedListValues (M : SmtModel) (xs : Term) : List SmtValue :=
+  (typedListTerms xs).map (fun x => __smtx_model_eval M (__eo_to_smt x))
+
+/-- When `s` differs from every element of a typed list (the translation's pairwise
+disequalities are true), its value is not among the elements' values. -/
+theorem distinct_pairs_eval_true_not_mem (M : SmtModel) (s : SmtTerm) :
+    ∀ xs, __smtx_model_eval M (__eo_to_smt_distinct_pairs s xs) = SmtValue.Boolean true ->
+      __smtx_model_eval M s ∉ typedListValues M xs := by
+  intro xs h
+  unfold __eo_to_smt_distinct_pairs at h
+  split at h
+  · rename_i x a
+    rw [RuleProofs.model_eval_and_eq] at h
+    rcases RuleProofs.smtx_model_eval_and_eq_true h with ⟨hHead, hTail⟩
+    rw [RuleProofs.model_eval_not_eq, smtx_eval_eq_term_eq] at hHead
+    -- `s` is not the head: equal values make the `eq` true and its `not` false.
+    have hNe : __smtx_model_eval M s ≠ __smtx_model_eval M (__eo_to_smt x) := by
+      intro hSame
+      rw [hSame, RuleProofs.smtx_model_eval_eq_refl] at hHead
+      cases hHead
+    simp only [typedListValues, typedListTerms, List.map_cons, List.mem_cons, not_or]
+    exact ⟨hNe, distinct_pairs_eval_true_not_mem M s a hTail⟩
+  · simp [typedListValues, typedListTerms]
+  · cases h
+termination_by xs => sizeOf xs
+decreasing_by all_goals (subst_vars; simp_wf)
+
+/-- A true translated `distinct` has pairwise different element values. -/
+theorem distinct_eval_true_nodup (M : SmtModel) :
+    ∀ xs, __smtx_model_eval M (__eo_to_smt_distinct xs) = SmtValue.Boolean true ->
+      (typedListValues M xs).Nodup := by
+  intro xs h
+  unfold __eo_to_smt_distinct at h
+  split at h
+  · rename_i x a
+    rw [RuleProofs.model_eval_and_eq] at h
+    rcases RuleProofs.smtx_model_eval_and_eq_true h with ⟨hPairs, hTail⟩
+    simp only [typedListValues, typedListTerms, List.map_cons]
+    exact List.nodup_cons.mpr
+      ⟨distinct_pairs_eval_true_not_mem M _ a hPairs, distinct_eval_true_nodup M a hTail⟩
+  · simp [typedListValues, typedListTerms]
+  · cases h
+termination_by xs => sizeOf xs
+decreasing_by all_goals (subst_vars; simp_wf)
+
+/-- A typed list cell with an element type has a head of that type, which is also the tail's
+element type, and neither is `None`. -/
+theorem typed_list_elem_type_cons_parts (x xs : Term)
+    (hNN :
+      __eo_to_smt_typed_list_elem_type
+        (Term.Apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) x) xs) ≠
+        SmtType.None) :
+    __smtx_typeof (__eo_to_smt x) = __eo_to_smt_typed_list_elem_type xs ∧
+      __smtx_typeof (__eo_to_smt x) ≠ SmtType.None ∧
+      __eo_to_smt_typed_list_elem_type xs ≠ SmtType.None ∧
+      __eo_to_smt_typed_list_elem_type
+        (Term.Apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) x) xs) =
+        __smtx_typeof (__eo_to_smt x) := by
+  simp only [__eo_to_smt_typed_list_elem_type] at hNN ⊢
+  -- The cons arm is the head's type when it is the tail's element type, and `None` otherwise.
+  by_cases hEq : __smtx_typeof (__eo_to_smt x) = __eo_to_smt_typed_list_elem_type xs
+  · rw [← hEq] at hNN ⊢
+    simpa [native_ite, native_Teq] using hNN
+  · simp [native_ite, native_Teq, hEq] at hNN
+
+/-- A term with a typed-list element type is an `@@TypedList_cons` list. -/
+theorem typed_list_is_list_of_elem_type_ne_none :
+    ∀ xs, __eo_to_smt_typed_list_elem_type xs ≠ SmtType.None ->
+      __eo_is_list (Term.UOp UserOp._at__at_TypedList_cons) xs = Term.Boolean true := by
+  intro xs hNN
+  rcases TranslationProofs.eo_to_smt_typed_list_nil_or_cons_of_elem_type_ne_none hNN with
+    ⟨T, rfl⟩ | ⟨x, a, rfl⟩
+  · -- `@@TypedList_nil T` is the list's nil, by definition.
+    rfl
+  · have hTail :=
+      typed_list_is_list_of_elem_type_ne_none a (typed_list_elem_type_cons_parts x a hNN).2.2.1
+    -- The nil search of a cons cell goes on in its tail.
+    exact eo_is_list_eq_true_of_get_nil_rec (eo_get_nil_rec_ne_stuck_of_is_list _ a hTail)
+termination_by xs => sizeOf xs
+decreasing_by all_goals (subst_vars; simp_wf)

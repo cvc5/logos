@@ -2,6 +2,8 @@ module
 
 public import Cpc.Proofs.RuleSupport.CnfSupport
 import all Cpc.Proofs.RuleSupport.CnfSupport
+public import Cpc.Proofs.RuleSupport.TypeInversionSupport
+import all Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -19,7 +21,7 @@ private theorem prog_ite_else_true_eq_of_ne_stuck (c1 x1 : Term) :
         (Term.Apply (Term.Apply Term.or (Term.Apply Term.not c1))
           (Term.Apply (Term.Apply Term.or x1) (Term.Boolean false))) := by
   intro hC1 hX1
-  cases c1 <;> cases x1 <;> simp [__eo_prog_ite_else_true] at hC1 hX1 ⊢
+  simp only [__eo_prog_ite_else_true]
 
 private theorem typeof_args_of_prog_ite_else_true_bool (c1 x1 : Term) :
     __eo_typeof (__eo_prog_ite_else_true c1 x1) = Term.Bool ->
@@ -43,10 +45,11 @@ private theorem typeof_args_of_prog_ite_else_true_bool (c1 x1 : Term) :
           (__eo_typeof_or (__eo_typeof_not (__eo_typeof c1))
             (__eo_typeof_or (__eo_typeof x1) Term.Bool)) =
         Term.Bool at hTy
-      cases hC : __eo_typeof c1 <;> cases hX : __eo_typeof x1 <;>
-        simp [__eo_typeof_eq, __eo_typeof_ite, __eo_typeof_or, __eo_typeof_not,
-          __eo_requires, __eo_eq, native_ite, native_teq, native_not, hC, hX]
-          at hTy ⊢
+      -- Invert the `ite` type check with the shared lemmas, not a split on both types.
+      rcases RuleProofs.eo_typeof_eq_bool_same _ _ hTy with ⟨_hSame, hIteNe⟩
+      rcases RuleProofs.eo_typeof_ite_args_of_ne_stuck _ _ _ hIteNe with
+        ⟨hC, hX, _hXNe⟩
+      exact ⟨hC, hX⟩
 
 private theorem typed___eo_prog_ite_else_true_impl (c1 x1 : Term) :
   RuleProofs.eo_has_smt_translation c1 ->
@@ -132,8 +135,8 @@ private theorem facts___eo_prog_ite_else_true_impl
         SmtTerm.or (SmtTerm.not (__eo_to_smt c1))
           (SmtTerm.or (__eo_to_smt x1) (SmtTerm.Boolean false)) by
         rfl]
-    simp only [__smtx_model_eval.eq_1, __smtx_model_eval.eq_7,
-      __smtx_model_eval.eq_8, smtx_eval_ite_term_eq, hEvalC1, hEvalX1]
+    simp only [RuleProofs.model_eval_boolean_eq, RuleProofs.model_eval_not_eq,
+      RuleProofs.model_eval_or_eq, smtx_eval_ite_term_eq, hEvalC1, hEvalX1]
     cases bc <;> cases bx <;>
       simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq, __smtx_model_eval_ite,
         __smtx_model_eval_or, __smtx_model_eval_not, native_veq,

@@ -151,14 +151,8 @@ theorem isElemList_ne_stuck {L : Term} (h : IsElemList L) : L ≠ Term.Stuck := 
   intro hStuck; rw [hStuck] at h; exact h
 
 theorem mk_apply_of_ne_stuck {a w : Term} (ha : a ≠ Term.Stuck) (hw : w ≠ Term.Stuck) :
-    __eo_mk_apply a w = Term.Apply a w := by
-  cases a <;> cases w <;> simp_all [__eo_mk_apply]
-
-/-- Reduction of `__eo_list_concat_rec` on a cons cell with non-`Stuck` second list. -/
-theorem concat_rec_cons (f x y z : Term) (hz : z ≠ Term.Stuck) :
-    __eo_list_concat_rec (Term.Apply (Term.Apply f x) y) z =
-      __eo_mk_apply (Term.Apply f x) (__eo_list_concat_rec y z) := by
-  cases z <;> first | (exact absurd rfl hz) | rfl
+    __eo_mk_apply a w = Term.Apply a w :=
+  eo_mk_apply_apply_eq ha hw
 
 /-- `__eo_list_concat_rec` of a proper list onto a non-`Stuck` list is non-`Stuck`. -/
 theorem concat_rec_ne_stuck :
@@ -172,13 +166,14 @@ theorem concat_rec_ne_stuck :
       intro hL1 hL2
       have hb : IsElemList y := hL1.2.2
       have hTail : __eo_list_concat_rec y z ≠ Term.Stuck := ih hb hL2
-      rw [concat_rec_cons f x y z hL2, mk_apply_of_ne_stuck (by simp) hTail]
+      rw [eo_list_concat_rec_cons_eq f x y z hL2, eo_mk_apply_apply_eq (by simp) hTail]
       simp
   | case4 nil z hns hzs hncons =>
       intro hL1 hL2
+      -- `simp only` discharges the catch-all arm's side conditions from `hns`, `hzs`
+      -- and `hncons`.
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec
-        split <;> simp_all
+        simp only [__eo_list_concat_rec]
       rw [hEq]; exact hL2
 
 /-- `listLookup` distributes over `__eo_list_concat_rec` for a proper left list. -/
@@ -198,18 +193,16 @@ theorem listLookup_concat
       have hb : IsElemList y := hL1.2.2
       have hTail : __eo_list_concat_rec y z ≠ Term.Stuck :=
         concat_rec_ne_stuck y z hb hL2
-      rw [concat_rec_cons f x y z hL2, mk_apply_of_ne_stuck (by simp) hTail,
+      rw [eo_list_concat_rec_cons_eq f x y z hL2, eo_mk_apply_apply_eq (by simp) hTail,
         listLookup_cons, ih hb hL2, listLookup_cons]
       cases h : native_veq (__smtx_model_eval M (__eo_to_smt x)) v <;>
         simp [native_ite, native_veq]
   | case4 nil z hns hzs hncons =>
       intro hL1 hL2
       have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec
-        split <;> simp_all
+        simp only [__eo_list_concat_rec]
       have hLnil : listLookup M nil v = SmtValue.Boolean false := by
-        unfold listLookup
-        split <;> simp_all
+        simp only [listLookup]
       rw [hEq, hLnil]
       simp [native_ite, native_veq]
 
@@ -241,6 +234,16 @@ theorem model_eval_minus_eq (M : SmtModel) (a b : SmtTerm) :
     __smtx_model_eval M (SmtTerm.set_minus a b) =
       __smtx_set_minus (__smtx_model_eval M a) (__smtx_model_eval M b) := by
   simp [__smtx_model_eval, __smtx_model_eval_set_minus]
+
+/-- `__eo_nil` of the typed-list cons is the typed-list nil of its type, when it is not
+`Stuck`. Each arm reduces by `rfl`, so this needs no equation lemma of `__eo_nil`. -/
+private theorem typedList_nil_of_ne_stuck {T : Term}
+    (h : __eo_nil (Term.UOp UserOp._at__at_TypedList_cons) T ≠ Term.Stuck) :
+    __eo_nil (Term.UOp UserOp._at__at_TypedList_cons) T =
+      Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) T := by
+  cases T
+  case Stuck => exact absurd rfl h
+  all_goals rfl
 
 theorem set_nf_lookup
     (M : SmtModel) (hM : model_wf M) :
@@ -285,8 +288,8 @@ theorem set_nf_lookup
       have hModelU :
           __smtx_set_union (SmtValue.Set m1) (SmtValue.Set mt) = SmtValue.Set m := by
         rw [← hm1eval, ← hmteval, ← model_eval_union_eq]; exact hEval
-      rw [__smtx_set_union] at hModelU
-      injection hModelU with hmeq
+      -- The union of two sets reduces to a `Set` by definition.
+      have hmeq := SmtValue.Set.inj hModelU
       rw [← hmeq, set_union_lookup m1 mt A v hm1ty hmtty hm1can hmtcan hm1def, hm1cons]
       have hLook1 : __smtx_map_lookup
           (SmtMap.cons (__smtx_model_eval M (__eo_to_smt e)) (SmtValue.Boolean true)
@@ -306,7 +309,7 @@ theorem set_nf_lookup
               ((Term.UOp UserOp.set_singleton).Apply e)).Apply t)
             = __eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) e)
               (__set_union_to_list t) from rfl,
-          mk_apply_of_ne_stuck (by simp) hsutlt, listLookup_cons]
+          eo_mk_apply_apply_eq (by simp) hsutlt, listLookup_cons]
       rw [hLL, ← ih mt v hsutlt hTransT hmteval]
       cases hvev : native_veq (__smtx_model_eval M (__eo_to_smt e)) v <;>
         simp [native_ite, native_veq]
@@ -347,13 +350,12 @@ theorem set_nf_lookup
         rw [hSt]; rfl
       have hnilform :
           __eo_nil (Term.UOp UserOp._at__at_TypedList_cons) (__eo_typeof e) =
-            Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) (__eo_typeof e) := by
-        cases h : __eo_typeof e <;>
-          simp_all [__eo_nil, __eo_nil__at__at_TypedList_cons]
+            Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) (__eo_typeof e) :=
+        typedList_nil_of_ne_stuck hnilne
       rw [show __set_union_to_list ((Term.UOp UserOp.set_singleton).Apply e)
           = __eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) e)
             (__eo_nil (Term.UOp UserOp._at__at_TypedList_cons) (__eo_typeof e)) from rfl,
-        hnilform, mk_apply_of_ne_stuck (by simp) (by simp),
+        hnilform, eo_mk_apply_apply_eq (by simp) (by simp),
         listLookup_cons,
         show listLookup M (Term.Apply (Term.UOp UserOp._at__at_TypedList_nil)
           (__eo_typeof e)) v = SmtValue.Boolean false from rfl]
@@ -368,44 +370,54 @@ theorem set_nf_lookup
       rw [hLook1]
   | case4 g hc1 hc2 hc3 =>
       intro m v hNS _ _
-      exact absurd (by unfold __set_union_to_list; split <;> simp_all) hNS
+      exact absurd (by simp only [__set_union_to_list]) hNS
 
 /-! ### setof preserves membership, meq implies membership equality -/
-
-/-- `__eo_eq` of two non-`Stuck` terms is the Boolean of their decidable equality. -/
-theorem eo_eq_val (a b : Term) (ha : a ≠ Term.Stuck) (hb : b ≠ Term.Stuck) :
-    __eo_eq a b = Term.Boolean (native_teq b a) := by
-  unfold __eo_eq; split <;> simp_all
 
 theorem prepend_if_keep (f x res : Term)
     (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) (hres : res ≠ Term.Stuck) :
     __eo_prepend_if (Term.Boolean true) f x res = Term.Apply (Term.Apply f x) res := by
-  unfold __eo_prepend_if; split <;> simp_all
+  simp only [__eo_prepend_if]
 
 theorem prepend_if_drop (f x res : Term)
     (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) (hres : res ≠ Term.Stuck) :
     __eo_prepend_if (Term.Boolean false) f x res = res := by
-  unfold __eo_prepend_if; split <;> simp_all
+  simp only [__eo_prepend_if]
 
 theorem erase_all_rec_cons (f x y z : Term) (hz : z ≠ Term.Stuck) :
     __eo_list_erase_all_rec (Term.Apply (Term.Apply f x) y) z =
       __eo_prepend_if (__eo_not (__eo_eq z x)) f x (__eo_list_erase_all_rec y z) := by
   cases z <;> first | (exact absurd rfl hz) | rfl
 
+/-- Induction on an element list by its cons cells, with the cases that the `induct`
+lemmas of the list functions below give for a list argument (which is never `Stuck`).
+This module uses it instead of those lemmas: Lean makes each of them on demand in every
+module that uses it, and two copies clash in a module that imports both. -/
+private theorem isElemList_induction {motive : (L : Term) → IsElemList L → Prop}
+    (cons : ∀ f x y (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) (hy : IsElemList y),
+      motive y hy → motive (Term.Apply (Term.Apply f x) y) ⟨hf, hx, hy⟩)
+    (other : ∀ L (hL : IsElemList L), (L = Term.Stuck → False) →
+      (∀ f x y, L = Term.Apply (Term.Apply f x) y → False) → motive L hL) :
+    ∀ L (hL : IsElemList L), motive L hL := by
+  intro L hL
+  cases L with
+  | Apply g y =>
+      cases g with
+      | Apply f x =>
+          obtain ⟨hf, hx, hy⟩ := hL
+          exact cons f x y hf hx hy (isElemList_induction cons other y hy)
+      | _ => exact other _ hL (isElemList_ne_stuck hL) nofun
+  | _ => exact other _ hL (isElemList_ne_stuck hL) nofun
+
 /-- `__eo_list_erase_all_rec` preserves the element-list invariant. -/
 theorem erase_all_isElemList :
     ∀ L z : Term, IsElemList L -> z ≠ Term.Stuck ->
       IsElemList (__eo_list_erase_all_rec L z) := by
-  intro L z
-  induction L, z using __eo_list_erase_all_rec.induct with
-  | case1 z => intro hL _; exact absurd hL (by simp [IsElemList])
-  | case2 t ht => intro _ hz; exact absurd rfl hz
-  | case3 f x y z hz ih =>
-      intro hL hzs
-      obtain ⟨hf, hx, hy⟩ := hL
-      have hTail : IsElemList (__eo_list_erase_all_rec y z) := ih hy hzs
+  intro L z hL hzs
+  induction L, hL using isElemList_induction with
+  | cons f x y hf hx hy hTail =>
       have hTailNS := isElemList_ne_stuck hTail
-      rw [erase_all_rec_cons f x y z hzs, eo_eq_val z x hzs hx]
+      rw [erase_all_rec_cons f x y z hzs, eo_eq_boolean_eq hzs hx]
       cases hxz : native_teq x z
       · rw [show __eo_not (Term.Boolean false) = Term.Boolean true by decide,
           prepend_if_keep f x _ hf hx hTailNS]
@@ -413,10 +425,9 @@ theorem erase_all_isElemList :
       · rw [show __eo_not (Term.Boolean true) = Term.Boolean false by decide,
           prepend_if_drop f x _ hf hx hTailNS]
         exact hTail
-  | case4 nil z hns hzs hncons =>
-      intro hL _
+  | other nil hL hns hncons =>
       have hEq : __eo_list_erase_all_rec nil z = nil := by
-        unfold __eo_list_erase_all_rec; split <;> simp_all
+        simp only [__eo_list_erase_all_rec]
       rw [hEq]; exact hL
 
 /-- Erasing all syntactic copies of `z` does not change membership of `v` when `v`
@@ -425,18 +436,13 @@ theorem erase_all_mem (M : SmtModel) (v : SmtValue) :
     ∀ L z : Term, IsElemList L -> z ≠ Term.Stuck ->
       native_veq (__smtx_model_eval M (__eo_to_smt z)) v = false ->
       listLookup M (__eo_list_erase_all_rec L z) v = listLookup M L v := by
-  intro L z
-  induction L, z using __eo_list_erase_all_rec.induct with
-  | case1 z => intro hL _ _; exact absurd hL (by simp [IsElemList])
-  | case2 t ht => intro _ hz _; exact absurd rfl hz
-  | case3 f x y z hz ih =>
-      intro hL hzs hveq
-      obtain ⟨hf, hx, hy⟩ := hL
+  intro L z hL hzs hveq
+  induction L, hL using isElemList_induction with
+  | cons f x y hf hx hy ihm =>
       have hTail : IsElemList (__eo_list_erase_all_rec y z) :=
         erase_all_isElemList y z hy hzs
       have hTailNS := isElemList_ne_stuck hTail
-      have ihm := ih hy hzs hveq
-      rw [erase_all_rec_cons f x y z hzs, eo_eq_val z x hzs hx]
+      rw [erase_all_rec_cons f x y z hzs, eo_eq_boolean_eq hzs hx]
       cases hxz : native_teq x z
       · rw [show __eo_not (Term.Boolean false) = Term.Boolean true by decide,
           prepend_if_keep f x _ hf hx hTailNS, listLookup_cons, ihm, listLookup_cons]
@@ -444,10 +450,9 @@ theorem erase_all_mem (M : SmtModel) (v : SmtValue) :
           prepend_if_drop f x _ hf hx hTailNS, ihm, listLookup_cons]
         have hxe : x = z := of_decide_eq_true hxz
         rw [hxe, hveq]; simp [native_ite]
-  | case4 nil z hns hzs hncons =>
-      intro hL _ _
+  | other nil hL hns hncons =>
       have hEq : __eo_list_erase_all_rec nil z = nil := by
-        unfold __eo_list_erase_all_rec; split <;> simp_all
+        simp only [__eo_list_erase_all_rec]
       rw [hEq]
 
 end SetsEvalOpSupport
@@ -493,21 +498,16 @@ open SetsMemberSupport
 /-- `__eo_list_setof_rec` preserves the element-list invariant. -/
 theorem setof_rec_isElemList :
     ∀ L : Term, IsElemList L -> IsElemList (__eo_list_setof_rec L) := by
-  intro L
-  induction L using __eo_list_setof_rec.induct with
-  | case1 => intro hL; exact absurd hL (by simp [IsElemList])
-  | case2 f x y ih =>
-      intro hL
-      obtain ⟨hf, hx, hy⟩ := hL
-      have hSy := ih hy
+  intro L hL
+  induction L, hL using isElemList_induction with
+  | cons f x y hf hx hy hSy =>
       have hEr := erase_all_isElemList (__eo_list_setof_rec y) x hSy hx
       have hErNS := isElemList_ne_stuck hEr
-      rw [setof_rec_cons, mk_apply_of_ne_stuck (by simp) hErNS]
+      rw [setof_rec_cons, eo_mk_apply_apply_eq (by simp) hErNS]
       exact ⟨hf, hx, hEr⟩
-  | case3 nil hns hncons =>
-      intro hL
+  | other nil hL hns hncons =>
       have hEq : __eo_list_setof_rec nil = nil := by
-        unfold __eo_list_setof_rec; split <;> simp_all
+        simp only [__eo_list_setof_rec]
       rw [hEq]; exact hL
 
 theorem listLookup_setof
@@ -515,56 +515,24 @@ theorem listLookup_setof
     ∀ L : Term,
       IsElemList L ->
       listLookup M (__eo_list_setof_rec L) v = listLookup M L v := by
-  intro L
-  induction L using __eo_list_setof_rec.induct with
-  | case1 => intro hL; exact absurd hL (by simp [IsElemList])
-  | case2 f x y ih =>
-      intro hL
-      obtain ⟨hf, hx, hy⟩ := hL
+  intro L hL
+  induction L, hL using isElemList_induction with
+  | cons f x y hf hx hy ihm =>
       have hSy := setof_rec_isElemList y hy
       have hEr := erase_all_isElemList (__eo_list_setof_rec y) x hSy hx
       have hErNS := isElemList_ne_stuck hEr
-      have ihm := ih hy
-      rw [setof_rec_cons, mk_apply_of_ne_stuck (by simp) hErNS, listLookup_cons,
+      rw [setof_rec_cons, eo_mk_apply_apply_eq (by simp) hErNS, listLookup_cons,
         listLookup_cons]
       cases hxv : native_veq (__smtx_model_eval M (__eo_to_smt x)) v
       · simp only [native_ite]
         rw [erase_all_mem M v (__eo_list_setof_rec y) x hSy hx hxv, ihm]
       · simp [native_ite]
-  | case3 nil hns hncons =>
-      intro hL
+  | other nil hL hns hncons =>
       have hEq : __eo_list_setof_rec nil = nil := by
-        unfold __eo_list_setof_rec; split <;> simp_all
+        simp only [__eo_list_setof_rec]
       rw [hEq]
 
 /-! #### `__eo_requires` / `__eo_and` / `__eo_ite` reductions -/
-
-theorem req_arg_eq {x y z : Term} (h : __eo_requires x y z ≠ Term.Stuck) : x = y := by
-  by_cases hxy : x = y
-  · exact hxy
-  · exact absurd (by simp [__eo_requires, native_teq, native_ite, hxy]) h
-
-theorem req_left_ne {x y z : Term} (h : __eo_requires x y z ≠ Term.Stuck) :
-    x ≠ Term.Stuck := by
-  intro hx; subst hx
-  have hxy : Term.Stuck = y := req_arg_eq h
-  subst hxy
-  simp [__eo_requires, native_teq, native_ite, native_not, SmtEval.native_not] at h
-
-theorem req_result {x y z : Term} (h : __eo_requires x y z ≠ Term.Stuck) :
-    __eo_requires x y z = z := by
-  have hxy : x = y := req_arg_eq h
-  have hx : x ≠ Term.Stuck := req_left_ne h
-  subst hxy
-  cases x <;> simp [__eo_requires, native_teq, native_ite, native_not,
-    SmtEval.native_not] at hx ⊢
-
-theorem eo_and_eq_true {p q : Term} (h : __eo_and p q = Term.Boolean true) :
-    p = Term.Boolean true ∧ q = Term.Boolean true := by
-  cases p <;> cases q <;>
-    simp_all [__eo_and, native_and, __eo_requires, native_ite, native_teq,
-      native_not, SmtEval.native_not, Bool.and_eq_true] <;>
-    split at h <;> simp_all
 
 /-! #### `__eo_list_erase_rec` lemmas -/
 
@@ -577,89 +545,77 @@ theorem erase_rec_cons (f w y t : Term) (ht : t ≠ Term.Stuck) :
 theorem erase_rec_isElemList :
     ∀ L t : Term, IsElemList L -> t ≠ Term.Stuck ->
       IsElemList (__eo_list_erase_rec L t) := by
-  intro L t
-  induction L, t using __eo_list_erase_rec.induct with
-  | case1 z => intro hL _; exact absurd hL (by simp [IsElemList])
-  | case2 s hs => intro _ ht; exact absurd rfl ht
-  | case3 f w y t ht ih =>
-      intro hL hts
-      obtain ⟨hf, hw, hy⟩ := hL
-      have hTail := ih hy hts
+  intro L t hL hts
+  induction L, hL using isElemList_induction with
+  | cons f w y hf hw hy hTail =>
       have hTailNS := isElemList_ne_stuck hTail
-      rw [erase_rec_cons f w y t hts, eo_eq_val w t hw hts]
+      rw [erase_rec_cons f w y t hts, eo_eq_boolean_eq hw hts]
       cases htw : native_teq t w
-      · rw [eo_ite_false, mk_apply_of_ne_stuck (by simp) hTailNS]
+      · rw [eo_ite_false, eo_mk_apply_apply_eq (by simp) hTailNS]
         exact ⟨hf, hw, hTail⟩
       · rw [eo_ite_true]; exact hy
-  | case4 nil t hns hts hncons =>
-      intro hL _
+  | other nil hL hns hncons =>
       have hEq : __eo_list_erase_rec nil t = nil := by
-        unfold __eo_list_erase_rec; split <;> simp_all
+        simp only [__eo_list_erase_rec]
       rw [hEq]; exact hL
 
 theorem erase_mono (M : SmtModel) (v : SmtValue) :
     ∀ L t : Term, IsElemList L -> t ≠ Term.Stuck ->
       listLookup M (__eo_list_erase_rec L t) v = SmtValue.Boolean true ->
       listLookup M L v = SmtValue.Boolean true := by
-  intro L t
-  induction L, t using __eo_list_erase_rec.induct with
-  | case1 z => intro hL _ _; exact absurd hL (by simp [IsElemList])
-  | case2 s hs => intro _ ht _; exact absurd rfl ht
-  | case3 f w y t ht ih =>
-      intro hL hts hh
-      obtain ⟨hf, hw, hy⟩ := hL
+  intro L t hL hts
+  induction L, hL using isElemList_induction with
+  | cons f w y hf hw hy ih =>
+      intro hh
       have hTail := erase_rec_isElemList y t hy hts
       have hTailNS := isElemList_ne_stuck hTail
-      rw [erase_rec_cons f w y t hts, eo_eq_val w t hw hts] at hh
+      rw [erase_rec_cons f w y t hts, eo_eq_boolean_eq hw hts] at hh
       rw [listLookup_cons]
       cases htw : native_teq t w
-      · rw [htw, eo_ite_false, mk_apply_of_ne_stuck (by simp) hTailNS,
+      · rw [htw, eo_ite_false, eo_mk_apply_apply_eq (by simp) hTailNS,
           listLookup_cons] at hh
         cases hvw : native_veq (__smtx_model_eval M (__eo_to_smt w)) v
         · rw [hvw] at hh
           simp only [native_ite] at hh ⊢
-          exact ih hy hts hh
+          exact ih hh
         · simp [native_ite]
       · rw [htw, eo_ite_true] at hh
         cases hvw : native_veq (__smtx_model_eval M (__eo_to_smt w)) v
         · simp only [native_ite]; exact hh
         · simp [native_ite]
-  | case4 nil t hns hts hncons =>
-      intro hL _ hh
+  | other nil hL hns hncons =>
+      intro hh
       have hEq : __eo_list_erase_rec nil t = nil := by
-        unfold __eo_list_erase_rec; split <;> simp_all
+        simp only [__eo_list_erase_rec]
       rw [hEq] at hh; exact hh
 
 theorem erase_present (M : SmtModel) :
     ∀ L t : Term, IsElemList L -> t ≠ Term.Stuck ->
       __eo_list_erase_rec L t ≠ L ->
       listLookup M L (__smtx_model_eval M (__eo_to_smt t)) = SmtValue.Boolean true := by
-  intro L t
-  induction L, t using __eo_list_erase_rec.induct with
-  | case1 z => intro hL _ _; exact absurd hL (by simp [IsElemList])
-  | case2 s hs => intro _ ht _; exact absurd rfl ht
-  | case3 f w y t ht ih =>
-      intro hL hts hne
-      obtain ⟨hf, hw, hy⟩ := hL
+  intro L t hL hts
+  induction L, hL using isElemList_induction with
+  | cons f w y hf hw hy ih =>
+      intro hne
       have hTail := erase_rec_isElemList y t hy hts
       have hTailNS := isElemList_ne_stuck hTail
-      rw [erase_rec_cons f w y t hts, eo_eq_val w t hw hts] at hne
+      rw [erase_rec_cons f w y t hts, eo_eq_boolean_eq hw hts] at hne
       rw [listLookup_cons]
       cases htw : native_teq t w
       · rw [htw] at hne
-        rw [eo_ite_false, mk_apply_of_ne_stuck (by simp) hTailNS] at hne
+        rw [eo_ite_false, eo_mk_apply_apply_eq (by simp) hTailNS] at hne
         have hne' : __eo_list_erase_rec y t ≠ y := by
           intro hEqyt; exact hne (by rw [hEqyt])
-        have hyp := ih hy hts hne'
+        have hyp := ih hne'
         rw [hyp]
         cases native_veq (__smtx_model_eval M (__eo_to_smt w))
             (__smtx_model_eval M (__eo_to_smt t)) <;> simp [native_ite]
       · have htwe : t = w := of_decide_eq_true htw
         rw [htwe]; simp [native_ite, native_veq]
-  | case4 nil t hns hts hncons =>
-      intro hL _ hne
+  | other nil hL hns hncons =>
+      intro hne
       have hEq : __eo_list_erase_rec nil t = nil := by
-        unfold __eo_list_erase_rec; split <;> simp_all
+        simp only [__eo_list_erase_rec]
       exact absurd hEq hne
 
 /-! #### `__eo_list_minclude_rec` lemmas -/
@@ -673,8 +629,8 @@ theorem minclude_rec_cons (y x z : Term) (hy : y ≠ Term.Stuck) :
 
 theorem minclude_rec_false (y z : Term) (hy : y ≠ Term.Stuck) (hz : z ≠ Term.Stuck) :
     __eo_list_minclude_rec y z (Term.Boolean false) = Term.Boolean false := by
-  cases y <;> cases z <;>
-    first | (exact absurd rfl hy) | (exact absurd rfl hz) | rfl
+  -- `simp only` discharges the `Stuck` arms' side conditions from `hy` and `hz`.
+  simp only [__eo_list_minclude_rec]
 
 theorem minclude_mem (M : SmtModel) (v : SmtValue) :
     ∀ Y Z g : Term,
@@ -699,7 +655,7 @@ theorem minclude_mem (M : SmtModel) (v : SmtValue) :
       · -- erase removed nothing: guard is false, contradicting h
         exfalso
         rw [heq] at h
-        rw [eo_eq_val y y hyNS hyNS] at h
+        rw [eo_eq_boolean_eq hyNS hyNS] at h
         have hyy : native_teq y y = true := by simp [native_teq]
         rw [hyy] at h
         rw [show __eo_not (Term.Boolean true) = Term.Boolean false from rfl] at h
@@ -723,48 +679,39 @@ theorem minclude_mem (M : SmtModel) (v : SmtValue) :
       intro h _ _ _
       exfalso
       have hStuck : __eo_list_minclude_rec x t g = Term.Stuck := by
-        unfold __eo_list_minclude_rec; split <;> simp_all
+        simp only [__eo_list_minclude_rec]
       rw [hStuck] at h; cases h
 
 /-! #### `__eo_get_elements_rec` lemmas -/
 
 theorem getelem_isElemList :
     ∀ L : Term, IsElemList L -> IsElemList (__eo_get_elements_rec L) := by
-  intro L
-  induction L using __eo_get_elements_rec.induct with
-  | case1 => intro hL; exact absurd hL (by simp [IsElemList])
-  | case2 f x y ih =>
-      intro hL
-      obtain ⟨hf, hx, hy⟩ := hL
-      have hTail := ih hy
+  intro L hL
+  induction L, hL using isElemList_induction with
+  | cons f x y hf hx hy hTail =>
       have hTailNS := isElemList_ne_stuck hTail
-      rw [getelem_cons, mk_apply_of_ne_stuck (by simp) hTailNS]
+      rw [getelem_cons, eo_mk_apply_apply_eq (by simp) hTailNS]
       exact ⟨by simp, hx, hTail⟩
-  | case3 nil hns hncons =>
-      intro hL
+  | other nil hL hns hncons =>
       have hEq : __eo_get_elements_rec nil = Term.__eo_List_nil := by
-        unfold __eo_get_elements_rec; split <;> simp_all
+        simp only [__eo_get_elements_rec]
       rw [hEq]; trivial
 
 theorem getelem_mem (M : SmtModel) (v : SmtValue) :
     ∀ L : Term, IsElemList L ->
       listLookup M (__eo_get_elements_rec L) v = listLookup M L v := by
-  intro L
-  induction L using __eo_get_elements_rec.induct with
-  | case1 => intro hL; exact absurd hL (by simp [IsElemList])
-  | case2 f x y ih =>
-      intro hL
-      obtain ⟨hf, hx, hy⟩ := hL
+  intro L hL
+  induction L, hL using isElemList_induction with
+  | cons f x y hf hx hy ih =>
       have hTail := getelem_isElemList y hy
       have hTailNS := isElemList_ne_stuck hTail
-      rw [getelem_cons, mk_apply_of_ne_stuck (by simp) hTailNS, listLookup_cons,
-        ih hy, listLookup_cons]
-  | case3 nil hns hncons =>
-      intro hL
+      rw [getelem_cons, eo_mk_apply_apply_eq (by simp) hTailNS, listLookup_cons,
+        ih, listLookup_cons]
+  | other nil hL hns hncons =>
       have hEq : __eo_get_elements_rec nil = Term.__eo_List_nil := by
-        unfold __eo_get_elements_rec; split <;> simp_all
+        simp only [__eo_get_elements_rec]
       have hLnil : listLookup M nil v = SmtValue.Boolean false := by
-        unfold listLookup; split <;> simp_all
+        simp only [listLookup]
       rw [hEq, hLnil, listLookup_nil_list]
 
 /-! #### listLookup is Boolean-valued, and the meq membership theorem -/
@@ -833,7 +780,7 @@ theorem listLookup_meq
         (Term.Boolean true)) = Term.Boolean true := by
     rw [← eo_list_meq_eq_and_of_ne_stuck _ X Y (by rw [hMeq]; simp)]
     exact hMeq
-  obtain ⟨hXY, hYX⟩ := eo_and_eq_true hMeq'
+  obtain ⟨hXY, hYX⟩ := eo_and_eq_true_both hMeq'
   -- The minclude checks force the `is_list` requirements to hold.
   have hrXne :
       __eo_requires (__eo_is_list (Term.UOp UserOp._at__at_TypedList_cons) X)
@@ -843,7 +790,7 @@ theorem listLookup_meq
       __eo_requires (__eo_is_list (Term.UOp UserOp._at__at_TypedList_cons) Y)
         (Term.Boolean true) (__eo_get_elements_rec Y) ≠ Term.Stuck := by
     intro hStuck; rw [hStuck] at hYX; simp [__eo_list_minclude_rec] at hYX
-  rw [req_result hrXne, req_result hrYne] at hXY hYX
+  rw [eo_requires_result_eq _ _ _ hrXne, eo_requires_result_eq _ _ _ hrYne] at hXY hYX
   -- Membership inclusions both ways.
   have hsubXY : listLookup M (__eo_get_elements_rec Y) v = SmtValue.Boolean true ->
       listLookup M (__eo_get_elements_rec X) v = SmtValue.Boolean true :=
@@ -900,20 +847,22 @@ theorem isTL_isElemList : ∀ L : Term, IsTL L -> IsElemList L := by
 theorem isTL_get_nil_ne_stuck : ∀ L : Term, IsTL L ->
     __eo_get_nil_rec (Term.UOp UserOp._at__at_TypedList_cons) L ≠ Term.Stuck := by
   intro L
+  -- Both list arms reduce by `rfl` on the concrete heads, so no equation lemma of
+  -- `__eo_get_nil_rec` or `__eo_is_list_nil` is made.
   induction L using IsTL.induct with
   | case1 x y ih =>
       intro hTL
       obtain ⟨hx, hy⟩ := hTL
       rw [show __eo_get_nil_rec (Term.UOp UserOp._at__at_TypedList_cons)
           (((Term.UOp UserOp._at__at_TypedList_cons).Apply x).Apply y) =
-          __eo_get_nil_rec (Term.UOp UserOp._at__at_TypedList_cons) y from by
-        simp [__eo_get_nil_rec, __eo_requires, native_teq, native_ite,
-          native_not, SmtEval.native_not]]
+          __eo_get_nil_rec (Term.UOp UserOp._at__at_TypedList_cons) y from rfl]
       exact ih hy
   | case2 a =>
       intro _
-      simp [__eo_get_nil_rec, __eo_is_list_nil, __eo_is_list_nil__at__at_TypedList_cons,
-        __eo_requires, native_teq, native_ite, native_not, SmtEval.native_not]
+      rw [show __eo_get_nil_rec (Term.UOp UserOp._at__at_TypedList_cons)
+          (Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) a) =
+          Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) a from rfl]
+      simp
   | case3 t hc1 hc2 => intro hTL; exact absurd hTL (by cases t <;> simp_all [IsTL])
 
 theorem isTL_is_list (L : Term) (h : IsTL L) :
@@ -961,7 +910,7 @@ theorem isTL_sutl : ∀ nf : Term,
             ((Term.UOp UserOp.set_singleton).Apply e)).Apply t)
           = __eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) e)
             (__set_union_to_list t) from rfl,
-        mk_apply_of_ne_stuck (by simp) hsutlt]
+        eo_mk_apply_apply_eq (by simp) hsutlt]
       exact ⟨he, ih hTransT hsutlt⟩
   | case2 T => intro _ _; trivial
   | case3 e =>
@@ -976,17 +925,16 @@ theorem isTL_sutl : ∀ nf : Term,
         rw [hSt]; rfl
       have hnilform :
           __eo_nil (Term.UOp UserOp._at__at_TypedList_cons) (__eo_typeof e) =
-            Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) (__eo_typeof e) := by
-        cases h : __eo_typeof e <;>
-          simp_all [__eo_nil, __eo_nil__at__at_TypedList_cons]
+            Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) (__eo_typeof e) :=
+        typedList_nil_of_ne_stuck hnilne
       rw [show __set_union_to_list ((Term.UOp UserOp.set_singleton).Apply e)
           = __eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) e)
             (__eo_nil (Term.UOp UserOp._at__at_TypedList_cons) (__eo_typeof e)) from rfl,
-        hnilform, mk_apply_of_ne_stuck (by simp) (by simp)]
+        hnilform, eo_mk_apply_apply_eq (by simp) (by simp)]
       exact ⟨he, trivial⟩
   | case4 g hc1 hc2 hc3 =>
       intro _ hNS
-      exact absurd (by unfold __set_union_to_list; split <;> simp_all) hNS
+      exact absurd (by simp only [__set_union_to_list]) hNS
 
 theorem isTL_concat_rec : ∀ L1 : Term, IsTL L1 -> ∀ L2 : Term, IsTL L2 ->
     IsTL (__eo_list_concat_rec L1 L2) := by
@@ -997,8 +945,8 @@ theorem isTL_concat_rec : ∀ L1 : Term, IsTL L1 -> ∀ L2 : Term, IsTL L2 ->
       obtain ⟨hx, hy⟩ := hTL
       have hL2ne := isTL_ne_stuck hL2
       have hTail := ih hy L2 hL2
-      rw [concat_rec_cons (Term.UOp UserOp._at__at_TypedList_cons) x y L2 hL2ne,
-        mk_apply_of_ne_stuck (by simp) (isTL_ne_stuck hTail)]
+      rw [eo_list_concat_rec_cons_eq (Term.UOp UserOp._at__at_TypedList_cons) x y L2 hL2ne,
+        eo_mk_apply_apply_eq (by simp) (isTL_ne_stuck hTail)]
       exact ⟨hx, hTail⟩
   | case2 a =>
       intro _ L2 hL2
@@ -1018,13 +966,12 @@ theorem concat_rec_isElemList : ∀ L1 L2 : Term,
       intro hL1 hL2
       obtain ⟨hf, hx, hy⟩ := hL1
       have hTail := ih hy hL2
-      rw [concat_rec_cons f x y z (isElemList_ne_stuck hL2),
-        mk_apply_of_ne_stuck (by simp) (isElemList_ne_stuck hTail)]
+      rw [eo_list_concat_rec_cons_eq f x y z (isElemList_ne_stuck hL2),
+        eo_mk_apply_apply_eq (by simp) (isElemList_ne_stuck hTail)]
       exact ⟨hf, hx, hTail⟩
   | case4 nil z hns hzs hncons =>
       intro hL1 hL2
-      rw [show __eo_list_concat_rec nil z = z from by
-        unfold __eo_list_concat_rec; split <;> simp_all]
+      rw [show __eo_list_concat_rec nil z = z from by simp only [__eo_list_concat_rec]]
       exact hL2
 
 theorem is_list_cons_ne_stuck {L : Term}
@@ -1049,13 +996,13 @@ theorem concat_parts {a b : Term}
             (Term.Boolean true) (__eo_list_concat_rec a b))) :=
     eo_list_concat_eq_guarded _ _ _
   rw [hOuter] at h ⊢
-  have hListA := req_arg_eq h
-  have hInner := req_result h
+  have hListA := eo_requires_args_eq h
+  have hInner := eo_requires_result_eq _ _ _ h
   rw [hInner] at h ⊢
-  have hListB := req_arg_eq h
-  have hInner2 := req_result h
+  have hListB := eo_requires_args_eq h
+  have hInner2 := eo_requires_result_eq _ _ _ h
   rw [hInner2] at h ⊢
-  exact ⟨hListA, hListB, req_result h⟩
+  exact ⟨hListA, hListB, eo_requires_result_eq _ _ _ h⟩
 
 theorem setof_parts {L : Term}
     (h : __eo_list_setof (Term.UOp UserOp._at__at_TypedList_cons) L ≠ Term.Stuck) :
@@ -1066,7 +1013,7 @@ theorem setof_parts {L : Term}
       __eo_requires (__eo_is_list (Term.UOp UserOp._at__at_TypedList_cons) L)
         (Term.Boolean true) (__eo_list_setof_rec L) := rfl
   rw [hOuter] at h ⊢
-  exact ⟨req_arg_eq h, req_result h⟩
+  exact ⟨eo_requires_args_eq h, eo_requires_result_eq _ _ _ h⟩
 
 /-! ### Intersection / difference support -/
 
@@ -1190,7 +1137,7 @@ theorem isTLT_sutl : ∀ nf : Term,
             ((Term.UOp UserOp.set_singleton).Apply e)).Apply t)
           = __eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) e)
             (__set_union_to_list t) from rfl,
-        mk_apply_of_ne_stuck (by simp) hsutlt]
+        eo_mk_apply_apply_eq (by simp) hsutlt]
       exact ⟨singleton_elem_trans hTransSe, ih hTransT hsutlt⟩
   | case2 T => intro _ _; trivial
   | case3 e =>
@@ -1203,17 +1150,16 @@ theorem isTLT_sutl : ∀ nf : Term,
         rw [hSt]; rfl
       have hnilform :
           __eo_nil (Term.UOp UserOp._at__at_TypedList_cons) (__eo_typeof e) =
-            Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) (__eo_typeof e) := by
-        cases h : __eo_typeof e <;>
-          simp_all [__eo_nil, __eo_nil__at__at_TypedList_cons]
+            Term.Apply (Term.UOp UserOp._at__at_TypedList_nil) (__eo_typeof e) :=
+        typedList_nil_of_ne_stuck hnilne
       rw [show __set_union_to_list ((Term.UOp UserOp.set_singleton).Apply e)
           = __eo_mk_apply (Term.Apply (Term.UOp UserOp._at__at_TypedList_cons) e)
             (__eo_nil (Term.UOp UserOp._at__at_TypedList_cons) (__eo_typeof e)) from rfl,
-        hnilform, mk_apply_of_ne_stuck (by simp) (by simp)]
+        hnilform, eo_mk_apply_apply_eq (by simp) (by simp)]
       exact ⟨singleton_elem_trans hTrans, trivial⟩
   | case4 g hc1 hc2 hc3 =>
       intro _ hNS
-      exact absurd (by unfold __set_union_to_list; split <;> simp_all) hNS
+      exact absurd (by simp only [__set_union_to_list]) hNS
 
 theorem find_rec_cons (f x y a : Term) (k : native_Int) (ha : a ≠ Term.Stuck) :
     __eo_list_find_rec (Term.Apply (Term.Apply f x) y) a (Term.Numeral k) =
@@ -1232,7 +1178,7 @@ theorem findMem (M : SmtModel) :
       intro hTL a k ha hneg
       obtain ⟨hxne, hyTL⟩ := hTL
       rw [find_rec_cons (Term.UOp UserOp._at__at_TypedList_cons) x y a k ha,
-        eo_eq_val x a hxne ha] at hneg
+        eo_eq_boolean_eq hxne ha] at hneg
       cases hax : native_teq a x
       · rw [hax, eo_ite_false,
           show __eo_add (Term.Numeral k) (Term.Numeral 1)
@@ -1289,8 +1235,8 @@ theorem distinct_list_rec_cons (a s xs T : Term) (ha : a ≠ Term.Stuck)
       __eo_ite (__eo_ite (__eo_eq a s) (Term.Boolean false)
           (__are_distinct_terms_type a s T))
         (__are_distinct_terms_list_rec a xs T) (Term.Boolean false) := by
-  cases a <;> cases T <;>
-    first | (exact absurd rfl ha) | (exact absurd rfl hT) | rfl
+  -- `simp only` discharges the `Stuck` arms' side conditions from `ha` and `hT`.
+  simp only [__are_distinct_terms_list_rec]
 
 /-- A successful `are_distinct_terms_list` check implies model non-membership. -/
 theorem distinctNonMem (M : SmtModel) (hM : model_wf M) (a : Term)
@@ -1340,7 +1286,7 @@ theorem find_rec_numeral :
       intro hTL a k ha
       obtain ⟨hxne, hyTL⟩ := hTL
       rw [find_rec_cons (Term.UOp UserOp._at__at_TypedList_cons) x y a k ha,
-        eo_eq_val x a hxne ha]
+        eo_eq_boolean_eq hxne ha]
       cases hax : native_teq a x
       · rw [eo_ite_false,
           show __eo_add (Term.Numeral k) (Term.Numeral 1)
@@ -1403,7 +1349,7 @@ theorem listLookup_eval_inter (M : SmtModel) (hM : model_wf M) :
         rw [eo_ite_false] at hNe ⊢
         have hv0Ne : __eval_sets_inter as L_t ≠ Term.Stuck := by
           intro h0; apply hNe; rw [h0]; rfl
-        rw [mk_apply_of_ne_stuck (by simp) hv0Ne, listLookup_cons]
+        rw [eo_mk_apply_apply_eq (by simp) hv0Ne, listLookup_cons]
         have hihv := ih hasTLT L_t hLtTLT hv0Ne v
         have hmem := findMem' M L_t a hLtTL haNe hb
         rw [listLookup_cons]
@@ -1415,8 +1361,8 @@ theorem listLookup_eval_inter (M : SmtModel) (hM : model_wf M) :
           rw [hmem]; simp [native_ite, native_veq_self, native_and]
       · -- not found: drop
         rw [eo_ite_true] at hNe ⊢
-        have hDist := req_arg_eq hNe
-        have hRes := req_result hNe
+        have hDist := eo_requires_args_eq hNe
+        have hRes := eo_requires_result_eq _ _ _ hNe
         rw [hRes] at hNe ⊢
         have hihv := ih hasTLT L_t hLtTLT hNe v
         have hnonmem := distinctNonMem M hM a haTrans L_t hLtTLT hDist
@@ -1485,12 +1431,12 @@ theorem listLookup_eval_minus (M : SmtModel) (hM : model_wf M) :
           rw [hihv, hmem]; simp [native_ite, native_veq, native_and, native_not]
       · -- not found: keep
         rw [eo_ite_true] at hNe ⊢
-        have hDist := req_arg_eq hNe
-        have hRes := req_result hNe
+        have hDist := eo_requires_args_eq hNe
+        have hRes := eo_requires_result_eq _ _ _ hNe
         rw [hRes] at hNe ⊢
         have hv0Ne : __eval_sets_minus as L_t ≠ Term.Stuck := by
           intro h0; apply hNe; rw [h0]; rfl
-        rw [mk_apply_of_ne_stuck (by simp) hv0Ne, listLookup_cons]
+        rw [eo_mk_apply_apply_eq (by simp) hv0Ne, listLookup_cons]
         have hihv := ih hasTLT L_t hLtTLT hv0Ne v
         have hnonmem := distinctNonMem M hM a haTrans L_t hLtTLT hDist
         rw [listLookup_cons]
@@ -1524,10 +1470,10 @@ theorem eval_inter_isTL : ∀ L_s : Term, IsTLT L_s -> ∀ L_t : Term, IsTLT L_t
       · rw [eo_ite_false] at hNe ⊢
         have hv0Ne : __eval_sets_inter as L_t ≠ Term.Stuck := by
           intro h0; apply hNe; rw [h0]; rfl
-        rw [mk_apply_of_ne_stuck (by simp) hv0Ne]
+        rw [eo_mk_apply_apply_eq (by simp) hv0Ne]
         simp only [IsTL]; exact ⟨haNe, ih hasTLT L_t hLtTLT hv0Ne⟩
       · rw [eo_ite_true] at hNe ⊢
-        have hRes := req_result hNe
+        have hRes := eo_requires_result_eq _ _ _ hNe
         rw [hRes] at hNe ⊢
         exact ih hasTLT L_t hLtTLT hNe
   | case2 T =>
@@ -1550,11 +1496,11 @@ theorem eval_minus_isTL : ∀ L_s : Term, IsTLT L_s -> ∀ L_t : Term, IsTLT L_t
       · rw [eo_ite_false] at hNe ⊢
         exact ih hasTLT L_t hLtTLT hNe
       · rw [eo_ite_true] at hNe ⊢
-        have hRes := req_result hNe
+        have hRes := eo_requires_result_eq _ _ _ hNe
         rw [hRes] at hNe ⊢
         have hv0Ne : __eval_sets_minus as L_t ≠ Term.Stuck := by
           intro h0; apply hNe; rw [h0]; rfl
-        rw [mk_apply_of_ne_stuck (by simp) hv0Ne]
+        rw [eo_mk_apply_apply_eq (by simp) hv0Ne]
         simp only [IsTL]; exact ⟨haNe, ih hasTLT L_t hLtTLT hv0Ne⟩
   | case2 T =>
       intro _ L_t hLtTLT hNe
@@ -1593,7 +1539,7 @@ theorem guard_eval_ne_stuck (a b : Term)
               (__eval_sets_op a))))
           (Term.Boolean true)) from
         eo_list_meq_eq_and_of_ne_stuck _ _ _ (by rw [hGuard]; simp)] at hGuard
-  obtain ⟨hXY, _⟩ := eo_and_eq_true hGuard
+  obtain ⟨hXY, _⟩ := eo_and_eq_true_both hGuard
   have hreqXne :
       __eo_requires (__eo_is_list (Term.UOp UserOp._at__at_TypedList_cons)
         (__eo_list_setof (Term.UOp UserOp._at__at_TypedList_cons) (__eval_sets_op a)))
@@ -1601,7 +1547,7 @@ theorem guard_eval_ne_stuck (a b : Term)
         (__eo_get_elements_rec (__eo_list_setof (Term.UOp UserOp._at__at_TypedList_cons)
           (__eval_sets_op a))) ≠ Term.Stuck := by
     intro h0; rw [h0] at hXY; simp [__eo_list_minclude_rec] at hXY
-  have hSetofNe := is_list_cons_ne_stuck (req_arg_eq hreqXne)
+  have hSetofNe := is_list_cons_ne_stuck (eo_requires_args_eq hreqXne)
   obtain ⟨hListEval, _⟩ := setof_parts hSetofNe
   exact is_list_cons_ne_stuck hListEval
 
@@ -1678,7 +1624,7 @@ theorem union_model_eval_rel
               (__eval_sets_op (Term.Apply (Term.Apply (Term.UOp UserOp.set_union) s) t)))))
           (Term.Boolean true)) from
         eo_list_meq_eq_and_of_ne_stuck _ _ _ (by rw [hGuard]; simp)] at hGuard
-  obtain ⟨hXY, hYX⟩ := eo_and_eq_true hGuard
+  obtain ⟨hXY, hYX⟩ := eo_and_eq_true_both hGuard
   have hreqXne :
       __eo_requires (__eo_is_list (Term.UOp UserOp._at__at_TypedList_cons)
         (__eo_list_setof (Term.UOp UserOp._at__at_TypedList_cons)
@@ -1695,12 +1641,12 @@ theorem union_model_eval_rel
     intro h0; rw [h0] at hYX; simp [__eo_list_minclude_rec] at hYX
   -- Hence the `is_list` checks hold, peeling the wrappers.
   have hListB : __eo_is_list (Term.UOp UserOp._at__at_TypedList_cons)
-      (__set_union_to_list b) = Term.Boolean true := req_arg_eq hreqYne
+      (__set_union_to_list b) = Term.Boolean true := eo_requires_args_eq hreqYne
   have hsutlb : __set_union_to_list b ≠ Term.Stuck := is_list_cons_ne_stuck hListB
   have hListX : __eo_is_list (Term.UOp UserOp._at__at_TypedList_cons)
       (__eo_list_setof (Term.UOp UserOp._at__at_TypedList_cons)
         (__eval_sets_op (Term.Apply (Term.Apply (Term.UOp UserOp.set_union) s) t)))
-      = Term.Boolean true := req_arg_eq hreqXne
+      = Term.Boolean true := eo_requires_args_eq hreqXne
   have hSetofNe : __eo_list_setof (Term.UOp UserOp._at__at_TypedList_cons)
       (__eval_sets_op (Term.Apply (Term.Apply (Term.UOp UserOp.set_union) s) t))
       ≠ Term.Stuck := is_list_cons_ne_stuck hListX
@@ -1728,8 +1674,8 @@ theorem union_model_eval_rel
   -- The union map equals the merge of the operand maps.
   have hMU : __smtx_set_union (SmtValue.Set ms) (SmtValue.Set mt) = SmtValue.Set mu := by
     rw [← hmseval, ← hmteval, ← model_eval_union_eq]; exact hmueval
-  rw [__smtx_set_union] at hMU
-  injection hMU with hmuEq
+  -- `.inj` instead of `injection`, which is slow in this large context.
+  have hmuEq := SmtValue.Set.inj hMU
   -- Pointwise lookup equality.
   have hLookEq : ∀ v, __smtx_map_lookup mu v = __smtx_map_lookup mb v := by
     intro v
@@ -1821,14 +1767,14 @@ theorem inter_model_eval_rel
               (__eval_sets_op (Term.Apply (Term.Apply (Term.UOp UserOp.set_inter) s) t)))))
           (Term.Boolean true)) from
         eo_list_meq_eq_and_of_ne_stuck _ _ _ (by rw [hGuard]; simp)] at hGuard
-  obtain ⟨hXY, hYX⟩ := eo_and_eq_true hGuard
+  obtain ⟨hXY, hYX⟩ := eo_and_eq_true_both hGuard
   have hreqYne :
       __eo_requires (__eo_is_list (Term.UOp UserOp._at__at_TypedList_cons)
         (__set_union_to_list b)) (Term.Boolean true)
         (__eo_get_elements_rec (__set_union_to_list b)) ≠ Term.Stuck := by
     intro h0; rw [h0] at hYX; simp [__eo_list_minclude_rec] at hYX
   have hListB : __eo_is_list (Term.UOp UserOp._at__at_TypedList_cons)
-      (__set_union_to_list b) = Term.Boolean true := req_arg_eq hreqYne
+      (__set_union_to_list b) = Term.Boolean true := eo_requires_args_eq hreqYne
   have hsutlb : __set_union_to_list b ≠ Term.Stuck := is_list_cons_ne_stuck hListB
   -- The two operand lists are non-stuck typed lists.
   have hsutlt : __set_union_to_list t ≠ Term.Stuck := by
@@ -1855,14 +1801,14 @@ theorem inter_model_eval_rel
           (__eval_sets_op (Term.Apply (Term.Apply (Term.UOp UserOp.set_inter) s) t))))
         ≠ Term.Stuck := by
     intro h0; rw [h0] at hXY; simp [__eo_list_minclude_rec] at hXY
-  obtain ⟨_, hSetofEq⟩ := setof_parts (is_list_cons_ne_stuck (req_arg_eq hreqXne))
+  obtain ⟨_, hSetofEq⟩ := setof_parts (is_list_cons_ne_stuck (eo_requires_args_eq hreqXne))
   have hELsetof : IsElemList (__eo_list_setof (Term.UOp UserOp._at__at_TypedList_cons)
       (__eval_sets_op (Term.Apply (Term.Apply (Term.UOp UserOp.set_inter) s) t))) := by
     rw [hSetofEq]; exact setof_rec_isElemList _ hELeval
   have hMU : __smtx_set_inter (SmtValue.Set ms) (SmtValue.Set mt) = SmtValue.Set mu := by
     rw [← hmseval, ← hmteval, ← model_eval_inter_eq]; exact hmueval
-  rw [__smtx_set_inter] at hMU
-  injection hMU with hmuEq
+  -- `.inj` instead of `injection`, which is slow in this large context.
+  have hmuEq := SmtValue.Set.inj hMU
   have hLookEq : ∀ v, __smtx_map_lookup mu v = __smtx_map_lookup mb v := by
     intro v
     have hLU : __smtx_map_lookup mu v =
@@ -1953,14 +1899,14 @@ theorem minus_model_eval_rel
               (__eval_sets_op (Term.Apply (Term.Apply (Term.UOp UserOp.set_minus) s) t)))))
           (Term.Boolean true)) from
         eo_list_meq_eq_and_of_ne_stuck _ _ _ (by rw [hGuard]; simp)] at hGuard
-  obtain ⟨hXY, hYX⟩ := eo_and_eq_true hGuard
+  obtain ⟨hXY, hYX⟩ := eo_and_eq_true_both hGuard
   have hreqYne :
       __eo_requires (__eo_is_list (Term.UOp UserOp._at__at_TypedList_cons)
         (__set_union_to_list b)) (Term.Boolean true)
         (__eo_get_elements_rec (__set_union_to_list b)) ≠ Term.Stuck := by
     intro h0; rw [h0] at hYX; simp [__eo_list_minclude_rec] at hYX
   have hListB : __eo_is_list (Term.UOp UserOp._at__at_TypedList_cons)
-      (__set_union_to_list b) = Term.Boolean true := req_arg_eq hreqYne
+      (__set_union_to_list b) = Term.Boolean true := eo_requires_args_eq hreqYne
   have hsutlb : __set_union_to_list b ≠ Term.Stuck := is_list_cons_ne_stuck hListB
   -- The two operand lists are non-stuck typed lists.
   have hsutlt : __set_union_to_list t ≠ Term.Stuck := by
@@ -1987,14 +1933,14 @@ theorem minus_model_eval_rel
           (__eval_sets_op (Term.Apply (Term.Apply (Term.UOp UserOp.set_minus) s) t))))
         ≠ Term.Stuck := by
     intro h0; rw [h0] at hXY; simp [__eo_list_minclude_rec] at hXY
-  obtain ⟨_, hSetofEq⟩ := setof_parts (is_list_cons_ne_stuck (req_arg_eq hreqXne))
+  obtain ⟨_, hSetofEq⟩ := setof_parts (is_list_cons_ne_stuck (eo_requires_args_eq hreqXne))
   have hELsetof : IsElemList (__eo_list_setof (Term.UOp UserOp._at__at_TypedList_cons)
       (__eval_sets_op (Term.Apply (Term.Apply (Term.UOp UserOp.set_minus) s) t))) := by
     rw [hSetofEq]; exact setof_rec_isElemList _ hELeval
   have hMU : __smtx_set_minus (SmtValue.Set ms) (SmtValue.Set mt) = SmtValue.Set mu := by
     rw [← hmseval, ← hmteval, ← model_eval_minus_eq]; exact hmueval
-  rw [__smtx_set_minus] at hMU
-  injection hMU with hmuEq
+  -- `.inj` instead of `injection`, which is slow in this large context.
+  have hmuEq := SmtValue.Set.inj hMU
   have hLookEq : ∀ v, __smtx_map_lookup mu v = __smtx_map_lookup mb v := by
     intro v
     have hLU : __smtx_map_lookup mu v =

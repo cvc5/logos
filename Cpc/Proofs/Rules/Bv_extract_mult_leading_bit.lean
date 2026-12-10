@@ -337,27 +337,27 @@ private theorem bvExtractMultLeadingMatchGuard_eqs
     r18 = yi ∧ r19 = low ∧ r20 = w ∧ r21 = high ∧ r22 = low := by
   unfold bvExtractMultLeadingMatchGuard at hGuard
   dsimp only [List.foldl] at hGuard
-  rcases eo_and_eq_true_cases hGuard with ⟨g21, e22⟩
-  rcases eo_and_eq_true_cases g21 with ⟨g20, e21⟩
-  rcases eo_and_eq_true_cases g20 with ⟨g19, e20⟩
-  rcases eo_and_eq_true_cases g19 with ⟨g18, e19⟩
-  rcases eo_and_eq_true_cases g18 with ⟨g17, e18⟩
-  rcases eo_and_eq_true_cases g17 with ⟨g16, e17⟩
-  rcases eo_and_eq_true_cases g16 with ⟨g15, e16⟩
-  rcases eo_and_eq_true_cases g15 with ⟨g14, e15⟩
-  rcases eo_and_eq_true_cases g14 with ⟨g13, e14⟩
-  rcases eo_and_eq_true_cases g13 with ⟨g12, e13⟩
-  rcases eo_and_eq_true_cases g12 with ⟨g11, e12⟩
-  rcases eo_and_eq_true_cases g11 with ⟨g10, e11⟩
-  rcases eo_and_eq_true_cases g10 with ⟨g9, e10⟩
-  rcases eo_and_eq_true_cases g9 with ⟨g8, e9⟩
-  rcases eo_and_eq_true_cases g8 with ⟨g7, e8⟩
-  rcases eo_and_eq_true_cases g7 with ⟨g6, e7⟩
-  rcases eo_and_eq_true_cases g6 with ⟨g5, e6⟩
-  rcases eo_and_eq_true_cases g5 with ⟨g4, e5⟩
-  rcases eo_and_eq_true_cases g4 with ⟨g3, e4⟩
-  rcases eo_and_eq_true_cases g3 with ⟨g2, e3⟩
-  rcases eo_and_eq_true_cases g2 with ⟨e1, e2⟩
+  rcases eo_and_eq_true_both hGuard with ⟨g21, e22⟩
+  rcases eo_and_eq_true_both g21 with ⟨g20, e21⟩
+  rcases eo_and_eq_true_both g20 with ⟨g19, e20⟩
+  rcases eo_and_eq_true_both g19 with ⟨g18, e19⟩
+  rcases eo_and_eq_true_both g18 with ⟨g17, e18⟩
+  rcases eo_and_eq_true_both g17 with ⟨g16, e17⟩
+  rcases eo_and_eq_true_both g16 with ⟨g15, e16⟩
+  rcases eo_and_eq_true_both g15 with ⟨g14, e15⟩
+  rcases eo_and_eq_true_both g14 with ⟨g13, e14⟩
+  rcases eo_and_eq_true_both g13 with ⟨g12, e13⟩
+  rcases eo_and_eq_true_both g12 with ⟨g11, e12⟩
+  rcases eo_and_eq_true_both g11 with ⟨g10, e11⟩
+  rcases eo_and_eq_true_both g10 with ⟨g9, e10⟩
+  rcases eo_and_eq_true_both g9 with ⟨g8, e9⟩
+  rcases eo_and_eq_true_both g8 with ⟨g7, e8⟩
+  rcases eo_and_eq_true_both g7 with ⟨g6, e7⟩
+  rcases eo_and_eq_true_both g6 with ⟨g5, e6⟩
+  rcases eo_and_eq_true_both g5 with ⟨g4, e5⟩
+  rcases eo_and_eq_true_both g4 with ⟨g3, e4⟩
+  rcases eo_and_eq_true_both g3 with ⟨g2, e3⟩
+  rcases eo_and_eq_true_both g2 with ⟨e1, e2⟩
   exact ⟨support_eq_of_eo_eq_true xin r1 e1,
     support_eq_of_eo_eq_true x r2 e2,
     support_eq_of_eo_eq_true xi r3 e3,
@@ -436,36 +436,34 @@ private theorem facts_bvExtractMultLeadingProgram
   -- under v4.33 (it diverges); unfolding to the raw matcher and using `split`
   -- gives the same eleven cases without generating a principle.
   unfold __eo_prog_bv_extract_mult_leading_bit
-  split <;>
-    simp_all [bvExtractMultLeadingNonnegPrem,
-      bvExtractMultLeadingRangePrem, bvExtractMultLeadingLowPrem,
-      bvExtractMultLeadingZerosTerm, bvExtractMultLeadingRaw,
-      bvExtractMultLeadingOperand, extractLeadApp1, extractLeadApp2,
-      extractLeadApp3]
-  case h_10 =>
-    -- `split` re-binds the nine `Term` arguments and the seven `Proof`s ahead of
-    -- the pattern variables, so name only the trailing 22 (`xFull` was unused)
-    rename_i r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16
-      r17 r18 r19 r20 r21 r22
-    intro hMatchedTy hMatched
-    have hGuardRaw := support_eo_requires_cond_eq_of_non_stuck hMatched
-    have hGuard :
-        bvExtractMultLeadingMatchGuard high low xi xin x yi yin y w r1 r2 r3
-            r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r19 r20
-            r21 r22 = Term.Boolean true := by
-      simpa [bvExtractMultLeadingMatchGuard] using hGuardRaw
-    rcases bvExtractMultLeadingMatchGuard_eqs high low xi xin x yi yin y w r1
-        r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r19
-        r20 r21 r22 hGuard with
-      ⟨hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10, hr11, hr12,
-        hr13, hr14, hr15, hr16, hr17, hr18, hr19, hr20, hr21, hr22⟩
-    subst r1; subst r2; subst r3; subst r4; subst r5; subst r6
-    subst r7; subst r8; subst r9; subst r10; subst r11; subst r12
-    subst r13; subst r14; subst r15; subst r16; subst r17; subst r18
-    subst r19; subst r20; subst r21; subst r22
-    rw [hGuardRaw] at hMatchedTy ⊢
-    simp only [__eo_requires, native_ite, native_teq, native_not] at hMatchedTy ⊢
-    exact hFactsRaw hMatchedTy hP2True hP3True hP4True hP5True hP6True
+  split
+  -- Every arm but the matching one gives `Stuck`, which the second premise rules out.
+  all_goals try (intro _ hNe; exact absurd rfl hNe)
+  -- `split` re-binds the nine `Term` arguments and the seven `Proof`s ahead of the 22
+  -- pattern variables, and puts the nine `≠ Stuck` facts after them: name the 22
+  rename_i r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16
+    r17 r18 r19 r20 r21 r22 _ _ _ _ _ _ _ _ _
+  intro hMatchedTy hMatched
+  -- `hFactsRaw` takes `P2`–`P6`: put their patterns in place
+  cases hQ2; cases hQ3; cases hQ4; cases hQ5; cases hQ6
+  have hGuardRaw := support_eo_requires_cond_eq_of_non_stuck hMatched
+  have hGuard :
+      bvExtractMultLeadingMatchGuard high low xi xin x yi yin y w r1 r2 r3
+          r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r19 r20
+          r21 r22 = Term.Boolean true := by
+    simpa [bvExtractMultLeadingMatchGuard] using hGuardRaw
+  rcases bvExtractMultLeadingMatchGuard_eqs high low xi xin x yi yin y w r1
+      r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r19
+      r20 r21 r22 hGuard with
+    ⟨hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10, hr11, hr12,
+      hr13, hr14, hr15, hr16, hr17, hr18, hr19, hr20, hr21, hr22⟩
+  subst r1; subst r2; subst r3; subst r4; subst r5; subst r6
+  subst r7; subst r8; subst r9; subst r10; subst r11; subst r12
+  subst r13; subst r14; subst r15; subst r16; subst r17; subst r18
+  subst r19; subst r20; subst r21; subst r22
+  rw [hGuardRaw] at hMatchedTy ⊢
+  simp only [__eo_requires, native_ite, native_teq, native_not] at hMatchedTy ⊢
+  exact hFactsRaw hMatchedTy hP2True hP3True hP4True hP5True hP6True
 
 set_option maxHeartbeats 100000000 in
 private theorem typed_bvExtractMultLeadingProgram
@@ -514,33 +512,30 @@ private theorem typed_bvExtractMultLeadingProgram
   revert hProgramTy hProg'
   -- as above: `fun_cases` diverges on this 16-argument function under v4.33
   unfold __eo_prog_bv_extract_mult_leading_bit
-  split <;>
-    simp_all [bvExtractMultLeadingRaw, bvExtractMultLeadingOperand,
-      extractLeadApp1, extractLeadApp2]
-  case h_10 =>
-    -- `split` re-binds the nine `Term` arguments and the seven `Proof`s ahead of
-    -- the pattern variables, so name only the trailing 22 (`xFull` was unused)
-    rename_i r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16
-      r17 r18 r19 r20 r21 r22
-    intro hMatchedTy hMatched
-    have hGuardRaw := support_eo_requires_cond_eq_of_non_stuck hMatched
-    have hGuard :
-        bvExtractMultLeadingMatchGuard high low xi xin x yi yin y w r1 r2 r3
-            r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r19 r20
-            r21 r22 = Term.Boolean true := by
-      simpa [bvExtractMultLeadingMatchGuard] using hGuardRaw
-    rcases bvExtractMultLeadingMatchGuard_eqs high low xi xin x yi yin y w r1
-        r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r19
-        r20 r21 r22 hGuard with
-      ⟨hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10, hr11, hr12,
-        hr13, hr14, hr15, hr16, hr17, hr18, hr19, hr20, hr21, hr22⟩
-    subst r1; subst r2; subst r3; subst r4; subst r5; subst r6
-    subst r7; subst r8; subst r9; subst r10; subst r11; subst r12
-    subst r13; subst r14; subst r15; subst r16; subst r17; subst r18
-    subst r19; subst r20; subst r21; subst r22
-    rw [hGuardRaw] at hMatchedTy ⊢
-    simp only [__eo_requires, native_ite, native_teq, native_not] at hMatchedTy ⊢
-    exact hTypedRaw hMatchedTy
+  split
+  -- as above: the other arms give `Stuck`; name the 22 pattern variables
+  all_goals try (intro _ hNe; exact absurd rfl hNe)
+  rename_i r1 r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16
+    r17 r18 r19 r20 r21 r22 _ _ _ _ _ _ _ _ _
+  intro hMatchedTy hMatched
+  have hGuardRaw := support_eo_requires_cond_eq_of_non_stuck hMatched
+  have hGuard :
+      bvExtractMultLeadingMatchGuard high low xi xin x yi yin y w r1 r2 r3
+          r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r19 r20
+          r21 r22 = Term.Boolean true := by
+    simpa [bvExtractMultLeadingMatchGuard] using hGuardRaw
+  rcases bvExtractMultLeadingMatchGuard_eqs high low xi xin x yi yin y w r1
+      r2 r3 r4 r5 r6 r7 r8 r9 r10 r11 r12 r13 r14 r15 r16 r17 r18 r19
+      r20 r21 r22 hGuard with
+    ⟨hr1, hr2, hr3, hr4, hr5, hr6, hr7, hr8, hr9, hr10, hr11, hr12,
+      hr13, hr14, hr15, hr16, hr17, hr18, hr19, hr20, hr21, hr22⟩
+  subst r1; subst r2; subst r3; subst r4; subst r5; subst r6
+  subst r7; subst r8; subst r9; subst r10; subst r11; subst r12
+  subst r13; subst r14; subst r15; subst r16; subst r17; subst r18
+  subst r19; subst r20; subst r21; subst r22
+  rw [hGuardRaw] at hMatchedTy ⊢
+  simp only [__eo_requires, native_ite, native_teq, native_not] at hMatchedTy ⊢
+  exact hTypedRaw hMatchedTy
 
 public section
 

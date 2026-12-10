@@ -48,39 +48,6 @@ abbrev prem (n : Term) : Term :=
       (Term.Apply (Term.Apply (Term.UOp UserOp.geq) n) (Term.Numeral 0)))
     (Term.Boolean true)
 
-theorem eo_requires_eq_result_of_ne_stuck (x y z : Term) :
-    __eo_requires x y z ≠ Term.Stuck ->
-    __eo_requires x y z = z := by
-  intro h
-  by_cases hxy : x = y
-  · subst y
-    by_cases hx : x = Term.Stuck
-    · subst x
-      simp [__eo_requires, native_ite, native_teq, native_not,
-        SmtEval.native_not] at h
-    · simp [__eo_requires, hx, native_ite, native_teq, native_not,
-        SmtEval.native_not]
-  · simp [__eo_requires, hxy, native_ite, native_teq] at h
-
-theorem eo_requires_arg_eq_of_ne_stuck {x y z : Term} :
-    __eo_requires x y z ≠ Term.Stuck ->
-    x = y := by
-  intro hReq
-  by_cases hxy : x = y
-  · exact hxy
-  · have hStuck : __eo_requires x y z = Term.Stuck := by
-      simp [__eo_requires, native_teq, native_ite, hxy]
-    exact False.elim (hReq hStuck)
-
-theorem eo_eq_eq_true {t s : Term} (h : __eo_eq t s = Term.Boolean true) :
-    s = t := by
-  unfold __eo_eq at h
-  split at h
-  · exact absurd h (by simp)
-  · exact absurd h (by simp)
-  · simp only [Term.Boolean.injEq, native_teq] at h
-    exact of_decide_eq_true h
-
 theorem prog_form (n P : Term)
     (hNe : __eo_prog_str_in_re_from_int_nemp_dig_range n (Proof.pf P) ≠
       Term.Stuck) :
@@ -92,9 +59,9 @@ theorem prog_form (n P : Term)
   · exact False.elim (hNe rfl)
   · rename_i heqP
     injection heqP with hP
-    have hReqArg := eo_requires_arg_eq_of_ne_stuck hNe
-    have hReqEq := eo_requires_eq_result_of_ne_stuck _ _ _ hNe
-    have hnEq := eo_eq_eq_true hReqArg
+    have hReqArg := eo_requires_args_eq hNe
+    have hReqEq := eo_requires_result_eq _ _ _ hNe
+    have hnEq := support_eq_of_eo_eq_true _ _ hReqArg
     rw [hnEq] at hP
     exact ⟨hP, hReqEq⟩
   · exact False.elim (hNe rfl)
@@ -136,9 +103,9 @@ theorem native_toDigitsCore_nonempty_of_acc :
     ∀ fuel n ds,
       ds ≠ [] -> Nat.toDigitsCore 10 fuel n ds ≠ []
   | 0, _n, ds, hds => by
-      simpa [Nat.toDigitsCore.eq_1] using hds
+      simpa [Nat.toDigitsCore] using hds
   | fuel + 1, n, ds, hds => by
-      rw [Nat.toDigitsCore.eq_2]
+      rw [Nat.toDigitsCore]
       by_cases hDiv : n / 10 = 0
       · rw [ite_eq_left hDiv]
         simp
@@ -149,7 +116,7 @@ theorem native_toDigitsCore_nonempty_of_acc :
 theorem native_toDigitsCore_empty_nonempty
     (fuel n : Nat) :
     Nat.toDigitsCore 10 (fuel + 1) n [] ≠ [] := by
-  rw [Nat.toDigitsCore.eq_2]
+  rw [Nat.toDigitsCore]
   by_cases hDiv : n / 10 = 0
   · rw [ite_eq_left hDiv]
     simp
@@ -165,7 +132,7 @@ theorem native_string_lit_nat_toString_nonempty
     rw [show (toString n) = n.repr by rfl]
     unfold Nat.repr
     rw [String.toList_ofList]]
-  rw [Nat.toDigits.eq_1]
+  rw [Nat.toDigits]
   intro hNil
   apply native_toDigitsCore_empty_nonempty n n
   cases hDigits : Nat.toDigitsCore 10 (n + 1) n [] with
@@ -267,7 +234,7 @@ theorem native_str_in_re_from_int_nonempty_digit_range_star
 
 theorem smtx_typeof_empty_string :
     __smtx_typeof (SmtTerm.String []) = SmtType.Seq SmtType.Char := by
-  rw [__smtx_typeof.eq_4]
+  rw [typeof_string_eq]
   simp [native_string_valid, native_ite]
 
 theorem smtx_typeof_empty_str_to_re :
@@ -354,17 +321,6 @@ theorem typed_concl
     (Term.Boolean true) (by rw [hLhsTy, hRhsTy])
     (by rw [hLhsTy]; simp)
 
-theorem eval_smt_numeral (M : SmtModel) (n : Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem smtx_eval_re_concat_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.re_concat x y) =
-      __smtx_model_eval_re_concat
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 theorem smtx_eval_empty_str_to_re
     (M : SmtModel) :
     __smtx_model_eval M (SmtTerm.str_to_re (SmtTerm.String [])) =
@@ -379,7 +335,7 @@ theorem smtx_eval_star_range
           (SmtTerm.re_range (SmtTerm.String StrInReFromIntDigRangeProof.zeroStr)
             (SmtTerm.String StrInReFromIntDigRangeProof.nineStr))) =
       SmtValue.RegLan (native_re_mult digitRange) := by
-  rw [StrInReFromIntDigRangeProof.smtx_eval_re_mult_term_eq]
+  rw [model_eval_re_mult_eq]
   rw [StrInReFromIntDigRangeProof.smtx_eval_digit_range]
   rfl
 
@@ -398,9 +354,9 @@ theorem smtx_eval_concat_range
       SmtValue.RegLan
         (native_re_concat digitRange
           (native_re_concat (native_re_mult digitRange) (native_str_to_re []))) := by
-  rw [smtx_eval_re_concat_term_eq]
+  rw [model_eval_re_concat_eq]
   rw [StrInReFromIntDigRangeProof.smtx_eval_digit_range]
-  rw [smtx_eval_re_concat_term_eq]
+  rw [model_eval_re_concat_eq]
   rw [smtx_eval_star_range, smtx_eval_empty_str_to_re]
   rfl
 
@@ -435,7 +391,7 @@ theorem nonneg_of_premise
     change __smtx_model_eval M
         (SmtTerm.geq (__eo_to_smt n) (SmtTerm.Numeral 0)) =
       SmtValue.Boolean (native_zleq 0 z)
-    simp only [__smtx_model_eval, hNEval, eval_smt_numeral,
+    simp only [__smtx_model_eval, hNEval, model_eval_numeral_eq,
       __smtx_model_eval_geq, __smtx_model_eval_leq]
   have hTrueEval :
       __smtx_model_eval M (__eo_to_smt (Term.Boolean true)) =
@@ -466,7 +422,7 @@ theorem facts
   have hFromEval :
       __smtx_model_eval M (SmtTerm.str_from_int (__eo_to_smt n)) =
         SmtValue.Seq (native_pack_string (native_str_from_int z)) := by
-    rw [StrInReFromIntDigRangeProof.smtx_eval_str_from_int_term_eq, hNEval]
+    rw [model_eval_str_from_int_eq, hNEval]
     rfl
   have hLhsEval :
       __smtx_model_eval M (__eo_to_smt (lhs n)) =
@@ -485,7 +441,7 @@ theorem facts
                   (SmtTerm.String StrInReFromIntDigRangeProof.nineStr)))
               (SmtTerm.str_to_re (SmtTerm.String []))))) =
       SmtValue.Boolean true
-    rw [StrInReFromIntDigRangeProof.smtx_eval_str_in_re_term_eq]
+    rw [model_eval_str_in_re_eq]
     rw [hFromEval, smtx_eval_concat_range]
     simp only [__smtx_model_eval_str_in_re,
       RuleProofs.native_unpack_seq_pack_string]

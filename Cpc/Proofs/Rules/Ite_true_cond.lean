@@ -20,13 +20,7 @@ private theorem prog_ite_true_cond_eq_of_ne_stuck (x1 y1 : Term) :
         (Term.Apply (Term.Apply (Term.Apply Term.ite (Term.Boolean true)) x1) y1))
         x1 := by
   intro hX1 hY1
-  cases x1 <;> cases y1 <;> simp [__eo_prog_ite_true_cond] at hX1 hY1 ⊢
-
-private theorem eo_typeof_eq_bool_same (A B : Term) :
-    __eo_typeof_eq A B = Term.Bool ->
-    A = B ∧ A ≠ Term.Stuck := by
-  intro hTy
-  exact RuleProofs.eo_typeof_eq_bool_same A B hTy
+  simp only [__eo_prog_ite_true_cond]
 
 private theorem branch_types_of_prog_ite_true_cond_bool (x1 y1 : Term) :
     x1 ≠ Term.Stuck ->
@@ -38,14 +32,13 @@ private theorem branch_types_of_prog_ite_true_cond_bool (x1 y1 : Term) :
   change __eo_typeof_eq
     (__eo_typeof_ite Term.Bool (__eo_typeof x1) (__eo_typeof y1))
     (__eo_typeof x1) = Term.Bool at hTy
-  rcases eo_typeof_eq_bool_same
+  rcases RuleProofs.eo_typeof_eq_bool_same
       (__eo_typeof_ite Term.Bool (__eo_typeof x1) (__eo_typeof y1))
-      (__eo_typeof x1) hTy with ⟨hIteEq, hIteNonStuck⟩
-  cases hXTy : __eo_typeof x1 <;> cases hYTy : __eo_typeof y1 <;>
-    simp [__eo_typeof_ite, __eo_requires, __eo_eq, native_ite, native_teq,
-      native_not, hXTy, hYTy] at hIteEq hIteNonStuck ⊢
-  all_goals
-    simp [hIteEq]
+      (__eo_typeof x1) hTy with ⟨_hIteEq, hIteNonStuck⟩
+  -- Invert the `ite` type check with the shared lemma, not a split on both branch types.
+  rcases RuleProofs.eo_typeof_ite_args_of_ne_stuck Term.Bool (__eo_typeof x1)
+      (__eo_typeof y1) hIteNonStuck with ⟨_hCond, hXY, hXNe⟩
+  exact ⟨hXY, hXNe⟩
 
 private theorem smt_type_ite_true_same_as_then
     (x1 y1 : Term) :
@@ -71,7 +64,7 @@ private theorem smt_type_ite_true_same_as_then
       rfl]
   change __smtx_typeof (SmtTerm.ite (SmtTerm.Boolean true) (__eo_to_smt x1)
     (__eo_to_smt y1)) = __smtx_typeof (__eo_to_smt x1)
-  rw [typeof_ite_eq, __smtx_typeof.eq_1]
+  rw [typeof_ite_eq, RuleProofs.typeof_boolean_eq]
   simp [__smtx_typeof_ite, hX1SmtTy, hY1SmtTy, ← hTypes, native_Teq,
     native_ite]
 
@@ -122,7 +115,7 @@ private theorem facts___eo_prog_ite_true_cond_impl
         __smtx_model_eval M (__eo_to_smt (Term.Boolean true)) =
           SmtValue.Boolean true := by
       change __smtx_model_eval M (SmtTerm.Boolean true) = SmtValue.Boolean true
-      rw [__smtx_model_eval.eq_1]
+      rw [RuleProofs.model_eval_boolean_eq]
     rw [show __eo_to_smt
         (Term.Apply (Term.Apply (Term.Apply Term.ite (Term.Boolean true)) x1) y1) =
         SmtTerm.ite (__eo_to_smt (Term.Boolean true)) (__eo_to_smt x1)

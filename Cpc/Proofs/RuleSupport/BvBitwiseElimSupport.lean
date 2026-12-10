@@ -2,6 +2,8 @@ module
 
 public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
+public import Cpc.Proofs.RuleSupport.TypeInversionSupport
+import all Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 public section
 
@@ -49,20 +51,8 @@ private theorem eo_typeof_bvand_arg_types_of_ne_stuck_local
     ∃ u,
       A = Term.Apply (Term.UOp UserOp.BitVec) u ∧
         B = Term.Apply (Term.UOp UserOp.BitVec) u := by
-  cases A <;> cases B <;> simp [__eo_typeof_bvand] at h ⊢
-  case Apply.Apply f n g m =>
-    cases f <;> cases g <;> simp [__eo_typeof_bvand] at h ⊢
-    case UOp.UOp opA opB =>
-      cases opA <;> cases opB <;> simp [__eo_typeof_bvand] at h ⊢
-      have hReq :
-          __eo_requires (__eo_eq n m) (Term.Boolean true)
-              (Term.Apply (Term.UOp UserOp.BitVec) n) ≠
-            Term.Stuck := by
-        simpa [__eo_typeof_bvand] using h
-      have hm : m = n :=
-        support_eq_of_eo_eq_true n m
-          (support_eo_requires_cond_eq_of_non_stuck hReq)
-      exact hm.symm
+  obtain ⟨u, hA, hB, -⟩ := RuleProofs.eo_typeof_bvand_args_of_ne_stuck A B h
+  exact ⟨u, hA, hB⟩
 
 theorem bv_bitwise_elim_args_type_of_bool
     (k : BvBitwiseElimKind) (x y : Term) :
@@ -73,14 +63,12 @@ theorem bv_bitwise_elim_args_type_of_bool
   intro hTy
   have hLeftNN :
       __eo_typeof (bvBitwiseElimLhs k x y) ≠ Term.Stuck := by
+    -- The equation's type is `__eo_typeof_eq` of its sides' types by definition;
+    -- `simp [__eo_typeof]` would generate that function's equation lemmas (about 40 s).
     have hOperands :=
       RuleProofs.eo_typeof_eq_bool_operands_not_stuck
         (__eo_typeof (bvBitwiseElimLhs k x y))
-        (__eo_typeof (bvBitwiseElimRhs k x y))
-        (by
-          cases k <;>
-            simpa [bvBitwiseElimTerm, bvBitwiseElimLhs, bvBitwiseElimRhs, __eo_nil, __eo_typeof, __eo_typeof_eq]
-              using hTy)
+        (__eo_typeof (bvBitwiseElimRhs k x y)) hTy
     exact hOperands.1
   have hBvAndNN :
       __eo_typeof_bvand (__eo_typeof x) (__eo_typeof y) ≠ Term.Stuck := by
@@ -101,14 +89,12 @@ theorem bv_bitwise_elim_nil_ne
   intro hTy
   have hRightNN :
       __eo_typeof (bvBitwiseElimRhs k x y) ≠ Term.Stuck := by
+    -- The equation's type is `__eo_typeof_eq` of its sides' types by definition;
+    -- `simp [__eo_typeof]` would generate that function's equation lemmas (about 40 s).
     have hOperands :=
       RuleProofs.eo_typeof_eq_bool_operands_not_stuck
         (__eo_typeof (bvBitwiseElimLhs k x y))
-        (__eo_typeof (bvBitwiseElimRhs k x y))
-        (by
-          cases k <;>
-            simpa [bvBitwiseElimTerm, bvBitwiseElimLhs, bvBitwiseElimRhs, __eo_nil, __eo_typeof, __eo_typeof_eq]
-              using hTy)
+        (__eo_typeof (bvBitwiseElimRhs k x y)) hTy
     exact hOperands.2
   intro hNil
   apply hRightNN
@@ -403,8 +389,9 @@ private theorem bvOr_nil_eq_zero_of_type
           Term.Stuck := by
       have hBoundFalse : ¬ native_nat_to_int w < 4294967296 := by
         simpa [native_zlt_eq] using hBound
-      simp [__eo_nil, __eo_nil_bvor, __eo_to_bin, hBoundFalse,
-        native_ite, native_zleq, native_and, native_zlt_eq]
+      -- `change` unfolds the `__eo_nil` arm: `simp [__eo_nil]` makes all its equation lemmas.
+      change __eo_to_bin (Term.Numeral (native_nat_to_int w)) (Term.Numeral 0) = Term.Stuck
+      simp [__eo_to_bin, hBoundFalse, native_ite, native_zleq, native_and, native_zlt_eq]
     exact False.elim (hNe hStuck)
 
 private theorem bvXor_nil_eq_zero_of_type
@@ -432,8 +419,8 @@ private theorem bvXor_nil_eq_zero_of_type
           Term.Stuck := by
       have hBoundFalse : ¬ native_nat_to_int w < 4294967296 := by
         simpa [native_zlt_eq] using hBound
-      simp [__eo_nil, __eo_nil_bvxor, __eo_to_bin, hBoundFalse,
-        native_ite, native_zleq, native_and, native_zlt_eq]
+      change __eo_to_bin (Term.Numeral (native_nat_to_int w)) (Term.Numeral 0) = Term.Stuck
+      simp [__eo_to_bin, hBoundFalse, native_ite, native_zleq, native_and, native_zlt_eq]
     exact False.elim (hNe hStuck)
 
 private theorem smt_typeof_binary_allOnes (w : Nat) :
@@ -539,7 +526,10 @@ theorem bvand_generated_nil_marker
         (Term.Apply (Term.UOp UserOp.BitVec)
           (Term.Numeral (native_nat_to_int w)))) = Term.Boolean true := by
   rw [bvand_generated_nil_eq_allOnes w hNe]
-  simp [__eo_is_list_nil, __eo_is_list_nil_bvand, __eo_to_z, __eo_not,
+  -- `show` unfolds the `__eo_is_list_nil` arm: `simp [__eo_is_list_nil]` makes all its
+  -- equation lemmas.
+  show __eo_is_list_nil_bvand (Term.Binary _ _) = _
+  simp [__eo_is_list_nil_bvand, __eo_to_z, __eo_not,
     __eo_is_eq, native_binary_not, native_zplus, native_zneg,
     native_mod_total, native_and, native_not, SmtEval.native_not,
     native_teq]
@@ -553,7 +543,8 @@ theorem bvor_generated_nil_marker
         (Term.Apply (Term.UOp UserOp.BitVec)
           (Term.Numeral (native_nat_to_int w)))) = Term.Boolean true := by
   rw [bvor_generated_nil_eq_zero w hNe]
-  simp [__eo_is_list_nil, __eo_is_list_nil_bvor, __eo_to_z, __eo_is_eq,
+  show __eo_is_list_nil_bvor (Term.Binary _ _) = _
+  simp [__eo_is_list_nil_bvor, __eo_to_z, __eo_is_eq,
     __eo_and, __eo_is_bin, __eo_is_bin_internal,
     native_and, native_not, SmtEval.native_not, native_teq]
 
@@ -566,7 +557,8 @@ theorem bvxor_generated_nil_marker
         (Term.Apply (Term.UOp UserOp.BitVec)
           (Term.Numeral (native_nat_to_int w)))) = Term.Boolean true := by
   rw [bvxor_generated_nil_eq_zero w hNe]
-  simp [__eo_is_list_nil, __eo_is_list_nil_bvxor, __eo_to_z, __eo_is_eq,
+  show __eo_is_list_nil_bvxor (Term.Binary _ _) = _
+  simp [__eo_is_list_nil_bvxor, __eo_to_z, __eo_is_eq,
     __eo_and, __eo_is_bin, __eo_is_bin_internal,
     native_and, native_not, SmtEval.native_not, native_teq]
 
@@ -676,42 +668,6 @@ private theorem bitwise_context
   exact ⟨native_int_to_nat n, hXSmtTy, hYSmtTy, hXTypeSmt,
     bv_bitwise_elim_nil_ne k x y hResultTy⟩
 
-private theorem smtx_typeof_bvand_term_eq
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvand x y) =
-      __smtx_typeof_bv_op_2 (__smtx_typeof x) (__smtx_typeof y) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
-private theorem smtx_typeof_bvor_term_eq
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvor x y) =
-      __smtx_typeof_bv_op_2 (__smtx_typeof x) (__smtx_typeof y) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
-private theorem smtx_typeof_bvxor_term_eq
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvxor x y) =
-      __smtx_typeof_bv_op_2 (__smtx_typeof x) (__smtx_typeof y) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
-private theorem smtx_typeof_bvnand_term_eq
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvnand x y) =
-      __smtx_typeof_bv_op_2 (__smtx_typeof x) (__smtx_typeof y) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
-private theorem smtx_typeof_bvnor_term_eq
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvnor x y) =
-      __smtx_typeof_bv_op_2 (__smtx_typeof x) (__smtx_typeof y) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
-private theorem smtx_typeof_bvxnor_term_eq
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvxnor x y) =
-      __smtx_typeof_bv_op_2 (__smtx_typeof x) (__smtx_typeof y) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
 private theorem smt_typeof_lhs
     (k : BvBitwiseElimKind) (x y : Term) (w : Nat) :
     __smtx_typeof (__eo_to_smt x) = SmtType.BitVec w ->
@@ -723,17 +679,17 @@ private theorem smt_typeof_lhs
   | nand =>
     change __smtx_typeof (SmtTerm.bvnand (__eo_to_smt x) (__eo_to_smt y)) =
       SmtType.BitVec w
-    rw [smtx_typeof_bvnand_term_eq]
+    rw [typeof_bvnand_eq]
     simp [__smtx_typeof_bv_op_2, hXTy, hYTy, native_ite, native_nateq]
   | nor =>
     change __smtx_typeof (SmtTerm.bvnor (__eo_to_smt x) (__eo_to_smt y)) =
       SmtType.BitVec w
-    rw [smtx_typeof_bvnor_term_eq]
+    rw [typeof_bvnor_eq]
     simp [__smtx_typeof_bv_op_2, hXTy, hYTy, native_ite, native_nateq]
   | xnor =>
     change __smtx_typeof (SmtTerm.bvxnor (__eo_to_smt x) (__eo_to_smt y)) =
       SmtType.BitVec w
-    rw [smtx_typeof_bvxnor_term_eq]
+    rw [typeof_bvxnor_eq]
     simp [__smtx_typeof_bv_op_2, hXTy, hYTy, native_ite, native_nateq]
 
 private theorem smt_typeof_rhs
@@ -759,8 +715,8 @@ private theorem smt_typeof_rhs
             (SmtTerm.bvand (__eo_to_smt y)
               (__eo_to_smt (__eo_nil (Term.UOp UserOp.bvand) (__eo_typeof x)))))) =
       SmtType.BitVec w
-    rw [smtx_typeof_bvnot_term_eq, smtx_typeof_bvand_term_eq,
-      smtx_typeof_bvand_term_eq]
+    rw [typeof_bvnot_eq, typeof_bvand_eq,
+      typeof_bvand_eq]
     simp [__smtx_typeof_bv_op_1, __smtx_typeof_bv_op_2, hXTy, hYTy,
       hNilTy', native_ite, native_nateq]
   | nor =>
@@ -775,8 +731,8 @@ private theorem smt_typeof_rhs
             (SmtTerm.bvor (__eo_to_smt y)
               (__eo_to_smt (__eo_nil (Term.UOp UserOp.bvor) (__eo_typeof x)))))) =
       SmtType.BitVec w
-    rw [smtx_typeof_bvnot_term_eq, smtx_typeof_bvor_term_eq,
-      smtx_typeof_bvor_term_eq]
+    rw [typeof_bvnot_eq, typeof_bvor_eq,
+      typeof_bvor_eq]
     simp [__smtx_typeof_bv_op_1, __smtx_typeof_bv_op_2, hXTy, hYTy,
       hNilTy', native_ite, native_nateq]
   | xnor =>
@@ -791,8 +747,8 @@ private theorem smt_typeof_rhs
             (SmtTerm.bvxor (__eo_to_smt y)
               (__eo_to_smt (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof x)))))) =
       SmtType.BitVec w
-    rw [smtx_typeof_bvnot_term_eq, smtx_typeof_bvxor_term_eq,
-      smtx_typeof_bvxor_term_eq]
+    rw [typeof_bvnot_eq, typeof_bvxor_eq,
+      typeof_bvxor_eq]
     simp [__smtx_typeof_bv_op_1, __smtx_typeof_bv_op_2, hXTy, hYTy,
       hNilTy', native_ite, native_nateq]
 
@@ -942,7 +898,7 @@ private theorem eval_bv_bitwise_elim
               (SmtTerm.bvand (__eo_to_smt y)
                 (__eo_to_smt (__eo_nil (Term.UOp UserOp.bvand) (__eo_typeof x)))))
           )
-      rw [smtx_eval_bvnand_term_eq, smtx_eval_bvnot_term_eq,
+      rw [smtx_eval_bvnand_term_eq, model_eval_bvnot_eq,
         smtx_eval_bvand_term_eq, smtx_eval_bvand_term_eq]
       simp [__smtx_model_eval_bvnand, hXEval, hYEval, hNilEval']
       have hInner := smt_eval_inner_identity BvBitwiseElimKind.nand w ny hYCan
@@ -965,7 +921,7 @@ private theorem eval_bv_bitwise_elim
               (SmtTerm.bvor (__eo_to_smt y)
                 (__eo_to_smt (__eo_nil (Term.UOp UserOp.bvor) (__eo_typeof x)))))
           )
-      rw [smtx_eval_bvnor_term_eq, smtx_eval_bvnot_term_eq,
+      rw [smtx_eval_bvnor_term_eq, model_eval_bvnot_eq,
         smtx_eval_bvor_term_eq, smtx_eval_bvor_term_eq]
       simp [__smtx_model_eval_bvnor, hXEval, hYEval, hNilEval']
       have hInner := smt_eval_inner_identity BvBitwiseElimKind.nor w ny hYCan
@@ -987,7 +943,7 @@ private theorem eval_bv_bitwise_elim
               (SmtTerm.bvxor (__eo_to_smt y)
                 (__eo_to_smt (__eo_nil (Term.UOp UserOp.bvxor) (__eo_typeof x)))))
           )
-      rw [smtx_eval_bvxnor_term_eq, smtx_eval_bvnot_term_eq,
+      rw [smtx_eval_bvxnor_term_eq, model_eval_bvnot_eq,
         smtx_eval_bvxor_term_eq, smtx_eval_bvxor_term_eq]
       simp [__smtx_model_eval_bvxnor, hXEval, hYEval, hNilEval']
       have hInner := smt_eval_inner_identity BvBitwiseElimKind.xnor w ny hYCan
@@ -1036,11 +992,13 @@ private theorem bvBitwiseElimProgram_eq_skeleton_of_ne_stuck
     bvBitwiseElimProgram k x y =
       bvBitwiseElimProgramSkeleton k x y := by
   intro hXNe hYNe
-  cases k <;> cases x <;> cases y <;>
+  -- No case split on the arguments is needed: `simp` passes the programs'
+  -- `Stuck` arms by discharging their side conditions with `hXNe`, `hYNe`.
+  cases k <;>
     simp [bvBitwiseElimProgram, bvBitwiseElimProgramSkeleton,
       __eo_prog_bv_nand_eliminate, __eo_prog_bv_nor_eliminate,
       __eo_prog_bv_xnor_eliminate, bvBitwiseElimLhs,
-      BvBitwiseElimKind.lhsOp, BvBitwiseElimKind.innerOp] at hXNe hYNe ⊢
+      BvBitwiseElimKind.lhsOp, BvBitwiseElimKind.innerOp]
 
 theorem bvBitwiseElimProgram_eq_term_of_type_bool
     (k : BvBitwiseElimKind) (x y : Term) :

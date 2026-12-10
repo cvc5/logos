@@ -25,32 +25,6 @@ private def eslSmtBody (A : SmtType) (k : native_Int) : SmtTerm :=
     (SmtTerm.str_len (SmtTerm.Var (native_string_lit "@x") (SmtType.Seq A)))
     (SmtTerm.Numeral k)
 
-private theorem eo_requires_cond_eq_of_non_stuck {x y z : Term}
-    (h : __eo_requires x y z ≠ Term.Stuck) :
-    x = y := by
-  unfold __eo_requires at h
-  by_cases hxy : native_teq x y = true
-  · simpa [native_teq] using hxy
-  · have hxyFalse : native_teq x y = false := by
-      cases hTeq : native_teq x y <;> simp_all
-    simp [native_ite, hxyFalse] at h
-
-private theorem eo_requires_result_eq_of_non_stuck {x y z : Term}
-    (h : __eo_requires x y z ≠ Term.Stuck) :
-    __eo_requires x y z = z := by
-  unfold __eo_requires at h ⊢
-  by_cases hxy : native_teq x y = true
-  · by_cases hx : native_teq x Term.Stuck = true
-    · simp [native_ite, hxy, hx, SmtEval.native_not] at h
-    · simp [native_ite, hxy, hx, SmtEval.native_not]
-  · simp [native_ite, hxy] at h
-
-private theorem eo_requires_result_ne_stuck_of_non_stuck {x y z : Term}
-    (h : __eo_requires x y z ≠ Term.Stuck) :
-    z ≠ Term.Stuck := by
-  intro hz
-  exact h (by rw [eo_requires_result_eq_of_non_stuck h, hz])
-
 private theorem eo_gt_numeral_neg_one_eq_true {n : Term} :
     __eo_gt n (Term.Numeral (-1 : native_Int)) = Term.Boolean true ->
     ∃ k : native_Int, n = Term.Numeral k ∧
@@ -165,7 +139,7 @@ private theorem eslSmtBody_type (A : SmtType) (k : native_Int)
         SmtType.Seq A := by
     rw [smtx_typeof_var_term_eq]
     simp [__smtx_typeof_guard_wf, hWF, native_ite]
-  rw [eslSmtBody, typeof_eq_eq, typeof_str_len_eq, __smtx_typeof.eq_2,
+  rw [eslSmtBody, typeof_eq_eq, typeof_str_len_eq, typeof_numeral_eq,
     hVarTy]
   simp [__smtx_typeof_seq_op_1_ret, __smtx_typeof_eq,
     __smtx_typeof_guard, native_Teq, native_ite]
@@ -180,7 +154,7 @@ private theorem eslSmtBody_eval_default_seq
             (__smtx_type_default A)))))
       (eslSmtBody A k) = SmtValue.Boolean true := by
   rw [eslSmtBody, smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq,
-    smtx_eval_var_term_eq, __smtx_model_eval.eq_2]
+    smtx_eval_var_term_eq, model_eval_numeral_eq]
   simp [native_model_var_lookup, native_model_push, __smtx_model_eval_str_len,
     Smtm.native_unpack_pack_seq, __smtx_model_eval_eq, native_seq_len,
     native_int_to_nat, SmtEval.native_int_to_nat, Int.toNat_of_nonneg hkNonneg,
@@ -221,7 +195,7 @@ private theorem eslSmtBody_true_imp_str_len
         (eslSmtBody A k) = SmtValue.Boolean true) :
     __smtx_model_eval_str_len v = SmtValue.Numeral k := by
   rw [eslSmtBody, smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq,
-    smtx_eval_var_term_eq, __smtx_model_eval.eq_2] at hBody
+    smtx_eval_var_term_eq, model_eval_numeral_eq] at hBody
   simp [native_model_var_lookup, native_model_push] at hBody
   cases hLen : __smtx_model_eval_str_len v <;>
     simp [hLen, __smtx_model_eval_eq, native_veq] at hBody ⊢ <;>
@@ -273,7 +247,7 @@ private theorem eslFormula_has_bool_type
     simp [__smtx_typeof_seq_op_1_ret]
   have hNumTy : __smtx_typeof (__eo_to_smt (Term.Numeral k)) = SmtType.Int := by
     change __smtx_typeof (SmtTerm.Numeral k) = SmtType.Int
-    rw [__smtx_typeof.eq_2]
+    rw [typeof_numeral_eq]
   change RuleProofs.eo_has_bool_type
     (Term.Apply (Term.Apply (Term.UOp UserOp.eq)
       (Term.Apply (Term.UOp UserOp.str_len) wit)) (Term.Numeral k))
@@ -376,7 +350,7 @@ private theorem eslFormula_true
               SmtTerm.None))
           (SmtTerm.Numeral k)) = SmtValue.Boolean true
     rw [smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq,
-      __smtx_model_eval.eq_2]
+      model_eval_numeral_eq]
     simp [hKValid, hIdValid, hSeqTy, native_ite,
       smtx_model_eval_choice_eq,
       hChoiceLen', __smtx_model_eval_eq, native_veq]
@@ -472,7 +446,7 @@ by
                       have hGtTrue :
                           __eo_gt n (Term.Numeral (-1 : native_Int)) =
                             Term.Boolean true :=
-                        eo_requires_cond_eq_of_non_stuck hReqNe
+                        eo_requires_args_eq hReqNe
                       rcases eo_gt_numeral_neg_one_eq_true hGtTrue with
                         ⟨k, rfl, hkGt⟩
                       have hInnerReqNe :
@@ -481,11 +455,11 @@ by
                             (Term.Boolean true)
                             (eslFormula U (Term.Numeral k) id) ≠
                             Term.Stuck :=
-                        eo_requires_result_ne_stuck_of_non_stuck hReqNe
+                        eo_requires_result_ne_stuck hReqNe
                       have hIdGt :
                           __eo_gt id (Term.Numeral (-1 : native_Int)) =
                             Term.Boolean true :=
-                        eo_requires_cond_eq_of_non_stuck hInnerReqNe
+                        eo_requires_args_eq hInnerReqNe
                       let A := __eo_to_smt_type U
                       have hSeqTy :
                           __eo_to_smt_type

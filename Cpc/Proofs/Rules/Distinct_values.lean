@@ -10,36 +10,6 @@ open Smtm
 set_option linter.unusedVariables false
 set_option maxHeartbeats 10000000
 
-private theorem eo_eq_true_eq {a b : Term} :
-    __eo_eq a b = Term.Boolean true -> a = b := by
-  intro h
-  cases a <;> cases b <;> simp [__eo_eq, native_teq] at h ⊢
-  all_goals simpa [eq_comm, and_assoc] using h
-
-private theorem eo_typeof_eq_bool_operands_eq {A B : Term} :
-    __eo_typeof_eq A B = Term.Bool -> A = B := by
-  intro h
-  by_cases hA : A = Term.Stuck
-  · subst A
-    simp [__eo_typeof_eq] at h
-  by_cases hB : B = Term.Stuck
-  · subst B
-    cases A <;> simp [__eo_typeof_eq] at h hA
-  have hDef :
-      __eo_typeof_eq A B =
-        __eo_requires (__eo_eq A B) (Term.Boolean true) Term.Bool := by
-    cases A <;> cases B <;> simp [__eo_typeof_eq] at hA hB ⊢
-  have hReq :
-      __eo_requires (__eo_eq A B) (Term.Boolean true) Term.Bool = Term.Bool := by
-    simpa [hDef] using h
-  have hReqNe :
-      __eo_requires (__eo_eq A B) (Term.Boolean true) Term.Bool ≠
-        Term.Stuck := by
-    rw [hReq]
-    intro hBad
-    cases hBad
-  exact eo_eq_true_eq (_root_.eo_requires_arg_eq_of_ne_stuck hReqNe)
-
 private theorem eo_typeof_not_eq_bool_operands_eq {a b : Term} :
     __eo_typeof
         (Term.Apply (Term.UOp UserOp.not)
@@ -51,7 +21,7 @@ private theorem eo_typeof_not_eq_bool_operands_eq {a b : Term} :
       (__eo_typeof_eq (__eo_typeof a) (__eo_typeof b)) = Term.Bool at h
   cases hEqTy : __eo_typeof_eq (__eo_typeof a) (__eo_typeof b) <;>
     simp [__eo_typeof_not, hEqTy] at h
-  exact eo_typeof_eq_bool_operands_eq hEqTy
+  exact support_eo_typeof_eq_bool_operands_eq _ _ hEqTy
 
 private theorem eq_has_bool_type_of_not_eq_typeof_bool
     (a b : Term) :
@@ -85,14 +55,18 @@ private theorem prog_distinct_values_shape_of_ne_stuck {a b : Term} :
       Term.Apply (Term.UOp UserOp.not)
         (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b) := by
   intro hProg
-  cases a <;> cases b <;>
-    try
-      (change Term.Stuck ≠ Term.Stuck at hProg
-       exact False.elim (hProg rfl))
-  all_goals
-    constructor
-    · exact _root_.eo_requires_arg_eq_of_ne_stuck hProg
-    · exact _root_.eo_requires_result_eq_of_ne_stuck hProg
+  -- A stuck argument makes the program stuck (its first two arms). With `ha`
+  -- and `hb`, `simp` reduces the program to the `__eo_requires` of its main
+  -- arm, without a case split on `a` and `b`.
+  have ha : a ≠ Term.Stuck := by
+    rintro rfl
+    exact hProg rfl
+  have hb : b ≠ Term.Stuck := by
+    rintro rfl
+    simp [__eo_prog_distinct_values] at hProg
+  simp only [__eo_prog_distinct_values] at hProg ⊢
+  exact ⟨_root_.eo_requires_arg_eq_of_ne_stuck hProg,
+    _root_.eo_requires_result_eq_of_ne_stuck hProg⟩
 
 private theorem prog_distinct_values_shape_of_typeof_bool {a b : Term} :
     __eo_typeof (__eo_prog_distinct_values a b) = Term.Bool ->

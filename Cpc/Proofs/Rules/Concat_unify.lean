@@ -2,6 +2,7 @@ module
 
 public import Cpc.Proofs.RuleSupport.SequenceSupport
 import all Cpc.Proofs.RuleSupport.SequenceSupport
+import Cpc.Proofs.RuleSupport.ConcatSplitSupport
 
 open Eo
 open SmtEval
@@ -22,9 +23,6 @@ private abbrev concatUnifyHead (rev x : Term) : Term :=
 private abbrev concatUnifyBody (rev s t s1 t1 : Term) : Term :=
   __eo_requires (concatUnifyHead rev s) s1
     (__eo_requires (concatUnifyHead rev t) t1 (mkEq s1 t1))
-
-private abbrev mkStrLen (x : Term) : Term :=
-  Term.Apply (Term.UOp UserOp.str_len) x
 
 private theorem smt_seq_rel_pack_prefix_of_eq_length (T : SmtType) :
     ∀ xs ys xs' ys' : List SmtValue,
@@ -339,51 +337,6 @@ private theorem eo_interprets_str_concat_tails_of_len_eq_of_seq
       exact seq_ne_none T
   exact RuleProofs.eo_interprets_eq_of_rel M x y hXYBool hXYRel
 
-private theorem list_nth_zero_eq_cons_of_ne_stuck (f a x : Term)
-    (hNthEq : __eo_list_nth f a (Term.Numeral 0) = x)
-    (hNthNe : __eo_list_nth f a (Term.Numeral 0) ≠ Term.Stuck) :
-    ∃ tail,
-      a = Term.Apply (Term.Apply f x) tail ∧
-        __eo_is_list f tail = Term.Boolean true := by
-  have hReq :
-      __eo_requires (__eo_is_list f a) (Term.Boolean true)
-          (__eo_list_nth_rec a (Term.Numeral 0)) ≠ Term.Stuck := by
-    simpa [__eo_list_nth] using hNthNe
-  have hList : __eo_is_list f a = Term.Boolean true :=
-    eo_requires_eq_of_ne_stuck (__eo_is_list f a) (Term.Boolean true)
-      (__eo_list_nth_rec a (Term.Numeral 0)) hReq
-  have hRecNe : __eo_list_nth_rec a (Term.Numeral 0) ≠ Term.Stuck :=
-    eo_requires_result_ne_stuck_of_ne_stuck (__eo_is_list f a)
-      (Term.Boolean true) (__eo_list_nth_rec a (Term.Numeral 0)) hReq
-  have hReqEq :
-      __eo_requires (__eo_is_list f a) (Term.Boolean true)
-          (__eo_list_nth_rec a (Term.Numeral 0)) =
-        __eo_list_nth_rec a (Term.Numeral 0) :=
-    eo_requires_eq_result_of_ne_stuck (__eo_is_list f a)
-      (Term.Boolean true) (__eo_list_nth_rec a (Term.Numeral 0)) hReq
-  have hRecEq : __eo_list_nth_rec a (Term.Numeral 0) = x := by
-    rw [__eo_list_nth] at hNthEq
-    rw [hReqEq] at hNthEq
-    exact hNthEq
-  cases a with
-  | Stuck =>
-      simp [__eo_list_nth_rec] at hRecNe
-  | Apply g tail =>
-      cases g with
-      | Apply f' head =>
-          have hHead : head = x := by
-            simpa [__eo_list_nth_rec] using hRecEq
-          have hFEq : f' = f :=
-            eo_is_list_cons_head_eq_of_true f f' head tail hList
-          subst head
-          subst f'
-          exact ⟨tail, rfl,
-            eo_is_list_tail_true_of_cons_self f x tail hList⟩
-      | _ =>
-          simp [__eo_list_nth_rec] at hRecNe
-  | _ =>
-      simp [__eo_list_nth_rec] at hRecNe
-
 private theorem eo_prog_concat_unify_eq_of_ne_stuck
     (rev s t s1 t1 : Term)
     (hProg :
@@ -397,12 +350,12 @@ private theorem eo_prog_concat_unify_eq_of_ne_stuck
       __eo_prog_concat_unify rev (Proof.pf (mkEq s t))
           (Proof.pf (mkEq (mkStrLen s1) (mkStrLen t1))) =
         concatUnifyBody rev s t s1 t1 := by
-    cases rev
-    case Stuck =>
-      exact False.elim (hProg rfl)
-    all_goals
-      simp [__eo_prog_concat_unify, concatUnifyBody, concatUnifyHead,
-        concatUnifyNormalize, mkEq]
+    -- `simp` takes the program's main arm from `hRev`: no split on `rev`.
+    have hRev : rev ≠ Term.Stuck := by
+      rintro rfl
+      exact hProg rfl
+    simp [__eo_prog_concat_unify, concatUnifyBody, concatUnifyHead,
+      concatUnifyNormalize, mkEq]
   have hBodyNe : concatUnifyBody rev s t s1 t1 ≠ Term.Stuck := by
     simpa [hProgBody] using hProg
   have hHeadS :
@@ -429,220 +382,6 @@ private theorem eo_prog_concat_unify_eq_of_ne_stuck
     eo_requires_eq_result_of_ne_stuck (concatUnifyHead rev t) t1
       (mkEq s1 t1) hInnerNe
   exact ⟨by rw [hProgBody, hOuterEq, hInnerEq], hHeadS, hHeadT⟩
-
-private theorem len_eq_seq_types_of_bool (x y : Term)
-    (hLenBool : RuleProofs.eo_has_bool_type (mkEq (mkStrLen x) (mkStrLen y))) :
-    ∃ T U,
-      __smtx_typeof (__eo_to_smt x) = SmtType.Seq T ∧
-        __smtx_typeof (__eo_to_smt y) = SmtType.Seq U := by
-  rcases RuleProofs.eo_eq_operands_same_smt_type_of_has_bool_type
-      (mkStrLen x) (mkStrLen y) hLenBool with
-    ⟨hSame, hLeftNN⟩
-  have hRightNN :
-      __smtx_typeof (__eo_to_smt (mkStrLen y)) ≠ SmtType.None := by
-    rw [← hSame]
-    exact hLeftNN
-  have hLeftTerm : term_has_non_none_type (SmtTerm.str_len (__eo_to_smt x)) := by
-    unfold term_has_non_none_type
-    simpa [mkStrLen, __eo_to_smt, __smtx_typeof] using hLeftNN
-  have hRightTerm : term_has_non_none_type (SmtTerm.str_len (__eo_to_smt y)) := by
-    unfold term_has_non_none_type
-    simpa [mkStrLen, __eo_to_smt, __smtx_typeof] using hRightNN
-  rcases seq_arg_of_non_none_ret (op := SmtTerm.str_len)
-      (typeof_str_len_eq (__eo_to_smt x)) hLeftTerm with
-    ⟨T, hxTy⟩
-  rcases seq_arg_of_non_none_ret (op := SmtTerm.str_len)
-      (typeof_str_len_eq (__eo_to_smt y)) hRightTerm with
-    ⟨U, hyTyU⟩
-  exact ⟨T, U, hxTy, hyTyU⟩
-
-private theorem str_nary_intro_cons_seq_types_of_head_seq
-    (x head tail : Term) (T : SmtType)
-    (hIntroEq : __str_nary_intro x = mkConcat head tail)
-    (hHeadTy : __smtx_typeof (__eo_to_smt head) = SmtType.Seq T)
-    (hxNN : __smtx_typeof (__eo_to_smt x) ≠ SmtType.None) :
-    __smtx_typeof (__eo_to_smt x) = SmtType.Seq T ∧
-      __smtx_typeof (__eo_to_smt tail) = SmtType.Seq T := by
-  have hIntroNe : __str_nary_intro x ≠ Term.Stuck := by
-    rw [hIntroEq]
-    simp [mkConcat]
-  by_cases hConcat : ∃ h tl : Term, x = mkConcat h tl
-  · rcases hConcat with ⟨h, tl, rfl⟩
-    rcases str_concat_args_of_non_none h tl hxNN with ⟨U, hhTy, htlTy⟩
-    have hxTyU :
-        __smtx_typeof (__eo_to_smt (mkConcat h tl)) = SmtType.Seq U :=
-      smt_typeof_str_concat_of_seq h tl U hhTy htlTy
-    have hIntroNN :
-        __smtx_typeof
-            (__eo_to_smt (__str_nary_intro (mkConcat h tl))) ≠
-          SmtType.None :=
-      str_nary_intro_concat_has_smt_translation h tl hxNN
-    have hIntroTyU :
-        __smtx_typeof
-            (__eo_to_smt (__str_nary_intro (mkConcat h tl))) =
-          SmtType.Seq U :=
-      smt_typeof_str_nary_intro_of_seq (mkConcat h tl) U hxTyU hIntroNN
-    have hResultTyU :
-        __smtx_typeof (__eo_to_smt (mkConcat head tail)) =
-          SmtType.Seq U := by
-      simpa [hIntroEq] using hIntroTyU
-    rcases str_concat_args_of_seq_type head tail U hResultTyU with
-      ⟨hHeadTyU, hTailTyU⟩
-    have hUT : U = T := by
-      have hSeq : SmtType.Seq U = SmtType.Seq T := by
-        rw [← hHeadTyU, hHeadTy]
-      injection hSeq
-    exact ⟨by simpa [hUT] using hxTyU, by simpa [hUT] using hTailTyU⟩
-  · rcases str_nary_intro_not_str_concat_cases_typeof_empty x hConcat hIntroNe with
-      hIntroSelf | ⟨hIntroCons, _hEmptyNil⟩
-    · rw [hIntroSelf] at hIntroEq
-      exact False.elim (hConcat ⟨head, tail, hIntroEq⟩)
-    · rw [hIntroCons] at hIntroEq
-      injection hIntroEq with hFun hTailEq
-      injection hFun with _ hHeadEq
-      subst head
-      subst tail
-      have hxTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T := hHeadTy
-      rcases smt_seq_component_wf_of_non_none_type (__eo_to_smt x) T
-          hxTy with
-        ⟨hTInh, hTWf⟩
-      have hEmptyNN :
-          __smtx_typeof (__eo_to_smt (__seq_empty (__eo_typeof x))) ≠
-            SmtType.None :=
-        seq_empty_typeof_has_smt_translation_of_smt_type_seq_wf x T hxTy
-          hTInh hTWf
-      exact ⟨hxTy,
-        by
-          simpa using smt_typeof_seq_empty_typeof x T hxTy hEmptyNN⟩
-
-private theorem eo_is_list_nil_str_concat_of_list_true_not_concat
-    (x : Term)
-    (hList :
-      __eo_is_list (Term.UOp UserOp.str_concat) x = Term.Boolean true)
-    (hNotConcat : ¬ ∃ head tail : Term, x = mkConcat head tail) :
-    __eo_is_list_nil (Term.UOp UserOp.str_concat) x =
-      Term.Boolean true := by
-  cases x with
-  | Stuck =>
-      simp [__eo_is_list] at hList
-  | Apply f a =>
-      cases f with
-      | Apply g b =>
-          by_cases hg : g = Term.UOp UserOp.str_concat
-          · subst g
-            exact False.elim (hNotConcat ⟨b, a, rfl⟩)
-          · simp [__eo_is_list, __eo_get_nil_rec, __eo_is_ok,
-              __eo_requires, native_ite, SmtEval.native_not, native_teq] at hList
-            exact False.elim (hg hList.1.symm)
-      | _ =>
-          simp [__eo_is_list, __eo_get_nil_rec, __eo_is_ok,
-            __eo_is_list_nil, __eo_is_list_nil_str_concat, __eo_requires,
-            native_ite, SmtEval.native_not, native_teq, __eo_eq] at hList
-  | String s =>
-      simpa [__eo_is_list, __eo_get_nil_rec, __eo_is_ok,
-        __eo_is_list_nil, __eo_is_list_nil_str_concat, __eo_requires,
-        native_ite, SmtEval.native_not, native_teq, __eo_eq] using hList
-  | UOp1 op A =>
-      -- a list that is not a cons is its own nil
-      have hNe := eo_get_nil_rec_ne_stuck_of_is_list_true _ _ hList
-      rw [eo_get_nil_rec_eq_requires_of_not_cons _ _ (by simp) (by simp)
-        (by intro _ _ _ h; cases h)] at hNe
-      exact eo_requires_eq_of_ne_stuck _ _ _ hNe
-  | _ =>
-      simp [__eo_is_list, __eo_get_nil_rec, __eo_is_ok,
-        __eo_is_list_nil, __eo_is_list_nil_str_concat, __eo_requires,
-        native_ite, SmtEval.native_not, native_teq, __eo_eq] at hList ⊢
-
-private theorem str_nary_intro_rev_cons_seq_types_of_head_seq
-    (x head tail : Term) (T : SmtType)
-    (hRevIntroEq :
-      __eo_list_rev (Term.UOp UserOp.str_concat) (__str_nary_intro x) =
-        mkConcat head tail)
-    (hHeadTy : __smtx_typeof (__eo_to_smt head) = SmtType.Seq T)
-    (hxNN : __smtx_typeof (__eo_to_smt x) ≠ SmtType.None) :
-    __smtx_typeof (__eo_to_smt x) = SmtType.Seq T ∧
-      __smtx_typeof (__eo_to_smt tail) = SmtType.Seq T := by
-  have hRevIntroNe :
-      __eo_list_rev (Term.UOp UserOp.str_concat) (__str_nary_intro x) ≠
-        Term.Stuck := by
-    rw [hRevIntroEq]
-    simp [mkConcat]
-  have hIntroNe : __str_nary_intro x ≠ Term.Stuck :=
-    eo_list_rev_arg_ne_stuck_of_ne_stuck (Term.UOp UserOp.str_concat)
-      (__str_nary_intro x) hRevIntroNe
-  by_cases hConcat : ∃ h tl : Term, x = mkConcat h tl
-  · rcases hConcat with ⟨h, tl, rfl⟩
-    rcases str_concat_args_of_non_none h tl hxNN with ⟨U, hhTy, htlTy⟩
-    have hxTyU :
-        __smtx_typeof (__eo_to_smt (mkConcat h tl)) = SmtType.Seq U :=
-      smt_typeof_str_concat_of_seq h tl U hhTy htlTy
-    have hIntroNN :
-        __smtx_typeof
-            (__eo_to_smt (__str_nary_intro (mkConcat h tl))) ≠
-          SmtType.None :=
-      str_nary_intro_concat_has_smt_translation h tl hxNN
-    have hIntroTyU :
-        __smtx_typeof
-            (__eo_to_smt (__str_nary_intro (mkConcat h tl))) =
-          SmtType.Seq U :=
-      smt_typeof_str_nary_intro_of_seq (mkConcat h tl) U hxTyU hIntroNN
-    have hIntroList :
-        __eo_is_list (Term.UOp UserOp.str_concat)
-            (__str_nary_intro (mkConcat h tl)) =
-          Term.Boolean true :=
-      eo_list_rev_is_list_true_of_ne_stuck (Term.UOp UserOp.str_concat)
-        (__str_nary_intro (mkConcat h tl)) hRevIntroNe
-    have hRevIntroTyU :
-        __smtx_typeof
-            (__eo_to_smt
-              (__eo_list_rev (Term.UOp UserOp.str_concat)
-                (__str_nary_intro (mkConcat h tl)))) =
-          SmtType.Seq U :=
-      smt_typeof_list_rev_str_concat_of_seq
-        (__str_nary_intro (mkConcat h tl)) U hIntroList hIntroTyU
-        hRevIntroNe
-    have hResultTyU :
-        __smtx_typeof (__eo_to_smt (mkConcat head tail)) =
-          SmtType.Seq U := by
-      simpa [hRevIntroEq] using hRevIntroTyU
-    rcases str_concat_args_of_seq_type head tail U hResultTyU with
-      ⟨hHeadTyU, hTailTyU⟩
-    have hUT : U = T := by
-      have hSeq : SmtType.Seq U = SmtType.Seq T := by
-        rw [← hHeadTyU, hHeadTy]
-      injection hSeq
-    exact ⟨by simpa [hUT] using hxTyU, by simpa [hUT] using hTailTyU⟩
-  · rcases str_nary_intro_not_str_concat_cases_typeof_empty x hConcat hIntroNe with
-      hIntroSelf | ⟨hIntroCons, _hEmptyNil⟩
-    · have hRevEq :
-          __eo_list_rev (Term.UOp UserOp.str_concat) (__str_nary_intro x) =
-            __str_nary_intro x :=
-        eo_list_rev_str_nary_intro_eq_of_not_str_concat x hConcat
-          hIntroNe hRevIntroNe
-      rw [hRevEq, hIntroSelf] at hRevIntroEq
-      exact False.elim (hConcat ⟨head, tail, hRevIntroEq⟩)
-    · have hRevEq :
-          __eo_list_rev (Term.UOp UserOp.str_concat) (__str_nary_intro x) =
-            __str_nary_intro x :=
-        eo_list_rev_str_nary_intro_eq_of_not_str_concat x hConcat
-          hIntroNe hRevIntroNe
-      rw [hRevEq, hIntroCons] at hRevIntroEq
-      injection hRevIntroEq with hFun hTailEq
-      injection hFun with _ hHeadEq
-      subst head
-      subst tail
-      have hxTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T := hHeadTy
-      rcases smt_seq_component_wf_of_non_none_type (__eo_to_smt x) T
-          hxTy with
-        ⟨hTInh, hTWf⟩
-      have hEmptyNN :
-          __smtx_typeof (__eo_to_smt (__seq_empty (__eo_typeof x))) ≠
-            SmtType.None :=
-        seq_empty_typeof_has_smt_translation_of_smt_type_seq_wf x T hxTy
-          hTInh hTWf
-      exact ⟨hxTy,
-        by
-          simpa using smt_typeof_seq_empty_typeof x T hxTy hEmptyNN⟩
 
 private theorem eo_interprets_concat_unify_false
     (M : SmtModel) (hM : model_wf M)
@@ -779,92 +518,13 @@ private theorem eo_prog_concat_unify_premise_shapes_of_ne_stuck
         Term.Stuck) :
     ∃ s t s1 t1,
       x1 = mkEq s t ∧ x2 = mkEq (mkStrLen s1) (mkStrLen t1) := by
-  cases x1 with
-  | Apply lhs1 rhs1 =>
-      cases lhs1 with
-      | Apply op1 s =>
-          cases op1 with
-          | UOp u1 =>
-              cases u1 with
-              | eq =>
-                  cases x2 with
-                  | Apply lhs2 rhs2 =>
-                      cases lhs2 with
-                      | Apply op2 lhsLen =>
-                          cases op2 with
-                          | UOp u2 =>
-                              cases u2 with
-                              | eq =>
-                                  cases lhsLen with
-                                  | Apply lenOp s1 =>
-                                      cases lenOp with
-                                      | UOp lenU1 =>
-                                          cases lenU1 with
-                                          | str_len =>
-                                              cases rhs2 with
-                                              | Apply lenOp2 t1 =>
-                                                  cases lenOp2 with
-                                                  | UOp lenU2 =>
-                                                      cases lenU2 with
-                                                      | str_len =>
-                                                          exact
-                                                            ⟨s, rhs1, s1, t1,
-                                                              rfl, rfl⟩
-                                                      | _ =>
-                                                          cases rev <;>
-                                                            simp [__eo_prog_concat_unify]
-                                                              at hProg
-                                                  | _ =>
-                                                      cases rev <;>
-                                                        simp [__eo_prog_concat_unify]
-                                                          at hProg
-                                              | _ =>
-                                                  cases rev <;>
-                                                    simp [__eo_prog_concat_unify]
-                                                      at hProg
-                                          | _ =>
-                                              cases rev <;>
-                                                simp [__eo_prog_concat_unify]
-                                                  at hProg
-                                      | _ =>
-                                          cases rev <;>
-                                            simp [__eo_prog_concat_unify] at hProg
-                                  | _ =>
-                                      cases rev <;>
-                                        simp [__eo_prog_concat_unify] at hProg
-                              | _ =>
-                                  cases rev <;>
-                                    simp [__eo_prog_concat_unify] at hProg
-                          | _ =>
-                              cases rev <;>
-                                simp [__eo_prog_concat_unify] at hProg
-                      | _ =>
-                          cases rev <;> simp [__eo_prog_concat_unify] at hProg
-                  | _ =>
-                      cases rev <;> simp [__eo_prog_concat_unify] at hProg
-              | _ =>
-                  cases rev <;> simp [__eo_prog_concat_unify] at hProg
-          | _ =>
-              cases rev <;> simp [__eo_prog_concat_unify] at hProg
-      | _ =>
-          cases rev <;> simp [__eo_prog_concat_unify] at hProg
-  | _ =>
-      cases rev <;> simp [__eo_prog_concat_unify] at hProg
-
-private theorem eo_list_nth_arg_ne_stuck_of_ne_stuck
-    (f a i : Term)
-    (hNth : __eo_list_nth f a i ≠ Term.Stuck) :
-    a ≠ Term.Stuck := by
-  have hReq :
-      __eo_requires (__eo_is_list f a) (Term.Boolean true)
-          (__eo_list_nth_rec a i) ≠ Term.Stuck := by
-    simpa [__eo_list_nth] using hNth
-  have hIsNe : __eo_is_list f a ≠ Term.Stuck :=
-    eo_requires_left_ne_stuck_of_ne_stuck (__eo_is_list f a)
-      (Term.Boolean true) (__eo_list_nth_rec a i) hReq
-  intro hA
-  subst a
-  cases f <;> simp [__eo_is_list] at hIsNe
+  -- Only the premise shapes of the program's main arm avoid the stuck arms.
+  unfold __eo_prog_concat_unify at hProg
+  split at hProg <;> try contradiction
+  next heqEq heqLen =>
+    cases heqEq
+    cases heqLen
+    exact ⟨_, _, _, _, rfl, rfl⟩
 
 private theorem concatUnifyNormalize_ne_stuck_of_head_ne_stuck
     (rev x : Term)
@@ -896,158 +556,6 @@ private theorem concatUnify_rev_cases_of_prog_ne_stuck
   exact eo_ite_cases_of_ne_stuck rev
     (__eo_list_rev (Term.UOp UserOp.str_concat) (__str_nary_intro s))
     (__str_nary_intro s) hIteNe
-
-private theorem eo_interprets_rev_cons_snoc_of_list_nil_raw
-    (M : SmtModel) (hM : model_wf M) (head nil : Term)
-    (T : SmtType)
-    (hHeadTy : __smtx_typeof (__eo_to_smt head) = SmtType.Seq T)
-    (hNil :
-      __eo_is_list_nil (Term.UOp UserOp.str_concat) nil =
-        Term.Boolean true)
-    (hNilTy : __smtx_typeof (__eo_to_smt nil) = SmtType.Seq T)
-    (hRevCons :
-      __eo_list_rev (Term.UOp UserOp.str_concat) (mkConcat head nil) ≠
-        Term.Stuck) :
-    eo_interprets M
-      (mkEq
-        (__str_nary_elim
-          (__eo_list_rev (Term.UOp UserOp.str_concat) (mkConcat head nil)))
-        (mkConcat nil head)) true := by
-  have hRevConsEq :
-      __eo_list_rev (Term.UOp UserOp.str_concat) (mkConcat head nil) =
-        mkConcat head nil :=
-    eo_list_rev_str_concat_cons_nil_eq_of_ne_stuck head nil hNil hRevCons
-  have hConsTy :
-      __smtx_typeof (__eo_to_smt (mkConcat head nil)) = SmtType.Seq T :=
-    smt_typeof_str_concat_of_seq head nil T hHeadTy hNilTy
-  have hElimCons :
-      __str_nary_elim (mkConcat head nil) ≠ Term.Stuck :=
-    str_nary_elim_str_concat_cons_ne_stuck_of_seq head nil T hHeadTy
-      hNilTy (eo_is_list_str_concat_nil_true_of_nil_true nil hNil)
-  let lhs :=
-    __str_nary_elim
-      (__eo_list_rev (Term.UOp UserOp.str_concat) (mkConcat head nil))
-  let rhs := mkConcat nil head
-  have hLhsTy :
-      __smtx_typeof (__eo_to_smt lhs) = SmtType.Seq T := by
-    subst lhs
-    rw [hRevConsEq]
-    exact smt_typeof_str_nary_elim_of_seq_ne_stuck
-      (mkConcat head nil) T hConsTy hElimCons
-  have hRhsTy :
-      __smtx_typeof (__eo_to_smt rhs) = SmtType.Seq T := by
-    subst rhs
-    exact smt_typeof_str_concat_of_seq nil head T hNilTy hHeadTy
-  have hBool : RuleProofs.eo_has_bool_type (mkEq lhs rhs) := by
-    apply RuleProofs.eo_has_bool_type_eq_of_same_smt_type
-    · rw [hLhsTy, hRhsTy]
-    · rw [hLhsTy]
-      exact seq_ne_none T
-  have hLhsToCons :
-      RuleProofs.smt_value_rel
-        (__smtx_model_eval M (__eo_to_smt lhs))
-        (__smtx_model_eval M (__eo_to_smt (mkConcat head nil))) := by
-    subst lhs
-    rw [hRevConsEq]
-    exact smt_value_rel_str_nary_elim M hM (mkConcat head nil) T
-      hConsTy hElimCons
-  have hConsToHead :
-      RuleProofs.smt_value_rel
-        (__smtx_model_eval M (__eo_to_smt (mkConcat head nil)))
-        (__smtx_model_eval M (__eo_to_smt head)) :=
-    smt_value_rel_str_concat_list_nil_right_empty M hM head nil T hHeadTy
-      hNil hNilTy
-  have hRhsToHead :
-      RuleProofs.smt_value_rel
-        (__smtx_model_eval M (__eo_to_smt rhs))
-        (__smtx_model_eval M (__eo_to_smt head)) := by
-    subst rhs
-    exact smt_value_rel_str_concat_list_nil_left_empty M hM nil head T
-      hNil hNilTy hHeadTy
-  have hLhsToHead :
-      RuleProofs.smt_value_rel
-        (__smtx_model_eval M (__eo_to_smt lhs))
-        (__smtx_model_eval M (__eo_to_smt head)) :=
-    RuleProofs.smt_value_rel_trans
-      (__smtx_model_eval M (__eo_to_smt lhs))
-      (__smtx_model_eval M (__eo_to_smt (mkConcat head nil)))
-      (__smtx_model_eval M (__eo_to_smt head)) hLhsToCons hConsToHead
-  have hRel :
-      RuleProofs.smt_value_rel
-        (__smtx_model_eval M (__eo_to_smt lhs))
-        (__smtx_model_eval M (__eo_to_smt rhs)) :=
-    RuleProofs.smt_value_rel_trans
-      (__smtx_model_eval M (__eo_to_smt lhs))
-      (__smtx_model_eval M (__eo_to_smt head))
-      (__smtx_model_eval M (__eo_to_smt rhs)) hLhsToHead
-      (RuleProofs.smt_value_rel_symm
-        (__smtx_model_eval M (__eo_to_smt rhs))
-        (__smtx_model_eval M (__eo_to_smt head)) hRhsToHead)
-  exact RuleProofs.eo_interprets_eq_of_rel M lhs rhs hBool hRel
-
-private theorem eo_interprets_rev_cons_snoc_prefix_of_seq
-    (M : SmtModel) (hM : model_wf M) (head tail : Term)
-    (T : SmtType)
-    (hHeadTy : __smtx_typeof (__eo_to_smt head) = SmtType.Seq T)
-    (hTailList :
-      __eo_is_list (Term.UOp UserOp.str_concat) tail = Term.Boolean true)
-    (hTailTy : __smtx_typeof (__eo_to_smt tail) = SmtType.Seq T)
-    (hRevCons :
-      __eo_list_rev (Term.UOp UserOp.str_concat) (mkConcat head tail) ≠
-        Term.Stuck)
-    (hElimCons :
-      __str_nary_elim
-          (__eo_list_rev (Term.UOp UserOp.str_concat) (mkConcat head tail)) ≠
-        Term.Stuck) :
-    ∃ pref,
-      __smtx_typeof (__eo_to_smt pref) = SmtType.Seq T ∧
-        eo_interprets M
-          (mkEq
-            (__str_nary_elim
-              (__eo_list_rev (Term.UOp UserOp.str_concat)
-                (mkConcat head tail)))
-            (mkConcat pref head)) true := by
-  by_cases hTailConcat : ∃ a aTail : Term, tail = mkConcat a aTail
-  · rcases hTailConcat with ⟨a, aTail, rfl⟩
-    have hRevTail :
-        __eo_list_rev (Term.UOp UserOp.str_concat)
-            (mkConcat a aTail) ≠ Term.Stuck :=
-      eo_list_rev_ne_stuck_of_is_list_true (Term.UOp UserOp.str_concat)
-        (mkConcat a aTail) hTailList
-    have hElimTail :
-        __str_nary_elim
-            (__eo_list_rev (Term.UOp UserOp.str_concat)
-              (mkConcat a aTail)) ≠ Term.Stuck :=
-      str_nary_elim_list_rev_str_concat_cons_ne_stuck_of_seq a aTail T
-        hTailTy hRevTail
-    let pref :=
-      __str_nary_elim
-        (__eo_list_rev (Term.UOp UserOp.str_concat) (mkConcat a aTail))
-    have hPrefixTy :
-        __smtx_typeof (__eo_to_smt pref) = SmtType.Seq T := by
-      subst pref
-      exact smt_typeof_str_nary_elim_list_rev_of_seq (mkConcat a aTail)
-        T hTailList hTailTy hRevTail hElimTail
-    have hSnoc :
-        eo_interprets M
-          (mkEq
-            (__str_nary_elim
-              (__eo_list_rev (Term.UOp UserOp.str_concat)
-                (mkConcat head (mkConcat a aTail))))
-            (mkConcat pref head)) true := by
-      subst pref
-      exact eo_interprets_rev_cons_snoc_of_seq M hM head (mkConcat a aTail)
-        T hHeadTy hTailList hTailTy hRevCons hRevTail hElimCons
-        hElimTail
-    exact ⟨pref, hPrefixTy, hSnoc⟩
-  · have hNil :
-        __eo_is_list_nil (Term.UOp UserOp.str_concat) tail =
-          Term.Boolean true :=
-      eo_is_list_nil_str_concat_of_list_true_not_concat tail hTailList
-        hTailConcat
-    exact ⟨tail, hTailTy,
-      eo_interprets_rev_cons_snoc_of_list_nil_raw M hM head tail T
-        hHeadTy hNil hTailTy hRevCons⟩
 
 private theorem eo_interprets_concat_unify_true
     (M : SmtModel) (hM : model_wf M)

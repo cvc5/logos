@@ -23,8 +23,12 @@ private theorem smtx_model_eval_eq_true_bool_true_iff
     __smtx_model_eval_eq a b = SmtValue.Boolean true ->
     (a = SmtValue.Boolean true ↔ b = SmtValue.Boolean true) := by
   intro h
-  cases a <;> cases b <;>
-    simp [__smtx_model_eval_eq, native_veq] at h ⊢ <;> simp_all
+  -- Two regular languages are never `true`; any other pair is equal.
+  unfold __smtx_model_eval_eq at h
+  split at h
+  · simp
+  · simp only [native_veq, SmtValue.Boolean.injEq, decide_eq_true_eq] at h
+    rw [h]
 
 private theorem smtx_model_eval_eq_true_not_true_iff
     (a b : SmtValue) :
@@ -32,9 +36,12 @@ private theorem smtx_model_eval_eq_true_not_true_iff
     (__smtx_model_eval_not a = SmtValue.Boolean true ↔
       __smtx_model_eval_not b = SmtValue.Boolean true) := by
   intro h
-  cases a <;> cases b <;>
-    simp [__smtx_model_eval_eq, __smtx_model_eval_not, native_veq] at h ⊢ <;>
-      simp_all
+  -- Two regular languages negate to `NotValue`; any other pair is equal.
+  unfold __smtx_model_eval_eq at h
+  split at h
+  · simp [__smtx_model_eval_not]
+  · simp only [native_veq, SmtValue.Boolean.injEq, decide_eq_true_eq] at h
+    rw [h]
 
 private theorem eo_eq_true_bool_eval_true_iff
     (M : SmtModel) (body body' : Term) :
@@ -56,7 +63,7 @@ private theorem eo_eq_true_not_eval_true_iff
     (__smtx_model_eval M (SmtTerm.not (__eo_to_smt body)) = SmtValue.Boolean true ↔
       __smtx_model_eval M (SmtTerm.not (__eo_to_smt body')) = SmtValue.Boolean true) := by
   intro hEq
-  rw [__smtx_model_eval.eq_7, __smtx_model_eval.eq_7]
+  rw [RuleProofs.model_eval_not_eq, RuleProofs.model_eval_not_eq]
   exact smtx_model_eval_eq_true_not_true_iff
       (__smtx_model_eval M (__eo_to_smt body))
       (__smtx_model_eval M (__eo_to_smt body'))
@@ -80,140 +87,85 @@ private theorem eo_to_smt_exists_eval_true_iff_of_body_true_iff
           SmtValue.Boolean true ↔
         __smtx_model_eval N (__eo_to_smt_exists xs body') =
           SmtValue.Boolean true)
-  | Term.__eo_List_nil, N, _hBindersWf, hN, hAgree => hBody N hN hAgree
-  | Term.Apply f xs, N, hBindersWf, hN, hAgree => by
-      cases f
-      all_goals
-        try simp [__eo_to_smt_exists, __smtx_model_eval]
-      case Apply f' head =>
-        cases f'
-        all_goals
-          try simp [__eo_to_smt_exists, __smtx_model_eval]
-        case __eo_List_cons =>
-          cases head
-          all_goals
-            try simp [__eo_to_smt_exists, __smtx_model_eval]
-          case Var name T =>
-            cases name
-            all_goals
-              try simp [__eo_to_smt_exists, __smtx_model_eval]
-            case String s =>
-              have hBinderWf :
-                  __smtx_type_wf (__eo_to_smt_type T) = true ∧
-                    QuantifierBinderTypesWf xs := by
-                simpa [QuantifierBinderTypesWf] using hBindersWf
-              constructor
-              · intro hEval
-                by_cases hSat :
-                    ∃ v : SmtValue,
-                      __smtx_typeof_value v = __eo_to_smt_type T ∧
-                        __smtx_value_canonical N.usortDom v = true ∧
-                        __smtx_model_eval
-                            (native_model_push N s (__eo_to_smt_type T) v)
-                            (__eo_to_smt_exists xs body) =
-                          SmtValue.Boolean true
-                · have hSat' :
-                      ∃ v : SmtValue,
-                        __smtx_typeof_value v = __eo_to_smt_type T ∧
-                          __smtx_value_canonical N.usortDom v = true ∧
-                          __smtx_model_eval
-                              (native_model_push N s (__eo_to_smt_type T) v)
-                              (__eo_to_smt_exists xs body') =
-                            SmtValue.Boolean true := by
-                    rcases hSat with ⟨v, hvTy, hvCan, hvEval⟩
-                    refine ⟨v, hvTy, hvCan, ?_⟩
-                    exact
-                      (eo_to_smt_exists_eval_true_iff_of_body_true_iff
-                        M body body' hBody xs
+  | xs, N, hBindersWf, hN, hAgree => by
+      -- Only a `cons` of a string-named variable translates to an `exists`;
+      -- every other shape but the empty list translates to `SmtTerm.None` for both bodies.
+      rcases TranslationProofs.eo_to_smt_exists_list_cases xs with
+        rfl | ⟨s, T, xs, rfl⟩ | hNone
+      · exact hBody N hN hAgree
+      · simp [__eo_to_smt_exists, __smtx_model_eval]
+        have hBinderWf :
+            __smtx_type_wf (__eo_to_smt_type T) = true ∧
+              QuantifierBinderTypesWf xs := by
+          simpa [QuantifierBinderTypesWf] using hBindersWf
+        constructor
+        · intro hEval
+          by_cases hSat :
+              ∃ v : SmtValue,
+                __smtx_typeof_value v = __eo_to_smt_type T ∧
+                  __smtx_value_canonical N.usortDom v = true ∧
+                  __smtx_model_eval
+                      (native_model_push N s (__eo_to_smt_type T) v)
+                      (__eo_to_smt_exists xs body) =
+                    SmtValue.Boolean true
+          · have hSat' :
+                ∃ v : SmtValue,
+                  __smtx_typeof_value v = __eo_to_smt_type T ∧
+                    __smtx_value_canonical N.usortDom v = true ∧
+                    __smtx_model_eval
                         (native_model_push N s (__eo_to_smt_type T) v)
-                        hBinderWf.2
-                        (model_total_typed_push hN s (__eo_to_smt_type T) v
-                          hBinderWf.1 hvTy
-                          (by simpa [value_canonical] using hvCan))
-                        (model_agrees_on_globals_trans hAgree
-                          (model_agrees_on_globals_push N s (__eo_to_smt_type T) v))).1
-                        hvEval
-                  simp [hSat']
-                · simp [hSat] at hEval
-              · intro hEval
-                by_cases hSat :
-                    ∃ v : SmtValue,
-                      __smtx_typeof_value v = __eo_to_smt_type T ∧
-                        __smtx_value_canonical N.usortDom v = true ∧
-                        __smtx_model_eval
-                            (native_model_push N s (__eo_to_smt_type T) v)
-                            (__eo_to_smt_exists xs body') =
-                          SmtValue.Boolean true
-                · have hSat' :
-                      ∃ v : SmtValue,
-                        __smtx_typeof_value v = __eo_to_smt_type T ∧
-                          __smtx_value_canonical N.usortDom v = true ∧
-                          __smtx_model_eval
-                              (native_model_push N s (__eo_to_smt_type T) v)
-                              (__eo_to_smt_exists xs body) =
-                            SmtValue.Boolean true := by
-                    rcases hSat with ⟨v, hvTy, hvCan, hvEval⟩
-                    refine ⟨v, hvTy, hvCan, ?_⟩
-                    exact
-                      (eo_to_smt_exists_eval_true_iff_of_body_true_iff
-                        M body body' hBody xs
+                        (__eo_to_smt_exists xs body') =
+                      SmtValue.Boolean true := by
+              rcases hSat with ⟨v, hvTy, hvCan, hvEval⟩
+              refine ⟨v, hvTy, hvCan, ?_⟩
+              exact
+                (eo_to_smt_exists_eval_true_iff_of_body_true_iff
+                  M body body' hBody xs
+                  (native_model_push N s (__eo_to_smt_type T) v)
+                  hBinderWf.2
+                  (model_total_typed_push hN s (__eo_to_smt_type T) v
+                    hBinderWf.1 hvTy
+                    (by simpa [value_canonical] using hvCan))
+                  (model_agrees_on_globals_trans hAgree
+                    (model_agrees_on_globals_push N s (__eo_to_smt_type T) v))).1
+                  hvEval
+            simp [hSat']
+          · simp [hSat] at hEval
+        · intro hEval
+          by_cases hSat :
+              ∃ v : SmtValue,
+                __smtx_typeof_value v = __eo_to_smt_type T ∧
+                  __smtx_value_canonical N.usortDom v = true ∧
+                  __smtx_model_eval
+                      (native_model_push N s (__eo_to_smt_type T) v)
+                      (__eo_to_smt_exists xs body') =
+                    SmtValue.Boolean true
+          · have hSat' :
+                ∃ v : SmtValue,
+                  __smtx_typeof_value v = __eo_to_smt_type T ∧
+                    __smtx_value_canonical N.usortDom v = true ∧
+                    __smtx_model_eval
                         (native_model_push N s (__eo_to_smt_type T) v)
-                        hBinderWf.2
-                        (model_total_typed_push hN s (__eo_to_smt_type T) v
-                          hBinderWf.1 hvTy
-                          (by simpa [value_canonical] using hvCan))
-                        (model_agrees_on_globals_trans hAgree
-                          (model_agrees_on_globals_push N s (__eo_to_smt_type T) v))).2
-                        hvEval
-                  simp [hSat']
-                · simp [hSat] at hEval
-  | Term.UOp _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.UOp1 _ _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.UOp2 _ _ _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.UOp3 _ _ _ _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.__eo_List, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.__eo_List_cons, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.Bool, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.Boolean _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.Numeral _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.Rational _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.String _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.Binary _ _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.Type, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.Stuck, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.FunType, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.Var _ _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.DatatypeType _ _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.DatatypeTypeRef _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.DtcAppType _ _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.DtCons _ _ _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.DtSel _ _ _ _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.USort _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
-  | Term.UConst _ _, N, _hBindersWf, hN, hAgree => by
-      simp [__eo_to_smt_exists, __smtx_model_eval]
+                        (__eo_to_smt_exists xs body) =
+                      SmtValue.Boolean true := by
+              rcases hSat with ⟨v, hvTy, hvCan, hvEval⟩
+              refine ⟨v, hvTy, hvCan, ?_⟩
+              exact
+                (eo_to_smt_exists_eval_true_iff_of_body_true_iff
+                  M body body' hBody xs
+                  (native_model_push N s (__eo_to_smt_type T) v)
+                  hBinderWf.2
+                  (model_total_typed_push hN s (__eo_to_smt_type T) v
+                    hBinderWf.1 hvTy
+                    (by simpa [value_canonical] using hvCan))
+                  (model_agrees_on_globals_trans hAgree
+                    (model_agrees_on_globals_push N s (__eo_to_smt_type T) v))).2
+                  hvEval
+            simp [hSat']
+          · simp [hSat] at hEval
+      · rw [hNone, hNone]
 termination_by xs N _ _ _ => xs
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem eo_to_smt_exists_eval_eq_of_body_true_iff_cons
     (M : SmtModel) (body body' : SmtTerm)
@@ -234,72 +186,73 @@ private theorem eo_to_smt_exists_eval_eq_of_body_true_iff_cons
       __smtx_model_eval N
         (__eo_to_smt_exists
           (Term.Apply (Term.Apply Term.__eo_List_cons head) tail) body') := by
-  cases head
-  all_goals
-    try simp [__eo_to_smt_exists, __smtx_model_eval]
-  case Var name T =>
-    cases name
-    all_goals
-      try simp [__eo_to_smt_exists, __smtx_model_eval]
-    case String s =>
-      have hBinderWf :
-          __smtx_type_wf (__eo_to_smt_type T) = true ∧
-            QuantifierBinderTypesWf tail := by
-        simpa [QuantifierBinderTypesWf] using hBindersWf
-      by_cases hSat :
+  -- Only a string-named variable at the head translates to an `exists`;
+  -- every other head translates to `SmtTerm.None` for both bodies.
+  rcases TranslationProofs.eo_to_smt_exists_list_cases
+      (Term.Apply (Term.Apply Term.__eo_List_cons head) tail) with
+    hNil | ⟨s, T, a, hCons⟩ | hNone
+  · cases hNil
+  · cases hCons
+    simp [__eo_to_smt_exists, __smtx_model_eval]
+    have hBinderWf :
+        __smtx_type_wf (__eo_to_smt_type T) = true ∧
+          QuantifierBinderTypesWf tail := by
+      simpa [QuantifierBinderTypesWf] using hBindersWf
+    by_cases hSat :
+        ∃ v : SmtValue,
+          __smtx_typeof_value v = __eo_to_smt_type T ∧
+            __smtx_value_canonical N.usortDom v = true ∧
+            __smtx_model_eval
+                (native_model_push N s (__eo_to_smt_type T) v)
+                (__eo_to_smt_exists tail body) =
+              SmtValue.Boolean true
+    · have hSat' :
           ∃ v : SmtValue,
             __smtx_typeof_value v = __eo_to_smt_type T ∧
               __smtx_value_canonical N.usortDom v = true ∧
               __smtx_model_eval
                   (native_model_push N s (__eo_to_smt_type T) v)
-                  (__eo_to_smt_exists tail body) =
-                SmtValue.Boolean true
-      · have hSat' :
-            ∃ v : SmtValue,
-              __smtx_typeof_value v = __eo_to_smt_type T ∧
-                __smtx_value_canonical N.usortDom v = true ∧
-                __smtx_model_eval
-                    (native_model_push N s (__eo_to_smt_type T) v)
-                    (__eo_to_smt_exists tail body') =
-                  SmtValue.Boolean true := by
-          rcases hSat with ⟨v, hvTy, hvCan, hvEval⟩
-          refine ⟨v, hvTy, hvCan, ?_⟩
-          exact
-            (eo_to_smt_exists_eval_true_iff_of_body_true_iff
-              M body body' hBody tail
-              (native_model_push N s (__eo_to_smt_type T) v)
-              hBinderWf.2
-              (model_total_typed_push hN s (__eo_to_smt_type T) v
-                hBinderWf.1 hvTy
-                (by simpa [value_canonical] using hvCan))
-              (model_agrees_on_globals_trans hAgree
-                (model_agrees_on_globals_push N s (__eo_to_smt_type T) v))).1
-              hvEval
-        simp [hSat, hSat']
-      · have hSat' :
-            ¬ ∃ v : SmtValue,
-              __smtx_typeof_value v = __eo_to_smt_type T ∧
-                __smtx_value_canonical N.usortDom v = true ∧
-                __smtx_model_eval
-                    (native_model_push N s (__eo_to_smt_type T) v)
-                    (__eo_to_smt_exists tail body') =
-                  SmtValue.Boolean true := by
-          intro hSat'
-          apply hSat
-          rcases hSat' with ⟨v, hvTy, hvCan, hvEval⟩
-          refine ⟨v, hvTy, hvCan, ?_⟩
-          exact
-            (eo_to_smt_exists_eval_true_iff_of_body_true_iff
-              M body body' hBody tail
-              (native_model_push N s (__eo_to_smt_type T) v)
-              hBinderWf.2
-              (model_total_typed_push hN s (__eo_to_smt_type T) v
-                hBinderWf.1 hvTy
-                (by simpa [value_canonical] using hvCan))
-              (model_agrees_on_globals_trans hAgree
-                (model_agrees_on_globals_push N s (__eo_to_smt_type T) v))).2
-              hvEval
-        simp [hSat, hSat']
+                  (__eo_to_smt_exists tail body') =
+                SmtValue.Boolean true := by
+        rcases hSat with ⟨v, hvTy, hvCan, hvEval⟩
+        refine ⟨v, hvTy, hvCan, ?_⟩
+        exact
+          (eo_to_smt_exists_eval_true_iff_of_body_true_iff
+            M body body' hBody tail
+            (native_model_push N s (__eo_to_smt_type T) v)
+            hBinderWf.2
+            (model_total_typed_push hN s (__eo_to_smt_type T) v
+              hBinderWf.1 hvTy
+              (by simpa [value_canonical] using hvCan))
+            (model_agrees_on_globals_trans hAgree
+              (model_agrees_on_globals_push N s (__eo_to_smt_type T) v))).1
+            hvEval
+      simp [hSat, hSat']
+    · have hSat' :
+          ¬ ∃ v : SmtValue,
+            __smtx_typeof_value v = __eo_to_smt_type T ∧
+              __smtx_value_canonical N.usortDom v = true ∧
+              __smtx_model_eval
+                  (native_model_push N s (__eo_to_smt_type T) v)
+                  (__eo_to_smt_exists tail body') =
+                SmtValue.Boolean true := by
+        intro hSat'
+        apply hSat
+        rcases hSat' with ⟨v, hvTy, hvCan, hvEval⟩
+        refine ⟨v, hvTy, hvCan, ?_⟩
+        exact
+          (eo_to_smt_exists_eval_true_iff_of_body_true_iff
+            M body body' hBody tail
+            (native_model_push N s (__eo_to_smt_type T) v)
+            hBinderWf.2
+            (model_total_typed_push hN s (__eo_to_smt_type T) v
+              hBinderWf.1 hvTy
+              (by simpa [value_canonical] using hvCan))
+            (model_agrees_on_globals_trans hAgree
+              (model_agrees_on_globals_push N s (__eo_to_smt_type T) v))).2
+            hvEval
+      simp [hSat, hSat']
+  · rw [hNone, hNone]
 
 private abbrev mkBinderApp (op : UserOp) (xs body : Term) : Term :=
   Term.Apply (Term.Apply (Term.UOp op) xs) body
@@ -378,7 +331,7 @@ private theorem premiseEvidence_lifts_congruence_over_binders
                 (Term.Apply (Term.Apply Term.__eo_List_cons head) tail)
                 (SmtTerm.not (__eo_to_smt body'))))) =
             SmtValue.Boolean true
-        rw [__smtx_model_eval.eq_7, __smtx_model_eval.eq_7]
+        rw [RuleProofs.model_eval_not_eq, RuleProofs.model_eval_not_eq]
         rw [hInner]
         exact RuleProofs.smtx_model_eval_eq_refl
           (__smtx_model_eval_not
@@ -591,51 +544,50 @@ private theorem typeof_exists_eq_local
 private theorem quantifierBinderTypesWf_of_eo_to_smt_exists_non_none :
     ∀ (xs : Term) (body : SmtTerm),
       __smtx_typeof (__eo_to_smt_exists xs body) ≠ SmtType.None ->
-      QuantifierBinderTypesWf xs := by
-  intro xs body hNN
-  cases xs <;> try exact True.intro
-  case Apply f tail =>
-    cases f <;> try exact True.intro
-    case Apply g head =>
-      cases g <;> try exact True.intro
-      case __eo_List_cons =>
-        cases head <;> try exact True.intro
-        case Var name T =>
-          cases name <;> try exact True.intro
-          case String s =>
-            have hExistsNN :
-                __smtx_typeof
-                    (SmtTerm.exists s (__eo_to_smt_type T)
-                      (__eo_to_smt_exists tail body)) ≠ SmtType.None := by
-              simpa [__eo_to_smt_exists] using hNN
-            have hTermNN :
-                term_has_non_none_type
-                  (SmtTerm.exists s (__eo_to_smt_type T)
-                    (__eo_to_smt_exists tail body)) := by
-              unfold term_has_non_none_type
-              exact hExistsNN
-            have hTailBool :
-                __smtx_typeof (__eo_to_smt_exists tail body) =
-                  SmtType.Bool := by
-              simpa using exists_body_bool_of_non_none hTermNN
-            have hGuardNN :
-                __smtx_typeof_guard_wf (__eo_to_smt_type T)
-                    SmtType.Bool ≠
-                  SmtType.None := by
-              intro hGuardNone
-              apply hExistsNN
-              rw [typeof_exists_eq_local]
-              simp [hTailBool, hGuardNone, native_ite, native_Teq]
-            have hHeadWf :
-                __smtx_type_wf (__eo_to_smt_type T) = true :=
-              smtx_typeof_guard_wf_wf_of_non_none
-                (__eo_to_smt_type T) SmtType.Bool hGuardNN
-            have hTailWf : QuantifierBinderTypesWf tail :=
-              quantifierBinderTypesWf_of_eo_to_smt_exists_non_none tail body
-                (by
-                  rw [hTailBool]
-                  simp)
-            exact ⟨hHeadWf, hTailWf⟩
+      QuantifierBinderTypesWf xs
+  | xs, body, hNN => by
+      -- Only a `cons` of a string-named variable has binders to check; any other
+      -- non-empty shape translates to `SmtTerm.None`, which has no type.
+      rcases TranslationProofs.eo_to_smt_exists_list_cases xs with
+        rfl | ⟨s, T, tail, rfl⟩ | hNone
+      · exact True.intro
+      · have hExistsNN :
+            __smtx_typeof
+                (SmtTerm.exists s (__eo_to_smt_type T)
+                  (__eo_to_smt_exists tail body)) ≠ SmtType.None := by
+          simpa [__eo_to_smt_exists] using hNN
+        have hTermNN :
+            term_has_non_none_type
+              (SmtTerm.exists s (__eo_to_smt_type T)
+                (__eo_to_smt_exists tail body)) := by
+          unfold term_has_non_none_type
+          exact hExistsNN
+        have hTailBool :
+            __smtx_typeof (__eo_to_smt_exists tail body) =
+              SmtType.Bool := by
+          simpa using exists_body_bool_of_non_none hTermNN
+        have hGuardNN :
+            __smtx_typeof_guard_wf (__eo_to_smt_type T)
+                SmtType.Bool ≠
+              SmtType.None := by
+          intro hGuardNone
+          apply hExistsNN
+          rw [typeof_exists_eq_local]
+          simp [hTailBool, hGuardNone, native_ite, native_Teq]
+        have hHeadWf :
+            __smtx_type_wf (__eo_to_smt_type T) = true :=
+          smtx_typeof_guard_wf_wf_of_non_none
+            (__eo_to_smt_type T) SmtType.Bool hGuardNN
+        have hTailWf : QuantifierBinderTypesWf tail :=
+          quantifierBinderTypesWf_of_eo_to_smt_exists_non_none tail body
+            (by
+              rw [hTailBool]
+              simp)
+        exact ⟨hHeadWf, hTailWf⟩
+      · rw [hNone] at hNN
+        exact absurd TranslationProofs.smtx_typeof_none hNN
+termination_by xs _ _ => xs
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem eo_to_smt_forall_non_nil_eq
     {xs body : Term}
@@ -710,11 +662,13 @@ private theorem smtx_typeof_apply_exists_head_none
     (s : native_String) (T : SmtType) (f x : SmtTerm) :
     __smtx_typeof (SmtTerm.Apply (SmtTerm.exists s T f) x) =
       SmtType.None := by
-  cases hTy : __smtx_typeof f <;>
-    cases hWf : __smtx_type_wf T <;>
-    simp [__smtx_typeof, __smtx_typeof_apply,
-      hTy, native_ite, native_Teq,
-      __smtx_typeof_guard_wf, hWf]
+  -- The head's type is `Bool` or `None`, neither of them a function type.
+  change __smtx_typeof_apply
+      (native_ite (native_Teq (__smtx_typeof f) SmtType.Bool)
+        (native_ite (__smtx_type_wf T) SmtType.Bool SmtType.None) SmtType.None)
+      (__smtx_typeof x) = SmtType.None
+  cases native_Teq (__smtx_typeof f) SmtType.Bool <;>
+    cases __smtx_type_wf T <;> rfl
 
 theorem smtx_typeof_apply_forall_top_none (xs body x : Term) :
     __smtx_typeof
@@ -746,49 +700,16 @@ theorem smtx_typeof_apply_exists_top_none (xs body x : Term) :
             (Term.Apply (Term.Apply (Term.UOp UserOp.exists) xs) body))
           (__eo_to_smt x)) =
       SmtType.None := by
-  cases xs
-  case __eo_List_nil =>
-    change __smtx_typeof (SmtTerm.Apply SmtTerm.None (__eo_to_smt x)) =
-      SmtType.None
+  by_cases hxs : xs = Term.__eo_List_nil
+  · subst hxs
     exact smtx_typeof_apply_none_head (__eo_to_smt x)
-  case Apply f tail =>
-    cases f
-    case Apply g head =>
-      cases g
-      case __eo_List_cons =>
-        cases head
-        case Var name T =>
-          cases name
-          case String s =>
-            change
-              __smtx_typeof
-                  (SmtTerm.Apply
-                    (SmtTerm.exists s (__eo_to_smt_type T)
-                      (__eo_to_smt_exists tail (__eo_to_smt body)))
-                    (__eo_to_smt x)) =
-                SmtType.None
-            exact smtx_typeof_apply_exists_head_none s
-              (__eo_to_smt_type T)
-              (__eo_to_smt_exists tail (__eo_to_smt body)) (__eo_to_smt x)
-          all_goals
-            change __smtx_typeof (SmtTerm.Apply SmtTerm.None (__eo_to_smt x)) =
-              SmtType.None
-            exact smtx_typeof_apply_none_head (__eo_to_smt x)
-        all_goals
-          change __smtx_typeof (SmtTerm.Apply SmtTerm.None (__eo_to_smt x)) =
-            SmtType.None
-          exact smtx_typeof_apply_none_head (__eo_to_smt x)
-      all_goals
-        change __smtx_typeof (SmtTerm.Apply SmtTerm.None (__eo_to_smt x)) =
-          SmtType.None
-        exact smtx_typeof_apply_none_head (__eo_to_smt x)
-    all_goals
-      change __smtx_typeof (SmtTerm.Apply SmtTerm.None (__eo_to_smt x)) =
-        SmtType.None
-      exact smtx_typeof_apply_none_head (__eo_to_smt x)
-  all_goals
-    change __smtx_typeof (SmtTerm.Apply SmtTerm.None (__eo_to_smt x)) =
-      SmtType.None
+  rw [eo_to_smt_exists_non_nil_eq hxs]
+  rcases TranslationProofs.eo_to_smt_exists_list_cases xs with
+    hNil | ⟨s, T, tail, rfl⟩ | hNone
+  · exact absurd hNil hxs
+  · exact smtx_typeof_apply_exists_head_none s (__eo_to_smt_type T)
+      (__eo_to_smt_exists tail (__eo_to_smt body)) (__eo_to_smt x)
+  · rw [hNone]
     exact smtx_typeof_apply_none_head (__eo_to_smt x)
 
 theorem no_translation_of_eo_apply_type_none {f x : Term} :
@@ -837,37 +758,23 @@ theorem no_bool_eq_left_of_eo_apply_none_head {f x rhs : Term} :
       rw [hToSmt]
       simp [__smtx_typeof, __smtx_typeof_apply])
 
-set_option maxHeartbeats 100000000 in
 /-- The `@strings_occur_index` choice translation collapses to type `None`
 whenever its occurrence-count argument does. -/
 private theorem occur_index_translation_type_none_of_last_none
     (s t n : SmtTerm) (hn : __smtx_typeof n = SmtType.None) :
     __smtx_typeof (SmtTerm._at_strings_occur_index s t n) =
       SmtType.None := by
-  have hTy :
-      __smtx_typeof (SmtTerm._at_strings_occur_index s t n) =
-        __smtx_typeof_str_indexof (__smtx_typeof s) (__smtx_typeof t)
-          (__smtx_typeof n) := by
-    rw [__smtx_typeof.eq_def] <;> simp only
-  rw [hTy, hn]
+  rw [typeof_at_strings_occur_index_eq, hn]
   unfold __smtx_typeof_str_indexof
-  split <;> simp_all
+  split
+  · contradiction
+  · rfl
 
 private theorem occur_index_re_translation_type_none_of_last_none
     (s t n : SmtTerm) (hn : __smtx_typeof n = SmtType.None) :
     __smtx_typeof (SmtTerm._at_strings_occur_index_re s t n) =
       SmtType.None := by
-  have hTy :
-      __smtx_typeof (SmtTerm._at_strings_occur_index_re s t n) =
-        native_ite
-          (native_Teq (__smtx_typeof s) (SmtType.Seq SmtType.Char))
-          (native_ite (native_Teq (__smtx_typeof t) SmtType.RegLan)
-            (native_ite (native_Teq (__smtx_typeof n) SmtType.Int)
-              SmtType.Int SmtType.None)
-            SmtType.None)
-          SmtType.None := by
-    rw [__smtx_typeof.eq_def] <;> simp only
-  rw [hTy, hn]
+  rw [typeof_at_strings_occur_index_re_eq, hn]
   simp [native_ite, native_Teq]
 
 /-- A generically translated application has no type when its argument has
@@ -987,177 +894,177 @@ theorem eo_apply_apply_arg_has_translation_of_has_translation
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvand (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvand
-            (by intro a b; rw [__smtx_typeof.eq_40])) hx)
+            (by intro a b; rw [typeof_bvand_eq])) hx)
       case bvor =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvor (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvor
-            (by intro a b; rw [__smtx_typeof.eq_41])) hx)
+            (by intro a b; rw [typeof_bvor_eq])) hx)
       case bvnand =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvnand (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvnand
-            (by intro a b; rw [__smtx_typeof.eq_42])) hx)
+            (by intro a b; rw [typeof_bvnand_eq])) hx)
       case bvnor =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvnor (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvnor
-            (by intro a b; rw [__smtx_typeof.eq_43])) hx)
+            (by intro a b; rw [typeof_bvnor_eq])) hx)
       case bvxor =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvxor (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvxor
-            (by intro a b; rw [__smtx_typeof.eq_44])) hx)
+            (by intro a b; rw [typeof_bvxor_eq])) hx)
       case bvxnor =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvxnor (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvxnor
-            (by intro a b; rw [__smtx_typeof.eq_45])) hx)
+            (by intro a b; rw [typeof_bvxnor_eq])) hx)
       case bvcomp =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvcomp (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvcomp
-            (SmtType.BitVec 1) (by intro a b; rw [__smtx_typeof.eq_46])) hx)
+            (SmtType.BitVec 1) (by intro a b; rw [typeof_bvcomp_eq])) hx)
       case bvadd =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvadd (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvadd
-            (by intro a b; rw [__smtx_typeof.eq_48])) hx)
+            (by intro a b; rw [typeof_bvadd_eq])) hx)
       case bvmul =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvmul (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvmul
-            (by intro a b; rw [__smtx_typeof.eq_49])) hx)
+            (by intro a b; rw [typeof_bvmul_eq])) hx)
       case bvudiv =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvudiv (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvudiv
-            (by intro a b; rw [__smtx_typeof.eq_50])) hx)
+            (by intro a b; rw [typeof_bvudiv_eq])) hx)
       case bvurem =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvurem (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvurem
-            (by intro a b; rw [__smtx_typeof.eq_51])) hx)
+            (by intro a b; rw [typeof_bvurem_eq])) hx)
       case bvsub =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvsub (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvsub
-            (by intro a b; rw [__smtx_typeof.eq_52])) hx)
+            (by intro a b; rw [typeof_bvsub_eq])) hx)
       case bvsdiv =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvsdiv (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvsdiv
-            (by intro a b; rw [__smtx_typeof.eq_53])) hx)
+            (by intro a b; rw [typeof_bvsdiv_eq])) hx)
       case bvsrem =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvsrem (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvsrem
-            (by intro a b; rw [__smtx_typeof.eq_54])) hx)
+            (by intro a b; rw [typeof_bvsrem_eq])) hx)
       case bvsmod =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvsmod (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvsmod
-            (by intro a b; rw [__smtx_typeof.eq_55])) hx)
+            (by intro a b; rw [typeof_bvsmod_eq])) hx)
       case bvult =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvult (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvult
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_56])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvult_eq])) hx)
       case bvule =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvule (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvule
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_57])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvule_eq])) hx)
       case bvugt =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvugt (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvugt
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_58])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvugt_eq])) hx)
       case bvuge =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvuge (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvuge
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_59])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvuge_eq])) hx)
       case bvslt =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvslt (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvslt
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_60])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvslt_eq])) hx)
       case bvsle =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvsle (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvsle
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_61])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvsle_eq])) hx)
       case bvsgt =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvsgt (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvsgt
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_62])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvsgt_eq])) hx)
       case bvsge =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvsge (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvsge
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_63])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvsge_eq])) hx)
       case bvshl =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvshl (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvshl
-            (by intro a b; rw [__smtx_typeof.eq_64])) hx)
+            (by intro a b; rw [typeof_bvshl_eq])) hx)
       case bvlshr =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvlshr (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvlshr
-            (by intro a b; rw [__smtx_typeof.eq_65])) hx)
+            (by intro a b; rw [typeof_bvlshr_eq])) hx)
       case bvashr =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvashr (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_args_non_reg_of_non_none SmtTerm.bvashr
-            (by intro a b; rw [__smtx_typeof.eq_66])) hx)
+            (by intro a b; rw [typeof_bvashr_eq])) hx)
       case bvuaddo =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvuaddo (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvuaddo
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_71])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvuaddo_eq])) hx)
       case bvsaddo =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvsaddo (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvsaddo
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_73])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvsaddo_eq])) hx)
       case bvumulo =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvumulo (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvumulo
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_74])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvumulo_eq])) hx)
       case bvsmulo =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvsmulo (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvsmulo
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_75])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvsmulo_eq])) hx)
       case bvusubo =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvusubo (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvusubo
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_76])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvusubo_eq])) hx)
       case bvssubo =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvssubo (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvssubo
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_77])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvssubo_eq])) hx)
       case bvsdivo =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           SmtTerm.bvsdivo (__eo_to_smt z) (__eo_to_smt x)
           (bv_binop_ret_args_non_reg_of_non_none SmtTerm.bvsdivo
-            SmtType.Bool (by intro a b; rw [__smtx_typeof.eq_78])) hx)
+            SmtType.Bool (by intro a b; rw [typeof_bvsdivo_eq])) hx)
       case bvultbv =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           (bvPredToBv SmtTerm.bvult) (__eo_to_smt z) (__eo_to_smt x)
           (bv_pred_to_bv_args_non_reg_of_non_none SmtTerm.bvult
-            (by intro a b; rw [__smtx_typeof.eq_56])) hx)
+            (by intro a b; rw [typeof_bvult_eq])) hx)
       case bvsltbv =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           (bvPredToBv SmtTerm.bvslt) (__eo_to_smt z) (__eo_to_smt x)
           (bv_pred_to_bv_args_non_reg_of_non_none SmtTerm.bvslt
-            (by intro a b; rw [__smtx_typeof.eq_60])) hx)
+            (by intro a b; rw [typeof_bvslt_eq])) hx)
       case _at_from_bools =>
         exact hTrans (smt_binop_type_none_of_second_arg_none
           bvFromBoolsTerm (__eo_to_smt z) (__eo_to_smt x)
@@ -1626,6 +1533,83 @@ def uopHasUnarySmtTranslation : UserOp -> Bool
   | UserOp.sbv_to_int => true
   | _ => false
 
+/-- The operators with their own SMT translation when applied to two arguments. Exposed, so that
+importers that see this module only through another (`Cong/TrueSpine`) can compute it. -/
+@[expose] def uopHasBinarySmtTranslation : UserOp -> Bool
+  | UserOp.lambda | UserOp.eq | UserOp.and | UserOp.or | UserOp.imp | UserOp.xor
+  | UserOp.plus | UserOp.neg | UserOp.mult | UserOp.lt | UserOp.leq | UserOp.gt | UserOp.geq
+  | UserOp.div | UserOp.mod | UserOp.div_total | UserOp.mod_total | UserOp.divisible
+  | UserOp.select | UserOp.concat | UserOp.qdiv | UserOp.qdiv_total
+  | UserOp.str_concat | UserOp.str_contains | UserOp.str_at | UserOp.str_prefixof
+  | UserOp.str_suffixof | UserOp.str_lt | UserOp.str_leq | UserOp.seq_nth
+  | UserOp._at_array_deq_diff | UserOp._at_strings_deq_diff | UserOp._at_strings_num_occur
+  | UserOp._at_strings_num_occur_re | UserOp._at_strings_stoi_result
+  | UserOp._at_strings_itos_result
+  | UserOp.re_range | UserOp.re_concat | UserOp.re_union | UserOp.re_inter | UserOp.re_diff
+  | UserOp.str_in_re | UserOp.set_union | UserOp.set_inter | UserOp.set_minus
+  | UserOp.set_member | UserOp.set_subset | UserOp._at_sets_deq_diff | UserOp._at_from_bools
+  | UserOp.bvand | UserOp.bvor | UserOp.bvnand | UserOp.bvnor | UserOp.bvxor | UserOp.bvxnor
+  | UserOp.bvcomp | UserOp.bvadd | UserOp.bvmul | UserOp.bvudiv | UserOp.bvurem | UserOp.bvsub
+  | UserOp.bvsdiv | UserOp.bvsrem | UserOp.bvsmod | UserOp.bvult | UserOp.bvule | UserOp.bvugt
+  | UserOp.bvuge | UserOp.bvslt | UserOp.bvsle | UserOp.bvsgt | UserOp.bvsge | UserOp.bvshl
+  | UserOp.bvlshr | UserOp.bvashr | UserOp.bvuaddo | UserOp.bvsaddo | UserOp.bvumulo
+  | UserOp.bvsmulo | UserOp.bvusubo | UserOp.bvssubo | UserOp.bvsdivo | UserOp.bvultbv
+  | UserOp.bvsltbv | UserOp.tuple | UserOp.set_insert | UserOp.forall | UserOp.exists => true
+  | _ => false
+
+/-- The operators with their own SMT translation when applied to three arguments. -/
+@[expose] def uopHasTernarySmtTranslation : UserOp -> Bool
+  | UserOp.ite | UserOp.bvite | UserOp.store | UserOp.str_substr | UserOp.str_replace
+  | UserOp.str_indexof | UserOp.str_update | UserOp.str_replace_all | UserOp.str_replace_re
+  | UserOp.str_replace_re_all | UserOp.str_indexof_re | UserOp._at_strings_occur_index
+  | UserOp._at_strings_occur_index_re => true
+  | _ => false
+
+/-- The heads `f` for which `Term.Apply (Term.Apply f z) x` has its own SMT translation; with any
+other head it translates as the generic `SmtTerm.Apply`. Consumers split on these few shapes
+instead of on every constructor and operator, which each need the generic arm by `rfl`. -/
+theorem eo_to_smt_apply_apply_head_cases (f z x : Term) :
+    __eo_to_smt (Term.Apply (Term.Apply f z) x) =
+        SmtTerm.Apply (__eo_to_smt (Term.Apply f z)) (__eo_to_smt x) ∨
+      (∃ op, f = Term.UOp op ∧ uopHasBinarySmtTranslation op = true) ∨
+      (∃ i, f = Term.UOp1 UserOp1.update i) ∨
+      (∃ i, f = Term.UOp1 UserOp1.tuple_update i) ∨
+      (∃ op a, f = Term.Apply (Term.UOp op) a ∧ uopHasTernarySmtTranslation op = true) ∨
+      (∃ b a,
+        f = Term.Apply (Term.Apply (Term.UOp UserOp._at_strings_replace_all_result) b) a) ∨
+      ∃ b a,
+        f = Term.Apply (Term.Apply (Term.UOp UserOp._at_strings_replace_re_all_result) b) a := by
+  -- `cases hOp` computes a flag to keep the operators with their own translation apart; every
+  -- other head reaches the generic arm of `__eo_to_smt`, by `rfl`.
+  cases f
+  case UOp op =>
+    cases hOp : uopHasBinarySmtTranslation op
+    · exact Or.inl (by cases op <;> cases hOp <;> rfl)
+    · exact Or.inr (Or.inl ⟨op, rfl, hOp⟩)
+  case UOp1 op i =>
+    cases op
+    case update => exact Or.inr (Or.inr (Or.inl ⟨i, rfl⟩))
+    case tuple_update => exact Or.inr (Or.inr (Or.inr (Or.inl ⟨i, rfl⟩)))
+    all_goals exact Or.inl rfl
+  case Apply g a =>
+    cases g
+    case UOp op =>
+      cases hOp : uopHasTernarySmtTranslation op
+      · exact Or.inl (by cases op <;> cases hOp <;> rfl)
+      · exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨op, a, rfl, hOp⟩))))
+    case Apply g b =>
+      cases g
+      case UOp op =>
+        cases op
+        case _at_strings_replace_all_result =>
+          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨b, a, rfl⟩)))))
+        case _at_strings_replace_re_all_result =>
+          exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr ⟨b, a, rfl⟩)))))
+        all_goals exact Or.inl rfl
+      all_goals exact Or.inl rfl
+    all_goals exact Or.inl rfl
+  all_goals exact Or.inl rfl
+
 private theorem typeof_apply_none_head_eq_none
     (x : SmtTerm) :
     __smtx_typeof (SmtTerm.Apply SmtTerm.None x) = SmtType.None := by
@@ -1714,93 +1698,19 @@ theorem eo_to_smt_at_bv_ne_dt_tester
   intro s d i h
   cases h
 
-private theorem eo_to_smt_quant_skolemize_ne_dt_sel
-    (vs : Term) (G : SmtTerm) (n : native_Nat) :
-    ∀ s d i j,
-      __eo_to_smt_quantifiers_skolemize vs G n ≠
-        SmtTerm.DtSel s d i j := by
-  intro s d i j
-  induction n generalizing vs G with
-  | zero =>
-      intro h
-      unfold __eo_to_smt_quantifiers_skolemize at h
-      split at h <;> simp_all
-  | succ k ih =>
-      intro h
-      unfold __eo_to_smt_quantifiers_skolemize at h
-      split at h <;> first | exact ih _ _ h | simp_all
-
-private theorem eo_to_smt_quant_skolemize_ne_dt_tester
-    (vs : Term) (G : SmtTerm) (n : native_Nat) :
-    ∀ s d i,
-      __eo_to_smt_quantifiers_skolemize vs G n ≠
-        SmtTerm.DtTester s d i := by
-  intro s d i
-  induction n generalizing vs G with
-  | zero =>
-      intro h
-      unfold __eo_to_smt_quantifiers_skolemize at h
-      split at h <;> simp_all
-  | succ k ih =>
-      intro h
-      unfold __eo_to_smt_quantifiers_skolemize at h
-      split at h <;> first | exact ih _ _ h | simp_all
-
 theorem eo_to_smt_quant_skolemize_top_ne_dt_sel
     (q idx : Term) :
     ∀ s d i j,
       __eo_to_smt (Term.UOp2 UserOp2._at_quantifiers_skolemize q idx) ≠
-        SmtTerm.DtSel s d i j := by
-  intro s d i j h
-  cases q <;> try cases h
-  case Apply f body =>
-    cases f <;> try cases h
-    case Apply g xs =>
-      cases g <;> try cases h
-      case UOp op =>
-        cases op <;> try cases h
-        case «forall» =>
-          change
-            native_ite (__eo_to_smt_nat_is_valid idx)
-                (__eo_to_smt_quantifiers_skolemize
-                  xs (SmtTerm.not (__eo_to_smt body))
-                  (__eo_to_smt_nat idx))
-                SmtTerm.None =
-              SmtTerm.DtSel s d i j at h
-          unfold native_ite at h
-          split at h <;> try cases h
-          exact
-            eo_to_smt_quant_skolemize_ne_dt_sel
-              xs (SmtTerm.not (__eo_to_smt body))
-              (__eo_to_smt_nat idx) s d i j h
+        SmtTerm.DtSel s d i j :=
+  TranslationProofs.eo_to_smt_quant_skolemize_top_ne_dt_sel q idx
 
 theorem eo_to_smt_quant_skolemize_top_ne_dt_tester
     (q idx : Term) :
     ∀ s d i,
       __eo_to_smt (Term.UOp2 UserOp2._at_quantifiers_skolemize q idx) ≠
-        SmtTerm.DtTester s d i := by
-  intro s d i h
-  cases q <;> try cases h
-  case Apply f body =>
-    cases f <;> try cases h
-    case Apply g xs =>
-      cases g <;> try cases h
-      case UOp op =>
-        cases op <;> try cases h
-        case «forall» =>
-          change
-            native_ite (__eo_to_smt_nat_is_valid idx)
-                (__eo_to_smt_quantifiers_skolemize
-                  xs (SmtTerm.not (__eo_to_smt body))
-                  (__eo_to_smt_nat idx))
-                SmtTerm.None =
-              SmtTerm.DtTester s d i at h
-          unfold native_ite at h
-          split at h <;> try cases h
-          exact
-            eo_to_smt_quant_skolemize_ne_dt_tester
-              xs (SmtTerm.not (__eo_to_smt body))
-              (__eo_to_smt_nat idx) s d i h
+        SmtTerm.DtTester s d i :=
+  TranslationProofs.eo_to_smt_quant_skolemize_top_ne_dt_tester q idx
 
 private theorem eo_to_smt_re_unfold_ne_dt_sel
     (str re : SmtTerm) (n : native_Nat) :
@@ -1978,8 +1888,9 @@ private theorem uop_apply_typeof_none_of_not_unary_smt_translation
     __smtx_typeof (__eo_to_smt (Term.Apply (Term.UOp op) x)) =
       SmtType.None := by
   intro hUnary
-  cases op <;>
-    simp [uopHasUnarySmtTranslation] at hUnary ⊢
+  -- `cases hUnary` computes `uopHasUnarySmtTranslation` to rule
+  -- out the other operators (no equation lemmas needed).
+  cases op <;> cases hUnary
   case re_allchar =>
     exact typeof_apply_reglan_head_eq_none _ _
       (by unfold __smtx_typeof; rfl)
@@ -1997,9 +1908,7 @@ private theorem uop_apply_typeof_none_of_not_unary_smt_translation
       (by intro s d i h; cases h)
   case tuple_unit =>
     exact typeof_apply_tuple_unit_head_eq_none (__eo_to_smt x)
-  all_goals
-    first
-    | exact typeof_apply_none_head_eq_none (__eo_to_smt x)
+  all_goals exact typeof_apply_none_head_eq_none (__eo_to_smt x)
 
 private theorem uop_apply_typeof_none_of_arg_none
     (op : UserOp) (x : Term) :
@@ -2012,7 +1921,7 @@ private theorem uop_apply_typeof_none_of_arg_none
   | false =>
       exact uop_apply_typeof_none_of_not_unary_smt_translation op x hUnary
   | true =>
-      cases op <;> simp [uopHasUnarySmtTranslation] at hUnary
+      cases op <;> cases hUnary
       case not =>
         change __smtx_typeof (SmtTerm.not (__eo_to_smt x)) = SmtType.None
         rw [typeof_not_eq, hx]
@@ -2250,8 +2159,7 @@ private theorem uop_apply_typeof_none_of_arg_none
       case sbv_to_int =>
         change __smtx_typeof (SmtTerm.sbv_to_int (__eo_to_smt x)) =
           SmtType.None
-        rw [__smtx_typeof.eq_def] <;> simp only
-        rw [hx]
+        rw [typeof_sbv_to_int_eq, hx]
         rfl
 
 private theorem uop1_apply_typeof_none_of_arg_none
@@ -2265,31 +2173,31 @@ private theorem uop1_apply_typeof_none_of_arg_none
     change __smtx_typeof (SmtTerm.repeat (__eo_to_smt idx) (__eo_to_smt x)) =
       SmtType.None
     rw [typeof_repeat_eq, hx]
-    cases __eo_to_smt idx <;> rfl
+    simp [__smtx_typeof_repeat]
   case zero_extend =>
     change
       __smtx_typeof (SmtTerm.zero_extend (__eo_to_smt idx) (__eo_to_smt x)) =
         SmtType.None
     rw [typeof_zero_extend_eq, hx]
-    cases __eo_to_smt idx <;> rfl
+    simp [__smtx_typeof_zero_extend]
   case sign_extend =>
     change
       __smtx_typeof (SmtTerm.sign_extend (__eo_to_smt idx) (__eo_to_smt x)) =
         SmtType.None
     rw [typeof_sign_extend_eq, hx]
-    cases __eo_to_smt idx <;> rfl
+    simp [__smtx_typeof_sign_extend]
   case rotate_left =>
     change
       __smtx_typeof (SmtTerm.rotate_left (__eo_to_smt idx) (__eo_to_smt x)) =
         SmtType.None
     rw [typeof_rotate_left_eq, hx]
-    cases __eo_to_smt idx <;> rfl
+    simp [__smtx_typeof_rotate_left]
   case rotate_right =>
     change
       __smtx_typeof (SmtTerm.rotate_right (__eo_to_smt idx) (__eo_to_smt x)) =
         SmtType.None
     rw [typeof_rotate_right_eq, hx]
-    cases __eo_to_smt idx <;> rfl
+    simp [__smtx_typeof_rotate_right]
   case _at_bit =>
     change
       __smtx_typeof
@@ -2300,14 +2208,14 @@ private theorem uop1_apply_typeof_none_of_arg_none
           (SmtTerm.extract (__eo_to_smt idx) (__eo_to_smt idx)
             (__eo_to_smt x)) = SmtType.None := by
       rw [typeof_extract_eq, hx]
-      cases __eo_to_smt idx <;> rfl
+      simp [__smtx_typeof_extract]
     rw [typeof_eq_eq, hExt]
     rfl
   case re_exp =>
     change __smtx_typeof (SmtTerm.re_exp (__eo_to_smt idx) (__eo_to_smt x)) =
       SmtType.None
     rw [typeof_re_exp_eq, hx]
-    cases __eo_to_smt idx <;> rfl
+    simp [__smtx_typeof_re_exp]
   case is =>
     change
       __smtx_typeof
@@ -2326,7 +2234,7 @@ private theorem uop1_apply_typeof_none_of_arg_none
     change __smtx_typeof (SmtTerm.int_to_bv (__eo_to_smt idx) (__eo_to_smt x)) =
       SmtType.None
     rw [typeof_int_to_bv_eq, hx]
-    cases __eo_to_smt idx <;> rfl
+    simp [__smtx_typeof_int_to_bv]
   all_goals
     exact eo_apply_generic_type_none_of_arg_none _ _ (by rfl) hx
 
@@ -2343,14 +2251,15 @@ private theorem uop2_apply_typeof_none_of_arg_none
         (SmtTerm.extract (__eo_to_smt idx₁) (__eo_to_smt idx₂)
           (__eo_to_smt x)) = SmtType.None
     rw [typeof_extract_eq, hx]
-    cases __eo_to_smt idx₁ <;> cases __eo_to_smt idx₂ <;> rfl
+    -- A `None` argument type leaves only the catch-all arm, whatever the indices.
+    simp [__smtx_typeof_extract]
   case re_loop =>
     change
       __smtx_typeof
         (SmtTerm.re_loop (__eo_to_smt idx₁) (__eo_to_smt idx₂)
           (__eo_to_smt x)) = SmtType.None
     rw [typeof_re_loop_eq, hx]
-    cases __eo_to_smt idx₁ <;> cases __eo_to_smt idx₂ <;> rfl
+    simp [__smtx_typeof_re_loop]
   all_goals
     exact eo_apply_generic_type_none_of_arg_none _ _ (by rfl) hx
 
@@ -2424,13 +2333,10 @@ private theorem eo_to_smt_type_is_tlist_true_eq
     __eo_to_smt_type_is_tlist T = true ->
     ∃ U, T = Term.Apply (Term.UOp UserOp._at__at_TypedList) U := by
   intro hGuard
-  cases T <;> try (change false = true at hGuard; cases hGuard)
-  case Apply f U =>
-    cases f <;> try (change false = true at hGuard; cases hGuard)
-    case UOp op =>
-      cases op <;> try (change false = true at hGuard; cases hGuard)
-      case _at__at_TypedList =>
-        exact ⟨U, rfl⟩
+  unfold __eo_to_smt_type_is_tlist at hGuard
+  split at hGuard
+  · exact ⟨_, rfl⟩
+  · cases hGuard
 
 private theorem eo_to_smt_type_is_tlist_true_type_none
     {T : Term} :

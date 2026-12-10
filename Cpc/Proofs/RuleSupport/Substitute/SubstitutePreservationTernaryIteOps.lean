@@ -2,6 +2,7 @@ module
 
 public import Cpc.Proofs.RuleSupport.Substitute.SubstitutePreservationTernaryCore
 import all Cpc.Proofs.RuleSupport.Substitute.SubstitutePreservationTernaryCore
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 public section
 
@@ -17,14 +18,6 @@ set_option maxHeartbeats 10000000
 set_option maxRecDepth 2000
 
 namespace SubstitutePreservationSupport
-
-private theorem eo_typeof_ite_arg_types_of_ne_stuck
-    {C X Y : Term}
-    (h : __eo_typeof_ite C X Y ≠ Term.Stuck) :
-    C = Term.Bool ∧ X ≠ Term.Stuck ∧ Y ≠ Term.Stuck ∧ Y = X := by
-  cases C <;> cases X <;> cases Y <;>
-    simp_all [__eo_typeof_ite, __eo_requires, __eo_eq, native_ite,
-      native_teq]
 
 theorem substitute_simul_ite_preserves_type_and_translation_of_typeof_ne_stuck
     {isRename : Bool}
@@ -92,13 +85,13 @@ theorem substitute_simul_ite_preserves_type_and_translation_of_typeof_ne_stuck
           __eo_typeof_ite (__eo_typeof C) (__eo_typeof X)
               (__eo_typeof Y) ≠
             Term.Stuck at hApp
-        rcases eo_typeof_ite_arg_types_of_ne_stuck hApp with
-          ⟨hC, hX, hY, _hYX⟩
+        rcases RuleProofs.eo_typeof_ite_args_of_ne_stuck _ _ _ hApp with
+          ⟨hC, hXY, hX⟩
         constructor
         · intro hCStuck
           rw [hCStuck] at hC
           cases hC
-        · exact ⟨hX, hY⟩)
+        · exact ⟨hX, hXY ▸ hX⟩)
       (fun C₁ X₁ Y₁ C₂ X₂ Y₂ hC hX hY => by
         change
           __eo_typeof_ite (__eo_typeof C₁) (__eo_typeof X₁)
@@ -117,8 +110,8 @@ theorem substitute_simul_ite_preserves_type_and_translation_of_typeof_ne_stuck
           __eo_typeof_ite (__eo_typeof C) (__eo_typeof X)
               (__eo_typeof Y) ≠
             Term.Stuck at hApp
-        rcases eo_typeof_ite_arg_types_of_ne_stuck hApp with
-          ⟨hCTy, _hXNe, _hYNe, hYTy⟩
+        rcases RuleProofs.eo_typeof_ite_args_of_ne_stuck _ _ _ hApp with
+          ⟨hCTy, hXYTy, _hXNe⟩
         have hCSmt :
             __smtx_typeof (__eo_to_smt C) = SmtType.Bool := by
           have hMatch :=
@@ -132,7 +125,7 @@ theorem substitute_simul_ite_preserves_type_and_translation_of_typeof_ne_stuck
         have hXNN :
             __eo_to_smt_type (__eo_typeof X) ≠ SmtType.None :=
           eo_to_smt_typeof_ne_none_of_has_smt_translation X hXTrans
-        rw [typeof_ite_eq, hCSmt, hXSmt, hYSmt, hYTy]
+        rw [typeof_ite_eq, hCSmt, hXSmt, hYSmt, ← hXYTy]
         simpa [__smtx_typeof_ite, native_ite, native_Teq] using hXNN)
       hRecC hRecX hRecY
 

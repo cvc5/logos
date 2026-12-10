@@ -91,7 +91,7 @@ theorem correct___eo_prog_scope
       rw [eo_interprets_iff_smt_interprets, eo_to_smt_imp_eq_scope]
       refine smt_interprets.intro_true M
         (SmtTerm.imp (__eo_to_smt x1) (__eo_to_smt x2)) hScopeTy' ?_
-      rw [__smtx_model_eval.eq_10, hEval1, hEval2]
+      rw [model_eval_imp_eq, hEval1, hEval2]
       cases b2 <;>
         simp [__smtx_model_eval_imp, __smtx_model_eval_or,
           __smtx_model_eval_not, SmtEval.native_not, SmtEval.native_or]
@@ -156,8 +156,8 @@ public theorem cmd_step_pop_scope_properties
                 RuleProofs.eo_typeof_bool_implies_has_bool_type x1 hTrans1 hTy1
               have hBool2 : RuleProofs.eo_has_bool_type x2 :=
                 RuleProofs.eo_typeof_bool_implies_has_bool_type x2 hTrans2 hTy2
-              have hProgScope : __eo_prog_scope x1 (Proof.pf x2) ≠ Term.Stuck := by
-                simpa [x2, __eo_cmd_step_pop_proven] using hProg
+              -- The `scope` arm of `__eo_cmd_step_pop_proven` holds by definition.
+              have hProgScope : __eo_prog_scope x1 (Proof.pf x2) ≠ Term.Stuck := hProg
               refine ⟨x2, ?_, ?_, ?_⟩
               · simp [x2, premiseTermList]
               · intro M hM hImp

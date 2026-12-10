@@ -105,18 +105,11 @@ by
                                                   pu2, px3, pl1, pa3, px4,
                                                   hP1, hP2, hP3, hP4⟩
                                               have hReqNe := hProgLocal
-                                              rw [hP1, hP2, hP3, hP4] at hReqNe
-                                              unfold bvRotateNonzeroPrem
-                                                bvRotateRightUpper1Prem
-                                                bvRotateRightUpper1Value
-                                                bvRotateUpper2Prem
-                                                bvRotateRightLowerPrem
-                                                bvRotateWidthMinusOneTerm
-                                                bvRotateModTerm at hReqNe
-                                              rw [__eo_prog_bv_rotate_right_eliminate_1.eq_6
-                                                x amount u1 u2 l1 pa1 px1 pu1 pa2
-                                                px2 pu2 px3 pl1 pa3 px4
-                                                hXNe hAmountNe hU1Ne hU2Ne hL1Ne]
+                                              rw [hP1, hP2, hP3, hP4,
+                                                prog_bv_rotate_right_eliminate_1_main_eq
+                                                  x amount u1 u2 l1 pa1 px1 pu1 pa2
+                                                  px2 pu2 px3 pl1 pa3 px4
+                                                  hXNe hAmountNe hU1Ne hU2Ne hL1Ne]
                                                 at hReqNe
                                               rcases bv_rotate_right_decomp_guard_eqs
                                                   x amount u1 u2 l1 pa1 px1 pu1 pa2

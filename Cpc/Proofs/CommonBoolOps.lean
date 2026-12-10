@@ -297,7 +297,7 @@ theorem eo_interprets_not_of_false (M : SmtModel) (t : Term) :
           (SmtTerm.not (__eo_to_smt t)) ?_ ?_
       · rw [typeof_not_eq]
         simp [hTy, native_Teq, native_ite]
-      · rw [__smtx_model_eval.eq_7]
+      · rw [model_eval_not_eq]
         rw [hEval]
         simp [__smtx_model_eval_not, SmtEval.native_not]
 
@@ -312,7 +312,7 @@ theorem eo_interprets_not_true_implies_false (M : SmtModel) (t : Term) :
   rw [eo_to_smt_not_eq t] at h
   cases h with
   | intro_true hty hEval =>
-      rw [__smtx_model_eval.eq_7] at hEval
+      rw [model_eval_not_eq] at hEval
       cases ht : __smtx_model_eval M (__eo_to_smt t) with
       | NotValue =>
           exfalso
@@ -391,7 +391,7 @@ theorem eo_interprets_imp_elim (M : SmtModel) (A B : Term) :
             exact (bool_binop_args_bool_of_non_none (op := SmtTerm.imp)
               (typeof_imp_eq (__eo_to_smt A) (__eo_to_smt B)) hNN).2
           have hEvalB : __smtx_model_eval M (__eo_to_smt B) = SmtValue.Boolean true := by
-            rw [__smtx_model_eval.eq_10] at hEvalImp
+            rw [model_eval_imp_eq] at hEvalImp
             cases hBeval : __smtx_model_eval M (__eo_to_smt B) <;>
               simp [hEvalA, hBeval, __smtx_model_eval_imp, __smtx_model_eval_or,
                 __smtx_model_eval_not, SmtEval.native_or, SmtEval.native_not] at hEvalImp
@@ -415,10 +415,21 @@ theorem eo_interprets_imp_intro (M : SmtModel) (A B : Term) :
           apply smt_interprets.intro_true
           · rw [typeof_imp_eq]
             simp [htyA, htyB, native_Teq, native_ite]
-          · rw [__smtx_model_eval.eq_10]
+          · rw [model_eval_imp_eq]
             rw [hEvalA, hEvalB]
             simp [__smtx_model_eval_imp, __smtx_model_eval_or,
               __smtx_model_eval_not, SmtEval.native_or, SmtEval.native_not]
+
+/-- `=>` evaluates to `false` only on a `true` premise and a `false` conclusion. -/
+private theorem model_eval_imp_false_args {x y : SmtValue}
+    (h : __smtx_model_eval_imp x y = SmtValue.Boolean false) :
+    x = SmtValue.Boolean true ∧ y = SmtValue.Boolean false := by
+  -- One split per argument: a non-Boolean one makes the `or` `NotValue`.
+  cases x <;> simp [__smtx_model_eval_imp, __smtx_model_eval_or, __smtx_model_eval_not] at h
+  case Boolean a =>
+    -- `h` is now the `or` match on `y`.
+    cases y <;> simp [SmtEval.native_or, SmtEval.native_not] at h
+    simp [h]
 
 /-- Left-projection lemma for `eo_interprets_imp_false`. -/
 theorem eo_interprets_imp_false_left (M : SmtModel) (A B : Term) :
@@ -438,14 +449,8 @@ theorem eo_interprets_imp_false_left (M : SmtModel) (A B : Term) :
         exact (bool_binop_args_bool_of_non_none (op := SmtTerm.imp)
           (typeof_imp_eq (__eo_to_smt A) (__eo_to_smt B)) hNN).1
       have hEvalA : __smtx_model_eval M (__eo_to_smt A) = SmtValue.Boolean true := by
-        rw [__smtx_model_eval.eq_10] at hEvalImp
-        cases hAeval : __smtx_model_eval M (__eo_to_smt A) <;>
-          cases hBeval : __smtx_model_eval M (__eo_to_smt B) <;>
-          simp [hAeval, hBeval, __smtx_model_eval_imp, __smtx_model_eval_or,
-            __smtx_model_eval_not, SmtEval.native_or, SmtEval.native_not] at hEvalImp
-        case Boolean.Boolean a b =>
-          cases a <;> cases b <;> simp at hEvalImp
-          simp
+        rw [model_eval_imp_eq] at hEvalImp
+        exact (model_eval_imp_false_args hEvalImp).1
       exact smt_interprets.intro_true M (__eo_to_smt A) htyA hEvalA
 
 /-- Right-projection lemma for `eo_interprets_imp_false`. -/
@@ -466,14 +471,8 @@ theorem eo_interprets_imp_false_right (M : SmtModel) (A B : Term) :
         exact (bool_binop_args_bool_of_non_none (op := SmtTerm.imp)
           (typeof_imp_eq (__eo_to_smt A) (__eo_to_smt B)) hNN).2
       have hEvalB : __smtx_model_eval M (__eo_to_smt B) = SmtValue.Boolean false := by
-        rw [__smtx_model_eval.eq_10] at hEvalImp
-        cases hAeval : __smtx_model_eval M (__eo_to_smt A) <;>
-          cases hBeval : __smtx_model_eval M (__eo_to_smt B) <;>
-          simp [hAeval, hBeval, __smtx_model_eval_imp, __smtx_model_eval_or,
-            __smtx_model_eval_not, SmtEval.native_or, SmtEval.native_not] at hEvalImp
-        case Boolean.Boolean a b =>
-          cases a <;> cases b <;> simp at hEvalImp
-          simp
+        rw [model_eval_imp_eq] at hEvalImp
+        exact (model_eval_imp_false_args hEvalImp).2
       exact smt_interprets.intro_false M (__eo_to_smt B) htyB hEvalB
 
 /-- Introduction lemma for `eo_interprets_imp_false`. -/
@@ -491,7 +490,7 @@ theorem eo_interprets_imp_false_intro (M : SmtModel) (A B : Term) :
           apply smt_interprets.intro_false
           · rw [typeof_imp_eq]
             simp [htyA, htyB, native_Teq, native_ite]
-          · rw [__smtx_model_eval.eq_10]
+          · rw [model_eval_imp_eq]
             rw [hEvalA, hEvalB]
             simp [__smtx_model_eval_imp, __smtx_model_eval_or,
               __smtx_model_eval_not, SmtEval.native_or, SmtEval.native_not]

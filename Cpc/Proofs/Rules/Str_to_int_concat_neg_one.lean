@@ -2,6 +2,7 @@ module
 
 public import Cpc.Proofs.RuleSupport.StrContainsConcatSupport
 import all Cpc.Proofs.RuleSupport.StrContainsConcatSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -45,11 +46,6 @@ private abbrev toIntConcatNegOneGeneratedConclusion
         (toIntConcatNegOneWhole s₁ s₂ s₃)))
     (Term.Numeral (-1 : native_Int))
 
-private theorem mk_apply_eq (f a : Term)
-    (hF : f ≠ Term.Stuck) (hA : a ≠ Term.Stuck) :
-    __eo_mk_apply f a = Term.Apply f a := by
-  cases f <;> cases a <;> simp [__eo_mk_apply] at hF hA ⊢
-
 private theorem generated_conclusion_eq
     (s₁ s₂ s₃ : Term)
     (hWhole : toIntConcatNegOneWhole s₁ s₂ s₃ ≠ Term.Stuck) :
@@ -60,7 +56,7 @@ private theorem generated_conclusion_eq
           (toIntConcatNegOneWhole s₁ s₂ s₃) =
         Term.Apply (Term.UOp UserOp.str_to_int)
           (toIntConcatNegOneWhole s₁ s₂ s₃) :=
-    mk_apply_eq _ _ (by simp) hWhole
+    eo_mk_apply_apply_eq (by simp) hWhole
   have hEqHead :
       __eo_mk_apply (Term.UOp UserOp.eq)
           (__eo_mk_apply (Term.UOp UserOp.str_to_int)
@@ -68,9 +64,9 @@ private theorem generated_conclusion_eq
         Term.Apply (Term.UOp UserOp.eq)
           (toIntConcatNegOneLhs s₁ s₂ s₃) := by
     rw [hToIntHead]
-    exact mk_apply_eq _ _ (by simp) (by simp)
+    exact eo_mk_apply_apply_eq (by simp) (by simp)
   rw [toIntConcatNegOneGeneratedConclusion, hEqHead]
-  exact mk_apply_eq _ _ (by simp) (by simp)
+  exact eo_mk_apply_apply_eq (by simp) (by simp)
 
 private theorem generated_whole_ne_stuck
     (s₁ s₂ s₃ : Term)
@@ -89,25 +85,6 @@ private theorem generated_whole_ne_stuck
     eo_mk_apply_arg_ne_stuck_of_ne_stuck (Term.UOp UserOp.eq) _ hEqHead
   exact eo_mk_apply_arg_ne_stuck_of_ne_stuck
     (Term.UOp UserOp.str_to_int) _ hToInt
-
-private theorem eo_typeof_str_to_int_arg_char_of_ne_stuck
-    (A : Term) (h : __eo_typeof_str_to_code A ≠ Term.Stuck) :
-    A = Term.Apply Term.Seq Term.Char := by
-  cases A <;> simp [__eo_typeof_str_to_code] at h ⊢
-  case Apply f a =>
-    cases f <;> simp [__eo_typeof_str_to_code] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_to_code] at h ⊢
-      case Seq =>
-        cases a <;> simp [__eo_typeof_str_to_code] at h ⊢
-        case UOp elem =>
-          cases elem <;> simp [__eo_typeof_str_to_code] at h ⊢
-
-private theorem smtx_eval_str_to_int_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_to_int x) =
-      __smtx_model_eval_str_to_int (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 private theorem prog_str_to_int_concat_neg_one_info
     (s₁ s₂ s₃ P₁ P₂ : Term)
@@ -130,8 +107,10 @@ private theorem prog_str_to_int_concat_neg_one_info
         _ _ _ _ _ hProg with ⟨hS₁, hS₂⟩
     subst_vars
     refine ⟨_, _, rfl, rfl, rfl, rfl, ?_⟩
-    simp [__eo_prog_str_to_int_concat_neg_one, __eo_requires,
-      __eo_eq, __eo_and, SmtEval.native_ite, native_teq, native_and,
+    -- Unfold the program rather than give it to `simp`, which would make all
+    -- of its equation lemmas (slower).
+    unfold __eo_prog_str_to_int_concat_neg_one
+    simp [__eo_requires, __eo_eq, __eo_and, SmtEval.native_ite, native_teq, native_and,
       SmtEval.native_not, toIntConcatNegOneGeneratedConclusion,
       toIntConcatNegOneWhole]
 
@@ -277,8 +256,8 @@ private theorem facts___eo_prog_str_to_int_concat_neg_one_impl
             (SmtTerm.eq (SmtTerm.str_to_int (__eo_to_smt s₂))
               (SmtTerm.Numeral (-1 : native_Int))) =
           SmtValue.Boolean true at hEval
-        rw [smtx_eval_eq_term_eq, smtx_eval_str_to_int_term_eq,
-          hS₂Eval, StrEqReplSupport.smtx_eval_numeral_term_eq] at hEval
+        rw [smtx_eval_eq_term_eq, model_eval_str_to_int_eq,
+          hS₂Eval, model_eval_numeral_eq] at hEval
         simpa [__smtx_model_eval_str_to_int, __smtx_model_eval_eq,
           native_veq] using hEval
   have hS₂NonemptySeq : native_unpack_seq ss₂ ≠ [] := by
@@ -294,8 +273,8 @@ private theorem facts___eo_prog_str_to_int_concat_neg_one_impl
           SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq, smtx_eval_eq_term_eq,
           smtx_eval_str_len_term_eq, hS₂Eval,
-          StrEqReplSupport.smtx_eval_numeral_term_eq,
-          StrEqReplSupport.smtx_eval_boolean_term_eq] at hEval
+          model_eval_numeral_eq,
+          RuleProofs.model_eval_boolean_eq] at hEval
         simp [__smtx_model_eval_str_len, __smtx_model_eval_eq,
           native_seq_len, native_veq, hEmpty] at hEval
   have hS₂NonemptyString : native_unpack_string ss₂ ≠ [] :=
@@ -329,8 +308,8 @@ private theorem facts___eo_prog_str_to_int_concat_neg_one_impl
     change __smtx_model_eval M
         (SmtTerm.str_to_int (__eo_to_smt whole)) =
       __smtx_model_eval M (SmtTerm.Numeral (-1 : native_Int))
-    rw [smtx_eval_str_to_int_term_eq, hWholeEval,
-      StrEqReplSupport.smtx_eval_numeral_term_eq]
+    rw [model_eval_str_to_int_eq, hWholeEval,
+      model_eval_numeral_eq]
     simp [__smtx_model_eval_str_to_int, hWholeToInt]
   rw [hProgEq]
   exact RuleProofs.eo_interprets_eq_of_rel M lhs rhs hBool <| by
@@ -434,7 +413,7 @@ by
                                   __eo_typeof
                                       (toIntConcatNegOneWhole s₁ s₂ s₃) =
                                     Term.Apply Term.Seq Term.Char :=
-                                eo_typeof_str_to_int_arg_char_of_ne_stuck
+                                RuleProofs.eo_typeof_str_to_code_arg_string_of_ne_stuck
                                   _ hLhsNN
                               have hStructureFull := concat_middle_structure
                                 s₁ s₂ s₃ Term.Char hWholeEoTy
