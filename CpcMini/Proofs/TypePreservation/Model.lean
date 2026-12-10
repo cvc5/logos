@@ -165,22 +165,18 @@ theorem type_default_typed_canonical_of_type_wf (huc : usort_dom_wf uc)
     (hWF : __smtx_type_wf T = true) :
     __smtx_typeof_value (__smtx_type_default T) = T ∧
       value_canonical uc (__smtx_type_default T) := by
-  by_cases hReg : T = SmtType.RegLan
-  · subst T
+  by_cases hFun : ∃ A B, T = SmtType.FunType A B
+  · rcases hFun with ⟨A, B, rfl⟩
     simp [__smtx_type_default, __smtx_typeof_value, value_canonical,
       __smtx_value_canonical]
-  · by_cases hFun : ∃ A B, T = SmtType.FunType A B
-    · rcases hFun with ⟨A, B, rfl⟩
-      simp [__smtx_type_default, __smtx_typeof_value, value_canonical,
-        __smtx_value_canonical]
-    · have hParts :
-        __smtx_inhabited_type T = true ∧
-          __smtx_type_wf_rec T = true := by
-        cases T <;>
-          simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
-            native_and] at hWF hReg hFun ⊢ <;>
-          first | exact hWF | exact hWF.1
-      exact type_default_typed_canonical_of_wf_rec huc T hParts.1 hParts.2
+  · have hParts :
+      __smtx_inhabited_type T = true ∧
+        __smtx_type_wf_rec T = true := by
+      cases T <;>
+        simp [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
+          native_and] at hWF hFun ⊢ <;>
+        first | exact hWF | exact hWF.1
+    exact type_default_typed_canonical_of_wf_rec huc T hParts.1 hParts.2
 
 /-- Every well-formed SMT type has a canonical inhabitant. -/
 theorem canonical_type_inhabited_of_type_wf (huc : usort_dom_wf uc)

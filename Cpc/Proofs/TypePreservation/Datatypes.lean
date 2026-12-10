@@ -448,41 +448,20 @@ theorem typeof_apply_value_non_none_cases
       simp [__smtx_typeof_apply_value] at h
 
 /-- Derives `dt_cons_chain_type` from `non_none`. -/
-theorem dt_cons_chain_type_of_non_none :
-    ∀ {v : SmtValue} {s : native_String} {d : SmtDatatypeDecl} {i : native_Nat},
-      __smtx_apply_head_value v = SmtValue.DtCons s d i ->
-      __smtx_typeof_value v ≠ SmtType.None ->
-      __smtx_typeof_value v =
-        dt_cons_applied_type_rec s d (__smtx_dt_resolve (__smtx_dd_lookup s d) d) i (vsm_num_apply_args v)
-  | SmtValue.NotValue, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Boolean b, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Numeral n, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Real q, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Binary w n, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Map m, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Fun _ _ _, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Seq ss, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Char c, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.UValue k e, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.RegLan r, s, d, i, hHead, hNN => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.DtCons s' d' i', s, d, i, hHead, hNN => by
+theorem dt_cons_chain_type_of_non_none
+    {v : SmtValue} {s : native_String} {d : SmtDatatypeDecl} {i : native_Nat}
+    (hHead : __smtx_apply_head_value v = SmtValue.DtCons s d i)
+    (hNN : __smtx_typeof_value v ≠ SmtType.None) :
+    __smtx_typeof_value v =
+      dt_cons_applied_type_rec s d (__smtx_dt_resolve (__smtx_dd_lookup s d) d) i (vsm_num_apply_args v) := by
+  cases v with
+  | DtCons s' d' i' =>
       simp [__smtx_apply_head_value] at hHead
       rcases hHead with ⟨rfl, hEq⟩
       rcases hEq with ⟨rfl, rfl⟩
       cases hWf : __smtx_type_wf (SmtType.Datatype s' d') <;>
         simp [__smtx_typeof_value, dt_cons_applied_type_rec, vsm_num_apply_args] at hNN ⊢
-  | SmtValue.Apply f a, s, d, i, hHead, hNN => by
+  | Apply f a =>
       have hHeadF : __smtx_apply_head_value f = SmtValue.DtCons s d i := by
         simpa [__smtx_apply_head_value] using hHead
       have hFunNN : __smtx_typeof_value f ≠ SmtType.None := by
@@ -529,6 +508,9 @@ theorem dt_cons_chain_type_of_non_none :
         injection hCmp with _ hB''
       simp [__smtx_typeof_apply_value, __smtx_typeof_guard, native_ite, native_Teq,
         __smtx_typeof_value, hF, hX, hA, vsm_num_apply_args, hB']
+  | _ => simp [__smtx_apply_head_value] at hHead
+termination_by v
+decreasing_by all_goals (subst_vars; simp +arith)
 
 /-- Derives `vsm_num_apply_args_eq_dt_num_sels` from `datatype`. -/
 theorem vsm_num_apply_args_eq_dt_num_sels_of_datatype
@@ -563,131 +545,88 @@ theorem no_value_of_empty_datatype
     ¬ ∃ v : SmtValue, __smtx_typeof_value v = SmtType.Datatype s dd := by
   intro h
   rcases h with ⟨v, hv⟩
-  cases v with
-  | NotValue =>
-      simp [__smtx_typeof_value] at hv
-  | Boolean _ =>
-      simp [__smtx_typeof_value] at hv
-  | Numeral _ =>
-      simp [__smtx_typeof_value] at hv
-  | Real _ =>
-      simp [__smtx_typeof_value] at hv
-  | Binary w n =>
-      cases hWidth : native_zleq 0 w <;>
-        cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
-          simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at hv
-  | Map m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          simp [__smtx_typeof_value, hMap] at hv
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at hv
-  | Fun fid A B =>
-      simp [__smtx_typeof_value] at hv
-  | Set m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          cases B <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at hv
-      | inr hNone =>
-          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at hv
-  | Seq ss =>
-      cases typeof_seq_value_shape ss with
-      | inl hSeq =>
-          rcases hSeq with ⟨A, hSeq⟩
-          simp [__smtx_typeof_value, hSeq] at hv
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at hv
-  | Char c =>
-      cases hValid : native_char_valid c <;>
-        simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at hv
-  | UValue _ _ =>
-      simp [__smtx_typeof_value] at hv
-  | RegLan _ =>
-      simp [__smtx_typeof_value] at hv
-  | DtCons s' d i =>
-      have hBase :
-          s' = s ∧ d = dd :=
-        typeof_dt_cons_value_rec_eq_base_datatype s' d
-          (__smtx_dt_resolve (__smtx_dd_lookup s' d) d) i
-          s dd (by simpa [__smtx_typeof_value] using hv)
-      rcases hBase with ⟨hs, hd⟩
-      subst hs
-      subst hd
-      simp [__smtx_typeof_value, hLk, __smtx_dt_resolve,
-        __smtx_typeof_dt_cons_value_rec] at hv
-  | Apply f x =>
-      have hNN : __smtx_typeof_value (SmtValue.Apply f x) ≠ SmtType.None := by
-        intro hNone
-        rw [hNone] at hv
-        simp at hv
-      by_cases hDt : ∃ s0 d0 i, __smtx_apply_head_value f = SmtValue.DtCons s0 d0 i
-      · rcases hDt with ⟨s0, d0, i, hHead⟩
-        have hHeadApply : __smtx_apply_head_value (SmtValue.Apply f x) = SmtValue.DtCons s0 d0 i := by
-          simpa [__smtx_apply_head_value] using hHead
-        have hRes :
-            dt_cons_applied_type_rec s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
-                (vsm_num_apply_args (SmtValue.Apply f x)) =
-              SmtType.Datatype s dd := by
-          exact (dt_cons_chain_type_of_non_none hHeadApply hNN).symm.trans hv
-        have hArgs :
-            __smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i -
-              vsm_num_apply_args (SmtValue.Apply f x) =
-            0 := by
-          have hArgs := congrArg dt_cons_type_num_args hRes
-          rw [dt_cons_type_num_args_dt_cons_applied_type_rec] at hArgs
-          simpa [dt_cons_type_num_args] using hArgs
-        have hle :
-            vsm_num_apply_args (SmtValue.Apply f x) ≤
-              __smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i :=
-          dt_cons_applied_type_rec_non_none_implies_le s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
-            (vsm_num_apply_args (SmtValue.Apply f x)) (by rw [hRes]; simp)
-        have hCount :
+  rcases dt_value_canonical (Or.inl ⟨s, dd, hv⟩)
+    with ⟨s', d, i, rfl⟩ | ⟨f, x, rfl⟩
+  · have hBase :
+        s' = s ∧ d = dd :=
+      typeof_dt_cons_value_rec_eq_base_datatype s' d
+        (__smtx_dt_resolve (__smtx_dd_lookup s' d) d) i
+        s dd (by simpa [__smtx_typeof_value] using hv)
+    rcases hBase with ⟨hs, hd⟩
+    subst hs
+    subst hd
+    simp [__smtx_typeof_value, hLk, __smtx_dt_resolve,
+      __smtx_typeof_dt_cons_value_rec] at hv
+  · have hNN : __smtx_typeof_value (SmtValue.Apply f x) ≠ SmtType.None := by
+      intro hNone
+      rw [hNone] at hv
+      simp at hv
+    by_cases hDt : ∃ s0 d0 i, __smtx_apply_head_value f = SmtValue.DtCons s0 d0 i
+    · rcases hDt with ⟨s0, d0, i, hHead⟩
+      have hHeadApply : __smtx_apply_head_value (SmtValue.Apply f x) = SmtValue.DtCons s0 d0 i := by
+        simpa [__smtx_apply_head_value] using hHead
+      have hRes :
+          dt_cons_applied_type_rec s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
+              (vsm_num_apply_args (SmtValue.Apply f x)) =
+            SmtType.Datatype s dd := by
+        exact (dt_cons_chain_type_of_non_none hHeadApply hNN).symm.trans hv
+      have hArgs :
+          __smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i -
             vsm_num_apply_args (SmtValue.Apply f x) =
-              __smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i := by
-          have hge :
-              __smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i ≤
-                vsm_num_apply_args (SmtValue.Apply f x) :=
-            (Nat.sub_eq_zero_iff_le).1 hArgs
-          exact Nat.le_antisymm hge hle |> Eq.symm
-        have hFull :
-            dt_cons_applied_type_rec s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
-                (__smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i) =
-              SmtType.Datatype s0 d0 :=
-          dt_cons_applied_type_rec_full_arity s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
-            (by rw [← hCount, hRes]; simp)
-        have hBase :
-            SmtType.Datatype s0 d0 = SmtType.Datatype s dd := by
-          calc
-            SmtType.Datatype s0 d0 =
-                dt_cons_applied_type_rec s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
-                  (__smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i) := by
-              symm
-              exact hFull
-            _ =
-                dt_cons_applied_type_rec s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
-                  (vsm_num_apply_args (SmtValue.Apply f x)) := by rw [hCount]
-            _ = SmtType.Datatype s dd := hRes
-        injection hBase with hs hd
-        have hLk0 : __smtx_dd_lookup s0 d0 = SmtDatatype.null := by
-          rw [hs, hd]; exact hLk
-        have hCount0 : vsm_num_apply_args (SmtValue.Apply f x) = 0 := by
-          simpa [hLk0, __smtx_dt_resolve, __smtx_dt_num_sels] using hCount
-        have hNone :
-            dt_cons_applied_type_rec s0 d0
-                (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
-                (vsm_num_apply_args (SmtValue.Apply f x)) =
-              SmtType.None := by
-          simp [hCount0, dt_cons_applied_type_rec, hLk0, __smtx_dt_resolve,
-            __smtx_typeof_dt_cons_value_rec]
-        rw [hNone] at hRes
-        simp at hRes
-      · exact hNN <|
-          typeof_value_apply_of_head_ne_dt_cons f x
-            (by
-              intro s0 d0 i hm
-              exact hDt ⟨s0, d0, i, hm⟩)
+          0 := by
+        have hArgs := congrArg dt_cons_type_num_args hRes
+        rw [dt_cons_type_num_args_dt_cons_applied_type_rec] at hArgs
+        simpa [dt_cons_type_num_args] using hArgs
+      have hle :
+          vsm_num_apply_args (SmtValue.Apply f x) ≤
+            __smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i :=
+        dt_cons_applied_type_rec_non_none_implies_le s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
+          (vsm_num_apply_args (SmtValue.Apply f x)) (by rw [hRes]; simp)
+      have hCount :
+          vsm_num_apply_args (SmtValue.Apply f x) =
+            __smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i := by
+        have hge :
+            __smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i ≤
+              vsm_num_apply_args (SmtValue.Apply f x) :=
+          (Nat.sub_eq_zero_iff_le).1 hArgs
+        exact Nat.le_antisymm hge hle |> Eq.symm
+      have hFull :
+          dt_cons_applied_type_rec s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
+              (__smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i) =
+            SmtType.Datatype s0 d0 :=
+        dt_cons_applied_type_rec_full_arity s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
+          (by rw [← hCount, hRes]; simp)
+      have hBase :
+          SmtType.Datatype s0 d0 = SmtType.Datatype s dd := by
+        calc
+          SmtType.Datatype s0 d0 =
+              dt_cons_applied_type_rec s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
+                (__smtx_dt_num_sels (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i) := by
+            symm
+            exact hFull
+          _ =
+              dt_cons_applied_type_rec s0 d0 (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
+                (vsm_num_apply_args (SmtValue.Apply f x)) := by rw [hCount]
+          _ = SmtType.Datatype s dd := hRes
+      injection hBase with hs hd
+      have hLk0 : __smtx_dd_lookup s0 d0 = SmtDatatype.null := by
+        rw [hs, hd]; exact hLk
+      have hCount0 : vsm_num_apply_args (SmtValue.Apply f x) = 0 := by
+        simpa [hLk0, __smtx_dt_resolve, __smtx_dt_num_sels] using hCount
+      have hNone :
+          dt_cons_applied_type_rec s0 d0
+              (__smtx_dt_resolve (__smtx_dd_lookup s0 d0) d0) i
+              (vsm_num_apply_args (SmtValue.Apply f x)) =
+            SmtType.None := by
+        simp [hCount0, dt_cons_applied_type_rec, hLk0, __smtx_dt_resolve,
+          __smtx_typeof_dt_cons_value_rec]
+      rw [hNone] at hRes
+      simp at hRes
+    · exact hNN <|
+        typeof_value_apply_of_head_ne_dt_cons f x
+          (by
+            intro s0 d0 i hm
+            exact hDt ⟨s0, d0, i, hm⟩)
 
 /-- Walks the declaration list to extract dt-level well-formedness of the named datatype. -/
 theorem decl_wf_rec_lookup
@@ -733,38 +672,17 @@ theorem not_type_inhabited_empty_datatype
   exact no_value_of_empty_datatype s hLk h
 
 /-- Derives `apply_arg_nth_type` from `non_none`. -/
-theorem apply_arg_nth_type_of_non_none :
-    ∀ {v : SmtValue} {s : native_String} {d : SmtDatatypeDecl} {i j : native_Nat},
-      __smtx_apply_head_value v = SmtValue.DtCons s d i ->
-      __smtx_typeof_value v ≠ SmtType.None ->
-      j < vsm_num_apply_args v ->
-      __smtx_typeof_value (__smtx_apply_arg_nth_value v j (vsm_num_apply_args v)) =
-        __smtx_ret_typeof_sel_rec (__smtx_dt_resolve (__smtx_dd_lookup s d) d) i j
-  | SmtValue.NotValue, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Boolean b, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Numeral n, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Real q, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Binary w n, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Map m, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Fun _ _ _, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Seq ss, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Char c, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.UValue k e, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.RegLan r, s, d, i, j, hHead, hNN, hj => by
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.DtCons s' d' i', s, d, i, j, hHead, hNN, hj => by
+theorem apply_arg_nth_type_of_non_none
+    {v : SmtValue} {s : native_String} {d : SmtDatatypeDecl} {i j : native_Nat}
+    (hHead : __smtx_apply_head_value v = SmtValue.DtCons s d i)
+    (hNN : __smtx_typeof_value v ≠ SmtType.None)
+    (hj : j < vsm_num_apply_args v) :
+    __smtx_typeof_value (__smtx_apply_arg_nth_value v j (vsm_num_apply_args v)) =
+      __smtx_ret_typeof_sel_rec (__smtx_dt_resolve (__smtx_dd_lookup s d) d) i j := by
+  cases v with
+  | DtCons s' d' i' =>
       simp [vsm_num_apply_args] at hj
-  | SmtValue.Apply f a, s, d, i, j, hHead, hNN, hj => by
+  | Apply f a =>
       have hHeadF : __smtx_apply_head_value f = SmtValue.DtCons s d i := by
         simpa [__smtx_apply_head_value] using hHead
       have hFunNN : __smtx_typeof_value f ≠ SmtType.None := by
@@ -846,6 +764,9 @@ theorem apply_arg_nth_type_of_non_none :
           simp [native_nateq, hLast]
         simpa [__smtx_apply_arg_nth_value, vsm_num_apply_args, native_ite, hcond] using
           apply_arg_nth_type_of_non_none hHeadF hFunNN hj'
+  | _ => simp [__smtx_apply_head_value] at hHead
+termination_by v
+decreasing_by all_goals (subst_vars; simp +arith)
 
 /-- Derives `dt_sel_arg_datatype` from `non_none`. -/
 theorem dt_sel_arg_datatype_of_non_none
@@ -898,42 +819,6 @@ theorem dt_sel_term_typeof_of_non_none
     _ = __smtx_ret_typeof_sel s d i j := by
       simp [inner, R, __smtx_typeof_apply, __smtx_typeof_guard, native_ite, native_Teq, hx]
 
-/-- The well-formed fallback map for a datatype selector induces a well-formed
-function type for its final lookup. -/
-theorem dt_sel_wrong_fun_type_wf_of_map_wf
-    (s : native_String)
-    (d : SmtDatatypeDecl)
-    (i j : native_Nat)
-    (hMapWF :
-      __smtx_type_wf
-        (SmtType.Map SmtType.Int
-          (SmtType.Map SmtType.Int
-            (SmtType.Map (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)))) = true) :
-    __smtx_type_wf
-      (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)) = true := by
-  let D := SmtType.Datatype s d
-  let R := __smtx_ret_typeof_sel s d i j
-  have hM2WF :
-      __smtx_type_wf (SmtType.Map SmtType.Int (SmtType.Map D R)) = true :=
-    (map_type_wf_components_of_wf (A := SmtType.Int)
-      (B := SmtType.Map SmtType.Int (SmtType.Map D R))
-      (by simpa [D, R] using hMapWF)).2
-  have hM3WF : __smtx_type_wf (SmtType.Map D R) = true :=
-    (map_type_wf_components_of_wf (A := SmtType.Int)
-      (B := SmtType.Map D R) hM2WF).2
-  have hAll :
-      __smtx_inhabited_type (SmtType.Map D R) = true ∧
-        ((__smtx_inhabited_type D = true ∧ __smtx_type_wf_rec D = true) ∧
-          (__smtx_inhabited_type R = true ∧ __smtx_type_wf_rec R = true)) := by
-    simpa [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
-      native_and] using hM3WF
-  have hRWF : __smtx_type_wf R = true :=
-    type_wf_of_inhabited_and_wf_rec hAll.2.2.1 hAll.2.2.2
-  change
-    native_and (__smtx_type_wf_component D) (__smtx_type_wf R) = true
-  simp [native_and,
-    smtx_type_wf_component_of_parts hAll.2.1.1 hAll.2.1.2, hRWF]
-
 /-- Shows that evaluating `dt_sel_wrong` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_dt_sel_wrong
     (M : SmtModel)
@@ -943,11 +828,9 @@ theorem typeof_value_model_eval_dt_sel_wrong
     (i j : native_Nat)
     (v : SmtValue)
     (hT : type_inhabited (__smtx_ret_typeof_sel s d i j))
-    (hMapWF :
+    (hFunWF :
       __smtx_type_wf
-        (SmtType.Map SmtType.Int
-          (SmtType.Map SmtType.Int
-            (SmtType.Map (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)))) = true)
+        (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)) = true)
     (hv : __smtx_typeof_value v = SmtType.Datatype s d) :
     __smtx_typeof_value
       (__smtx_model_eval_apply M
@@ -956,40 +839,6 @@ theorem typeof_value_model_eval_dt_sel_wrong
         v) = __smtx_ret_typeof_sel s d i j := by
   let D := SmtType.Datatype s d
   let R := __smtx_ret_typeof_sel s d i j
-  have hM2WF :
-      __smtx_type_wf
-        (SmtType.Map SmtType.Int (SmtType.Map D R)) = true := by
-    exact (map_type_wf_components_of_wf (A := SmtType.Int)
-      (B := SmtType.Map SmtType.Int (SmtType.Map D R))
-      (by simpa [D, R] using hMapWF)).2
-  have hM3WF : __smtx_type_wf (SmtType.Map D R) = true := by
-    exact (map_type_wf_components_of_wf (A := SmtType.Int)
-      (B := SmtType.Map D R) hM2WF).2
-  have hDRParts :
-      __smtx_inhabited_type D = true ∧
-        __smtx_type_wf_rec D = true ∧
-          __smtx_inhabited_type R = true ∧
-            __smtx_type_wf_rec R = true := by
-    have hAll :
-        __smtx_inhabited_type (SmtType.Map D R) = true ∧
-          ((__smtx_inhabited_type D = true ∧ __smtx_type_wf_rec D = true) ∧
-            (__smtx_inhabited_type R = true ∧ __smtx_type_wf_rec R = true)) := by
-      simpa [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
-        native_and] using hM3WF
-    exact ⟨hAll.2.1.1, hAll.2.1.2, hAll.2.2.1, hAll.2.2.2⟩
-  have hDParts :
-      __smtx_inhabited_type D = true ∧
-        __smtx_type_wf_rec D = true :=
-    ⟨hDRParts.1, hDRParts.2.1⟩
-  have hRParts :
-      __smtx_inhabited_type R = true ∧
-        __smtx_type_wf_rec R = true :=
-    ⟨hDRParts.2.2.1, hDRParts.2.2.2⟩
-  have hRWF : __smtx_type_wf R = true :=
-    type_wf_of_inhabited_and_wf_rec hRParts.1 hRParts.2
-  have hFunWF : __smtx_type_wf (SmtType.FunType D R) = true := by
-    simp [__smtx_type_wf, __smtx_type_wf_component, native_and, hDParts.1, hDParts.2,
-      hRWF]
   have hLookup :
       __smtx_typeof_value
         (native_model_lookup M (native_wrong_apply_sel_id i j) (SmtType.FunType D R)) =
@@ -1025,11 +874,9 @@ theorem typeof_value_model_eval_dt_sel
     (i j : native_Nat)
     (x : SmtTerm)
     (ht : term_has_non_none_type (SmtTerm.Apply (SmtTerm.DtSel s d i j) x))
-    (hWrongMapWF :
+    (hWrongFunWF :
       __smtx_type_wf
-        (SmtType.Map SmtType.Int
-          (SmtType.Map SmtType.Int
-            (SmtType.Map (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)))) = true)
+        (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)) = true)
     (hT : type_inhabited (__smtx_typeof (SmtTerm.Apply (SmtTerm.DtSel s d i j) x)))
     (hpresx : __smtx_typeof_value (__smtx_model_eval M x) = __smtx_typeof x) :
     __smtx_typeof_value (__smtx_model_eval M (SmtTerm.Apply (SmtTerm.DtSel s d i j) x)) =
@@ -1080,7 +927,7 @@ theorem typeof_value_model_eval_dt_sel
       simpa [__smtx_ret_typeof_sel, hCount] using hArgTy
     simpa [v, native_ite, hHead] using hArgTy'
   · simpa [v, native_ite, hHead] using
-      typeof_value_model_eval_dt_sel_wrong M hM s d i j v hResInh hWrongMapWF hv
+      typeof_value_model_eval_dt_sel_wrong M hM s d i j v hResInh hWrongFunWF hv
 
 /-- Derives `dt_tester_arg_datatype` from `non_none`. -/
 theorem dt_tester_arg_datatype_of_non_none
@@ -1154,26 +1001,13 @@ theorem typeof_apply_non_none_cases
       A ≠ SmtType.None ∧
       B ≠ SmtType.None := by
   cases F with
-  | None => simp [__smtx_typeof_apply] at h
-  | Bool => simp [__smtx_typeof_apply] at h
-  | Int => simp [__smtx_typeof_apply] at h
-  | Real => simp [__smtx_typeof_apply] at h
-  | RegLan => simp [__smtx_typeof_apply] at h
-  | BitVec w => simp [__smtx_typeof_apply] at h
-  | Set T => simp [__smtx_typeof_apply] at h
-  | Seq T => simp [__smtx_typeof_apply] at h
-  | Char => simp [__smtx_typeof_apply] at h
-  | Datatype s d => simp [__smtx_typeof_apply] at h
-  | TypeRef s => simp [__smtx_typeof_apply] at h
-  | USort n => simp [__smtx_typeof_apply] at h
-  | Map A B =>
-      simp [__smtx_typeof_apply] at h
   | FunType A B =>
       cases X <;> simp [__smtx_typeof_apply, __smtx_typeof_guard, native_ite, native_Teq] at h
       all_goals first | contradiction | exact ⟨A, B, Or.inl rfl, h.2.1.symm, h.1, h.2.2⟩
   | DtcAppType A B =>
       cases X <;> simp [__smtx_typeof_apply, __smtx_typeof_guard, native_ite, native_Teq] at h
       all_goals first | contradiction | exact ⟨A, B, Or.inr rfl, h.2.1.symm, h.1, h.2.2⟩
+  | _ => simp [__smtx_typeof_apply] at h
 
 /-- Shows that evaluating `apply_fun` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_apply_fun
@@ -1240,59 +1074,22 @@ theorem typeof_value_model_eval_apply_dt
           SmtValue.Apply (SmtValue.Apply f v) j := by
     intro f v j hj
     cases j <;> simp [__smtx_model_eval_apply] at hj ⊢
-  cases f with
-  | NotValue => simp [__smtx_typeof_value] at hf
-  | Boolean b => simp [__smtx_typeof_value] at hf
-  | Numeral n => simp [__smtx_typeof_value] at hf
-  | Real q => simp [__smtx_typeof_value] at hf
-  | Binary w n =>
-      cases hWidth : native_zleq 0 w <;>
-        cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
-          simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at hf
-  | Map m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨T, U, hMap⟩
-          simp [__smtx_typeof_value, hMap] at hf
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at hf
-  | Fun fid A B =>
-      simp [__smtx_typeof_value] at hf
-  | Set m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨T, U, hMap⟩
-          cases U <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at hf
-      | inr hNone =>
-          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at hf
-  | Seq ss =>
-      cases typeof_seq_value_shape ss with
-      | inl hSeq =>
-          rcases hSeq with ⟨T, hSeq⟩
-          simp [__smtx_typeof_value, hSeq] at hf
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at hf
-  | Char c =>
-      cases hValid : native_char_valid c <;>
-        simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at hf
-  | UValue k e => simp [__smtx_typeof_value] at hf
-  | RegLan r => simp [__smtx_typeof_value] at hf
-  | DtCons s d n =>
-      have hOuter :
-          __smtx_typeof_value (SmtValue.Apply (SmtValue.DtCons s d n) i) =
-            __smtx_typeof_apply_value
-              (__smtx_typeof_value (SmtValue.DtCons s d n)) (__smtx_typeof_value i) := by
-        simp [__smtx_typeof_value]
-      rw [hDtConsApply hiNN, hOuter, hf, hi]
-      simp [__smtx_typeof_apply_value, __smtx_typeof_guard, native_ite, native_Teq, hA]
-  | Apply f v =>
-      have hOuter :
-          __smtx_typeof_value (SmtValue.Apply (SmtValue.Apply f v) i) =
-            __smtx_typeof_apply_value
-              (__smtx_typeof_value (SmtValue.Apply f v)) (__smtx_typeof_value i) := by
-        rfl
-      rw [hApplyApply hiNN, hOuter, hf, hi]
-      simp [__smtx_typeof_apply_value, __smtx_typeof_guard, native_ite, native_Teq, hA]
+  rcases dt_value_canonical (Or.inr ⟨A, B, hf⟩)
+    with ⟨s, d, n, rfl⟩ | ⟨f, v, rfl⟩
+  · have hOuter :
+        __smtx_typeof_value (SmtValue.Apply (SmtValue.DtCons s d n) i) =
+          __smtx_typeof_apply_value
+            (__smtx_typeof_value (SmtValue.DtCons s d n)) (__smtx_typeof_value i) := by
+      simp [__smtx_typeof_value]
+    rw [hDtConsApply hiNN, hOuter, hf, hi]
+    simp [__smtx_typeof_apply_value, __smtx_typeof_guard, native_ite, native_Teq, hA]
+  · have hOuter :
+        __smtx_typeof_value (SmtValue.Apply (SmtValue.Apply f v) i) =
+          __smtx_typeof_apply_value
+            (__smtx_typeof_value (SmtValue.Apply f v)) (__smtx_typeof_value i) := by
+      rfl
+    rw [hApplyApply hiNN, hOuter, hf, hi]
+    simp [__smtx_typeof_apply_value, __smtx_typeof_guard, native_ite, native_Teq, hA]
 
 /-- Shows that evaluating `apply_generic` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_apply_generic
