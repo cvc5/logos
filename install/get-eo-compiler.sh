@@ -59,7 +59,7 @@ expand_tilde() {
 # The pinned commit of cvc5/ethos used to build the Eunoia compiler.
 # scripts/bump-eoc-version.py advances this pin to the latest Ethos main.
 # Keep an exact commit so compiler output changes only on an explicit bump.
-ETHOS_VERSION="604726b5e21c392daf3b5002d58a5d48ae121251"
+ETHOS_VERSION="457bbdd815231954c99eb67571d38dfd64432032"
 DEPS_DIR=""
 JOBS=""
 KEEP_TMP=0

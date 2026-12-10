@@ -30,10 +30,7 @@ inductive SmtType : Type where
   | Bool : SmtType
   | Int : SmtType
   | Real : SmtType
-  | RegLan : SmtType
   | BitVec : native_Nat -> SmtType
-  | Map : SmtType -> SmtType -> SmtType
-  | Set : SmtType -> SmtType
   | Seq : SmtType -> SmtType
   | Char : SmtType
   | Datatype : native_String -> SmtDatatypeDecl -> SmtType

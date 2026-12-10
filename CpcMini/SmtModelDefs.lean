@@ -34,40 +34,13 @@ inductive SmtValue : Type where
   | Numeral : native_Int -> SmtValue
   | Real : native_Real -> SmtValue
   | Binary : native_Int -> native_Int -> SmtValue
-  | Map : SmtMap -> SmtValue
   | Fun : ModelId -> SmtType -> SmtType -> SmtValue
-  | Set : SmtMap -> SmtValue
   | Seq : SmtSeq -> SmtValue
   | Char : native_Char -> SmtValue
   | UValue : native_Nat -> ModelId -> SmtValue
-  | RegLan : SmtRegLan -> SmtValue
   | DtCons : native_String -> SmtDatatypeDecl -> native_Nat -> SmtValue
   | Apply : SmtValue -> SmtValue -> SmtValue
 
-deriving DecidableEq, Inhabited
-
-/-
-The SmtMap of the embedding.
--/
-inductive SmtMap : Type where
-  | cons : SmtValue -> SmtValue -> SmtMap -> SmtMap
-  | default : SmtType -> SmtValue -> SmtMap
-deriving DecidableEq, Inhabited
-
-/-
-The SmtRegLan of the embedding.
--/
-inductive SmtRegLan : Type where
-  | empty : SmtRegLan
-  | epsilon : SmtRegLan
-  | char : SmtValue -> SmtRegLan
-  | range : SmtValue -> SmtValue -> SmtRegLan
-  | allchar : SmtRegLan
-  | concat : SmtRegLan -> SmtRegLan -> SmtRegLan
-  | union : SmtRegLan -> SmtRegLan -> SmtRegLan
-  | inter : SmtRegLan -> SmtRegLan -> SmtRegLan
-  | star : SmtRegLan -> SmtRegLan
-  | comp : SmtRegLan -> SmtRegLan
 deriving DecidableEq, Inhabited
 
 /-

@@ -53,11 +53,11 @@
 (define-macro smt.not_value ()      $vsm_NotValue)
 (define-macro smt.true ()           $vsm_true)
 (define-macro smt.false ()          $vsm_false)
-(define-macro smt.r_zero ()         $vsm_r_zero)
-(define-macro smt.string_empty ()   $vsm_string_empty)
-(define-macro smt.binary_empty ()   $vsm_binary_empty)
-(define-macro smt.bit_true ()       $vsm_binary_bit_true)
-(define-macro smt.bit_false ()      $vsm_binary_bit_false)
+(define-macro smt.r_zero ()         ($vsm_Real "r_zero"))
+(define-macro smt.string_empty ()   ($vsm_Seq ($ssm_empty Char)))
+(define-macro smt.binary_empty ()   ($vsm_Binary 0 0))
+(define-macro smt.bit_true ()       ($vsm_Binary 1 1))
+(define-macro smt.bit_false ()      ($vsm_Binary 1 0))
 
 (define-macro smt.map_empty_set (T) ($msm_default T smt.false))
 
@@ -296,6 +296,12 @@
 (define-sort Char ()
   :bounded ("not" u)
   :default (smt.char ("n_to_char" "n_zero")))
+
+; Two types under a second name. An array is the map its values are, and a
+; string is a sequence of characters.
+(define-sort Array (I E) :alias (Map I E))
+
+(define-sort String () :alias (Seq Char))
 
 ; The types the embedding keeps for the terms it builds itself. They are sorts
 ; like any other -- the constructor and its macro are written the same way, and
