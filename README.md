@@ -426,11 +426,10 @@ that comes from a proof of its own correctness.
 
 ## How this repository is maintained
 
-This repository is part of the **Eunoia ecosystem** and follows its
-[shared repository policy](https://github.com/ajreynol/kanon/blob/main/docs/policy.md).
-It does not use that ecosystem's channels for AI-directed work: there is no
-discussion file and no agent-facing maintenance page here, and anything another
-project wants to say to Logos is carried by a person.
+This repository is part of the **Eunoia ecosystem** and follows its shared
+repository policy. It does not use that ecosystem's channels for AI-directed
+work: there is no discussion file and no agent-facing maintenance page here, and
+anything another project wants to say to Logos is carried by a person.
 
 **Logos is written and maintained by people.** Everything that decides what a
 `correct` verdict *means* — the SMT-LIB model semantics (`Cpc/SmtModel.lean`),
