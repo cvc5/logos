@@ -130,5 +130,9 @@ Four commands fell below 10 s:
 - a `split … <;> simp_all`;
 - a theorem over 1,000 lines.
 
-It reads the sources only, skipping generated files and comments, and takes a few seconds.
+These checks skip generated files, whose fixes belong in the generator. A fourth check covers
+them: it fails on a generated theorem over 1,500 lines. It skips `Proofs/RuleLemmas.lean`, with a
+TODO, until the generator splits its 3,188-line theorem.
+
+The script reads the sources only, skipping comments, and takes a few seconds.
 `scripts/run-ci.sh` runs it in the `proof-modularity` group. It has no exceptions.

@@ -274,7 +274,9 @@ these changes:
    `scripts/run-ci.sh`, fails on:
    - an `rw` with a generated match function;
    - a `split … <;> simp_all`;
-   - a theorem over 1,000 lines.
+   - a theorem over 1,000 lines;
+   - a generated theorem over 1,500 lines (`Proofs/RuleLemmas.lean` is skipped, with a TODO,
+     until the generator splits its long theorem).
 
    Its docstring says why each is slow, and it lists each exception with its reason.
 6. **Check and finish:**

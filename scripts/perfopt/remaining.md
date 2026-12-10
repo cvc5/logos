@@ -37,8 +37,10 @@ lemmas that unfold a large program and make its equation lemmas or splitter (`*_
 - Split the `Stuck` checks out of the large program matches, so that their splitters are small.
   That is the cause of 6 of the 11 commands above and 20 of the 28 commands of 5–10 s, and of
   `StrReplaceFindSupport.prog_base_info` (4.5 s).
-- Split `RuleLemmas.cmd_step_proven_facts_of_invariants` (3,147 lines), which the generator
-  writes, into theorems of at most 1,000 lines.
+- Split `RuleLemmas.cmd_step_proven_facts_of_invariants` (3,188 lines), which the generator
+  writes, into theorems of at most 1,500 lines. Then remove `Proofs/RuleLemmas.lean` from
+  `LONG_GENERATED_SKIPPED` in `scripts/check-proof-performance.py` (its TODO), so that check 4
+  covers it.
 - Make each long arm of a match function a definition of its own. The match function and the
   arm's theorem then both use it, and the theorem states `f pattern = f_arm args` without
   restating the arm. For now, proofs unfold such an arm in place with `simp only [f]` (see the
@@ -127,8 +129,10 @@ Delete them (ask first).
   then add the tags to check 6.
 
 **Proofs over 1,000 lines:** done in the second pass. The 16 hand-written ones were split, and
-check 3 of `scripts/check-proof-performance.py` fails on a new one. Only the generated
-`RuleLemmas.cmd_step_proven_facts_of_invariants` is left (see the generator items).
+check 3 of `scripts/check-proof-performance.py` fails on a new one. Check 4 fails on a
+generated theorem over 1,500 lines. Only the generated
+`RuleLemmas.cmd_step_proven_facts_of_invariants` is left, and check 4 skips its file until the
+generator splits it (see the generator items).
 
 **The repo-wide `maxHeartbeats` increase** (time and robustness):
 - **The increase:** Lean's default is 200,000 (thousands of heartbeats, i.e. small allocations).

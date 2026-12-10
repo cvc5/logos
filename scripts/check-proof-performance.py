@@ -16,10 +16,16 @@ check keeps them out:
 3. A theorem over 1,000 lines. Elaboration time grows faster than its length,
    and nothing in such a theorem can be reused. Split it into lemmas.
 
-Generated files (the list in install/install-sig.sh) are not checked: their
-fixes belong in the generator. An exception goes in EXCEPTIONS with its
-reason. Nothing is built; the check reads every Lean source git tracks under
-Cpc/ and CpcMini/ and takes about a second.
+Generated files (the list in install/install-sig.sh) are not checked for these:
+their fixes belong in the generator. They have one check of their own:
+
+4. A generated theorem over 1,500 lines, for the same reason as 3. The fix is
+   in the generator: make it write the theorem as several. A file the
+   generator can't yet do this for goes in LONG_GENERATED_SKIPPED.
+
+An exception goes in EXCEPTIONS with its reason. Nothing is built; the check
+reads every Lean source git tracks under Cpc/ and CpcMini/ and takes a few
+seconds.
 """
 
 from pathlib import Path
@@ -30,14 +36,22 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGES = ("Cpc", "CpcMini")
 
-# (path, check, declaration) -> reason. `check` is "rw", "split" or "long";
-# `declaration` is the name of the declaration the hit is in.
+# (path, check, declaration) -> reason. `check` is "rw", "split", "long" or
+# "long-generated"; `declaration` is the name of the declaration the hit is in.
 EXCEPTIONS: dict[tuple[str, str, str], str] = {}
 
 # A generated function with this many arms or more is a "match function" for
 # check 1: with one or two arms, `rw [f]` costs nothing worth flagging.
 MIN_ARMS = 3
 MAX_THEOREM_LINES = 1000
+MAX_GENERATED_THEOREM_LINES = 1500
+
+# Generated files (package-relative, as in LEAN_OUTPUTS) that check 4 skips.
+# TODO: Proofs/RuleLemmas.lean's `cmd_step_proven_facts_of_invariants` is over
+# 3,000 lines, one case for each rule, and grows with every new rule. Make the
+# generator split it into theorems of at most 1,500 lines (for example, one for
+# each group of rules), then remove this entry.
+LONG_GENERATED_SKIPPED = {"Proofs/RuleLemmas.lean"}
 
 # A column-0 line that starts a new command: it ends the declaration above it.
 COMMAND = re.compile(
@@ -130,21 +144,45 @@ def rewrite_items(text, start):
     return items
 
 
-def sources(gen):
+def sources(gen, generated=False):
+    """The Lean sources of PACKAGES that git lists: the hand-written ones, or
+    with `generated`, the generated ones."""
     listed = subprocess.run(
         ["git", "ls-files", "-co", "--exclude-standard", "--", "*.lean"],
         cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     for rel in sorted(listed):
         pkg, _, inner = rel.partition("/")
-        if pkg in PACKAGES and inner not in gen:
+        if pkg in PACKAGES and (inner in gen) == generated:
             yield rel
+
+
+def declarations(lines):
+    """(line index, name) of each column-0 declaration in `lines`."""
+    return [(i, m.group(2)) for i, line in enumerate(lines) if (m := DECL.match(line))]
+
+
+def long_theorems(rel, lines, decl_at, limit):
+    """Hits for the theorems of `lines` over `limit` lines. A theorem runs from
+    its first line to the next column-0 command, trailing blank lines left out."""
+    found = []
+    for i, name in decl_at:
+        if DECL.match(lines[i]).group(1) not in ("theorem", "lemma"):
+            continue
+        j = i + 1
+        while j < len(lines) and (lines[j][:1] in (" ", "\t", "") or not COMMAND.match(lines[j])):
+            j += 1
+        while j > i + 1 and not lines[j - 1].strip():
+            j -= 1
+        if j - i > limit:
+            found.append((rel, i + 1, name, f"{j - i} lines"))
+    return found
 
 
 def main():
     gen = generated_files()
     fns = match_functions(gen)
-    hits = {"rw": [], "split": [], "long": []}
-    n_files = 0
+    hits = {"rw": [], "split": [], "long": [], "long-generated": []}
+    n_files = n_generated = 0
     for rel in sources(gen):
         n_files += 1
         text = strip_comments((ROOT / rel).read_text())
@@ -152,11 +190,7 @@ def main():
         starts = [0]
         for line in lines:
             starts.append(starts[-1] + len(line) + 1)
-        decl_at = []  # (line index, name) of each column-0 declaration
-        for i, line in enumerate(lines):
-            m = DECL.match(line)
-            if m:
-                decl_at.append((i, m.group(2)))
+        decl_at = declarations(lines)
 
         def owner(pos):
             line = next(i for i in range(len(starts)) if starts[i + 1] > pos)
@@ -177,23 +211,25 @@ def main():
         for m in SPLIT_SIMP_ALL.finditer(text):
             line, name = owner(m.start())
             hits["split"].append((rel, line, name, "split <;> simp_all"))
-        for i, name in decl_at:
-            if DECL.match(lines[i]).group(1) not in ("theorem", "lemma"):
-                continue
-            j = i + 1
-            while j < len(lines) and (lines[j][:1] in (" ", "\t", "") or not COMMAND.match(lines[j])):
-                j += 1
-            while j > i + 1 and not lines[j - 1].strip():
-                j -= 1
-            if j - i > MAX_THEOREM_LINES:
-                hits["long"].append((rel, i + 1, name, f"{j - i} lines"))
+        hits["long"] += long_theorems(rel, lines, decl_at, MAX_THEOREM_LINES)
+    for rel in sources(gen, generated=True):
+        if rel.partition("/")[2] in LONG_GENERATED_SKIPPED:
+            continue
+        n_generated += 1
+        lines = strip_comments((ROOT / rel).read_text()).split("\n")
+        hits["long-generated"] += long_theorems(
+            rel, lines, declarations(lines), MAX_GENERATED_THEOREM_LINES)
 
     fail = False
+    skipped = ", ".join(sorted(LONG_GENERATED_SKIPPED))
     titles = {"rw": f"`rw` with a generated match function ({len(fns)} functions)",
               "split": "`split ... <;> simp_all`",
-              "long": f"theorems over {MAX_THEOREM_LINES:,} lines"}
+              "long": f"theorems over {MAX_THEOREM_LINES:,} lines",
+              "long-generated": f"generated theorems over {MAX_GENERATED_THEOREM_LINES:,} lines"
+                                + (f" (skipping {skipped})" if skipped else "")}
     for check, found in hits.items():
         print(f"Checking for {titles[check]}...")
+        n_checked = n_generated if check == "long-generated" else n_files
         allowed = [h for h in found if (h[0], check, h[2]) in EXCEPTIONS]
         bad = [h for h in found if (h[0], check, h[2]) not in EXCEPTIONS]
         for rel, line, name, what in allowed:
@@ -203,7 +239,8 @@ def main():
             print(f"  FAIL: {rel}:{line} ({name}): {what}", file=sys.stderr)
         fail |= bool(bad)
         if not found:
-            print(f"  {n_files} Lean sources: none")
+            what = "generated Lean sources" if check == "long-generated" else "Lean sources"
+            print(f"  {n_checked} {what}: none")
     print()
     if fail:
         print("Proof performance check FAILED. The docstring of scripts/check-proof-performance.py "
