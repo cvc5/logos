@@ -56,72 +56,15 @@ private theorem type_default_canonical_kernel (huc : usort_dom_wf uc) : ∀ T : 
          __smtx_type_wf_rec T = true)) →
       __smtx_value_canonical uc
         (__smtx_field_type_default dd T ddF) = true)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
-  · intros
-    simp [__smtx_type_default, __smtx_value_canonical]
-  · intros
-    simp [__smtx_type_default, __smtx_value_canonical]
-  · intros
-    simp [__smtx_type_default, __smtx_value_canonical]
-  · intros
-    simp [__smtx_type_default, __smtx_value_canonical,
-      __smtx_re_canonical, native_re_none]
-  · intro w _hInh _hRec
-    simp [__smtx_type_default, __smtx_value_canonical,
-      native_nat_to_int, native_and, native_zleq, native_zeq, native_mod_total,
-      native_int_to_nat, native_ite]
-  · intro T U ih _hInh hRec
-    have hRaw :
-        (__smtx_inhabited_type T = true ∧
-         __smtx_type_wf_rec T = true) ∧
-        (__smtx_inhabited_type U = true ∧
-         __smtx_type_wf_rec U = true) := by
-      simpa [__smtx_type_wf_rec, native_and] using hRec
-    have hParts :
-        __smtx_inhabited_type T = true ∧
-        __smtx_type_wf_rec T = true ∧
-        __smtx_inhabited_type U = true ∧
-        __smtx_type_wf_rec U = true :=
-      ⟨hRaw.1.1, hRaw.1.2, hRaw.2.1, hRaw.2.2⟩
-    have hFieldCan :
-        __smtx_value_canonical uc (__smtx_type_default U) = true :=
-      ih hParts.2.2.1 hParts.2.2.2
-    have hFieldTy :
-        __smtx_typeof_value (__smtx_type_default U) = U :=
-      type_default_typed U hParts.2.2.1 hParts.2.2.2
-    simp only [__smtx_type_default]
-    by_cases hv :
-        native_veq (__smtx_type_default U) SmtValue.NotValue = true
-    · rw [native_ite, ite_eq_left hv]
-      simp [__smtx_value_canonical]
-    · rw [native_ite, ite_eq_right hv]
-      simp [__smtx_value_canonical, __smtx_map_canonical,
-        __smtx_map_default_canonical, hFieldTy, hFieldCan, native_ite,
-        native_veq, native_and]
-  · intros
-    simp [__smtx_type_default, __smtx_value_canonical,
-      __smtx_map_canonical, __smtx_map_default_canonical,
-      __smtx_map_get_default, native_and, native_veq, native_ite,
-      __smtx_typeof_value]
-  · intros
-    simp [__smtx_type_default, __smtx_value_canonical,
-      __smtx_seq_canonical]
-  · intros
-    simp [__smtx_type_default, __smtx_value_canonical,
-      native_char_valid, native_ite]
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · intro s dd ih _hInh hRec
     have hDecl : __smtx_decl_wf_rec dd dd = true := by
       have h := hRec
       simp [__smtx_type_wf_rec, native_and] at h
       exact h.2
     simpa [__smtx_type_default] using ih hDecl
-  · intro u _ _
-    simp [__smtx_type_default, __smtx_value_canonical, native_usort_mem, native_id_zero, (huc u).1]
-  · intros
-    simp [__smtx_type_default, __smtx_value_canonical]
-  · intro T h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 _hInh hRec
-    cases T <;> simp_all [__smtx_type_default, __smtx_type_wf_rec,
-      __smtx_value_canonical]
+  · intro T hT ih _hInh hRec
+    exact type_default_canonical_arm huc T hT type_default_typed ih hRec
   · intro s dd sF dF ddF ihDt ihDecl hWf
     have hParts :
         __smtx_dt_wf_rec dd dF = true ∧

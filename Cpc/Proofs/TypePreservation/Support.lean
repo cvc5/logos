@@ -800,11 +800,9 @@ inductive supported_preservation_term : SmtTerm -> Prop
   | dt_sel {s : native_String} {d : SmtDatatypeDecl} {i j : native_Nat} {x : SmtTerm}
       (ht : term_has_non_none_type (SmtTerm.Apply (SmtTerm.DtSel s d i j) x))
       (hT : type_inhabited (__smtx_typeof (SmtTerm.Apply (SmtTerm.DtSel s d i j) x)))
-      (hWrongMapWF :
+      (hWrongFunWF :
         __smtx_type_wf
-          (SmtType.Map SmtType.Int
-            (SmtType.Map SmtType.Int
-              (SmtType.Map (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)))) = true)
+          (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)) = true)
       (htx : term_has_non_none_type x)
       (hsx : supported_preservation_term x) :
       supported_preservation_term (SmtTerm.Apply (SmtTerm.DtSel s d i j) x)
@@ -931,6 +929,24 @@ theorem generic_apply_type_of_non_datatype_head
   -- proves its side conditions from `hSel` and `hTester`.
   simp only [__smtx_typeof]
 
+/-- The type of `SmtTerm.Apply f x` depends on `x` only through its type. -/
+theorem smtx_typeof_apply_congr_arg (f x y : SmtTerm) :
+    __smtx_typeof x = __smtx_typeof y ->
+      __smtx_typeof (SmtTerm.Apply f x) = __smtx_typeof (SmtTerm.Apply f y) := by
+  intro h
+  -- Only selector and tester heads have their own `Apply` arms, so split on those two heads
+  -- rather than on every constructor of `f`.
+  by_cases hSel : ∃ s d i j, f = SmtTerm.DtSel s d i j
+  · rcases hSel with ⟨s, d, i, j, rfl⟩
+    simp only [__smtx_typeof, h]
+  by_cases hTester : ∃ s d i, f = SmtTerm.DtTester s d i
+  · rcases hTester with ⟨s, d, i, rfl⟩
+    simp only [__smtx_typeof, h]
+  simp only [not_exists] at hSel hTester
+  -- The generic `Apply` arm: the simp discharger proves its side conditions from `hSel` and
+  -- `hTester`.
+  simp only [__smtx_typeof, h]
+
 /-- Computes generic application evaluation for application heads that are not datatype selectors or testers. -/
 theorem generic_apply_eval_of_non_datatype_head
     {f x : SmtTerm}
@@ -957,5 +973,25 @@ theorem supported_apply_of_non_datatype_head
     (generic_apply_type_of_non_datatype_head hSel hTester)
     (generic_apply_eval_of_non_datatype_head hSel hTester)
     htf hsf htx hsx
+
+/-- A non-`None` `re_exp` typing has a numeral exponent and a regular-language argument: the
+other arm of `__smtx_typeof_re_exp` gives `None`. -/
+theorem smtx_typeof_re_exp_args_of_non_none {i : SmtTerm} {C : SmtType}
+    (h : __smtx_typeof_re_exp i C ≠ SmtType.None) :
+    (∃ a, i = SmtTerm.Numeral a) ∧ C = SmtType.RegLan := by
+  unfold __smtx_typeof_re_exp at h
+  split at h
+  · exact ⟨⟨_, rfl⟩, rfl⟩
+  · exact absurd rfl h
+
+/-- A non-`None` `re_loop` typing has numeral bounds and a regular-language argument: the other
+arm of `__smtx_typeof_re_loop` gives `None`. -/
+theorem smtx_typeof_re_loop_args_of_non_none {i j : SmtTerm} {C : SmtType}
+    (h : __smtx_typeof_re_loop i j C ≠ SmtType.None) :
+    (∃ a, i = SmtTerm.Numeral a) ∧ (∃ b, j = SmtTerm.Numeral b) ∧ C = SmtType.RegLan := by
+  unfold __smtx_typeof_re_loop at h
+  split at h
+  · exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩, rfl⟩
+  · exact absurd rfl h
 
 end Smtm
