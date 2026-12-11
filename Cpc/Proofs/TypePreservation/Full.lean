@@ -1500,8 +1500,8 @@ private theorem supported_type_preservation
         (supported_type_preservation M hM _ ht1 hs1)
   | dt_cons s d i =>
       exact typeof_value_model_eval_dt_cons M s d i ht
-  | dt_sel htSel hT hWrongMapWF htx hsx =>
-      exact typeof_value_model_eval_dt_sel M hM _ _ _ _ _ htSel hWrongMapWF hT
+  | dt_sel htSel hT hWrongFunWF htx hsx =>
+      exact typeof_value_model_eval_dt_sel M hM _ _ _ _ _ htSel hWrongFunWF hT
         (supported_type_preservation M hM _ htx hsx)
   | dt_tester s d i x =>
       exact typeof_value_model_eval_dt_tester M s d i x ht
@@ -2172,12 +2172,12 @@ private theorem canonical_of_supported
         model_eval_sbv_to_int_canonical (__smtx_model_eval M _)
   case dt_cons s d i =>
       simpa [__smtx_model_eval] using value_canonical_dt_cons s d i
-  case dt_sel htSel hT hWrongMapWF htx hsx =>
+  case dt_sel htSel hT hWrongFunWF htx hsx =>
       have hxTy :=
         (supported_type_preservation M hM _ htx hsx).trans
           (dt_sel_arg_datatype_of_non_none htSel)
       simpa [__smtx_model_eval] using
-        model_eval_dt_sel_canonical M hM _ _ _ _ hWrongMapWF hxTy
+        model_eval_dt_sel_canonical M hM _ _ _ _ hWrongFunWF hxTy
           (canonical_of_supported M hM _ htx hsx)
   case dt_tester s d i x =>
       simpa [__smtx_model_eval, __smtx_model_eval_dt_tester] using
@@ -2449,127 +2449,6 @@ private theorem tp_dt_wf_tail_of_nonempty_tail_wf
   simp only [__smtx_dt_wf_rec, native_and, Bool.and_eq_true] at h
   simpa [__smtx_dt_wf_rec, native_and] using h.2
 
-private theorem tp_ret_typeof_sel_rec_resolve_ne_reglan_of_cons_wf
-    (dd : SmtDatatypeDecl) :
-    ∀ (c : SmtDatatypeCons) (d : SmtDatatype) (j : native_Nat),
-      __smtx_dt_cons_wf_rec dd c = true →
-        __smtx_ret_typeof_sel_rec
-            (SmtDatatype.sum (__smtx_dtc_resolve c dd)
-              (__smtx_dt_resolve d dd)) native_nat_zero j ≠ SmtType.RegLan
-  | SmtDatatypeCons.unit, d, j, _ => by
-      cases j <;> simp [__smtx_dtc_resolve, __smtx_ret_typeof_sel_rec]
-  | SmtDatatypeCons.cons T c, d, native_nat_zero, h => by
-      cases T <;>
-        simp [__smtx_dtc_resolve, __smtx_dt_cons_wf_rec,
-          __smtx_type_wf_rec, __smtx_ret_typeof_sel_rec, native_and] at h ⊢
-  | SmtDatatypeCons.cons T c, d, native_nat_succ j, h => by
-      have hTail : __smtx_dt_cons_wf_rec dd c = true :=
-        tp_dt_cons_wf_rec_tail_of_true h
-      cases T <;>
-        simpa [__smtx_dtc_resolve, __smtx_ret_typeof_sel_rec] using
-          tp_ret_typeof_sel_rec_resolve_ne_reglan_of_cons_wf dd c d j hTail
-
-private theorem tp_ret_typeof_sel_rec_resolve_ne_reglan_of_dt_wf
-    (dd : SmtDatatypeDecl) :
-    ∀ (d : SmtDatatype) (i j : native_Nat),
-      __smtx_dt_wf_rec dd d = true →
-        __smtx_ret_typeof_sel_rec (__smtx_dt_resolve d dd) i j ≠ SmtType.RegLan
-  | SmtDatatype.null, i, j, _ => by
-      simp [__smtx_dt_resolve, __smtx_ret_typeof_sel_rec]
-  | SmtDatatype.sum c d, native_nat_zero, j, h => by
-      have hCons := tp_dt_wf_cons_of_wf h
-      simpa [__smtx_dt_resolve] using
-        tp_ret_typeof_sel_rec_resolve_ne_reglan_of_cons_wf dd c d j hCons
-  | SmtDatatype.sum c d, native_nat_succ i, j, h => by
-      cases d with
-      | null => simp [__smtx_dt_resolve, __smtx_ret_typeof_sel_rec]
-      | sum cTail dTail =>
-          have hTail := tp_dt_wf_tail_of_nonempty_tail_wf h
-          simpa [__smtx_dt_resolve, __smtx_ret_typeof_sel_rec] using
-            tp_ret_typeof_sel_rec_resolve_ne_reglan_of_dt_wf dd
-              (SmtDatatype.sum cTail dTail) i j hTail
-
-private theorem tp_ret_typeof_sel_ne_reglan_of_datatype_wf
-    {s : native_String} {d : SmtDatatypeDecl} {i j : native_Nat}
-    (hWf : __smtx_type_wf (SmtType.Datatype s d) = true) :
-    __smtx_ret_typeof_sel s d i j ≠ SmtType.RegLan := by
-  have hDtWf : __smtx_dt_wf_rec d (__smtx_dd_lookup s d) = true :=
-    datatype_wf_rec_of_type_wf hWf
-  simpa [__smtx_ret_typeof_sel] using
-    tp_ret_typeof_sel_rec_resolve_ne_reglan_of_dt_wf
-      d (__smtx_dd_lookup s d) i j hDtWf
-
-private theorem tp_ret_typeof_sel_rec_resolve_ne_funtype_of_cons_wf
-    (dd : SmtDatatypeDecl) :
-    ∀ (c : SmtDatatypeCons) (d : SmtDatatype) (j : native_Nat),
-      __smtx_dt_cons_wf_rec dd c = true → ∀ A B : SmtType,
-        __smtx_ret_typeof_sel_rec
-            (SmtDatatype.sum (__smtx_dtc_resolve c dd)
-              (__smtx_dt_resolve d dd)) native_nat_zero j ≠ SmtType.FunType A B
-  | SmtDatatypeCons.unit, d, j, _ => by
-      intro A B; cases j <;> simp [__smtx_dtc_resolve, __smtx_ret_typeof_sel_rec]
-  | SmtDatatypeCons.cons T c, d, native_nat_zero, h => by
-      intro A B
-      cases T <;>
-        simp [__smtx_dtc_resolve, __smtx_dt_cons_wf_rec,
-          __smtx_type_wf_rec, __smtx_ret_typeof_sel_rec, native_and] at h ⊢
-  | SmtDatatypeCons.cons T c, d, native_nat_succ j, h => by
-      have hTail : __smtx_dt_cons_wf_rec dd c = true :=
-        tp_dt_cons_wf_rec_tail_of_true h
-      cases T <;>
-        simpa [__smtx_dtc_resolve, __smtx_ret_typeof_sel_rec] using
-          tp_ret_typeof_sel_rec_resolve_ne_funtype_of_cons_wf dd c d j hTail
-
-private theorem tp_ret_typeof_sel_rec_resolve_ne_funtype_of_dt_wf
-    (dd : SmtDatatypeDecl) :
-    ∀ (d : SmtDatatype) (i j : native_Nat),
-      __smtx_dt_wf_rec dd d = true → ∀ A B : SmtType,
-        __smtx_ret_typeof_sel_rec (__smtx_dt_resolve d dd) i j ≠ SmtType.FunType A B
-  | SmtDatatype.null, i, j, _ => by
-      intro A B; simp [__smtx_dt_resolve, __smtx_ret_typeof_sel_rec]
-  | SmtDatatype.sum c d, native_nat_zero, j, h => by
-      have hCons := tp_dt_wf_cons_of_wf h
-      simpa [__smtx_dt_resolve] using
-        tp_ret_typeof_sel_rec_resolve_ne_funtype_of_cons_wf dd c d j hCons
-  | SmtDatatype.sum c d, native_nat_succ i, j, h => by
-      cases d with
-      | null => intro A B; simp [__smtx_dt_resolve, __smtx_ret_typeof_sel_rec]
-      | sum cTail dTail =>
-          have hTail := tp_dt_wf_tail_of_nonempty_tail_wf h
-          simpa [__smtx_dt_resolve, __smtx_ret_typeof_sel_rec] using
-            tp_ret_typeof_sel_rec_resolve_ne_funtype_of_dt_wf dd
-              (SmtDatatype.sum cTail dTail) i j hTail
-
-private theorem tp_ret_typeof_sel_ne_funtype_of_datatype_wf
-    {s : native_String} {d : SmtDatatypeDecl} {i j : native_Nat}
-    (hWf : __smtx_type_wf (SmtType.Datatype s d) = true) :
-    ∀ A B : SmtType, __smtx_ret_typeof_sel s d i j ≠ SmtType.FunType A B := by
-  have hDtWf : __smtx_dt_wf_rec d (__smtx_dd_lookup s d) = true :=
-    datatype_wf_rec_of_type_wf hWf
-  simpa [__smtx_ret_typeof_sel] using
-    tp_ret_typeof_sel_rec_resolve_ne_funtype_of_dt_wf
-      d (__smtx_dd_lookup s d) i j hDtWf
-
-private theorem tp_type_wf_parts_of_wf_ne_reglan
-    {T : SmtType}
-    (hWf : __smtx_type_wf T = true)
-    (hNe : T ≠ SmtType.RegLan)
-    (hNeFun : ∀ A B : SmtType, T ≠ SmtType.FunType A B) :
-    __smtx_inhabited_type T = true ∧
-      __smtx_type_wf_rec T = true := by
-  cases T <;> simp [__smtx_type_wf, native_and] at hWf hNe ⊢
-  case FunType A B =>
-    exact False.elim (hNeFun A B rfl)
-  all_goals first | contradiction | exact hWf | exact hWf.1 | exact ⟨hWf, rfl⟩ | exact ⟨hWf.1, rfl⟩
-
-private theorem tp_map_type_inhabited
-    {A B : SmtType}
-    (hB : type_inhabited B) :
-    type_inhabited (SmtType.Map A B) := by
-  rcases hB with ⟨v, hv⟩
-  exact ⟨SmtValue.Map (SmtMap.default A v), by
-    simp [__smtx_typeof_value, __smtx_typeof_map_value, hv]⟩
-
 /-- Extracts inhabitation of the `seq_nth` result type from a non-`None` typing judgment. -/
 theorem seq_nth_term_inhabited_of_non_none
     {t1 t2 : SmtTerm}
@@ -2621,22 +2500,18 @@ theorem dt_sel_term_inhabited_of_non_none
   rw [dt_sel_term_typeof_of_non_none ht]
   exact hInh
 
-/-- The model fallback used for wrong datatype-selector applications is well-formed. -/
-theorem dt_sel_wrong_map_type_wf_of_non_none
+/-- The function type at which the model looks up wrong datatype-selector applications is
+well-formed. -/
+theorem dt_sel_wrong_fun_type_wf_of_non_none
     {s : native_String}
     {d : SmtDatatypeDecl}
     {i j : native_Nat}
     {x : SmtTerm}
     (ht : term_has_non_none_type (SmtTerm.Apply (SmtTerm.DtSel s d i j) x)) :
     __smtx_type_wf
-      (SmtType.Map SmtType.Int
-        (SmtType.Map SmtType.Int
-          (SmtType.Map (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)))) = true := by
+      (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)) = true := by
   let R := __smtx_ret_typeof_sel s d i j
   let D := SmtType.Datatype s d
-  let M3 := SmtType.Map D R
-  let M2 := SmtType.Map SmtType.Int M3
-  let M1 := SmtType.Map SmtType.Int M2
   have hxTy : __smtx_typeof x = D := by
     simpa [D] using dt_sel_arg_datatype_of_non_none ht
   have hDTWf : __smtx_type_wf D = true := by
@@ -2649,50 +2524,11 @@ theorem dt_sel_wrong_map_type_wf_of_non_none
     simpa [R, D, inner] using ht
   have hRWf : __smtx_type_wf R = true :=
     smtx_typeof_guard_wf_wf_of_non_none R inner hGuardNN
-  have hRNe : R ≠ SmtType.RegLan := by
-    simpa [R, D] using
-      tp_ret_typeof_sel_ne_reglan_of_datatype_wf
-        (s := s) (d := d) (i := i) (j := j) hDTWf
-  have hRNeFun : ∀ A B : SmtType, R ≠ SmtType.FunType A B := by
-    intro A B
-    simpa [R, D] using
-      tp_ret_typeof_sel_ne_funtype_of_datatype_wf
-        (s := s) (d := d) (i := i) (j := j) hDTWf A B
-  have hRParts :
-      __smtx_inhabited_type R = true ∧
-        __smtx_type_wf_rec R = true :=
-    tp_type_wf_parts_of_wf_ne_reglan hRWf hRNe hRNeFun
-  have hDTParts :
-      __smtx_inhabited_type D = true ∧
-        __smtx_type_wf_rec D = true :=
-    tp_type_wf_parts_of_wf_ne_reglan hDTWf (by simp [D]) (by
-      intro A B h
-      simp [D] at h)
-  have hRInh : type_inhabited R :=
-    type_inhabited_of_type_wf R hRWf
-  have hM3Inh : type_inhabited M3 := by
-    exact tp_map_type_inhabited (A := D) (B := R) hRInh
-  have hM3InhBool : __smtx_inhabited_type M3 = true :=
-    native_inhabited_type_map hRParts.1
-  have hM3Rec : __smtx_type_wf_rec M3 = true := by
-    simp [M3, __smtx_type_wf_rec, native_and, hDTParts.1,
-      hDTParts.2, hRParts.1, hRParts.2]
-  have hM2Inh : type_inhabited M2 := by
-    exact tp_map_type_inhabited (A := SmtType.Int) (B := M3) hM3Inh
-  have hM2InhBool : __smtx_inhabited_type M2 = true :=
-    native_inhabited_type_map hM3InhBool
-  have hM2Rec : __smtx_type_wf_rec M2 = true := by
-    simp [M2, __smtx_type_wf_rec, native_and,
-      hM3InhBool, hM3Rec]
-  have hM1Inh : type_inhabited M1 := by
-    exact tp_map_type_inhabited (A := SmtType.Int) (B := M2) hM2Inh
-  have hM1InhBool : __smtx_inhabited_type M1 = true :=
-    native_inhabited_type_map hM2InhBool
-  have hM1Rec : __smtx_type_wf_rec M1 = true := by
-    simp [M1, __smtx_type_wf_rec, native_and,
-      hM2InhBool, hM2Rec]
-  simpa [M1, M2, M3, D, R] using
-    type_wf_of_inhabited_and_wf_rec hM1InhBool hM1Rec
+  have hDComp : __smtx_type_wf_component D = true := by
+    simpa [D, __smtx_type_wf] using hDTWf
+  change native_and (__smtx_type_wf_component D) (__smtx_type_wf R) = true
+  rw [hDComp, hRWf]
+  rfl
 
 /-- Builds support for `seq_unit` directly from support of its argument and a non-`None` typing judgment. -/
 private theorem seq_unit_arg_non_none_of_non_none
@@ -2764,17 +2600,15 @@ theorem supported_dt_sel_of_non_none
     {i j : native_Nat}
     {x : SmtTerm}
     (ht : term_has_non_none_type (SmtTerm.Apply (SmtTerm.DtSel s d i j) x))
-    (hWrongMapWF :
+    (hWrongFunWF :
       __smtx_type_wf
-        (SmtType.Map SmtType.Int
-          (SmtType.Map SmtType.Int
-            (SmtType.Map (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)))) = true)
+        (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)) = true)
     (hsx : supported_preservation_term x) :
     supported_preservation_term (SmtTerm.Apply (SmtTerm.DtSel s d i j) x) := by
   have htx : term_has_non_none_type x :=
     term_has_non_none_of_type_eq (dt_sel_arg_datatype_of_non_none ht) (by simp)
   exact supported_preservation_term.dt_sel
-    ht (dt_sel_term_inhabited_of_non_none ht) hWrongMapWF htx hsx
+    ht (dt_sel_term_inhabited_of_non_none ht) hWrongFunWF htx hsx
 
 /-- Builds support for applications directly from support of their subterms and a non-`None` typing judgment. -/
 theorem supported_apply_of_non_none
@@ -2786,7 +2620,7 @@ theorem supported_apply_of_non_none
   by_cases hSelWitness : ∃ s d i j, f = SmtTerm.DtSel s d i j
   · rcases hSelWitness with ⟨s, d, i, j, rfl⟩
     exact supported_dt_sel_of_non_none ht
-      (dt_sel_wrong_map_type_wf_of_non_none ht) hsx
+      (dt_sel_wrong_fun_type_wf_of_non_none ht) hsx
   · by_cases hTesterWitness : ∃ s d i, f = SmtTerm.DtTester s d i
     · rcases hTesterWitness with ⟨s, d, i, rfl⟩
       exact supported_preservation_term.dt_tester s d i x
@@ -3077,7 +2911,7 @@ private theorem supported_apply_term_of_non_none
     have htx : term_has_non_none_type x :=
       term_has_non_none_of_type_eq (dt_sel_arg_datatype_of_non_none ht) (by simp)
     exact supported_dt_sel_of_non_none ht
-      (dt_sel_wrong_map_type_wf_of_non_none ht) (ihx htx)
+      (dt_sel_wrong_fun_type_wf_of_non_none ht) (ihx htx)
   · by_cases hTesterWitness : ∃ s d i, f = SmtTerm.DtTester s d i
     · rcases hTesterWitness with ⟨s, d, i, rfl⟩
       exact supported_preservation_term.dt_tester s d i x

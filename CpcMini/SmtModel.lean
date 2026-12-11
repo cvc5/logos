@@ -72,113 +72,6 @@ def native_qabs : native_Rat -> native_Rat
 def native_wrong_apply_sel_id (n m : native_Nat) : native_String :=
   (native_string_lit "@wrong_apply_sel_") ++ (native_string_lit (toString n)) ++ (native_string_lit "_") ++ (native_string_lit (toString m))
 
-/-- Whether a base element of a regular language is a valid character value.
-This is the well-formedness condition the matcher goes on; what makes a
-regular language canonical is what __smtx_re_canonical decides, below.
-Matching against a base element (.char) is structural equality on values,
-which allows regular languages over arbitrary value sequences; the sequence
-pattern operators (e.g. seq.replace_all) are evaluated via singleton regular
-expressions over their pattern. The allchar and range constructors match
-valid characters only. -/
-def native_re_elem_valid : SmtValue -> native_Bool
-  | (SmtValue.Char c) => native_char_valid c
-  | _ => false
-
-/-- Whether a value sequence denotes a valid string, i.e. all of its
-elements are valid character values. -/
-def native_re_str_valid (xs : List SmtValue) : native_Bool :=
-  xs.all native_re_elem_valid
-
-def native_re_nullable : SmtRegLan -> native_Bool
-  | .empty => false
-  | .epsilon => true
-  | .char _ => false
-  | .range _ _ => false
-  | .allchar => false
-  | .concat r₁ r₂ => native_re_nullable r₁ && native_re_nullable r₂
-  | .union r₁ r₂ => native_re_nullable r₁ || native_re_nullable r₂
-  | .inter r₁ r₂ => native_re_nullable r₁ && native_re_nullable r₂
-  | .star _ => true
-  | .comp r => !(native_re_nullable r)
-
-def native_re_concat (r₁ r₂ : SmtRegLan) : SmtRegLan :=
-  match r₁, r₂ with
-  | .empty, _ => .empty
-  | _, .empty => .empty
-  | .epsilon, r => r
-  | r, .epsilon => r
-  | r₁, r₂ => .concat r₁ r₂
-
-def native_re_union (r₁ r₂ : SmtRegLan) : SmtRegLan :=
-  match r₁, r₂ with
-  | .empty, r => r
-  | r, .empty => r
-  | r₁, r₂ => if h : r₁ = r₂ then r₁ else .union r₁ r₂
-
-def native_re_inter (r₁ r₂ : SmtRegLan) : SmtRegLan :=
-  match r₁, r₂ with
-  | .empty, _ => .empty
-  | _, .empty => .empty
-  | r₁, r₂ => if h : r₁ = r₂ then r₁ else .inter r₁ r₂
-
-def native_re_comp : SmtRegLan -> SmtRegLan
-  | .comp r => r
-  | r => .comp r
-
-/-- Character ordering on base elements; only characters are comparable. -/
-def impl_native_re_elem_le : SmtValue -> SmtValue -> native_Bool
-  | (SmtValue.Char c₁), (SmtValue.Char c₂) => c₁ <= c₂
-  | _, _ => false
-
-def native_re_deriv (c : SmtValue) : SmtRegLan -> SmtRegLan
-  | .empty => .empty
-  | .epsilon => .empty
-  | .char d => if c = d then .epsilon else .empty
-  | .range lo hi =>
-      if native_re_elem_valid c && native_re_elem_valid lo && native_re_elem_valid hi
-          && impl_native_re_elem_le lo c && impl_native_re_elem_le c hi then
-        .epsilon
-      else
-        .empty
-  | .allchar => if native_re_elem_valid c then .epsilon else .empty
-  | .concat r₁ r₂ =>
-      native_re_union
-        (native_re_concat (native_re_deriv c r₁) r₂)
-        (if native_re_nullable r₁ then native_re_deriv c r₂ else .empty)
-  | .union r₁ r₂ => native_re_union (native_re_deriv c r₁) (native_re_deriv c r₂)
-  | .inter r₁ r₂ => native_re_inter (native_re_deriv c r₁) (native_re_deriv c r₂)
-  | .star r => native_re_concat (native_re_deriv c r) (.star r)
-  | .comp r => native_re_comp (native_re_deriv c r)
-
-def native_str_in_re : List SmtValue -> SmtRegLan -> native_Bool
-  | s, r =>
-      if native_re_str_valid s then
-        native_re_nullable <| s.foldl (fun acc c => native_re_deriv c acc) r
-      else
-        false
-
-def native_re_none : SmtRegLan := .empty
-
-/-- The embedding of native strings as value sequences. -/
-def impl_native_string_to_values (s : native_String) : List SmtValue :=
-  s.map SmtValue.Char
-
-macro_rules
-  | `(native_re_ext_eq $r1 $r2) => do
-      let strInReId := Lean.mkIdent `native_str_in_re
-      let validId := Lean.mkIdent `native_string_valid
-      let toValuesId := Lean.mkIdent `impl_native_string_to_values
-      `(by
-          classical
-          exact
-            if hExt :
-                ∀ s : native_String,
-                  $validId s = true ->
-                    $strInReId ($toValuesId s) $r1 = $strInReId ($toValuesId s) $r2 then
-              true
-            else
-              false)
-
 def native_pack_seq (T : SmtType) : List SmtValue -> SmtSeq
   | [] => (SmtSeq.empty T)
   | v :: vs => (SmtSeq.cons v (native_pack_seq T vs))
@@ -264,35 +157,8 @@ def __smtx_model_eval_or : SmtValue -> SmtValue -> SmtValue
 def __smtx_model_eval_imp (x : SmtValue) (y : SmtValue) : SmtValue :=
   (__smtx_model_eval_or (__smtx_model_eval_not x) y)
 
-def __smtx_model_eval_eq : SmtValue -> SmtValue -> SmtValue
-  | (SmtValue.RegLan r1), (SmtValue.RegLan r2) => (SmtValue.Boolean (native_re_ext_eq r1 r2))
-  | v1, v2 => (SmtValue.Boolean (native_veq v1 v2))
-
-
-def __smtx_map_get_default : SmtMap -> SmtValue
-  | (SmtMap.cons j e m) => (__smtx_map_get_default m)
-  | (SmtMap.default T e) => e
-
-
-def __smtx_map_lookup : SmtMap -> SmtValue -> SmtValue
-  | (SmtMap.cons j e m), i => (native_ite (native_veq j i) e (__smtx_map_lookup m i))
-  | (SmtMap.default T e), i => e
-
-
-def __smtx_typeof_map_value : SmtMap -> SmtType
-  | (SmtMap.cons i e m) =>
-    let _v0 := (__smtx_typeof_map_value m)
-    (native_ite (native_Teq (SmtType.Map (__smtx_typeof_value i) (__smtx_typeof_value e)) _v0) _v0 SmtType.None)
-  | (SmtMap.default T e) => (SmtType.Map T (__smtx_typeof_value e))
-
-
-def __smtx_map_entries_ordered_after (i : SmtValue) : SmtMap -> native_Bool
-  | (SmtMap.cons j e m) => (native_vcmp j i)
-  | m => true
-
-
-def __smtx_is_finite_type (uc : SmtUSortDom) (T : SmtType) : native_Bool :=
-  (__smtx_type_bounded uc false T)
+def __smtx_model_eval_eq (v1 : SmtValue) (v2 : SmtValue) : SmtValue :=
+  (SmtValue.Boolean (native_veq v1 v2))
 
 def __smtx_apply_head_value : SmtValue -> SmtValue
   | (SmtValue.Apply f a) => (__smtx_apply_head_value f)
@@ -304,12 +170,6 @@ def __smtx_apply_arg_nth_value : SmtValue -> native_Nat -> native_Nat -> SmtValu
   | a, n, npos => SmtValue.NotValue
 
 
-def __smtx_field_type_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtType -> SmtDatatypeDecl -> native_Bool
-  | (SmtType.TypeRef s), ddB => (__smtx_dd_has_dt s ddB)
-  | T, ddB => (__smtx_type_bounded uc u T)
-termination_by T ddB => (sizeOf T, 1)
-
-
 def __smtx_field_type_default (dd : SmtDatatypeDecl) : SmtType -> SmtDatatypeDecl -> SmtValue
   | (SmtType.TypeRef s), ddF => (__smtx_datatype_decl_default s dd ddF)
   | T, ddF => (__smtx_type_default T)
@@ -317,31 +177,6 @@ termination_by T ddF => 2 * (sizeOf T + sizeOf ddF) + 3
 decreasing_by
   all_goals simp_wf
   all_goals omega
-
-
-def __smtx_datatype_cons_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtDatatypeCons -> SmtDatatypeDecl -> native_Bool
-  | SmtDatatypeCons.unit, ddB => true
-  | (SmtDatatypeCons.cons T c), ddB => (native_and (__smtx_field_type_bounded uc u T ddB) (__smtx_datatype_cons_bounded uc u c ddB))
-termination_by c ddB => (sizeOf c, 0)
-
-
-def __smtx_datatype_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtDatatype -> SmtDatatypeDecl -> native_Bool
-  | (SmtDatatype.sum c SmtDatatype.null), ddB => (__smtx_datatype_cons_bounded uc u c ddB)
-  | (SmtDatatype.sum c dF), ddB => (native_and (native_not u) (native_and (__smtx_datatype_cons_bounded uc u c ddB) (__smtx_datatype_bounded uc u dF ddB)))
-  | dF, ddB => (native_not u)
-termination_by dF ddB => (sizeOf dF, 0)
-
-
-def __smtx_datatype_decl_bounded_step (uc : SmtUSortDom) (u : native_Bool) : SmtDatatypeDecl -> SmtDatatypeDecl -> SmtDatatypeDecl
-  | (SmtDatatypeDecl.cons sF dF ddR), ddB => (__smtx_datatype_decl_bounded_step uc u ddR (native_ite (native_and (native_not (__smtx_dd_has_dt sF ddB)) (__smtx_datatype_bounded uc u dF ddB)) (SmtDatatypeDecl.cons sF dF ddB) ddB))
-  | SmtDatatypeDecl.nil, ddB => ddB
-termination_by ddR ddB => (sizeOf ddR, 0)
-
-
-def __smtx_datatype_decl_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtDatatypeDecl -> SmtDatatypeDecl -> SmtDatatypeDecl -> SmtDatatypeDecl
-  | (SmtDatatypeDecl.cons sC dC ddC), dd, ddB => (__smtx_datatype_decl_bounded uc u ddC dd (__smtx_datatype_decl_bounded_step uc u dd ddB))
-  | SmtDatatypeDecl.nil, dd, ddB => ddB
-termination_by ddC dd ddB => (sizeOf dd, sizeOf ddC)
 
 
 def __smtx_datatype_cons_default (v : SmtValue) (dd : SmtDatatypeDecl) : SmtDatatypeCons -> SmtDatatypeDecl -> SmtValue
@@ -377,13 +212,10 @@ def __smtx_typeof_value : SmtValue -> SmtType
   | (SmtValue.Numeral i1) => SmtType.Int
   | (SmtValue.Real r1) => SmtType.Real
   | (SmtValue.Binary i1 i2) => (native_ite (native_and (native_zleq 0 i1) (native_zeq i2 (native_mod_total i2 (native_int_pow2 i1)))) (SmtType.BitVec (native_int_to_nat i1)) SmtType.None)
-  | (SmtValue.Map m1) => (__smtx_typeof_map_value m1)
   | (SmtValue.Fun e1 T2 T3) => (SmtType.FunType T2 T3)
-  | (SmtValue.Set m1) => (__smtx_map_to_set_type (__smtx_typeof_map_value m1))
   | (SmtValue.Seq q1) => (__smtx_typeof_seq_value q1)
   | (SmtValue.Char c1) => (native_ite (native_char_valid c1) SmtType.Char SmtType.None)
   | (SmtValue.UValue n1 e2) => (SmtType.USort n1)
-  | (SmtValue.RegLan re1) => SmtType.RegLan
   | (SmtValue.DtCons s1 dd2 n3) => (__smtx_typeof_dt_cons_value_rec (SmtType.Datatype s1 dd2) (__smtx_dt_resolve (__smtx_dd_lookup s1 dd2) dd2) n3)
   | (SmtValue.Apply v1 v2) => (__smtx_typeof_apply_value (__smtx_typeof_value v1) (__smtx_typeof_value v2))
   | v => SmtType.None
@@ -403,28 +235,11 @@ def __smtx_model_eval_dt_sel (M : SmtModel) (s : native_String) (dd : SmtDatatyp
 def __smtx_model_eval_dt_tester (s : native_String) (dd : SmtDatatypeDecl) (n : native_Nat) (v1 : SmtValue) : SmtValue :=
   (SmtValue.Boolean (native_veq (__smtx_apply_head_value v1) (SmtValue.DtCons s dd n)))
 
-def __smtx_type_bounded (uc : SmtUSortDom) (u : native_Bool) : SmtType -> native_Bool
-  | SmtType.Bool => (native_not u)
-  | (SmtType.BitVec n1) => (native_or (native_not u) (native_nateq n1 native_nat_zero))
-  | (SmtType.Map x1 x2) => (native_or (__smtx_type_bounded uc true x2) (native_and (native_not u) (native_and (__smtx_type_bounded uc u x1) (__smtx_type_bounded uc u x2))))
-  | (SmtType.Set x1) => (native_and (native_not u) (__smtx_type_bounded uc u x1))
-  | SmtType.Char => (native_not u)
-  | (SmtType.Datatype s1 dd2) => (__smtx_dd_has_dt s1 (__smtx_datatype_decl_bounded uc u dd2 dd2 SmtDatatypeDecl.nil))
-  | (SmtType.USort n1) => (native_ite u (native_usort_unit uc n1) (native_usort_finite uc n1))
-  | T => false
-termination_by T => (sizeOf T, 0)
-
-
 def __smtx_type_default : SmtType -> SmtValue
   | SmtType.Bool => (SmtValue.Boolean false)
   | SmtType.Int => (SmtValue.Numeral 0)
   | SmtType.Real => (SmtValue.Real (native_mk_real 0 1))
-  | SmtType.RegLan => (SmtValue.RegLan native_re_none)
   | (SmtType.BitVec n1) => (SmtValue.Binary (native_nat_to_int n1) 0)
-  | (SmtType.Map x1 x2) =>
-    let _v0 := (__smtx_type_default x2)
-    (native_ite (native_veq _v0 SmtValue.NotValue) SmtValue.NotValue (SmtValue.Map (SmtMap.default x1 _v0)))
-  | (SmtType.Set x1) => (SmtValue.Set (SmtMap.default x1 (SmtValue.Boolean false)))
   | (SmtType.Seq x1) => (SmtValue.Seq (SmtSeq.empty x1))
   | SmtType.Char => (SmtValue.Char native_nat_zero)
   | (SmtType.Datatype s1 dd2) => (__smtx_datatype_decl_default s1 dd2 dd2)
@@ -439,35 +254,11 @@ def __smtx_seq_canonical (uc : SmtUSortDom) : SmtSeq -> native_Bool
   | (SmtSeq.cons v s) => (native_and (__smtx_value_canonical uc v) (__smtx_seq_canonical uc s))
 
 
-def __smtx_re_canonical : SmtRegLan -> native_Bool
-  | SmtRegLan.empty => true
-  | SmtRegLan.epsilon => true
-  | SmtRegLan.allchar => true
-  | (SmtRegLan.char c) => (native_re_elem_valid c)
-  | (SmtRegLan.range lo hi) => (native_and (native_re_elem_valid lo) (native_re_elem_valid hi))
-  | (SmtRegLan.concat r r2) => (native_and (__smtx_re_canonical r) (__smtx_re_canonical r2))
-  | (SmtRegLan.union r r2) => (native_and (__smtx_re_canonical r) (__smtx_re_canonical r2))
-  | (SmtRegLan.inter r r2) => (native_and (__smtx_re_canonical r) (__smtx_re_canonical r2))
-  | (SmtRegLan.star r) => (__smtx_re_canonical r)
-  | (SmtRegLan.comp r) => (__smtx_re_canonical r)
-
-
-def __smtx_map_default_canonical (uc : SmtUSortDom) (T : SmtType) (e : SmtValue) : native_Bool :=
-  (native_ite (__smtx_is_finite_type uc T) (native_veq e (__smtx_type_default (__smtx_typeof_value e))) true)
-
-def __smtx_map_canonical (uc : SmtUSortDom) : SmtMap -> native_Bool
-  | (SmtMap.default T e) => (native_and (__smtx_map_default_canonical uc T e) (__smtx_value_canonical uc e))
-  | (SmtMap.cons i e m) => (native_and (native_and (native_and (native_and (__smtx_value_canonical uc i) (__smtx_value_canonical uc e)) (__smtx_map_canonical uc m)) (__smtx_map_entries_ordered_after i m)) (native_not (native_veq e (__smtx_map_get_default m))))
-
-
 def __smtx_value_canonical (uc : SmtUSortDom) : SmtValue -> native_Bool
   | (SmtValue.Binary i1 i2) => (native_ite (native_zleq 0 i1) (native_zeq i2 (native_mod_total i2 (native_int_pow2 i1))) true)
-  | (SmtValue.Map m1) => (__smtx_map_canonical uc m1)
-  | (SmtValue.Set m1) => (native_and (__smtx_map_canonical uc m1) (native_veq (__smtx_map_get_default m1) (SmtValue.Boolean false)))
   | (SmtValue.Seq q1) => (__smtx_seq_canonical uc q1)
   | (SmtValue.Char c1) => (native_char_valid c1)
   | (SmtValue.UValue n1 e2) => (native_usort_mem uc n1 e2)
-  | (SmtValue.RegLan re1) => (__smtx_re_canonical re1)
   | (SmtValue.Apply v1 v2) => (native_and (__smtx_value_canonical uc v1) (__smtx_value_canonical uc v2))
   | v => true
 

@@ -291,13 +291,7 @@ theorem eo_interprets_not_true_implies_false (M : SmtModel) (t : Term) :
       | Binary w n =>
           exfalso
           simp [__smtx_model_eval_not, ht, SmtEval.native_not] at hEval
-      | Map m =>
-          exfalso
-          simp [__smtx_model_eval_not, ht, SmtEval.native_not] at hEval
       | Fun fid A B =>
-          exfalso
-          simp [__smtx_model_eval_not, ht, SmtEval.native_not] at hEval
-      | Set m =>
           exfalso
           simp [__smtx_model_eval_not, ht, SmtEval.native_not] at hEval
       | Seq s =>
@@ -307,9 +301,6 @@ theorem eo_interprets_not_true_implies_false (M : SmtModel) (t : Term) :
           exfalso
           simp [__smtx_model_eval_not, ht, SmtEval.native_not] at hEval
       | UValue s i =>
-          exfalso
-          simp [__smtx_model_eval_not, ht, SmtEval.native_not] at hEval
-      | RegLan r =>
           exfalso
           simp [__smtx_model_eval_not, ht, SmtEval.native_not] at hEval
       | DtCons s d i =>
