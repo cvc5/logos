@@ -31,8 +31,9 @@ Then commit everything that changed under `Cpc/`, `CpcMini/` and
 
 Notes:
 
-* Step 1 is only needed once per pinned compiler; rerun it when `ETHOS_VERSION`
-  in `get-eo-compiler.sh` changes.
+* Step 1 is only needed once per pinned compiler. If `ETHOS_VERSION` in
+  `get-eo-compiler.sh` has changed since, for example after a pull, step 2 stops
+  with an error that says to rerun it.
 * Step 2 takes the whole calculus from your cvc5 checkout, so an old checkout
   undoes updates already made here.
 * If step 2 stops with `ERROR: no model semantics found for <symbol>`, CPC has a
@@ -68,15 +69,18 @@ either `wget` or `curl`.
 
 ## What is generated
 
-Do not edit these by hand, since the next install overwrites them:
+Do not edit these by hand, in either `Cpc/` or `CpcMini/`, since the next install
+of that package overwrites them:
 
 ```text
-Cpc/Logos.lean            Cpc/LogosTerm.lean        Cpc/LogosTermOrder.lean
-Cpc/Parser.lean           Cpc/SmtEval.lean          Cpc/SmtSyntax.lean
-Cpc/SmtTyping.lean        Cpc/SmtTranslate.lean     Cpc/SmtModel.lean
-Cpc/SmtModelDefs.lean     Cpc/SmtValueOrder.lean    Cpc/SmtReal.lean
-Cpc/Spec.lean             Cpc/CmdTranslation.lean   Cpc/Proofs/RuleLemmas.lean
+Logos.lean            LogosTerm.lean        LogosTermOrder.lean
+Parser.lean           SmtEval.lean          SmtSyntax.lean
+SmtTyping.lean        SmtTranslate.lean     SmtModel.lean
+SmtModelDefs.lean     SmtValueOrder.lean    SmtReal.lean
+Spec.lean             CmdTranslation.lean   Proofs/RuleLemmas.lean
 ```
+
+`CpcMini` has no `Parser.lean`.
 
 Everything else is hand-written, apart from the initial stub of each rule file.
 
