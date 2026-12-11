@@ -8,23 +8,27 @@ written by hand. This directory is what does that.
 If you changed CPC (anything under cvc5's `proofs/eo`), there are three steps,
 run from the root of this repository:
 
-```bash
-# 1. Build the pinned Eunoia compiler.
-install/get-eo-compiler.sh
+1. Build the pinned Eunoia compiler:
 
-# 2. Regenerate Cpc and CpcMini from your cvc5 checkout.
-install/install-cpc.sh --all <cvc5>/proofs/eo/cpc/Cpc.eo
-```
+   ```bash
+   install/get-eo-compiler.sh
+   ```
 
-**3. Fix the proofs.** How is up to you. We recommend simply asking an AI agent
-to fix them. These scripts may help, but you don't have to use them:
+2. Regenerate `Cpc` and `CpcMini` from your cvc5 checkout:
 
-```bash
-scripts/build.sh Cpc CpcMini                     # build the checker
-scripts/build.sh Cpc.Proofs.Rules.<Rule>         # build one rule
-scripts/build-all-cpc-rules.sh --with-checker    # build every proof
-bash scripts/run-ci.sh                           # run what CI runs
-```
+   ```bash
+   install/install-cpc.sh --all <cvc5>/proofs/eo/cpc/Cpc.eo
+   ```
+
+3. Fix the proofs. How is up to you. We recommend simply asking an AI agent to
+   fix them. These scripts may help, but you don't have to use them:
+
+   ```bash
+   scripts/build.sh Cpc CpcMini                     # build the checker
+   scripts/build.sh Cpc.Proofs.Rules.<Rule>         # build one rule
+   scripts/build-all-cpc-rules.sh --with-checker    # build every proof
+   bash scripts/run-ci.sh                           # run what CI runs
+   ```
 
 Then commit everything that changed under `Cpc/`, `CpcMini/` and
 `install/defs/`, in one commit.
