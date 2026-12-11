@@ -46,6 +46,26 @@ private def sortConstructorPrelude : String :=
 #guard assumptions "(assume @p0 (_ BitVec 4))" ==
   some [.Apply (.UOp UserOp.BitVec) (.Numeral 4)]
 
+-- An application marked with `_` is taken as written, so no nil is added, no
+-- arguments are chained and none are gathered.  `(_ or x false)` is therefore the
+-- list of one element whether `or` is `:right-assoc-nil` or
+-- `:right-assoc-non-singleton-nil`, where what `(or x)` means depends on which.
+private def orPrelude : String := "(declare-const x Bool) (declare-const y Bool) "
+private def orList (t u : Term) : Term := .Apply (.Apply (.UOp UserOp.or) t) u
+
+#guard assumptions "(assume @p0 (or true false))" ==
+  some [orList (.Boolean true) (orList (.Boolean false) (.Boolean false))]
+#guard assumptions "(assume @p0 (= (+ 1) 1))" == assumptions "(assume @p0 (= (_ + 1 0) 1))"
+#guard assumptions "(assume @p0 (_ or true false))" ==
+  some [orList (.Boolean true) (.Boolean false)]
+#guard assumptions (orPrelude ++ "(assume @p0 (_ or x (_ or y false)))") ==
+  assumptions (orPrelude ++ "(assume @p0 (or x y))")
+#guard assumptions (orPrelude ++ "(assume @p0 (_ (_ or x) false))") ==
+  assumptions (orPrelude ++ "(assume @p0 (_ or x false))")
+#guard assumptions (orPrelude ++ "(assume @p0 (_ distinct (@tlist x y)))") ==
+  assumptions (orPrelude ++ "(assume @p0 (distinct x y))")
+#guard assumptions (orPrelude ++ "(assume @p0 (_ or x y x))") == none
+
 -- Parameterized definitions are preloaded as macros and expand at their use
 -- sites.  These exercise both generated CPC macros.
 #guard assumptions "(assume @p0 (@bv 3 4))" ==

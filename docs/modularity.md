@@ -154,13 +154,14 @@ not guarantee they exist.
   the conclusion `eo_satisfiability (argListAssumes F) false` is a statement
   about that chain. `__eo_invoke_assume_list` itself does not name the operator:
   it walks the input problem as a `CArgList`.
-- **`:right-assoc-nil true` on `and`, but only if the rules need it.** The core
-  does not use the attribute at all — compiling CPC with `and` as a plain binary
-  operator leaves `__eo_invoke_assume_list`, the refutation test and the SMT
-  translation byte-identical. What the attribute buys is the `__eo_nil` arm for
-  `and`, and that is reached only where a rule gathers `:list` premises with
-  `and` through `__eo_mk_premise_list`. A calculus with binary `and` and no
-  `and`-gathered premise lists is fine.
+- **`:right-assoc-nil true` on `and`, or `:right-assoc-non-singleton-nil true`,
+  but only if the rules need it.** The core does not use the attribute at all —
+  compiling CPC with `and` as a plain binary operator leaves
+  `__eo_invoke_assume_list`, the refutation test and the SMT translation
+  byte-identical. What the attribute buys is the `__eo_nil` arm for `and`, and
+  that is reached only where a rule gathers `:list` premises with `and` through
+  `__eo_mk_premise_list`. A calculus with binary `and` and no `and`-gathered
+  premise lists is fine.
 - **The Bool literals `true` / `false`.** `Term.Boolean` is a builtin so it
   always exists, but the checker fixes its meaning: `false` is the refutation
   target, and `true` is the unit of the assumption conjunction.

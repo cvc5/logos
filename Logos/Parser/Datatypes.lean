@@ -565,10 +565,14 @@ private def liftArity (repr : DatatypeTerms T) (cfg : Config T R C CL) (listTys 
   | .exact n => .exact n
   | .leftAssoc => .leftAssoc
   | .rightAssoc => .rightAssoc
-  | .rightAssocNil nil => .rightAssocNil fun t =>
-      ⟨nil (t.map (placeholder repr cfg listTys)), t.toList.flatMap (·.generics), none⟩
+  | .rightAssocNil nil => .rightAssocNil (liftNil nil)
+  | .rightAssocNonSingletonNil nil => .rightAssocNonSingletonNil (liftNil nil)
   | .chainable f => .chainable (lift repr cfg listTys f)
   | .argList f => .argList (lift repr cfg listTys f)
+where
+  liftNil (nil : Option T → T) (t : Option (ElaboratedTerm T repr.Name)) :
+      ElaboratedTerm T repr.Name :=
+    ⟨nil (t.map (placeholder repr cfg listTys)), t.toList.flatMap (·.generics), none⟩
 
 private def liftOp (repr : DatatypeTerms T) (cfg : Config T R C CL) (listTys : List T) (op : OpDecl T) :
     OpDecl (ElaboratedTerm T repr.Name) :=

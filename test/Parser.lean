@@ -39,6 +39,32 @@ example : (Arity.argList gather).admits 3 = true := by
   rfl
 
 /-!
+## Nil terminators
+
+`:right-assoc-nil` closes every argument list with the nil, and
+`:right-assoc-non-singleton-nil` every one but that of a single argument, which
+is returned as it is.
+-/
+
+private def nil : TestTerm := .atom "nil"
+private def cons (t u : TestTerm) : TestTerm := .app (.app f t) u
+
+example : mkOpApp mkApply (.rightAssocNil fun _ => nil) f [a, b] =
+    some (cons a (cons b nil)) := rfl
+example : mkOpApp mkApply (.rightAssocNil fun _ => nil) f [a] = some (cons a nil) := rfl
+
+example : mkOpApp mkApply (.rightAssocNonSingletonNil fun _ => nil) f [a, b] =
+    some (cons a (cons b nil)) := rfl
+example : mkOpApp mkApply (.rightAssocNonSingletonNil fun _ => nil) f [a] = some a := rfl
+example : mkOpApp mkApply (.rightAssocNonSingletonNil fun _ => nil) f [] = some nil := rfl
+
+-- Under `_` neither adds a nil, so this is how the list of one element is written.
+example : mkOpApp mkApply (Arity.rightAssocNonSingletonNil fun _ => nil).asWritten f [a, nil] =
+    some (cons a nil) := rfl
+example : mkOpApp mkApply (Arity.rightAssocNil fun _ => nil).asWritten f [a, nil] =
+    some (cons a nil) := rfl
+
+/-!
 ## Literals
 
 The `\u` escapes of a string literal belong to the SMT-LIB theory of strings, so

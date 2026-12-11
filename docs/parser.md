@@ -24,8 +24,12 @@ Datatype elaboration is internal to the shared parser.
 Because the configuration is generated, an operator's surface syntax comes from its Eunoia
 declaration metadata.  The generic `.argList` arity implements Eunoia's `:arg-list` attribute:
 the surface arguments are gathered with the declared n-ary helper and passed as the annotated
-operator's single argument.  `scripts/check-parser-tables.py` checks that the generated table
-covers every operator and proof rule; it runs in the `regressions` CI group.
+operator's single argument.  `.rightAssocNil` implements `:right-assoc-nil` and
+`.rightAssocNonSingletonNil` implements `:right-assoc-non-singleton-nil`.  If `or` has the nil
+`false`, `(or a b)` is `(_ or a (_ or b false))` under both, while `(or a)` is `(_ or a false)`
+under the first and `a` under the second.
+`scripts/check-parser-tables.py` checks that the generated table covers every operator and
+proof rule; it runs in the `regressions` CI group.
 
 ## Commands
 
@@ -148,7 +152,10 @@ so a malformed conclusion is refused but a well-formed wrong one is not.
 
 An expression headed by `_` uses indexed-operator syntax when a matching indexed declaration
 exists (for example, `(_ extract 1 0)`); otherwise `_` is a higher-order application marker,
-so `(_ BitVec 4)` is equivalent to `(BitVec 4)`.
+so `(_ BitVec 4)` is equivalent to `(BitVec 4)`.  As in Ethos, such an application is taken as
+written, without what the operator's attribute does to its arguments: `(_ or a false)` is the
+list holding just `a`, and `(or a false)` the list holding `a` and `false`.  This is the only way
+to write a list of one element for an operator that is `:right-assoc-non-singleton-nil`.
 Parameterized operators also accept Eunoia's flat application syntax, which is what cvc5 emits:
 for example, `(extract 1 0 x)` is equivalent to `((_ extract 1 0) x)`.  SMT-LIB type
 ascriptions such as `(as set.empty (Set Int))` supply the ascribed sort as the operator index.

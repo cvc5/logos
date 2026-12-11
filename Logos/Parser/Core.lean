@@ -45,6 +45,13 @@ inductive Arity (T : Type) where
   -/
   | rightAssocNil (nil : Option T → T)
   /--
+  Like `rightAssocNil`, except that a single argument is not made a list:
+  `(f a)` denotes `a`, where `rightAssocNil` reads it as `(a f nil)`.  This
+  corresponds to Eunoia's `:right-assoc-non-singleton-nil`.  The list of one
+  element is still a term, which is written `(_ f a nil)`.
+  -/
+  | rightAssocNonSingletonNil (nil : Option T → T)
+  /--
   Chainable: `(f a b c)` denotes `mk [(f a b), (f b c)]`, where `mk` builds the
   chaining operator's application (usually an n-ary `and`).  As in Ethos, a
   binary application is *not* wrapped, i.e. `(f a b)` denotes `(f a b)`.
@@ -91,6 +98,11 @@ that chains a chainable predicate.
 def rightAssocNil (apply : T → T → T) (op : T) (nil : Option T → T) (ts : List T) : T :=
   ts.foldr (fun t acc => apply (apply op t) acc) (nil ts.head?)
 
+/-- As `rightAssocNil`, but a single element is returned as it is. -/
+def rightAssocNonSingletonNil (apply : T → T → T) (op : T) (nil : Option T → T) : List T → T
+  | [t] => t
+  | ts => rightAssocNil apply op nil ts
+
 /-- `((a op b) op c)`; `none` on an empty list. -/
 def leftAssoc (apply : T → T → T) (op : T) : List T → Option T
   | [] => none
@@ -117,6 +129,7 @@ def mkOpApp (apply : T → T → T) (arity : Arity T) (op : T) (args : List T) :
   | .leftAssoc => leftAssoc apply op args
   | .rightAssoc => rightAssoc apply op args
   | .rightAssocNil nil => some (rightAssocNil apply op nil args)
+  | .rightAssocNonSingletonNil nil => some (rightAssocNonSingletonNil apply op nil args)
   | .chainable mk =>
     match args with
     | [] => none
@@ -138,6 +151,19 @@ def Arity.admits : Arity T → Nat → Bool
   | .chainable _, k => k ≥ 2
   | .argList _, k => k > 0
   | .rightAssocNil _, _ => true
+  | .rightAssocNonSingletonNil _, _ => true
+
+/--
+The arity of an operator applied with `_`, Eunoia's marker for an application
+that is taken as written: no arguments are chained or gathered and no nil is
+added.  What is left is the operator itself, which is unary if it takes an
+argument list and binary if it is n-ary or chainable.
+-/
+def Arity.asWritten : Arity T → Arity T
+  | .exact n => .exact n
+  | .argList _ => .exact 1
+  | .leftAssoc | .rightAssoc | .rightAssocNil _ | .rightAssocNonSingletonNil _ | .chainable _ =>
+    .exact 2
 
 /-!
 ## Literals
@@ -976,7 +1002,9 @@ partial def parseUnderscoreExpr (cfg : Config T R C CL) (rest : List Sexp)
 Parse an expression headed by `_`.  If the name has an operator declaration
 with the given number of indices, this is SMT-style indexed syntax such as
 `(_ extract 1 0)`.  Otherwise `_` is Eunoia's higher-order application marker,
-so `(_ BitVec 4)` is parsed like `(BitVec 4)`.  Any outer arguments are then
+and the application is taken as written (`Arity.asWritten`): `(_ BitVec 4)` is
+`(BitVec 4)`, but `(_ or a false)` is the list of the one element `a`, where
+`(or a false)` is the list of `a` and `false`.  Any outer arguments are then
 applied to the resulting term.
 -/
 partial def parseUnderscoreApp (cfg : Config T R C CL) (name : String)
@@ -985,15 +1013,17 @@ partial def parseUnderscoreApp (cfg : Config T R C CL) (name : String)
   if decls.any (·.indexArity == idxs.length) then
     parseApp cfg name idxs args
   else
-    let head ← parseTerm cfg (.expr (.atom name :: idxs))
+    let inner ← idxs.mapM (parseTerm cfg)
+    let head ← parseApp cfg name [] inner (asWritten := true)
     return ← applyArgs cfg head args
 
 /--
 Build the application of the operator (or declared symbol) `name`, indexed by
-`idxs`, to the already-parsed `args`.
+`idxs`, to the already-parsed `args`.  With `asWritten`, the arguments of an
+operator are not combined according to its arity, see `Arity.asWritten`.
 -/
 partial def parseApp (cfg : Config T R C CL) (name : String) (idxs : List Sexp)
-    (args : List T) : ParserM T T := do
+    (args : List T) (asWritten : Bool := false) : ParserM T T := do
   if let some m := (← get).macros[name]? then
     if !idxs.isEmpty then
       throw s!"Error: {name} is defined by define and cannot be indexed"
@@ -1008,6 +1038,8 @@ partial def parseApp (cfg : Config T R C CL) (name : String) (idxs : List Sexp)
     if let t :: _ := (← get).terms.getD name [] then
       return ← applyArgs cfg t args
   let decls := (← get).ops.getD name []
+  let decls := if asWritten then
+    decls.map fun d => { d with arity := d.arity.asWritten } else decls
   let bound := (← get).terms.getD name []
   -- A symbol a proof declares takes no indices, so indexed syntax is an
   -- operator and nothing else.

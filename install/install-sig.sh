@@ -634,10 +634,11 @@ done
 
 # What the checker layer requires of a signature, checked against what the
 # compiler just emitted rather than against the signature text: the name an
-# operator compiles to need not be its spelling, and `:right-assoc-nil` is
-# visible only in what it generates. Nothing is installed if this fails, so a
-# signature that cannot work is refused before it overwrites a working package
-# rather than failing deep inside a Lean build with a confusing error.
+# operator compiles to need not be its spelling, and `:right-assoc-nil` (or
+# `:right-assoc-non-singleton-nil`) is visible only in what it generates.
+# Nothing is installed if this fails, so a signature that cannot work is
+# refused before it overwrites a working package rather than failing deep
+# inside a Lean build with a confusing error.
 #
 # The list is one operator plus a conditional. It is short because the checker
 # layer was reduced to it -- `not`, `=` and `imp` were requirements once and
@@ -672,7 +673,13 @@ if [ -f "${SPEC_MODULE}" ] && \
   contract_errors+=("the semantics does not send \`and\` to SmtTerm.and")
 fi
 
-# 3. `:right-assoc-nil true` -- but only where the calculus needs it.
+# 3. `:right-assoc-nil true`, or `:right-assoc-non-singleton-nil true` -- but
+#    only where the calculus needs it.
+#
+#    Either form will do. They differ in how the parser reads `(and a)`, which
+#    is `(and a true)` under the first and `a` under the second. The nil is the
+#    same, and so is a premise list, which `__eo_mk_premise_list` builds with
+#    `eo::cons`: one premise is `(and F true)` under both.
 #
 #    It is tempting to require the attribute outright. It is not a core
 #    requirement: compiling with a plain binary `and` leaves
@@ -692,7 +699,7 @@ if [ -f "${CORE_MODULE}" ]; then
   has_and_nil=0
   grep -qE "UserOp\.and\), *T => *\(?Term\.Boolean true" "${CORE_MODULE}" && has_and_nil=1
   if [ "${uses_and_premise_lists}" = "1" ] && [ "${has_and_nil}" = "0" ]; then
-    contract_errors+=("rules gather \`:list\` premises with \`and\`, but \`and\` is not declared \`:right-assoc-nil true\`, so those rules cannot build a premise list")
+    contract_errors+=("rules gather \`:list\` premises with \`and\`, but \`and\` is declared neither \`:right-assoc-nil true\` nor \`:right-assoc-non-singleton-nil true\`, so those rules cannot build a premise list")
   fi
 fi
 
@@ -706,6 +713,8 @@ if [ "${#contract_errors[@]}" -gt 0 ]; then
   echo "with it also needs the nil attribute:" >&2
   echo >&2
   echo "  (declare-const and (-> Bool Bool Bool) :right-assoc-nil true)" >&2
+  echo >&2
+  echo "or :right-assoc-non-singleton-nil, if (and a) should mean a." >&2
   echo >&2
   echo "Nothing has been installed." >&2
   exit 1
