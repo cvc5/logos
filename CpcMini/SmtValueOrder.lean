@@ -98,22 +98,6 @@ mutual
   | .nil => node 0 []
   | .cons x1 x2 x3 => node 1 [stringKey x1, datatypeKey x2, datatypeDeclKey x3]
 
-@[expose] def mapKey : SmtMap -> Key
-  | .cons x1 x2 x3 => node 0 [valueKey x1, valueKey x2, mapKey x3]
-  | .default x1 x2 => node 1 [typeKey x1, valueKey x2]
-
-@[expose] def regLanKey : SmtRegLan -> Key
-  | .empty => node 0 []
-  | .epsilon => node 1 []
-  | .char x1 => node 2 [valueKey x1]
-  | .range x1 x2 => node 3 [valueKey x1, valueKey x2]
-  | .allchar => node 4 []
-  | .concat x1 x2 => node 5 [regLanKey x1, regLanKey x2]
-  | .union x1 x2 => node 6 [regLanKey x1, regLanKey x2]
-  | .inter x1 x2 => node 7 [regLanKey x1, regLanKey x2]
-  | .star x1 => node 8 [regLanKey x1]
-  | .comp x1 => node 9 [regLanKey x1]
-
 @[expose] def seqKey : SmtSeq -> Key
   | .cons x1 x2 => node 0 [valueKey x1, seqKey x2]
   | .empty x1 => node 1 [typeKey x1]
@@ -123,17 +107,14 @@ mutual
   | .Bool => node 1 []
   | .Int => node 2 []
   | .Real => node 3 []
-  | .RegLan => node 4 []
-  | .BitVec x1 => node 5 [natKey x1]
-  | .Map x1 x2 => node 6 [typeKey x1, typeKey x2]
-  | .Set x1 => node 7 [typeKey x1]
-  | .Seq x1 => node 8 [typeKey x1]
-  | .Char => node 9 []
-  | .Datatype x1 x2 => node 10 [stringKey x1, datatypeDeclKey x2]
-  | .TypeRef x1 => node 11 [stringKey x1]
-  | .USort x1 => node 12 [natKey x1]
-  | .FunType x1 x2 => node 13 [typeKey x1, typeKey x2]
-  | .DtcAppType x1 x2 => node 14 [typeKey x1, typeKey x2]
+  | .BitVec x1 => node 4 [natKey x1]
+  | .Seq x1 => node 5 [typeKey x1]
+  | .Char => node 6 []
+  | .Datatype x1 x2 => node 7 [stringKey x1, datatypeDeclKey x2]
+  | .TypeRef x1 => node 8 [stringKey x1]
+  | .USort x1 => node 9 [natKey x1]
+  | .FunType x1 x2 => node 10 [typeKey x1, typeKey x2]
+  | .DtcAppType x1 x2 => node 11 [typeKey x1, typeKey x2]
 
 @[expose] def valueKey : SmtValue -> Key
   | .NotValue => node 0 []
@@ -141,15 +122,12 @@ mutual
   | .Numeral x1 => node 2 [intKey x1]
   | .Real x1 => node 3 [realKey x1]
   | .Binary x1 x2 => node 4 [intKey x1, intKey x2]
-  | .Map x1 => node 5 [mapKey x1]
-  | .Fun x1 x2 x3 => node 6 [modelIdKey x1, typeKey x2, typeKey x3]
-  | .Set x1 => node 7 [mapKey x1]
-  | .Seq x1 => node 8 [seqKey x1]
-  | .Char x1 => node 9 [charKey x1]
-  | .UValue x1 x2 => node 10 [natKey x1, modelIdKey x2]
-  | .RegLan x1 => node 11 [regLanKey x1]
-  | .DtCons x1 x2 x3 => node 12 [stringKey x1, datatypeDeclKey x2, natKey x3]
-  | .Apply x1 x2 => node 13 [valueKey x1, valueKey x2]
+  | .Fun x1 x2 x3 => node 5 [modelIdKey x1, typeKey x2, typeKey x3]
+  | .Seq x1 => node 6 [seqKey x1]
+  | .Char x1 => node 7 [charKey x1]
+  | .UValue x1 x2 => node 8 [natKey x1, modelIdKey x2]
+  | .DtCons x1 x2 x3 => node 9 [stringKey x1, datatypeDeclKey x2, natKey x3]
+  | .Apply x1 x2 => node 10 [valueKey x1, valueKey x2]
 
 
 end

@@ -1072,6 +1072,47 @@ theorem not_type_inhabited_map
   intro hMap
   exact hB (map_codomain_inhabited hMap)
 
+/-- Only datatype constructors and their applications have a datatype or constructor type. -/
+theorem dt_value_canonical
+    {v : SmtValue}
+    (h : (∃ s d, __smtx_typeof_value v = SmtType.Datatype s d) ∨
+      ∃ A B, __smtx_typeof_value v = SmtType.DtcAppType A B) :
+    (∃ s d i, v = SmtValue.DtCons s d i) ∨ ∃ f x, v = SmtValue.Apply f x := by
+  cases v with
+  | DtCons s d i => exact Or.inl ⟨s, d, i, rfl⟩
+  | Apply f x => exact Or.inr ⟨f, x, rfl⟩
+  | Binary w n =>
+      exfalso
+      rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;>
+        cases hWidth : native_zleq 0 w <;>
+          cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
+            simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at h
+  | Map m =>
+      exfalso
+      rcases typeof_map_value_shape m with ⟨A, B, hMap⟩ | hNone <;>
+        rcases h with ⟨s, d, h⟩ | ⟨A', B', h⟩ <;>
+          simp_all [__smtx_typeof_value]
+  | Set m =>
+      exfalso
+      rcases typeof_map_value_shape m with ⟨A, B, hMap⟩ | hNone
+      · rcases h with ⟨s, d, h⟩ | ⟨A', B', h⟩ <;>
+          cases B <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
+      · rcases h with ⟨s, d, h⟩ | ⟨A', B', h⟩ <;>
+          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
+  | Seq ss =>
+      exfalso
+      rcases typeof_seq_value_shape ss with ⟨T, hSeq⟩ | hNone <;>
+        rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;>
+          simp_all [__smtx_typeof_value]
+  | Char c =>
+      exfalso
+      rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;>
+        cases hValid : native_char_valid c <;>
+          simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
+  | _ =>
+      exfalso
+      rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;> simp [__smtx_typeof_value] at h
+
 /-- Canonical-form lemma for `seq_value`. -/
 theorem seq_value_canonical
     {v : SmtValue}

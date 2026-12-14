@@ -211,12 +211,6 @@ theorem smtx_typeof_guard_of_non_none
     (SmtType.FunType T U) ≠ SmtType.BitVec w := by
   simp
 
-/-- The finite/infinite EO function-type lowering never produces a regular-language type. -/
-@[simp] private theorem smt_fun_choice_ne_reglan
-    (T U : SmtType) :
-    (SmtType.FunType T U) ≠ SmtType.RegLan := by
-  simp
-
 @[simp] private theorem smt_fun_choice_if_ne_none
     (T U : SmtType) :
     SmtType.FunType T U ≠ SmtType.None := by
@@ -270,11 +264,6 @@ theorem smtx_typeof_guard_of_non_none
 @[simp] private theorem smt_fun_choice_if_ne_bitvec
     (T U : SmtType) (w : native_Nat) :
     SmtType.FunType T U ≠ SmtType.BitVec w := by
-  simp
-
-@[simp] private theorem smt_fun_choice_if_ne_reglan
-    (T U : SmtType) :
-    SmtType.FunType T U ≠ SmtType.RegLan := by
   simp
 
 /-- A translated sequence type is never an SMT type reference. -/
@@ -2927,51 +2916,6 @@ theorem eo_type_valid_of_smt_wf_rec
     eo_type_valid_rec refs T :=
   eo_type_valid_of_smt_wf_rec_aux refs T h
 
-private theorem smtx_typeof_guard_ne_reglan_new
-    (T U : SmtType) (hU : U ≠ SmtType.RegLan) :
-    __smtx_typeof_guard T U ≠ SmtType.RegLan := by
-  cases T <;> simp [__smtx_typeof_guard, native_Teq, hU]
-
-/-- EO type translation never produces the SMT regular-language type. -/
-theorem eo_to_smt_type_ne_reglan (T : Term) :
-    __eo_to_smt_type T ≠ SmtType.RegLan := by
-  cases T with
-  | UOp op => cases op <;> simp [__eo_to_smt_type]
-  | Apply f x =>
-      cases f with
-      | UOp op =>
-          cases op with
-          | BitVec =>
-              cases x <;> try simp [__eo_to_smt_type]
-              rename_i n
-              cases h : native_zleq 0 n <;> simp
-          | Seq =>
-              simpa [__eo_to_smt_type] using
-                smtx_typeof_guard_ne_reglan_new (__eo_to_smt_type x)
-                  (SmtType.Seq (__eo_to_smt_type x)) (by simp)
-          | _ => simp [__eo_to_smt_type]
-      | Apply g y =>
-          cases g <;> try simp [__eo_to_smt_type]
-          simpa [__eo_to_smt_type] using
-            smtx_typeof_guard_ne_reglan_new (__eo_to_smt_type y)
-              (__smtx_typeof_guard (__eo_to_smt_type x)
-                (SmtType.FunType (__eo_to_smt_type y) (__eo_to_smt_type x)))
-              (smtx_typeof_guard_ne_reglan_new (__eo_to_smt_type x)
-                (SmtType.FunType (__eo_to_smt_type y) (__eo_to_smt_type x)) (by simp))
-      | _ => simp [__eo_to_smt_type]
-  | DtcAppType T U =>
-      simpa [__eo_to_smt_type] using
-        smtx_typeof_guard_ne_reglan_new (__eo_to_smt_type T)
-          (__smtx_typeof_guard (__eo_to_smt_type U)
-            (SmtType.DtcAppType (__eo_to_smt_type T) (__eo_to_smt_type U)))
-          (smtx_typeof_guard_ne_reglan_new (__eo_to_smt_type U)
-            (SmtType.DtcAppType (__eo_to_smt_type T) (__eo_to_smt_type U)) (by simp))
-  | DatatypeType s dd =>
-      cases h : __eo_to_smt_reserved_datatype_name s <;> simp [__eo_to_smt_type, h]
-  | DatatypeTypeRef s =>
-      cases h : __eo_to_smt_reserved_datatype_name s <;> simp [__eo_to_smt_type, h]
-  | _ => simp [__eo_to_smt_type]
-
 /-- Public SMT well-formedness of a translated EO type implies proof-side validity. -/
 theorem eo_type_valid_of_smt_wf
     (refs : List native_String) (T : Term)
@@ -2992,8 +2936,6 @@ theorem eo_type_valid_of_smt_wf
       exact ⟨
         eo_type_valid_of_smt_wf_rec_aux [] T1 (by simpa [hT1] using hA.2),
         eo_type_valid_of_smt_wf [] T2 (by simpa [hT2] using hComponents.2)⟩
-  case RegLan =>
-      exact False.elim (eo_to_smt_type_ne_reglan T hTy)
   all_goals
       have hRec : __smtx_type_wf_rec (__eo_to_smt_type T) = true := by
         have hComponent :

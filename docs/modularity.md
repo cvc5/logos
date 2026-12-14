@@ -135,8 +135,10 @@ The arms this layer needs are given names: `model_eval_boolean_eq` and
 `typeof_boolean_eq` in `Proofs/ModelEval.lean`, and `typeof_none_eq` and
 `model_eval_and_eq` in `Proofs/Common.lean`. The rule proofs follow the same
 rule: the other arms of these two functions are named in `Proofs/SmtArms.lean`,
-and the arms of other definitions in the module that uses them, or in one all
-their users import. No Lean source in the repository names an arm by number,
+the arms of the EO functions of `Cpc/Logos.lean` that many rule proofs share in
+`Proofs/EoArms.lean` (Cpc only, so the checker-layer files that both packages
+share don't use it), and the arms of other definitions in the module that uses
+them, or in one all their users import. No Lean source in the repository names an arm by number,
 and `scripts/check-proof-modularity.sh` checks that. A new checker should adopt
 the same rule before its first proof, not after its second package.
 
@@ -192,6 +194,13 @@ Some of it turns out not to vary with the signature at all.
 `Proofs/Canonical/TypeDefaultBasic.lean` are identical between the two packages,
 and the modularity check holds them that way — around seventeen hundred lines of
 semantics proof that two calculi can share.
+
+Which types and values the model has does depend on the calculus: the compiler
+emits only the theories a calculus uses, so Cpc has `Map`, `Set` and `RegLan` and
+CpcMini does not. The shared files name none of those. What each type says about
+its default value is in `Proofs/TypeDefaultArms.lean`, and which values have a
+datatype type is `dt_value_canonical` in `Proofs/TypePreservation/Helpers.lean`;
+each package has its own copy of both.
 
 One file is invariant across *signatures* rather than merely across the two
 packages: `SmtValueOrder.lean` is the same in Cpc as in a checker generated from

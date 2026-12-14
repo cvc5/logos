@@ -15,19 +15,6 @@ set_option maxHeartbeats 10000000
 
 namespace Smtm
 
-/-- Lemma about `typeof_map_value_shape`. -/
-theorem typeof_map_value_shape :
-    ∀ m : SmtMap,
-      (∃ T U, __smtx_typeof_map_value m = SmtType.Map T U) ∨
-        __smtx_typeof_map_value m = SmtType.None
-  | SmtMap.default T e => Or.inl ⟨T, __smtx_typeof_value e, rfl⟩
-  | SmtMap.cons i e m => by
-      by_cases hEq :
-          native_Teq (SmtType.Map (__smtx_typeof_value i) (__smtx_typeof_value e))
-            (__smtx_typeof_map_value m)
-      · simpa [__smtx_typeof_map_value, native_ite, hEq] using typeof_map_value_shape m
-      · exact Or.inr (by simp [__smtx_typeof_map_value, native_ite, hEq])
-
 /-- Lemma about `typeof_seq_value_shape`. -/
 theorem typeof_seq_value_shape :
     ∀ ss : SmtSeq,
@@ -115,13 +102,7 @@ theorem typeof_value_dt_cons_head_type_chain_result :
   | SmtValue.Binary _ _, T, U, hHead, h => by
       rcases hHead with ⟨s, d, i, hHead⟩
       simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Map _, T, U, hHead, h => by
-      rcases hHead with ⟨s, d, i, hHead⟩
-      simp [__smtx_apply_head_value] at hHead
   | SmtValue.Fun _ _ _, T, U, hHead, h => by
-      rcases hHead with ⟨s, d, i, hHead⟩
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Set _, T, U, hHead, h => by
       rcases hHead with ⟨s, d, i, hHead⟩
       simp [__smtx_apply_head_value] at hHead
   | SmtValue.Seq _, T, U, hHead, h => by
@@ -131,9 +112,6 @@ theorem typeof_value_dt_cons_head_type_chain_result :
       rcases hHead with ⟨s, d, i, hHead⟩
       simp [__smtx_apply_head_value] at hHead
   | SmtValue.UValue _ _, T, U, hHead, h => by
-      rcases hHead with ⟨s, d, i, hHead⟩
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.RegLan _, T, U, hHead, h => by
       rcases hHead with ⟨s, d, i, hHead⟩
       simp [__smtx_apply_head_value] at hHead
   | SmtValue.DtCons s d i, T, U, hHead, h => by
@@ -179,13 +157,7 @@ theorem typeof_value_dt_cons_head_chain_result :
   | SmtValue.Binary _ _, T, hHead, h => by
       rcases hHead with ⟨s, d, i, hHead⟩
       simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Map _, T, hHead, h => by
-      rcases hHead with ⟨s, d, i, hHead⟩
-      simp [__smtx_apply_head_value] at hHead
   | SmtValue.Fun _ _ _, T, hHead, h => by
-      rcases hHead with ⟨s, d, i, hHead⟩
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.Set _, T, hHead, h => by
       rcases hHead with ⟨s, d, i, hHead⟩
       simp [__smtx_apply_head_value] at hHead
   | SmtValue.Seq _, T, hHead, h => by
@@ -195,9 +167,6 @@ theorem typeof_value_dt_cons_head_chain_result :
       rcases hHead with ⟨s, d, i, hHead⟩
       simp [__smtx_apply_head_value] at hHead
   | SmtValue.UValue _ _, T, hHead, h => by
-      rcases hHead with ⟨s, d, i, hHead⟩
-      simp [__smtx_apply_head_value] at hHead
-  | SmtValue.RegLan _, T, hHead, h => by
       rcases hHead with ⟨s, d, i, hHead⟩
       simp [__smtx_apply_head_value] at hHead
   | SmtValue.DtCons s d i, T, hHead, h => by
@@ -224,19 +193,7 @@ theorem typeof_value_dt_cons_head_chain_result :
         simp [__smtx_typeof_apply_value, hf] at h
         cases h
         simp [dt_cons_chain_result]
-      case RegLan =>
-        simp [__smtx_typeof_apply_value, hf] at h
-        cases h
-        simp [dt_cons_chain_result]
       case BitVec n =>
-        simp [__smtx_typeof_apply_value, hf] at h
-        cases h
-        simp [dt_cons_chain_result]
-      case Map A B =>
-        simp [__smtx_typeof_apply_value, hf] at h
-        cases h
-        simp [dt_cons_chain_result]
-      case Set A =>
         simp [__smtx_typeof_apply_value, hf] at h
         cases h
         simp [dt_cons_chain_result]
@@ -304,30 +261,8 @@ theorem typeof_value_apply_of_head_ne_dt_cons :
         cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
           simp [__smtx_typeof_value, __smtx_typeof_apply_value, native_ite,
             SmtEval.native_and, hWidth, hMod]
-  | SmtValue.Map m, i, hDt => by
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨T, U, hMap⟩
-          change __smtx_typeof_apply_value (__smtx_typeof_map_value m) (__smtx_typeof_value i) = SmtType.None
-          rw [hMap]
-          simp [__smtx_typeof_apply_value]
-      | inr hNone =>
-          change __smtx_typeof_apply_value (__smtx_typeof_map_value m) (__smtx_typeof_value i) = SmtType.None
-          rw [hNone]
-          simp [__smtx_typeof_apply_value]
   | SmtValue.Fun fid A B, i, hDt => by
       simp [__smtx_typeof_value, __smtx_typeof_apply_value]
-  | SmtValue.Set m, i, hDt => by
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨T, U, hMap⟩
-          change __smtx_typeof_apply_value (__smtx_map_to_set_type (__smtx_typeof_map_value m)) (__smtx_typeof_value i) = SmtType.None
-          rw [hMap]
-          cases U <;> simp [__smtx_map_to_set_type, __smtx_typeof_apply_value]
-      | inr hNone =>
-          change __smtx_typeof_apply_value (__smtx_map_to_set_type (__smtx_typeof_map_value m)) (__smtx_typeof_value i) = SmtType.None
-          rw [hNone]
-          simp [__smtx_map_to_set_type, __smtx_typeof_apply_value]
   | SmtValue.Seq ss, i, hDt => by
       cases typeof_seq_value_shape ss with
       | inl hSeq =>
@@ -343,8 +278,6 @@ theorem typeof_value_apply_of_head_ne_dt_cons :
       cases hValid : native_char_valid c <;>
         simp [__smtx_typeof_value, __smtx_typeof_apply_value, SmtEval.native_ite, hValid]
   | SmtValue.UValue _ _, i, hDt => by
-      simp [__smtx_typeof_value, __smtx_typeof_apply_value]
-  | SmtValue.RegLan _, i, hDt => by
       simp [__smtx_typeof_value, __smtx_typeof_apply_value]
   | SmtValue.DtCons s d n, i, hDt => by
       exact False.elim (hDt s d n rfl)
@@ -405,25 +338,9 @@ theorem typeof_value_ne_type_ref
       cases hWidth : native_zleq 0 w <;>
         cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
           simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod]
-  | SmtValue.Map m => by
-      intro h
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          simp [__smtx_typeof_value, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at h
   | SmtValue.Fun fid A B => by
       intro h
       simp [__smtx_typeof_value] at h
-  | SmtValue.Set m => by
-      intro h
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          cases B <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
   | SmtValue.Seq ss => by
       intro h
       cases typeof_seq_value_shape ss with
@@ -436,8 +353,6 @@ theorem typeof_value_ne_type_ref
       cases hValid : native_char_valid c <;>
         simp [__smtx_typeof_value, SmtEval.native_ite, hValid]
   | SmtValue.UValue _ _ => by
-      simp [__smtx_typeof_value]
-  | SmtValue.RegLan _ => by
       simp [__smtx_typeof_value]
   | SmtValue.DtCons s' d i => by
       intro h
@@ -473,25 +388,9 @@ theorem bool_value_canonical
       cases hWidth : native_zleq 0 w <;>
         cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
           simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at h
-  | Map m =>
-      exfalso
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          simp [__smtx_typeof_value, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at h
   | Fun fid A B =>
       exfalso
       simp [__smtx_typeof_value] at h
-  | Set m =>
-      exfalso
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          cases B <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
   | Seq ss =>
       exfalso
       cases typeof_seq_value_shape ss with
@@ -504,8 +403,6 @@ theorem bool_value_canonical
       cases hValid : native_char_valid c <;>
         simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
   | UValue _ _ =>
-      simp [__smtx_typeof_value] at h
-  | RegLan _ =>
       simp [__smtx_typeof_value] at h
   | DtCons s d i =>
       exfalso
@@ -533,25 +430,9 @@ theorem int_value_canonical
       cases hWidth : native_zleq 0 w <;>
         cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
           simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at h
-  | Map m =>
-      exfalso
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          simp [__smtx_typeof_value, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at h
   | Fun fid A B =>
       exfalso
       simp [__smtx_typeof_value] at h
-  | Set m =>
-      exfalso
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          cases B <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
   | Seq ss =>
       exfalso
       cases typeof_seq_value_shape ss with
@@ -564,8 +445,6 @@ theorem int_value_canonical
       cases hValid : native_char_valid c <;>
         simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
   | UValue _ _ =>
-      simp [__smtx_typeof_value] at h
-  | RegLan _ =>
       simp [__smtx_typeof_value] at h
   | DtCons s d i =>
       exfalso
@@ -593,25 +472,9 @@ theorem real_value_canonical
       cases hWidth : native_zleq 0 w <;>
         cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
           simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at h
-  | Map m =>
-      exfalso
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          simp [__smtx_typeof_value, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at h
   | Fun fid A B =>
       exfalso
       simp [__smtx_typeof_value] at h
-  | Set m =>
-      exfalso
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          cases B <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
   | Seq ss =>
       exfalso
       cases typeof_seq_value_shape ss with
@@ -624,8 +487,6 @@ theorem real_value_canonical
       cases hValid : native_char_valid c <;>
         simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
   | UValue _ _ =>
-      simp [__smtx_typeof_value] at h
-  | RegLan _ =>
       simp [__smtx_typeof_value] at h
   | DtCons s d i =>
       exfalso
@@ -667,22 +528,8 @@ theorem bitvec_value_canonical
       simp [__smtx_typeof_value] at h
   | Real _ =>
       simp [__smtx_typeof_value] at h
-  | Map m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          simp [__smtx_typeof_value, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at h
   | Fun fid A B =>
       simp [__smtx_typeof_value] at h
-  | Set m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          cases B <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
   | Seq ss =>
       cases typeof_seq_value_shape ss with
       | inl hSeq =>
@@ -694,8 +541,6 @@ theorem bitvec_value_canonical
       cases hValid : native_char_valid c <;>
         simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
   | UValue _ _ =>
-      simp [__smtx_typeof_value] at h
-  | RegLan _ =>
       simp [__smtx_typeof_value] at h
   | DtCons s d i =>
       simpa [dt_cons_chain_result] using dt_cons_chain_result_of_dt_cons_value_type h
@@ -837,20 +682,6 @@ theorem fun_value_canonical
       cases hWidth : native_zleq 0 w <;>
         cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
           simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at h
-  | Map m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A', B', hMap⟩
-          simp [__smtx_typeof_value, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at h
-  | Set m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A', B', hMap⟩
-          cases B' <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
   | Seq ss =>
       cases typeof_seq_value_shape ss with
       | inl hSeq =>
@@ -862,8 +693,6 @@ theorem fun_value_canonical
       cases hValid : native_char_valid c <;>
         simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
   | UValue _ _ =>
-      simp [__smtx_typeof_value] at h
-  | RegLan _ =>
       simp [__smtx_typeof_value] at h
   | DtCons s d i =>
       have hShape := typeof_dt_cons_value_rec_chain_result s d (__smtx_dt_resolve (__smtx_dd_lookup s d) d) i
@@ -879,157 +708,34 @@ theorem fun_value_canonical
       exact apply_value_non_chain_result_impossible
         (U := SmtType.FunType A B) (by simp [dt_cons_chain_result]) h
 
-/-- Canonical-form lemma for `map_value`. -/
-theorem map_value_canonical
+/-- Only datatype constructors and their applications have a datatype or constructor type. -/
+theorem dt_value_canonical
     {v : SmtValue}
-    {A B : SmtType}
-    (h : __smtx_typeof_value v = SmtType.Map A B) :
-    ∃ m : SmtMap, v = SmtValue.Map m := by
+    (h : (∃ s d, __smtx_typeof_value v = SmtType.Datatype s d) ∨
+      ∃ A B, __smtx_typeof_value v = SmtType.DtcAppType A B) :
+    (∃ s d i, v = SmtValue.DtCons s d i) ∨ ∃ f x, v = SmtValue.Apply f x := by
   cases v with
-  | Map m =>
-      exact ⟨m, rfl⟩
-  | NotValue =>
-      simp [__smtx_typeof_value] at h
-  | Boolean _ =>
-      simp [__smtx_typeof_value] at h
-  | Numeral _ =>
-      simp [__smtx_typeof_value] at h
-  | Real _ =>
-      simp [__smtx_typeof_value] at h
+  | DtCons s d i => exact Or.inl ⟨s, d, i, rfl⟩
+  | Apply f x => exact Or.inr ⟨f, x, rfl⟩
   | Binary w n =>
-      cases hWidth : native_zleq 0 w <;>
-        cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
-          simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at h
-  | Fun fid A' B' =>
-      simp [__smtx_typeof_value] at h
-  | Seq ss =>
-      cases typeof_seq_value_shape ss with
-      | inl hSeq =>
-          rcases hSeq with ⟨T, hSeq⟩
-          simp [__smtx_typeof_value, hSeq] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at h
-  | Set m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A', B', hMap⟩
-          cases B' <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
-  | Char c =>
-      cases hValid : native_char_valid c <;>
-        simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
-  | UValue _ _ =>
-      simp [__smtx_typeof_value] at h
-  | RegLan _ =>
-      simp [__smtx_typeof_value] at h
-  | DtCons s d i =>
-      simpa [dt_cons_chain_result] using dt_cons_chain_result_of_dt_cons_value_type h
-  | Apply f x =>
       exfalso
-      exact apply_value_non_chain_result_impossible
-        (U := SmtType.Map A B) (by simp [dt_cons_chain_result]) h
-
-/-- Canonical-form lemma for `set_value`. -/
-theorem set_value_canonical
-    {v : SmtValue}
-    {A : SmtType}
-    (h : __smtx_typeof_value v = SmtType.Set A) :
-    ∃ m : SmtMap, v = SmtValue.Set m := by
-  cases v with
-  | Set m =>
-      exact ⟨m, rfl⟩
-  | NotValue =>
-      simp [__smtx_typeof_value] at h
-  | Boolean _ =>
-      simp [__smtx_typeof_value] at h
-  | Numeral _ =>
-      simp [__smtx_typeof_value] at h
-  | Real _ =>
-      simp [__smtx_typeof_value] at h
-  | Binary w n =>
-      cases hWidth : native_zleq 0 w <;>
-        cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
-          simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at h
-  | Map m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A', B', hMap⟩
-          simp [__smtx_typeof_value, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at h
-  | Fun fid A' B' =>
-      simp [__smtx_typeof_value] at h
+      rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;>
+        cases hWidth : native_zleq 0 w <;>
+          cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
+            simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at h
   | Seq ss =>
-      cases typeof_seq_value_shape ss with
-      | inl hSeq =>
-          rcases hSeq with ⟨T, hSeq⟩
-          simp [__smtx_typeof_value, hSeq] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at h
-  | Char c =>
-      cases hValid : native_char_valid c <;>
-        simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
-  | UValue _ _ =>
-      simp [__smtx_typeof_value] at h
-  | RegLan _ =>
-      simp [__smtx_typeof_value] at h
-  | DtCons s d i =>
-      simpa [dt_cons_chain_result] using dt_cons_chain_result_of_dt_cons_value_type h
-  | Apply f x =>
       exfalso
-      exact apply_value_non_chain_result_impossible
-        (U := SmtType.Set A) (by simp [dt_cons_chain_result]) h
-
-/-- Lemma about `set_map_value_typed`. -/
-theorem set_map_value_typed
-    {m : SmtMap}
-    {A : SmtType}
-    (h : __smtx_typeof_value (SmtValue.Set m) = SmtType.Set A) :
-    __smtx_typeof_map_value m = SmtType.Map A SmtType.Bool := by
-  cases typeof_map_value_shape m with
-  | inl hMap =>
-      rcases hMap with ⟨A', B', hMap⟩
-      cases B' <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
-      case Bool =>
-        cases h
-        simp [hMap]
-  | inr hNone =>
-      simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
-
-/-- Derives `map_codomain_inhabited` from `map_value`. -/
-theorem map_codomain_inhabited_of_map_value :
-    ∀ {m : SmtMap} {A B : SmtType},
-      __smtx_typeof_map_value m = SmtType.Map A B -> type_inhabited B
-  | SmtMap.default T e, A, B, h => by
-      cases h
-      exact ⟨e, rfl⟩
-  | SmtMap.cons i e m, A, B, h => by
-      by_cases hEq :
-          native_Teq (SmtType.Map (__smtx_typeof_value i) (__smtx_typeof_value e))
-            (__smtx_typeof_map_value m)
-      · simp [__smtx_typeof_map_value, native_ite, hEq] at h
-        exact map_codomain_inhabited_of_map_value h
-      · simp [__smtx_typeof_map_value, native_ite, hEq] at h
-
-/-- Lemma about `map_codomain_inhabited`. -/
-theorem map_codomain_inhabited
-    {A B : SmtType}
-    (h : type_inhabited (SmtType.Map A B)) :
-    type_inhabited B := by
-  rcases h with ⟨v, hv⟩
-  rcases map_value_canonical (A := A) (B := B) hv with ⟨m, hm⟩
-  cases hm
-  simpa [__smtx_typeof_value] using
-    map_codomain_inhabited_of_map_value (A := A) (B := B) hv
-
-/-- Lemma about `not_type_inhabited_map`. -/
-theorem not_type_inhabited_map
-    {A B : SmtType}
-    (hB : ¬ type_inhabited B) :
-    ¬ type_inhabited (SmtType.Map A B) := by
-  intro hMap
-  exact hB (map_codomain_inhabited hMap)
+      rcases typeof_seq_value_shape ss with ⟨T, hSeq⟩ | hNone <;>
+        rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;>
+          simp_all [__smtx_typeof_value]
+  | Char c =>
+      exfalso
+      rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;>
+        cases hValid : native_char_valid c <;>
+          simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
+  | _ =>
+      exfalso
+      rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;> simp [__smtx_typeof_value] at h
 
 /-- Canonical-form lemma for `seq_value`. -/
 theorem seq_value_canonical
@@ -1052,28 +758,12 @@ theorem seq_value_canonical
       cases hWidth : native_zleq 0 w <;>
         cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
           simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at h
-  | Map m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          simp [__smtx_typeof_value, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, hNone] at h
   | Fun fid A B =>
       simp [__smtx_typeof_value] at h
-  | Set m =>
-      cases typeof_map_value_shape m with
-      | inl hMap =>
-          rcases hMap with ⟨A, B, hMap⟩
-          cases B <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
-      | inr hNone =>
-          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
   | Char c =>
       cases hValid : native_char_valid c <;>
         simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
   | UValue _ _ =>
-      simp [__smtx_typeof_value] at h
-  | RegLan _ =>
       simp [__smtx_typeof_value] at h
   | DtCons s d i =>
       simpa [dt_cons_chain_result] using dt_cons_chain_result_of_dt_cons_value_type h
@@ -1183,47 +873,11 @@ theorem typeof_value_model_eval_string
     rw [model_eval_string_eq, typeof_string_eq]
     simp [__smtx_typeof_value, SmtEval.native_ite, hValid, hPack]
 
-/-- Lemma about `map_lookup_typed`. -/
-theorem map_lookup_typed :
-    ∀ {m : SmtMap} {A B : SmtType} {i : SmtValue},
-      __smtx_typeof_map_value m = SmtType.Map A B ->
-        __smtx_typeof_value i = A ->
-        __smtx_typeof_value (__smtx_map_lookup m i) = B
-  | SmtMap.default T e, A, B, i, hMap, hi => by
-      cases hMap
-      simp [__smtx_map_lookup]
-  | SmtMap.cons j e m, A, B, i, hMap, hi => by
-      by_cases hEq :
-          native_Teq (SmtType.Map (__smtx_typeof_value j) (__smtx_typeof_value e))
-            (__smtx_typeof_map_value m)
-      · have hm : __smtx_typeof_map_value m = SmtType.Map A B := by
-          simpa [__smtx_typeof_map_value, native_ite, hEq] using hMap
-        have hEq' :
-            SmtType.Map (__smtx_typeof_value j) (__smtx_typeof_value e) =
-              __smtx_typeof_map_value m := by
-          simpa [native_Teq] using hEq
-        have hHead : SmtType.Map (__smtx_typeof_value j) (__smtx_typeof_value e) =
-            SmtType.Map A B := hEq'.trans hm
-        have hj : __smtx_typeof_value j = A := by
-          cases hHead
-          rfl
-        have he : __smtx_typeof_value e = B := by
-          cases hHead
-          rfl
-        have hRec : __smtx_typeof_value (__smtx_map_lookup m i) = B :=
-          map_lookup_typed hm hi
-        by_cases hVeq : native_veq j i
-        · simpa [__smtx_map_lookup, native_ite, hVeq] using he
-        · simpa [__smtx_map_lookup, native_ite, hVeq] using hRec
-      · simp [__smtx_typeof_map_value, native_ite, hEq] at hMap
-
 /-- Shows that evaluating `eq_value` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_eq_value
     (M : SmtModel)
     (v1 v2 : SmtValue) :
     __smtx_typeof_value (__smtx_model_eval_eq v1 v2) = SmtType.Bool := by
-  -- Both arms of `__smtx_model_eval_eq` return a `Boolean`.
-  unfold __smtx_model_eval_eq
-  split <;> rfl
+  simp [__smtx_model_eval_eq, __smtx_typeof_value]
 
 end Smtm

@@ -2,6 +2,7 @@ module
 
 public import Cpc.SmtModel
 import all Cpc.SmtModel
+public import Cpc.Proofs.TypeDefaultArms
 
 public section
 
@@ -34,7 +35,9 @@ default generator `__smtx_type_default`:
 
 Proofs about the generator use `type_default_induct` below rather than the
 `.induct` principle Lean derives for it, whose motives and cases are ordered by
-where the generated definitions happen to stand.
+where the generated definitions happen to stand. It has one case for all the
+types that are not datatypes: which of those there are depends on the calculus,
+and what each says of its default is in `Proofs/TypeDefaultArms.lean`.
 -/
 
 section TypeDefaultInduct
@@ -49,26 +52,9 @@ variable
     SmtDatatypeDecl → Prop)
   (consM : SmtValue → SmtDatatypeDecl → SmtDatatypeCons → SmtDatatypeDecl → Prop)
   (fieldM : SmtDatatypeDecl → SmtType → SmtDatatypeDecl → Prop)
-  (hBool : typeM SmtType.Bool)
-  (hInt : typeM SmtType.Int)
-  (hReal : typeM SmtType.Real)
-  (hRegLan : typeM SmtType.RegLan)
-  (hBitVec : ∀ n, typeM (SmtType.BitVec n))
-  (hMap : ∀ T U, typeM U → typeM (SmtType.Map T U))
-  (hSet : ∀ T, typeM (SmtType.Set T))
-  (hSeq : ∀ T, typeM (SmtType.Seq T))
-  (hChar : typeM SmtType.Char)
   (hDatatype : ∀ s dd, declM s dd dd → typeM (SmtType.Datatype s dd))
-  (hUSort : ∀ n, typeM (SmtType.USort n))
-  (hFun : ∀ T U, typeM (SmtType.FunType T U))
-  (hOther : ∀ T : SmtType,
-    (T = SmtType.Bool → False) → (T = SmtType.Int → False) →
-    (T = SmtType.Real → False) → (T = SmtType.RegLan → False) →
-    (∀ n, T = SmtType.BitVec n → False) → (∀ A B, T = SmtType.Map A B → False) →
-    (∀ A, T = SmtType.Set A → False) → (∀ A, T = SmtType.Seq A → False) →
-    (T = SmtType.Char → False) → (∀ s dd, T = SmtType.Datatype s dd → False) →
-    (∀ n, T = SmtType.USort n → False) → (∀ A B, T = SmtType.FunType A B → False) →
-    typeM T)
+  (hOther : ∀ T : SmtType, (∀ s dd, T ≠ SmtType.Datatype s dd) →
+    (∀ U : SmtType, sizeOf U < sizeOf T → typeM U) → typeM T)
   (hDeclCons : ∀ s dd sF dF ddF, dtM s dd Nat.zero dF ddF → declM s dd ddF →
     declM s dd (SmtDatatypeDecl.cons sF dF ddF))
   (hDeclNil : ∀ s dd ddF,
@@ -86,34 +72,19 @@ variable
   (hFieldOther : ∀ dd T ddF, (∀ s, T = SmtType.TypeRef s → False) → typeM T →
     fieldM dd T ddF)
 
-include hBool hInt hReal hRegLan hBitVec hMap hSet hSeq hChar hDatatype hUSort
-  hFun hOther hDeclCons hDeclNil hDtSum hDtNull hConsUnit hConsCons hFieldRef
-  hFieldOther
+include hDatatype hOther hDeclCons hDeclNil hDtSum hDtNull hConsUnit hConsCons
+  hFieldRef hFieldOther
 
 mutual
 
-private theorem typeDefaultInduct_type : ∀ T, typeM T
-  | SmtType.Bool => hBool
-  | SmtType.Int => hInt
-  | SmtType.Real => hReal
-  | SmtType.RegLan => hRegLan
-  | SmtType.BitVec n => hBitVec n
-  | SmtType.Map T U => hMap T U (typeDefaultInduct_type U)
-  | SmtType.Set T => hSet T
-  | SmtType.Seq T => hSeq T
-  | SmtType.Char => hChar
-  | SmtType.Datatype s dd => hDatatype s dd (typeDefaultInduct_decl s dd dd)
-  | SmtType.USort n => hUSort n
-  | SmtType.FunType T U => hFun T U
-  | SmtType.None => hOther _ (by simp) (by simp) (by simp) (by simp) (by simp)
-      (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-  | SmtType.TypeRef s => hOther _ (by simp) (by simp) (by simp) (by simp) (by simp)
-      (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-  | SmtType.DtcAppType A B => hOther _ (by simp) (by simp) (by simp) (by simp)
-      (by simp) (by simp) (by simp) (by simp) (by simp) (by simp) (by simp)
-      (by simp)
-termination_by T => 2 * sizeOf T
-decreasing_by all_goals simp +arith
+private theorem typeDefaultInduct_type (T : SmtType) : typeM T := by
+  by_cases h : ∃ s dd, T = SmtType.Datatype s dd
+  · obtain ⟨s, dd, rfl⟩ := h
+    exact hDatatype s dd (typeDefaultInduct_decl s dd dd)
+  · exact hOther T (fun s dd hs => h ⟨s, dd, hs⟩)
+      (fun U hU => typeDefaultInduct_type U)
+termination_by 2 * sizeOf T
+decreasing_by all_goals (subst_vars; first | omega | simp +arith)
 
 private theorem typeDefaultInduct_decl (s : native_String) (dd : SmtDatatypeDecl) :
     ∀ ddF, declM s dd ddF
@@ -157,9 +128,8 @@ end
 per generator function: types, declaration search, datatype search,
 constructor application and constructor fields. -/
 theorem type_default_induct : ∀ T, typeM T :=
-  typeDefaultInduct_type typeM declM dtM consM fieldM hBool hInt hReal hRegLan
-    hBitVec hMap hSet hSeq hChar hDatatype hUSort hFun hOther hDeclCons hDeclNil
-    hDtSum hDtNull hConsUnit hConsCons hFieldRef hFieldOther
+  typeDefaultInduct_type typeM declM dtM consM fieldM hDatatype hOther hDeclCons
+    hDeclNil hDtSum hDtNull hConsUnit hConsCons hFieldRef hFieldOther
 
 end TypeDefaultInduct
 
@@ -210,44 +180,39 @@ theorem native_inhabited_type_iff : ∀ T : SmtType,
     (fieldM := fun dd T ddF =>
       fieldInhabited ddF T = true ↔
         __smtx_field_type_default dd T ddF ≠ SmtValue.NotValue)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals intros
-  any_goals simp [__smtx_inhabited_type, __smtx_type_default]; done
-  case refine_6 T U ih =>
-    by_cases h : __smtx_type_default U = SmtValue.NotValue <;>
-      simp_all [__smtx_inhabited_type, __smtx_type_default, native_ite, native_veq]
-  case refine_10 s dd ih =>
+  case refine_1 s dd ih =>
     simpa [__smtx_inhabited_type, __smtx_type_default] using ih
-  case refine_13 T _ _ _ _ _ _ _ _ _ _ _ _ =>
-    cases T <;> simp_all [__smtx_inhabited_type, __smtx_type_default]
-  case refine_14 s dd sF dF ddF ihDt ihDecl =>
+  case refine_2 T hT ih => exact native_inhabited_type_iff_arm T hT ih
+  case refine_3 s dd sF dF ddF ihDt ihDecl =>
     by_cases h : native_streq s sF = true <;>
       simp_all [__smtx_decl_inhabited, __smtx_datatype_decl_default, native_ite]
-  case refine_15 s dd ddF hnone =>
+  case refine_4 s dd ddF hnone =>
     cases ddF with
     | nil => simp [__smtx_decl_inhabited, __smtx_datatype_decl_default]
     | cons sF dF tail => exact (hnone sF dF tail rfl).elim
-  case refine_16 s dd n cF dF ddF ihCons ihTail =>
+  case refine_5 s dd n cF dF ddF ihCons ihTail =>
     have hCons := ihCons (by simp)
     by_cases h : __smtx_datatype_cons_default (SmtValue.DtCons s dd n) dd cF ddF =
         SmtValue.NotValue <;>
       simp_all [__smtx_dt_inhabited, __smtx_datatype_default, native_ite,
         native_not, native_veq, native_or]
-  case refine_17 s dd n dF ddF hnone =>
+  case refine_6 s dd n dF ddF hnone =>
     cases dF with
     | null => simp [__smtx_dt_inhabited, __smtx_datatype_default]
     | sum c tail => exact (hnone c tail rfl).elim
-  case refine_18 v dd ddF hv =>
+  case refine_7 v dd ddF hv =>
     simp [__smtx_dt_cons_inhabited, __smtx_datatype_cons_default, hv]
-  case refine_19 v dd T c ddF f ihField ihTail hv =>
+  case refine_8 v dd T c ddF f ihField ihTail hv =>
     have hTail := ihTail (by simp)
     dsimp only [f] at hTail
     simp only [dt_cons_inhabited_cons, __smtx_datatype_cons_default]
     by_cases h : __smtx_field_type_default dd T ddF = SmtValue.NotValue <;>
       simp_all [native_ite, native_veq, native_and]
-  case refine_20 dd s ddF ih =>
+  case refine_9 dd s ddF ih =>
     simpa [fieldInhabited, __smtx_field_type_default] using ih
-  case refine_21 dd T ddF hnotref ih =>
+  case refine_10 dd T ddF hnotref ih =>
     cases T <;> simp_all [fieldInhabited, __smtx_field_type_default]
 
 /-- Every datatype named in `ddF` is looked up in `dd` as it is in `ddF`. This
@@ -313,28 +278,16 @@ theorem type_default_typed : ∀ T : SmtType,
         (__smtx_inhabited_type T = true ∧ __smtx_type_wf_rec T = true)) →
       __smtx_field_type_default dd T ddF ≠ SmtValue.NotValue →
       __smtx_typeof_value (__smtx_field_type_default dd T ddF) = fieldType dd T)
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals intros
-  any_goals
-    simp [__smtx_type_default, __smtx_typeof_value, __smtx_typeof_map_value,
-      __smtx_typeof_seq_value, __smtx_map_to_set_type, native_ite, native_and,
-      native_nat_to_int, native_zleq, native_zeq, native_mod_total,
-      native_int_to_nat, native_char_valid]; done
-  case refine_6 T U ih hInh hRec =>
-    have hU : __smtx_inhabited_type U = true ∧ __smtx_type_wf_rec U = true := by
-      simp_all [__smtx_type_wf_rec, native_and, __smtx_inhabited_type]
-    have hne := (native_inhabited_type_iff U).1 hU.1
-    simp [__smtx_type_default, native_ite, native_veq, hne, __smtx_typeof_value,
-      __smtx_typeof_map_value, ih hU.1 hU.2]
-  case refine_10 s dd ih hInh hRec =>
+  case refine_1 s dd ih hInh hRec =>
     have hDecl : __smtx_decl_wf_rec dd dd = true := by
       simp_all [__smtx_type_wf_rec, native_and]
     have hne := (native_inhabited_type_iff (SmtType.Datatype s dd)).1 hInh
     simp only [__smtx_type_default] at hne ⊢
     exact ih hDecl (fun _ _ => rfl) hne
-  case refine_13 T _ _ _ _ _ _ _ _ _ _ _ _ hInh _ =>
-    cases T <;> simp_all [__smtx_inhabited_type]
-  case refine_14 s dd sF dF ddF ihDt ihDecl hWf hAgree hne =>
+  case refine_2 T hT ih hInh hRec => exact type_default_typed_arm T hT ih hInh hRec
+  case refine_3 s dd sF dF ddF ihDt ihDecl hWf hAgree hne =>
     have hParts :
         __smtx_dt_wf_rec dd dF = true ∧
         __smtx_inhabited_type (SmtType.Datatype sF dd) = true ∧
@@ -353,11 +306,11 @@ theorem type_default_typed : ∀ T : SmtType,
     · simp only [__smtx_datatype_decl_default, native_ite, hs] at hne ⊢
       simp only [Bool.false_eq_true, ite_false] at hne ⊢
       exact ihDecl hParts.2.2.1 hTail hne
-  case refine_15 s dd ddF hnone _ _ hne =>
+  case refine_4 s dd ddF hnone _ _ hne =>
     cases ddF with
     | nil => simp [__smtx_datatype_decl_default] at hne
     | cons sF dF tail => exact (hnone sF dF tail rfl).elim
-  case refine_16 s dd n cF dF ddF ihCons ihTail hDt hDecl hAgree hIdx hne =>
+  case refine_5 s dd n cF dF ddF ihCons ihTail hDt hDecl hAgree hIdx hne =>
     have hParts :
         __smtx_dt_cons_wf_rec dd cF = true ∧ __smtx_dt_wf_rec dd dF = true := by
       simpa [__smtx_dt_wf_rec, native_and] using hDt
@@ -375,14 +328,14 @@ theorem type_default_typed : ∀ T : SmtType,
       refine ihCons hParts.1 hDecl hAgree _ (__smtx_dt_resolve dF dd) ?_ hv
       have := hIdx 0
       simpa [__smtx_typeof_value, __smtx_dt_resolve] using this
-  case refine_17 s dd n dF ddF hnone _ _ _ _ hne =>
+  case refine_6 s dd n dF ddF hnone _ _ _ _ hne =>
     cases dF with
     | null => simp [__smtx_datatype_default] at hne
     | sum c tail => exact (hnone c tail rfl).elim
-  case refine_18 v dd ddF _ _ _ R d hv _ =>
+  case refine_7 v dd ddF _ _ _ R d hv _ =>
     simpa [__smtx_datatype_cons_default, __smtx_dtc_resolve,
       __smtx_typeof_dt_cons_value_rec] using hv
-  case refine_19 v dd T c ddF f ihField ihTail hCons hDecl hAgree R d hv hne =>
+  case refine_8 v dd T c ddF f ihField ihTail hCons hDecl hAgree R d hv hne =>
     dsimp only [f] at ihTail
     have hField :
         ((∃ s, T = SmtType.TypeRef s) ∨
@@ -407,10 +360,10 @@ theorem type_default_typed : ∀ T : SmtType,
       simp [__smtx_typeof_value, hv, ihField hDecl hAgree hField.1 hf,
         __smtx_typeof_dt_cons_value_rec, __smtx_typeof_apply_value,
         __smtx_typeof_guard, native_ite, native_Teq, hFieldNe]
-  case refine_20 dd s ddF ih hDecl hAgree _ hne =>
+  case refine_9 dd s ddF ih hDecl hAgree _ hne =>
     simp only [__smtx_field_type_default] at hne
     simpa [__smtx_field_type_default, fieldType] using ih hDecl hAgree hne
-  case refine_21 dd T ddF hnotref ih hDecl hAgree hField hne =>
+  case refine_10 dd T ddF hnotref ih hDecl hAgree hField hne =>
     rcases hField with ⟨s, hs⟩ | ⟨hInh, hRec⟩
     · exact absurd hs (hnotref s)
     · have h := ih hInh hRec

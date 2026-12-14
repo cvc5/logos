@@ -49,6 +49,8 @@ says nothing about these two, so neither records anything and both say so.
 
 The compiler comes from install/deps/eoc-env.sh, which
 install/get-eo-compiler.sh writes, unless --ethos names another ethos tree.
+Without --ethos it has to be the version get-eo-compiler.sh is pinned to now,
+so that a pin that has moved since it was built is an error.
 
 Options:
   --signature PATH     the Eunoia signature to compile, e.g.
@@ -411,6 +413,23 @@ if [ -z "${ETHOS_DIR}" ]; then
   echo "error: no ethos tree to work from. Run install/get-eo-compiler.sh" >&2
   echo "first, or name one with --ethos. See --help." >&2
   exit 1
+fi
+
+# The pin moves with the repository and the built compiler does not, so after a
+# pull that moves it the recorded compiler is an old one. It would still run, and
+# what it generates would differ from what CI does with nothing to say why.
+# --ethos is how to ask for another version, so a tree it names is not checked.
+if [ "${ETHOS_GIVEN}" = "0" ]; then
+  built_version="${EOC_ETHOS_VERSION:-unknown}"
+  pinned_version="$(sed -n 's/^ETHOS_VERSION="\(.*\)"$/\1/p' "${script_dir}/get-eo-compiler.sh")"
+  if [ "${built_version}" != "${pinned_version}" ]; then
+    echo "error: the Eunoia compiler in ${DEPS_DIR} is not the pinned version." >&2
+    echo "  built   ${built_version}" >&2
+    echo "  pinned  ${pinned_version}" >&2
+    echo "Run install/get-eo-compiler.sh to build the pinned one, or name an ethos" >&2
+    echo "tree to use instead with --ethos." >&2
+    exit 1
+  fi
 fi
 
 DRIVER="${ETHOS_DIR}/tools/eoc/driver.py"

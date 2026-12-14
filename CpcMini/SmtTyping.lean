@@ -24,6 +24,9 @@ open SmtEval
 -- without the model semantics.
 
 -- The primitive operations the static interface uses and no module above it.
+def native_string_valid (s : native_String) : native_Bool :=
+  s.all native_char_valid
+
 def native_string_prefix_eq : native_String -> native_String -> native_Bool
   | [], _ => true
   | _ :: _, [] => false
@@ -38,9 +41,6 @@ mutual
 
 def __smtx_type_wf_rec : SmtType -> native_Bool
   | SmtType.None => false
-  | SmtType.RegLan => false
-  | (SmtType.Map x1 x2) => (native_and (native_and (__smtx_inhabited_type x1) (__smtx_type_wf_rec x1)) (native_and (__smtx_inhabited_type x2) (__smtx_type_wf_rec x2)))
-  | (SmtType.Set x1) => (native_and (__smtx_inhabited_type x1) (__smtx_type_wf_rec x1))
   | (SmtType.Seq x1) => (native_and (__smtx_inhabited_type x1) (__smtx_type_wf_rec x1))
   | (SmtType.Datatype s1 dd2) => (native_and (__smtx_dd_has_dt s1 dd2) (__smtx_decl_wf_rec dd2 dd2))
   | (SmtType.TypeRef s1) => false
@@ -55,11 +55,6 @@ def __smtx_typeof_guard (T : SmtType) (U : SmtType) : SmtType :=
 def __smtx_typeof_eq (T : SmtType) (U : SmtType) : SmtType :=
   (__smtx_typeof_guard T (native_ite (native_Teq T U) SmtType.Bool SmtType.None))
 
-def __smtx_map_to_set_type : SmtType -> SmtType
-  | (SmtType.Map T SmtType.Bool) => (SmtType.Set T)
-  | T => SmtType.None
-
-
 def __smtx_type_wf_component (T : SmtType) : native_Bool :=
   (native_and (__smtx_inhabited_type T) (__smtx_type_wf_rec T))
 
@@ -70,7 +65,6 @@ def __smtx_typeof_apply : SmtType -> SmtType -> SmtType
 
 
 def __smtx_type_wf : SmtType -> native_Bool
-  | SmtType.RegLan => true
   | (SmtType.FunType T U) => (native_and (__smtx_type_wf_component T) (__smtx_type_wf U))
   | T => (__smtx_type_wf_component T)
 
@@ -208,7 +202,6 @@ def __smtx_typeof : SmtTerm -> SmtType
 
 def __smtx_inhabited_type : SmtType -> native_Bool
   | SmtType.None => false
-  | (SmtType.Map x1 x2) => (__smtx_inhabited_type x2)
   | (SmtType.Datatype s1 dd2) => (__smtx_decl_inhabited s1 dd2)
   | (SmtType.TypeRef s1) => false
   | (SmtType.DtcAppType x1 x2) => false
