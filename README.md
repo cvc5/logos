@@ -243,15 +243,12 @@ checker it is about, and the Eunoia definition of the calculus — is written an
 understood in full by its human maintainers. No claim Logos makes rests on a
 definition no human maintainer has read.
 
-**Two parts are AI generated, and nothing else is:**
-
-- **The proofs of the proof rules' correctness**, in `Cpc/Proofs/Rules/`. Their
-  statements are not AI generated: the maintainers wrote them, and Lean checks
-  each proof against its statement, so how a proof was found does not change
-  what it proves.
-- **The parser** (`Logos/Parser.lean`, `Cpc/Parser.lean`). Nothing checks it
-  this way: it is outside the correctness theorem (see
-  [Correctness](#correctness)).
+**Two parts are AI generated, and nothing else is.** First, the proofs of the
+proof rules' correctness, in `Cpc/Proofs/Rules/`. Their statements are not AI
+generated: the maintainers wrote them, and Lean checks each proof against its
+statement, so how a proof was found does not change what it proves. Second, the
+parser (`Logos/Parser.lean`, `Cpc/Parser.lean`). Nothing checks it this way: it
+is outside the correctness theorem (see [Correctness](#correctness)).
 
 The s-expression reader `Logos/Sexp.lean` is adapted from
 [lean-smt](https://github.com/ufmg-smite/lean-smt), used under Apache 2.0; its
