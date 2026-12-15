@@ -426,8 +426,6 @@ that comes from a proof of its own correctness.
 
 ## How this repository is maintained
 
-This repository is part of the **Eunoia ecosystem**.
-
 **Logos is written and maintained by people.** Everything that decides what a
 `correct` verdict *means* — the SMT-LIB model semantics (`Cpc/SmtModel.lean`),
 the correctness specification (`Cpc/Spec.lean`), the soundness theorem and the
