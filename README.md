@@ -34,10 +34,10 @@ The definition of Logos evolves and remains in sync with the definition of CPC
 as further reasoning capabilities are added to cvc5.
 See [Regenerating the calculus](#regenerating-the-calculus) for how to rerun that compilation.
 
-### Logos is a reference checker
+### Logos is kept simple, not fast
 
-Logos is not meant for checking proofs at scale. It is defined to be the
-*reference* checker for CPC: its definitions are kept simple so that its
+Logos is not meant for checking proofs at scale. It is the checker that faster
+CPC checkers are measured against: its definitions are kept simple so that its
 soundness theorem is easy to state and to trust, not so that it runs fast, and
 it is significantly slower than performant proof checkers for SMT.
 
