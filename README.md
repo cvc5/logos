@@ -173,10 +173,8 @@ ignored).
 - The unverified s-expression reader and parser, which decide what the
   assumptions are.
 - The specification: `Cpc/SmtModel.lean`, `Cpc/SmtTranslate.lean` and
-  `Cpc/Spec.lean`, which are generated from `install/defs/smt.eos`,
-  `install/defs/Cpc.eos` and the CPC signature by the pinned Eunoia compiler. The
-  generated Lean is what the theorem is stated against, and it is what has to be
-  read to know what `correct` means.
+  `Cpc/Spec.lean`. These are what the theorem is stated against, and they are
+  what has to be read to know what `correct` means.
 
 **Where the semantics differs from SMT-LIB.** The model semantics admits a
 smaller class of models than SMT-LIB does in one way that matters: arrays are
