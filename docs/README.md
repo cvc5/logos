@@ -10,6 +10,7 @@ document here assumes it has been read.
 | [`smt-lib-conformance.md`](smt-lib-conformance.md) | where the model semantics is narrower than SMT-LIB, where it extends beyond the standard, how higher-order input is read, and which input is refused |
 | [`parser.md`](parser.md) | the shared parser and generated CPC configuration, the commands and term syntax they accept, and how literals are read. The parser is unverified, and outside the correctness theorem |
 | [`lean-native-proofs.md`](lean-native-proofs.md) | `logos-native` and the Lean-native proof format it reads: a secondary, experimental path that runs the same checks |
+| [`verification-build.md`](verification-build.md) | how the build is split between the checker and the `verification/` project, the proof build's options, the Mathlib cache, and what CI checks, caches and publishes |
 | [`modularity.md`](modularity.md) | how far the core checker is separated from the calculus it checks, what a checker for another calculus would have to supply, and what is left to do |
 
 [`../install/README.md`](../install/README.md) sits with the scripts it
