@@ -20,7 +20,7 @@ private theorem prog_bool_implies_de_morgan_eq_of_ne_stuck (x1 y1 : Term) :
           (Term.Apply (Term.Apply Term.and (Term.Apply Term.not y1))
             (Term.Boolean true))) := by
   intro hX1 hY1
-  cases x1 <;> cases y1 <;> simp [__eo_prog_bool_implies_de_morgan] at hX1 hY1 ⊢
+  simp only [__eo_prog_bool_implies_de_morgan]
 
 private theorem typeof_args_of_prog_bool_implies_de_morgan_bool (x1 y1 : Term) :
     __eo_typeof (__eo_prog_bool_implies_de_morgan x1 y1) = Term.Bool ->
@@ -49,9 +49,13 @@ private theorem typeof_args_of_prog_bool_implies_de_morgan_bool (x1 y1 : Term) :
         (__eo_typeof_or (__eo_typeof x1)
           (__eo_typeof_or (__eo_typeof_not (__eo_typeof y1)) Term.Bool)) =
           Term.Bool at hTy
-      cases hTX : __eo_typeof x1 <;> cases hTY : __eo_typeof y1 <;>
-        simp [__eo_typeof_eq, __eo_typeof_or, __eo_typeof_not, __eo_requires, __eo_eq,
-          native_ite, native_teq, native_not, hTX, hTY] at hTy ⊢
+      -- No case split on the two types: off `Bool`, `__eo_typeof_or` is `Stuck`, so is its
+      -- `__eo_typeof_not`, and then so is `__eo_typeof_eq`.
+      constructor
+      · by_contra hX
+        simp [__eo_typeof_or, __eo_typeof_not, __eo_typeof_eq, hX] at hTy
+      · by_contra hY
+        simp [__eo_typeof_or, __eo_typeof_not, __eo_typeof_eq, hY] at hTy
 
 private theorem typed___eo_prog_bool_implies_de_morgan_impl (x1 y1 : Term) :
   RuleProofs.eo_has_smt_translation x1 ->
@@ -138,8 +142,8 @@ private theorem facts___eo_prog_bool_implies_de_morgan_impl
           (Term.Boolean true))) =
       SmtTerm.and (__eo_to_smt x1)
         (SmtTerm.and (SmtTerm.not (__eo_to_smt y1)) (SmtTerm.Boolean true)) by rfl]
-    simp only [__smtx_model_eval.eq_1, __smtx_model_eval.eq_7,
-      __smtx_model_eval.eq_9, __smtx_model_eval.eq_10, hEvalX1, hEvalY1]
+    simp only [RuleProofs.model_eval_boolean_eq, RuleProofs.model_eval_not_eq,
+      RuleProofs.model_eval_and_eq, RuleProofs.model_eval_imp_eq, hEvalX1, hEvalY1]
     cases bx <;> cases bY <;>
       simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq, __smtx_model_eval_and,
         __smtx_model_eval_imp, __smtx_model_eval_or, __smtx_model_eval_not, native_veq,

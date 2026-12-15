@@ -4,6 +4,8 @@ public import Cpc.Proofs.RuleSupport.Support
 import all Cpc.Proofs.RuleSupport.Support
 public import Cpc.Proofs.TypePreservation.BitVecCmp
 import all Cpc.Proofs.TypePreservation.BitVecCmp
+public import Cpc.Proofs.RuleSupport.TypeInversionSupport
+import all Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -26,52 +28,14 @@ private abbrev ubvLtTerm (t s : Term) : Term :=
 private abbrev ufInt2bvBvultConclusion (t s : Term) : Term :=
   Term.Apply (Term.Apply (Term.UOp UserOp.eq) (bvultTerm t s)) (ubvLtTerm t s)
 
-private theorem smtx_eval_lt_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.lt x y) =
-      __smtx_model_eval_lt (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem prog_uf_int2bv_bvult_equiv_eq_of_ne_stuck (t1 s1 : Term) :
     t1 ≠ Term.Stuck ->
     s1 ≠ Term.Stuck ->
     __eo_prog_uf_int2bv_bvult_equiv t1 s1 =
       ufInt2bvBvultConclusion t1 s1 := by
   intro hT1 hS1
-  cases t1 <;> cases s1 <;>
-    simp [__eo_prog_uf_int2bv_bvult_equiv, ufInt2bvBvultConclusion,
-      bvultTerm, ubvLtTerm, ubvToIntTerm] at hT1 hS1 ⊢
-
-private theorem eq_of_requires_eq_true_not_stuck (x y B : Term) :
-    __eo_requires (__eo_eq x y) (Term.Boolean true) B ≠ Term.Stuck ->
-    y = x := by
-  intro hProg
-  -- v4.33 `simp` unfolds `__eo_eq` under `decide` and desyncs the
-  -- `Decidable` instance, so derive the guard by contradiction instead.
-  have hEq : __eo_eq x y = Term.Boolean true := by
-    apply Classical.byContradiction
-    intro hne
-    apply hProg
-    simp [__eo_requires, native_ite, native_teq, hne]
-  by_cases hx : x = Term.Stuck
-  · subst x
-    simp [__eo_eq] at hEq
-  · by_cases hy : y = Term.Stuck
-    · subst y
-      simp [__eo_eq] at hEq
-    · have hDec : native_teq y x = true := by
-        simpa [__eo_eq, hx, hy] using hEq
-      simpa [native_teq] using hDec
-
-private theorem requires_eq_true_stuck_of_ne (x y B : Term) :
-    x ≠ y ->
-    __eo_requires (__eo_eq x y) (Term.Boolean true) B = Term.Stuck := by
-  intro hNe
-  by_cases hReq :
-      __eo_requires (__eo_eq x y) (Term.Boolean true) B = Term.Stuck
-  · exact hReq
-  · have hEq : y = x := eq_of_requires_eq_true_not_stuck x y B hReq
-    exact False.elim (hNe hEq.symm)
+  -- `simp only` discharges the `Stuck` arms' side conditions from `hT1` and `hS1`.
+  simp only [__eo_prog_uf_int2bv_bvult_equiv]
 
 private theorem typeof_args_of_prog_uf_int2bv_bvult_equiv_bool (t1 s1 : Term) :
     __eo_typeof (__eo_prog_uf_int2bv_bvult_equiv t1 s1) = Term.Bool ->
@@ -87,117 +51,21 @@ private theorem typeof_args_of_prog_uf_int2bv_bvult_equiv_bool (t1 s1 : Term) :
     exact False.elim (hStuckTy hTy)
   · by_cases hS1 : s1 = Term.Stuck
     · subst s1
-      cases t1 <;> simp [__eo_prog_uf_int2bv_bvult_equiv] at hT1 hTy
-      all_goals
-        have hStuckTy : __eo_typeof Term.Stuck ≠ Term.Bool := by
-          decide +kernel
-        exact False.elim (hStuckTy hTy)
+      simp only [__eo_prog_uf_int2bv_bvult_equiv] at hTy
+      have hStuckTy : __eo_typeof Term.Stuck ≠ Term.Bool := by
+        decide +kernel
+      exact False.elim (hStuckTy hTy)
     · rw [prog_uf_int2bv_bvult_equiv_eq_of_ne_stuck t1 s1 hT1 hS1] at hTy
       change __eo_typeof_eq
           (__eo_typeof_bvult (__eo_typeof t1) (__eo_typeof s1))
           (__eo_typeof_lt (__eo_typeof__at_bvsize (__eo_typeof t1))
             (__eo_typeof__at_bvsize (__eo_typeof s1))) =
         Term.Bool at hTy
-      cases hTTy : __eo_typeof t1 with
-      | Apply ft wt =>
-          cases ft with
-          | UOp opt =>
-              cases opt
-              · exfalso
-                simpa [__eo_typeof_eq, __eo_typeof_bvult,
-                  __eo_typeof_lt, __eo_typeof__at_bvsize, __eo_requires,
-                  __eo_eq, __is_arith_type, native_ite, native_teq,
-                  native_not, hTTy] using hTy
-              · exfalso
-                simpa [__eo_typeof_eq, __eo_typeof_bvult,
-                  __eo_typeof_lt, __eo_typeof__at_bvsize, __eo_requires,
-                  __eo_eq, __is_arith_type, native_ite, native_teq,
-                  native_not, hTTy] using hTy
-              · cases hSTy : __eo_typeof s1 with
-                | Apply fs ws =>
-                    cases fs with
-                    | UOp ops =>
-                        cases ops
-                        · exfalso
-                          simpa [__eo_typeof_eq, __eo_typeof_bvult,
-                            __eo_typeof_lt, __eo_typeof__at_bvsize,
-                            __eo_requires, __eo_eq, __is_arith_type,
-                            native_ite, native_teq, native_not, hTTy,
-                            hSTy] using hTy
-                        · exfalso
-                          simpa [__eo_typeof_eq, __eo_typeof_bvult,
-                            __eo_typeof_lt, __eo_typeof__at_bvsize,
-                            __eo_requires, __eo_eq, __is_arith_type,
-                            native_ite, native_teq, native_not, hTTy,
-                            hSTy] using hTy
-                        · by_cases hEq : wt = ws
-                          · subst ws
-                            exact ⟨wt, by simpa [hTTy], by simpa [hSTy], by
-                              intro hW
-                              subst wt
-                              simp [__eo_typeof_eq, __eo_typeof_bvult,
-                                __eo_typeof_lt, __eo_typeof__at_bvsize,
-                                __eo_requires, __eo_eq, __is_arith_type,
-                                native_ite, native_teq, native_not, hTTy,
-                                hSTy] at hTy⟩
-                          · exfalso
-                            have hLeftStuck :
-                                __eo_typeof_bvult
-                                    (Term.Apply (Term.UOp UserOp.BitVec) wt)
-                                    (Term.Apply (Term.UOp UserOp.BitVec) ws) =
-                                  Term.Stuck := by
-                              simpa [__eo_typeof_bvult] using
-                                requires_eq_true_stuck_of_ne wt ws Term.Bool hEq
-                            have hOuterBool :
-                                __eo_typeof_eq
-                                    (__eo_typeof_bvult
-                                      (Term.Apply (Term.UOp UserOp.BitVec) wt)
-                                      (Term.Apply (Term.UOp UserOp.BitVec) ws))
-                                    (__eo_typeof_lt
-                                      (__eo_typeof__at_bvsize
-                                        (Term.Apply (Term.UOp UserOp.BitVec) wt))
-                                      (__eo_typeof__at_bvsize
-                                        (Term.Apply (Term.UOp UserOp.BitVec) ws))) =
-                                  Term.Bool := by
-                              simpa [__eo_typeof_bvult, __eo_typeof_lt,
-                                __eo_typeof__at_bvsize, hTTy, hSTy] using hTy
-                            rw [hLeftStuck] at hOuterBool
-                            simp [__eo_typeof_eq] at hOuterBool
-                        all_goals
-                          exfalso
-                          simpa [__eo_typeof_eq, __eo_typeof_bvult,
-                            __eo_typeof_lt, __eo_typeof__at_bvsize,
-                            __eo_requires, __eo_eq, __is_arith_type,
-                            native_ite, native_teq, native_not, hTTy,
-                            hSTy] using hTy
-                    | _ =>
-                        exfalso
-                        simpa [__eo_typeof_eq, __eo_typeof_bvult,
-                          __eo_typeof_lt, __eo_typeof__at_bvsize,
-                          __eo_requires, __eo_eq, __is_arith_type,
-                          native_ite, native_teq, native_not, hTTy,
-                          hSTy] using hTy
-                | _ =>
-                    exfalso
-                    simpa [__eo_typeof_eq, __eo_typeof_bvult,
-                      __eo_typeof_lt, __eo_typeof__at_bvsize, __eo_requires,
-                      __eo_eq, __is_arith_type, native_ite, native_teq,
-                      native_not, hTTy, hSTy] using hTy
-              all_goals
-                exfalso
-                simpa [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_lt,
-                  __eo_typeof__at_bvsize, __eo_requires, __eo_eq,
-                  __is_arith_type, native_ite, native_teq, native_not,
-                  hTTy] using hTy
-          | _ =>
-              simp [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_lt,
-                __eo_typeof__at_bvsize, __eo_requires, __eo_eq,
-                __is_arith_type, native_ite, native_teq, native_not,
-                hTTy] at hTy
-      | _ =>
-          simp [__eo_typeof_eq, __eo_typeof_bvult, __eo_typeof_lt,
-            __eo_typeof__at_bvsize, __eo_requires, __eo_eq,
-            __is_arith_type, native_ite, native_teq, native_not, hTTy] at hTy
+      -- No case split on the types is needed: the equality's type check is not
+      -- stuck, so neither is the comparison's, and both operands are bit-vectors
+      -- of one width.
+      exact RuleProofs.eo_typeof_bvult_args_of_ne_stuck _ _
+        (RuleProofs.eo_typeof_eq_bool_same _ _ hTy).2
 
 private theorem smt_bitvec_type_of_eo_bitvec_type_with_width
     (x1 w : Term) :
@@ -238,7 +106,7 @@ private theorem smt_typeof_bvult_term_eq
   cases hM
   change __smtx_typeof (SmtTerm.bvult (__eo_to_smt t1) (__eo_to_smt s1)) =
     SmtType.Bool
-  rw [__smtx_typeof.eq_56]
+  rw [typeof_bvult_eq]
   simp [__smtx_typeof_bv_op_2_ret, hT1SmtTy, hS1SmtTy, native_nateq,
     native_ite]
 
@@ -325,7 +193,7 @@ private theorem eval_bvult_matches_ubv_lt
     __smtx_model_eval M
       (SmtTerm.lt (SmtTerm.ubv_to_int (__eo_to_smt t1))
         (SmtTerm.ubv_to_int (__eo_to_smt s1)))
-  rw [__smtx_model_eval.eq_57, smtx_eval_lt_term_eq,
+  rw [model_eval_bvult_eq, model_eval_lt_eq,
     smtx_eval_ubv_to_int_term_eq, smtx_eval_ubv_to_int_term_eq, hEvalT,
     hEvalS]
   simp [__smtx_model_eval_bvult, __smtx_model_eval_bvugt,

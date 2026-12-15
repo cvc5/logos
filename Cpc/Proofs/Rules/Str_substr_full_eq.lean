@@ -4,6 +4,7 @@ public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
 public import Cpc.Proofs.RuleSupport.NativeSeqSupport
 import all Cpc.Proofs.RuleSupport.NativeSeqSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -23,24 +24,6 @@ private abbrev substrFullEqLhs (s n : Term) : Term :=
 
 private abbrev substrFullEqConclusion (s n : Term) : Term :=
   Term.Apply (Term.Apply Term.eq (substrFullEqLhs s n)) s
-
-private theorem eo_typeof_str_substr_args_of_ne_stuck
-    (A B C : Term)
-    (h : __eo_typeof_str_substr A B C ≠ Term.Stuck) :
-    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Int ∧ C = Term.Int := by
-  cases A <;> simp [__eo_typeof_str_substr] at h ⊢
-  case Apply f x =>
-    cases f <;> simp at h ⊢
-    case UOp op =>
-      cases op <;> simp at h ⊢
-      case Seq =>
-        cases B <;> simp at h ⊢
-        case UOp opb =>
-          cases opb <;> simp at h ⊢
-          case Int =>
-            cases C <;> simp at h ⊢
-            case UOp opc =>
-              cases opc <;> simp at h ⊢
 
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -73,18 +56,6 @@ private theorem smtx_typeof_of_eo_int
     TranslationProofs.eo_to_smt_typeof_matches_translation a hTrans
   rw [hTy] at hTyRaw
   simpa [TranslationProofs.eo_to_smt_type_int] using hTyRaw
-
-private theorem smtx_eval_str_substr_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_substr x y z) =
-      __smtx_model_eval_str_substr (__smtx_model_eval M x)
-        (__smtx_model_eval M y) (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_numeral_term_eq
-    (M : SmtModel) (n : native_Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_def]
 
 private theorem native_seq_extract_zero_nat_any
     (xs : List SmtValue) (n : Nat) :
@@ -266,7 +237,7 @@ private theorem facts___eo_prog_str_substr_full_eq_impl
         (SmtTerm.str_substr (__eo_to_smt s) (SmtTerm.Numeral 0)
           (__eo_to_smt n)) =
       __smtx_model_eval M (__eo_to_smt s)
-    rw [smtx_eval_str_substr_term_eq, hSEval, smtx_eval_numeral_term_eq,
+    rw [model_eval_str_substr_eq, hSEval, model_eval_numeral_eq,
       hNEval]
     simp [__smtx_model_eval_str_substr, hExtract, hSElem]
     rw [← hSElem]
@@ -340,7 +311,7 @@ by
                         change __eo_typeof_str_substr (__eo_typeof a1)
                             (__eo_typeof (Term.Numeral 0)) (__eo_typeof a2) ≠
                               Term.Stuck at hLhsNotStuck
-                        exact eo_typeof_str_substr_args_of_ne_stuck
+                        exact RuleProofs.eo_typeof_str_substr_args_seq_int_of_ne_stuck
                           (__eo_typeof a1) (__eo_typeof (Term.Numeral 0))
                           (__eo_typeof a2) hLhsNotStuck
                       rcases hArgTypes with ⟨T, hA1Ty, _hZeroTy, hA2Ty⟩

@@ -4,6 +4,7 @@ public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
 public import Cpc.Proofs.RuleSupport.SequenceSupport
 import all Cpc.Proofs.RuleSupport.SequenceSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -31,53 +32,6 @@ private abbrev substrSubstrStartConclusion
     (x n1 m1 n2 m2 A : Term) : Term :=
   Term.Apply (Term.Apply Term.eq (substrSubstrStartLhs x n1 m1 n2 m2))
     (__seq_empty A)
-
-private theorem eo_typeof_str_substr_args_of_ne_stuck
-    (A B C : Term)
-    (h : __eo_typeof_str_substr A B C ≠ Term.Stuck) :
-    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Int ∧ C = Term.Int := by
-  cases A <;> simp [__eo_typeof_str_substr] at h ⊢
-  case Apply f x =>
-    cases f <;> simp at h ⊢
-    case UOp op =>
-      cases op <;> simp at h ⊢
-      case Seq =>
-        cases B <;> simp at h ⊢
-        case UOp opb =>
-          cases opb <;> simp at h ⊢
-          case Int =>
-            cases C <;> simp at h ⊢
-            case UOp opc =>
-              cases opc <;> simp at h ⊢
-
-private theorem eo_typeof_seq_empty_seq_of_ne_stuck
-    (T : Term)
-    (h : __eo_typeof (__seq_empty (Term.Apply Term.Seq T)) ≠ Term.Stuck) :
-    __eo_typeof (__seq_empty (Term.Apply Term.Seq T)) =
-      Term.Apply Term.Seq T := by
-  by_cases hChar : T = Term.Char
-  · subst T
-    rfl
-  · have hDefault :
-        __seq_empty (Term.Apply Term.Seq T) =
-          Term.seq_empty (Term.Apply Term.Seq T) := by
-      cases T <;> simp [__seq_empty] at hChar ⊢
-      case UOp op =>
-        cases op <;> simp [__seq_empty] at hChar ⊢
-    rw [hDefault] at h
-    rw [hDefault]
-    change
-      __eo_typeof_seq_empty
-          (__eo_typeof_Seq (__eo_typeof T))
-          (Term.Apply Term.Seq T) =
-        Term.Apply Term.Seq T
-    change
-      __eo_typeof_seq_empty
-          (__eo_typeof_Seq (__eo_typeof T))
-          (Term.Apply Term.Seq T) ≠ Term.Stuck at h
-    cases hTy : __eo_typeof T <;>
-      simp [__eo_typeof_Seq, __eo_typeof_seq_empty,
-        __eo_disamb_type_seq_empty, hTy] at h ⊢
 
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -120,25 +74,6 @@ private theorem smtx_typeof_seq_empty_typeof_of_smt_type_seq
     (seq_empty_typeof_has_smt_translation_of_smt_type_seq_wf x T hxTy
       (smt_seq_component_wf_of_non_none_type (__eo_to_smt x) T hxTy).1
       (smt_seq_component_wf_of_non_none_type (__eo_to_smt x) T hxTy).2)
-
-private theorem smtx_eval_str_substr_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_substr x y z) =
-      __smtx_model_eval_str_substr (__smtx_model_eval M x)
-        (__smtx_model_eval M y) (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_geq_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.geq x y) =
-      __smtx_model_eval_geq
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_boolean_term_eq
-    (M : SmtModel) (b : Bool) :
-    __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by
-  rw [__smtx_model_eval.eq_def]
 
 private theorem native_seq_extract_empty_of_len_nonpos
     (xs : List SmtValue) (i n : native_Int)
@@ -212,12 +147,6 @@ private theorem native_seq_extract_nested_empty_of_start_ge_len_arg
     rw [hInner]
     simp [native_seq_extract]
 
-private theorem seq_empty_seq_ne_stuck (T : Term) :
-    __seq_empty (Term.Apply Term.Seq T) ≠ Term.Stuck := by
-  cases T <;> simp [__seq_empty]
-  case UOp op =>
-    cases op <;> simp [__seq_empty]
-
 private theorem eo_mk_apply_eq_seq_empty
     (lhs T : Term) :
     __eo_mk_apply (Term.Apply Term.eq lhs)
@@ -225,7 +154,7 @@ private theorem eo_mk_apply_eq_seq_empty
       Term.Apply (Term.Apply Term.eq lhs)
         (__seq_empty (Term.Apply Term.Seq T)) := by
   have hEmpty : __seq_empty (Term.Apply Term.Seq T) ≠ Term.Stuck :=
-    seq_empty_seq_ne_stuck T
+    seq_empty_ne_stuck_of_ne_stuck _ (by simp)
   cases hE : __seq_empty (Term.Apply Term.Seq T) <;>
     simp [__eo_mk_apply]
   exact False.elim (hEmpty hE)
@@ -245,15 +174,19 @@ private theorem prog_str_substr_substr_start_geq_len_info
           (Proof.pf P) =
         substrSubstrStartConclusion x n1 m1 n2 m2
           (Term.Apply Term.Seq T) := by
-  unfold __eo_prog_str_substr_substr_start_geq_len at hProg
-  split at hProg <;> try contradiction
+  -- Split the program once; the goal's copy is generalized, so it needs no equation lemmas.
+  generalize hRes :
+      __eo_prog_str_substr_substr_start_geq_len x n1 m1 n2 m2 A (Proof.pf P) = res at hProg ⊢
+  unfold __eo_prog_str_substr_substr_start_geq_len at hRes
+  split at hRes <;> try (subst hRes; contradiction)
   next heq =>
     cases heq
+    subst hRes
     rcases RuleProofs.eqs_of_requires_and_eq_true_not_stuck _ _ _ _ _ hProg with
       ⟨hn2, hm1⟩
     subst_vars
     refine ⟨_, _, _, rfl, rfl, rfl, rfl, ?_⟩
-    simp [__eo_prog_str_substr_substr_start_geq_len, __eo_requires, __eo_and,
+    simp [__eo_requires, __eo_and,
       __eo_eq, SmtEval.native_ite, native_teq, SmtEval.native_not,
       SmtEval.native_and, eo_mk_apply_eq_seq_empty,
       substrSubstrStartConclusion, substrSubstrStartLhs,
@@ -379,8 +312,8 @@ private theorem facts___eo_prog_str_substr_substr_start_geq_len_impl
               (SmtTerm.geq (__eo_to_smt n2) (__eo_to_smt m1))
               (SmtTerm.Boolean true)) =
           SmtValue.Boolean true at hEval
-        rw [smtx_eval_eq_term_eq, smtx_eval_geq_term_eq, hN2Eval,
-          hM1Eval, smtx_eval_boolean_term_eq] at hEval
+        rw [smtx_eval_eq_term_eq, model_eval_geq_eq, hN2Eval,
+          hM1Eval, RuleProofs.model_eval_boolean_eq] at hEval
         have hLeBool : native_zleq m1i n2i = true := by
           simpa [__smtx_model_eval_eq, __smtx_model_eval_geq,
             __smtx_model_eval_leq, native_veq] using hEval
@@ -405,7 +338,7 @@ private theorem facts___eo_prog_str_substr_substr_start_geq_len_impl
             (__eo_to_smt m1))
           (__eo_to_smt n2) (__eo_to_smt m2)) =
       __smtx_model_eval M (__eo_to_smt rhs)
-    rw [smtx_eval_str_substr_term_eq, smtx_eval_str_substr_term_eq, hXEval,
+    rw [model_eval_str_substr_eq, model_eval_str_substr_eq, hXEval,
       hN1Eval, hM1Eval, hN2Eval, hM2Eval, hEmptyEval]
     simp [__smtx_model_eval_str_substr, hXElem, elem_typeof_pack_seq]
     rw [Smtm.native_unpack_pack_seq]
@@ -534,7 +467,8 @@ by
                                         change __eo_typeof_str_substr (__eo_typeof inner)
                                             (__eo_typeof a4) (__eo_typeof a5) ≠
                                           Term.Stuck at hLhsNotStuck
-                                        exact eo_typeof_str_substr_args_of_ne_stuck
+                                        exact
+                                          RuleProofs.eo_typeof_str_substr_args_seq_int_of_ne_stuck
                                           (__eo_typeof inner) (__eo_typeof a4)
                                           (__eo_typeof a5) hLhsNotStuck
                                       rcases hOuterArgTypes with
@@ -549,7 +483,8 @@ by
                                         change __eo_typeof_str_substr (__eo_typeof a1)
                                             (__eo_typeof a2) (__eo_typeof a3) ≠
                                           Term.Stuck at hInnerNotStuck
-                                        exact eo_typeof_str_substr_args_of_ne_stuck
+                                        exact
+                                          RuleProofs.eo_typeof_str_substr_args_seq_int_of_ne_stuck
                                           (__eo_typeof a1) (__eo_typeof a2)
                                           (__eo_typeof a3) hInnerNotStuck
                                       rcases hInnerArgTypes with
@@ -577,7 +512,7 @@ by
                                           __eo_typeof
                                               (__seq_empty (Term.Apply Term.Seq T)) =
                                             Term.Apply Term.Seq T :=
-                                        eo_typeof_seq_empty_seq_of_ne_stuck T
+                                        RuleProofs.eo_typeof_seq_empty_seq_type_of_ne_stuck T
                                           hRhsNotStuck
                                       have hUT : U = T :=
                                         seq_type_arg_eq_of_result_type lhs U T hLhsTy

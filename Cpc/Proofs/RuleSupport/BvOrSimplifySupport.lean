@@ -72,10 +72,8 @@ private theorem zero_smt_type (w : Nat) :
 
 private theorem zero_is_list (w : Nat) :
     __eo_is_list (Term.UOp UserOp.bvor) (zero w) = Term.Boolean true := by
-  simp [op, zero, __eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
-    __eo_is_list_nil_bvor, __eo_to_z, __eo_is_eq, __eo_is_ok,
-    __eo_requires, native_ite, native_and, native_not, native_teq,
-    native_zeq, __eo_and, __eo_is_bin, __eo_is_bin_internal]
+  -- Closes by evaluation, without the equation lemmas of `__eo_is_list_nil`.
+  rfl
 
 @[simp] private theorem zero_concat_rec (w : Nat) (tail : Term) :
     __eo_list_concat_rec (zero w) tail = tail := by
@@ -173,12 +171,6 @@ private theorem guardedLhs_eq_lhs_of_ne_stuck
         simpa [guardedInner, inner] using hInnerReduce]
       rfl
 
-private theorem smtx_typeof_bvor_term_eq
-    (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvor x y) =
-      __smtx_typeof_bv_op_2 (__smtx_typeof x) (__smtx_typeof y) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
 private theorem smtx_eval_bvor_term_eq
     (M : SmtModel) (x y : SmtTerm) :
     __smtx_model_eval M (SmtTerm.bvor x y) =
@@ -194,7 +186,7 @@ private theorem bvor_smt_type
   intro hXTy hYTy
   change __smtx_typeof
       (SmtTerm.bvor (__eo_to_smt x) (__eo_to_smt y)) = _
-  rw [smtx_typeof_bvor_term_eq]
+  rw [typeof_bvor_eq]
   simp [__smtx_typeof_bv_op_2, hXTy, hYTy, native_nateq, native_ite]
 
 private theorem bvnot_smt_type
@@ -203,7 +195,7 @@ private theorem bvnot_smt_type
     __smtx_typeof (__eo_to_smt (bvnot x)) = SmtType.BitVec w := by
   intro hXTy
   change __smtx_typeof (SmtTerm.bvnot (__eo_to_smt x)) = _
-  rw [smtx_typeof_bvnot_term_eq]
+  rw [typeof_bvnot_eq]
   simp [__smtx_typeof_bv_op_1, hXTy, native_ite]
 
 private theorem typeof_bvand_arg_types_of_ne_stuck
@@ -212,34 +204,8 @@ private theorem typeof_bvand_arg_types_of_ne_stuck
     ∃ width,
       A = Term.Apply (Term.UOp UserOp.BitVec) width ∧
         B = Term.Apply (Term.UOp UserOp.BitVec) width := by
-  cases A with
-  | Apply f n =>
-      cases f with
-      | UOp opA =>
-          cases opA with
-          | BitVec =>
-              cases B with
-              | Apply g m =>
-                  cases g with
-                  | UOp opB =>
-                      cases opB with
-                      | BitVec =>
-                          have hReq :
-                              __eo_requires (__eo_eq n m)
-                                  (Term.Boolean true)
-                                  (Term.Apply (Term.UOp UserOp.BitVec) n) ≠
-                                Term.Stuck := by
-                            simpa [__eo_typeof_bvand] using h
-                          have hm : m = n :=
-                            support_eq_of_eo_eq_true n m
-                              (support_eo_requires_cond_eq_of_non_stuck hReq)
-                          exact ⟨n, rfl, by rw [hm]⟩
-                      | _ => simp [__eo_typeof_bvand] at h
-                  | _ => simp [__eo_typeof_bvand] at h
-              | _ => simp [__eo_typeof_bvand] at h
-          | _ => simp [__eo_typeof_bvand] at h
-      | _ => simp [__eo_typeof_bvand] at h
-  | _ => simp [__eo_typeof_bvand] at h
+  obtain ⟨width, hA, hB, -⟩ := RuleProofs.eo_typeof_bvand_args_of_ne_stuck A B h
+  exact ⟨width, hA, hB⟩
 
 private theorem typeof_bvor_args_of_result_bitvec
     (x y width : Term) :
@@ -279,26 +245,6 @@ private theorem typeof_bvor_args_of_result_bitvec
   subst actualWidth
   exact ⟨hXTy, hYTy⟩
 
-private theorem list_concat_rec_cons_of_right_ne_stuck
-    (f x xs z : Term) :
-    z ≠ Term.Stuck ->
-    __eo_list_concat_rec (Term.Apply (Term.Apply f x) xs) z =
-      __eo_mk_apply (Term.Apply f x) (__eo_list_concat_rec xs z) := by
-  intro hZ
-  cases z <;> first | exact absurd rfl hZ | rfl
-
-private theorem mk_apply_right_stuck_local (f : Term) :
-    __eo_mk_apply f Term.Stuck = Term.Stuck := by
-  cases f <;> rfl
-
-private theorem mk_apply_eq_apply_of_args_ne_stuck
-    (f x : Term) :
-    f ≠ Term.Stuck ->
-    x ≠ Term.Stuck ->
-    __eo_mk_apply f x = Term.Apply f x := by
-  intro hF hX
-  cases f <;> cases x <;> simp_all [__eo_mk_apply]
-
 private theorem list_concat_rec_right_type
     (a z width : Term) :
     __eo_is_list (Term.UOp UserOp.bvor) a = Term.Boolean true ->
@@ -319,18 +265,16 @@ private theorem list_concat_rec_right_type
       have hTailList := eo_is_list_tail_true_of_cons_self op x xs hList
       have hTailNe : __eo_list_concat_rec xs z ≠ Term.Stuck := by
         intro h
-        rw [list_concat_rec_cons_of_right_ne_stuck op x xs z hz,
-          h, mk_apply_right_stuck_local] at hTy
+        rw [eo_list_concat_rec_cons_eq op x xs z hz,
+          h, eo_mk_apply_stuck_arg_eq] at hTy
         cases hTy
-      rw [list_concat_rec_cons_of_right_ne_stuck op x xs z hz,
-        mk_apply_eq_apply_of_args_ne_stuck _ _ (by simp [op]) hTailNe] at hTy
+      rw [eo_list_concat_rec_cons_eq op x xs z hz,
+        eo_mk_apply_of_ne_stuck (by simp [op]) hTailNe] at hTy
       exact ih hTailList
         (typeof_bvor_args_of_result_bitvec x
           (__eo_list_concat_rec xs z) width (by simpa [bor, op] using hTy)).2
   | case4 nil z hNil hZ hNot =>
-      have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec
-        split <;> simp_all
+      have hEq := eo_list_concat_rec_nil_eq nil z hNil hNot
       simpa [hEq] using hTy
 
 private theorem list_concat_rec_right_type_ne_stuck
@@ -352,24 +296,22 @@ private theorem list_concat_rec_right_type_ne_stuck
       have hTailNe : __eo_list_concat_rec xs z ≠ Term.Stuck := by
         intro h
         apply hTyNe
-        rw [list_concat_rec_cons_of_right_ne_stuck op x xs z hz,
-          h, mk_apply_right_stuck_local]
+        rw [eo_list_concat_rec_cons_eq op x xs z hz,
+          h, eo_mk_apply_stuck_arg_eq]
         rfl
       have hTailTyNe :
           __eo_typeof (__eo_list_concat_rec xs z) ≠ Term.Stuck := by
         intro h
         apply hTyNe
-        rw [list_concat_rec_cons_of_right_ne_stuck op x xs z hz,
-          mk_apply_eq_apply_of_args_ne_stuck _ _ (by simp [op]) hTailNe]
+        rw [eo_list_concat_rec_cons_eq op x xs z hz,
+          eo_mk_apply_of_ne_stuck (by simp [op]) hTailNe]
         change __eo_typeof_bvand (__eo_typeof x)
           (__eo_typeof (__eo_list_concat_rec xs z)) = Term.Stuck
         rw [h]
         simp [__eo_typeof_bvand]
       exact ih hTailList hTailTyNe
   | case4 nil z hNil hZ hNot =>
-      have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec
-        split <;> simp_all
+      have hEq := eo_list_concat_rec_nil_eq nil z hNil hNot
       simpa [hEq] using hTyNe
 
 private theorem list_concat_rec_result_type
@@ -392,15 +334,15 @@ private theorem list_concat_rec_result_type
       have hTailNe : __eo_list_concat_rec xs z ≠ Term.Stuck := by
         intro h
         apply hResultNe
-        rw [list_concat_rec_cons_of_right_ne_stuck op x xs z hz,
-          h, mk_apply_right_stuck_local]
+        rw [eo_list_concat_rec_cons_eq op x xs z hz,
+          h, eo_mk_apply_stuck_arg_eq]
         rfl
       have hTailTyNe :
           __eo_typeof (__eo_list_concat_rec xs z) ≠ Term.Stuck := by
         intro h
         apply hResultNe
-        rw [list_concat_rec_cons_of_right_ne_stuck op x xs z hz,
-          mk_apply_eq_apply_of_args_ne_stuck _ _ (by simp [op]) hTailNe]
+        rw [eo_list_concat_rec_cons_eq op x xs z hz,
+          eo_mk_apply_of_ne_stuck (by simp [op]) hTailNe]
         change __eo_typeof_bvand (__eo_typeof x)
           (__eo_typeof (__eo_list_concat_rec xs z)) = Term.Stuck
         rw [h]
@@ -409,8 +351,8 @@ private theorem list_concat_rec_result_type
       have hOuterNe :
           __eo_typeof_bvand (__eo_typeof x)
               (__eo_typeof (__eo_list_concat_rec xs z)) ≠ Term.Stuck := by
-        rw [list_concat_rec_cons_of_right_ne_stuck op x xs z hz,
-          mk_apply_eq_apply_of_args_ne_stuck _ _ (by simp [op]) hTailNe]
+        rw [eo_list_concat_rec_cons_eq op x xs z hz,
+          eo_mk_apply_of_ne_stuck (by simp [op]) hTailNe]
           at hResultNe
         change __eo_typeof_bvand (__eo_typeof x)
           (__eo_typeof (__eo_list_concat_rec xs z)) ≠ Term.Stuck at hResultNe
@@ -428,17 +370,15 @@ private theorem list_concat_rec_result_type
         rw [hXTy, hTailTy, h]
         simp [__eo_typeof_bvand, __eo_requires, __eo_eq, native_ite,
           native_teq, native_not]
-      rw [list_concat_rec_cons_of_right_ne_stuck op x xs z hz,
-        mk_apply_eq_apply_of_args_ne_stuck _ _ (by simp [op]) hTailNe]
+      rw [eo_list_concat_rec_cons_eq op x xs z hz,
+        eo_mk_apply_of_ne_stuck (by simp [op]) hTailNe]
       change __eo_typeof_bvand (__eo_typeof x)
         (__eo_typeof (__eo_list_concat_rec xs z)) = _
       rw [hXTy, hTailTy]
       simp [__eo_typeof_bvand, __eo_requires, __eo_eq, native_ite,
         native_teq, native_not, hWidthNe]
   | case4 nil z hNil hZ hNot =>
-      have hEq : __eo_list_concat_rec nil z = z := by
-        unfold __eo_list_concat_rec
-        split <;> simp_all
+      have hEq := eo_list_concat_rec_nil_eq nil z hNil hNot
       simpa [hEq] using hZTy
 
 private theorem list_smt_type_or_nil_of_concat_type
@@ -464,11 +404,11 @@ private theorem list_smt_type_or_nil_of_concat_type
       subst f
       have hTailNe : __eo_list_concat_rec xs z ≠ Term.Stuck := by
         intro hTail
-        rw [list_concat_rec_cons_of_right_ne_stuck op x xs z hz,
-          hTail, mk_apply_right_stuck_local] at hConcatTy
+        rw [eo_list_concat_rec_cons_eq op x xs z hz,
+          hTail, eo_mk_apply_stuck_arg_eq] at hConcatTy
         cases hConcatTy
-      rw [list_concat_rec_cons_of_right_ne_stuck op x xs z hz,
-        mk_apply_eq_apply_of_args_ne_stuck _ _ (by simp [op]) hTailNe] at hConcatTy
+      rw [eo_list_concat_rec_cons_eq op x xs z hz,
+        eo_mk_apply_of_ne_stuck (by simp [op]) hTailNe] at hConcatTy
       have hXTypeof :=
         (typeof_bvor_args_of_result_bitvec x
           (__eo_list_concat_rec xs z) (Term.Numeral W)
@@ -511,10 +451,7 @@ private theorem list_smt_type_or_nil_of_concat_type
       simp [__smtx_typeof_bv_op_2, hXTy, hXsTy,
         native_nateq, native_ite]
   | case4 nil z hNil hZ hNot =>
-      apply Or.inr
-      intro tail
-      unfold __eo_list_concat_rec
-      split <;> simp_all
+      exact Or.inr fun tail => eo_list_concat_rec_nil_eq nil tail hNil hNot
 
 private theorem smt_bitvec_type_of_eo_bitvec_type_with_width
     (x w : Term) :
@@ -662,6 +599,51 @@ private def orSkeleton2 (xs ys zs x w : Term) : Term :=
       (guardedLhs xs ys zs x (bvnot x)))
     (allOnes w)
 
+/-! The arms of `__eo_prog_bv_or_simplify_1` that this module and its importers rewrite with. Lean
+makes the equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them, and
+numbers them by arm (`eq_N`), so the arms are named here once. -/
+
+/-- `__eo_prog_bv_or_simplify_1` is stuck when `xs` is stuck. -/
+theorem prog_bv_or_simplify_1_xs_stuck_eq (ys zs a w : Term) (pf : Proof) :
+    __eo_prog_bv_or_simplify_1 Term.Stuck ys zs a w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_1]
+
+/-- `__eo_prog_bv_or_simplify_1` is stuck when `ys` is stuck. -/
+theorem prog_bv_or_simplify_1_ys_stuck_eq (xs zs a w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) :
+    __eo_prog_bv_or_simplify_1 xs Term.Stuck zs a w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_1]
+
+/-- `__eo_prog_bv_or_simplify_1` is stuck when `zs` is stuck. -/
+theorem prog_bv_or_simplify_1_zs_stuck_eq
+    (xs ys a w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck) :
+    __eo_prog_bv_or_simplify_1 xs ys Term.Stuck a w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_1]
+
+/-- `__eo_prog_bv_or_simplify_1` is stuck when `x` is stuck. -/
+theorem prog_bv_or_simplify_1_x_stuck_eq
+    (xs ys zs w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
+    (hZs : zs ≠ Term.Stuck) :
+    __eo_prog_bv_or_simplify_1 xs ys zs Term.Stuck w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_1]
+
+/-- `__eo_prog_bv_or_simplify_1` is stuck when `w` is stuck. -/
+theorem prog_bv_or_simplify_1_w_stuck_eq
+    (xs ys zs a : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
+    (hZs : zs ≠ Term.Stuck) (hA : a ≠ Term.Stuck) :
+    __eo_prog_bv_or_simplify_1 xs ys zs a Term.Stuck pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_1]
+
+/-- `__eo_prog_bv_or_simplify_1` is stuck when no earlier arm matches. -/
+theorem prog_bv_or_simplify_1_other_eq
+    (xs ys zs a w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
+    (hZs : zs ≠ Term.Stuck) (hA : a ≠ Term.Stuck) (hW : w ≠ Term.Stuck)
+    (hPf : ∀ (w2 x2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
+          (Term.Apply (Term.UOp UserOp._at_bvsize) x2))) :
+    __eo_prog_bv_or_simplify_1 xs ys zs a w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_1]
+
 private theorem program1_eq_skeleton_of_ne_stuck
     (xs ys zs x w : Term) :
     xs ≠ Term.Stuck -> ys ≠ Term.Stuck -> zs ≠ Term.Stuck ->
@@ -671,12 +653,56 @@ private theorem program1_eq_skeleton_of_ne_stuck
       orSkeleton1 xs ys zs x w := by
   intro hXs hYs hZs hX hW
   unfold bvAllOnesWidthPrem
-  rw [__eo_prog_bv_or_simplify_1.eq_6 xs ys zs x w w x
-    hXs hYs hZs hX hW]
+  simp only [__eo_prog_bv_or_simplify_1]
   simp [orSkeleton1, guardedLhs, guardedInserted, guardedInner, allOnes,
     bvAllOnesConst, bvnot, bor, op, __eo_requires, __eo_and, __eo_eq,
     native_ite, native_teq, native_not, SmtEval.native_not,
     SmtEval.native_and, hX, hW]
+
+/-! The arms of `__eo_prog_bv_or_simplify_2` that this module and its importers rewrite with. Lean
+makes the equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them, and
+numbers them by arm (`eq_N`), so the arms are named here once. -/
+
+/-- `__eo_prog_bv_or_simplify_2` is stuck when `xs` is stuck. -/
+theorem prog_bv_or_simplify_2_xs_stuck_eq (ys zs a w : Term) (pf : Proof) :
+    __eo_prog_bv_or_simplify_2 Term.Stuck ys zs a w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_2]
+
+/-- `__eo_prog_bv_or_simplify_2` is stuck when `ys` is stuck. -/
+theorem prog_bv_or_simplify_2_ys_stuck_eq (xs zs a w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) :
+    __eo_prog_bv_or_simplify_2 xs Term.Stuck zs a w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_2]
+
+/-- `__eo_prog_bv_or_simplify_2` is stuck when `zs` is stuck. -/
+theorem prog_bv_or_simplify_2_zs_stuck_eq
+    (xs ys a w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck) :
+    __eo_prog_bv_or_simplify_2 xs ys Term.Stuck a w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_2]
+
+/-- `__eo_prog_bv_or_simplify_2` is stuck when `x` is stuck. -/
+theorem prog_bv_or_simplify_2_x_stuck_eq
+    (xs ys zs w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
+    (hZs : zs ≠ Term.Stuck) :
+    __eo_prog_bv_or_simplify_2 xs ys zs Term.Stuck w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_2]
+
+/-- `__eo_prog_bv_or_simplify_2` is stuck when `w` is stuck. -/
+theorem prog_bv_or_simplify_2_w_stuck_eq
+    (xs ys zs a : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
+    (hZs : zs ≠ Term.Stuck) (hA : a ≠ Term.Stuck) :
+    __eo_prog_bv_or_simplify_2 xs ys zs a Term.Stuck pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_2]
+
+/-- `__eo_prog_bv_or_simplify_2` is stuck when no earlier arm matches. -/
+theorem prog_bv_or_simplify_2_other_eq
+    (xs ys zs a w : Term) (pf : Proof) (hXs : xs ≠ Term.Stuck) (hYs : ys ≠ Term.Stuck)
+    (hZs : zs ≠ Term.Stuck) (hA : a ≠ Term.Stuck) (hW : w ≠ Term.Stuck)
+    (hPf : ∀ (w2 x2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
+          (Term.Apply (Term.UOp UserOp._at_bvsize) x2))) :
+    __eo_prog_bv_or_simplify_2 xs ys zs a w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_or_simplify_2]
 
 private theorem program2_eq_skeleton_of_ne_stuck
     (xs ys zs x w : Term) :
@@ -687,8 +713,7 @@ private theorem program2_eq_skeleton_of_ne_stuck
       orSkeleton2 xs ys zs x w := by
   intro hXs hYs hZs hX hW
   unfold bvAllOnesWidthPrem
-  rw [__eo_prog_bv_or_simplify_2.eq_6 xs ys zs x w w x
-    hXs hYs hZs hX hW]
+  simp only [__eo_prog_bv_or_simplify_2]
   simp [orSkeleton2, guardedLhs, guardedInserted, guardedInner, allOnes,
     bvAllOnesConst, bvnot, bor, op, __eo_requires, __eo_and, __eo_eq,
     native_ite, native_teq, native_not, SmtEval.native_not,
@@ -795,35 +820,35 @@ theorem program1_shape_of_ne_stuck
   have hXs : xs ≠ Term.Stuck := by
     intro h
     subst xs
-    exact hProg (__eo_prog_bv_or_simplify_1.eq_1 ys zs x w (Proof.pf P))
+    exact hProg (prog_bv_or_simplify_1_xs_stuck_eq ys zs x w (Proof.pf P))
   have hYs : ys ≠ Term.Stuck := by
     intro h
     subst ys
     exact hProg
-      (__eo_prog_bv_or_simplify_1.eq_2 xs zs x w (Proof.pf P) hXs)
+      (prog_bv_or_simplify_1_ys_stuck_eq xs zs x w (Proof.pf P) hXs)
   have hZs : zs ≠ Term.Stuck := by
     intro h
     subst zs
     exact hProg
-      (__eo_prog_bv_or_simplify_1.eq_3 xs ys x w (Proof.pf P) hXs hYs)
+      (prog_bv_or_simplify_1_zs_stuck_eq xs ys x w (Proof.pf P) hXs hYs)
   have hX : x ≠ Term.Stuck := by
     intro h
     subst x
     exact hProg
-      (__eo_prog_bv_or_simplify_1.eq_4 xs ys zs w (Proof.pf P)
+      (prog_bv_or_simplify_1_x_stuck_eq xs ys zs w (Proof.pf P)
         hXs hYs hZs)
   have hW : w ≠ Term.Stuck := by
     intro h
     subst w
     exact hProg
-      (__eo_prog_bv_or_simplify_1.eq_5 xs ys zs x (Proof.pf P)
+      (prog_bv_or_simplify_1_w_stuck_eq xs ys zs x (Proof.pf P)
         hXs hYs hZs hX)
   by_cases hShape : ∃ pw px, P = bvAllOnesWidthPrem px pw
   · exact ⟨hXs, hYs, hZs, hX, hW, hShape⟩
   · have hStuck :
         __eo_prog_bv_or_simplify_1 xs ys zs x w (Proof.pf P) =
           Term.Stuck :=
-      __eo_prog_bv_or_simplify_1.eq_7 xs ys zs x w (Proof.pf P)
+      prog_bv_or_simplify_1_other_eq xs ys zs x w (Proof.pf P)
         hXs hYs hZs hX hW (by
           intro pw px hp
           cases hp
@@ -841,35 +866,35 @@ theorem program2_shape_of_ne_stuck
   have hXs : xs ≠ Term.Stuck := by
     intro h
     subst xs
-    exact hProg (__eo_prog_bv_or_simplify_2.eq_1 ys zs x w (Proof.pf P))
+    exact hProg (prog_bv_or_simplify_2_xs_stuck_eq ys zs x w (Proof.pf P))
   have hYs : ys ≠ Term.Stuck := by
     intro h
     subst ys
     exact hProg
-      (__eo_prog_bv_or_simplify_2.eq_2 xs zs x w (Proof.pf P) hXs)
+      (prog_bv_or_simplify_2_ys_stuck_eq xs zs x w (Proof.pf P) hXs)
   have hZs : zs ≠ Term.Stuck := by
     intro h
     subst zs
     exact hProg
-      (__eo_prog_bv_or_simplify_2.eq_3 xs ys x w (Proof.pf P) hXs hYs)
+      (prog_bv_or_simplify_2_zs_stuck_eq xs ys x w (Proof.pf P) hXs hYs)
   have hX : x ≠ Term.Stuck := by
     intro h
     subst x
     exact hProg
-      (__eo_prog_bv_or_simplify_2.eq_4 xs ys zs w (Proof.pf P)
+      (prog_bv_or_simplify_2_x_stuck_eq xs ys zs w (Proof.pf P)
         hXs hYs hZs)
   have hW : w ≠ Term.Stuck := by
     intro h
     subst w
     exact hProg
-      (__eo_prog_bv_or_simplify_2.eq_5 xs ys zs x (Proof.pf P)
+      (prog_bv_or_simplify_2_w_stuck_eq xs ys zs x (Proof.pf P)
         hXs hYs hZs hX)
   by_cases hShape : ∃ pw px, P = bvAllOnesWidthPrem px pw
   · exact ⟨hXs, hYs, hZs, hX, hW, hShape⟩
   · have hStuck :
         __eo_prog_bv_or_simplify_2 xs ys zs x w (Proof.pf P) =
           Term.Stuck :=
-      __eo_prog_bv_or_simplify_2.eq_7 xs ys zs x w (Proof.pf P)
+      prog_bv_or_simplify_2_other_eq xs ys zs x w (Proof.pf P)
         hXs hYs hZs hX hW (by
           intro pw px hp
           cases hp
@@ -883,14 +908,11 @@ private theorem typeof_bvnot_arg_of_result_bitvec
     __eo_typeof t = Term.Apply (Term.UOp UserOp.BitVec) width := by
   intro hTy
   change __eo_typeof_bvnot (__eo_typeof t) = _ at hTy
-  cases ht : __eo_typeof t <;>
-    simp [__eo_typeof_bvnot, ht] at hTy ⊢
-  case Apply f arg =>
-    cases f <;> simp [__eo_typeof_bvnot, ht] at hTy ⊢
-    case UOp u =>
-      cases u <;> simp [__eo_typeof_bvnot, ht] at hTy ⊢
-      cases hTy
-      rfl
+  obtain ⟨w, hW⟩ := RuleProofs.eo_typeof_bvnot_arg_bitvec_of_ne_stuck (__eo_typeof t)
+    (by rw [hTy]; intro h; cases h)
+  rw [hW] at hTy ⊢
+  -- `__eo_typeof_bvnot` is the identity on a `BitVec` type, by definition.
+  exact hTy
 
 private theorem inferred_argument_types
     (xs ys zs first second x w result : Term) :
@@ -1339,7 +1361,7 @@ private theorem eval_allOnes
   change __smtx_model_eval M
       (SmtTerm.bvnot
         (SmtTerm.int_to_bv (SmtTerm.Numeral W) (SmtTerm.Numeral 0))) = _
-  rw [smtx_eval_bvnot_term_eq, smtx_eval_int_to_bv_numerals, hMod0]
+  rw [model_eval_bvnot_eq, smtx_eval_int_to_bv_numerals, hMod0]
   rw [hWidth]
 
 private theorem facts_term1_core
@@ -1384,7 +1406,7 @@ private theorem facts_term1_core
         __smtx_model_eval_bvnot
           (SmtValue.Binary (native_nat_to_int width) nx) := by
     change __smtx_model_eval M (SmtTerm.bvnot (__eo_to_smt x)) = _
-    rw [smtx_eval_bvnot_term_eq, hXEval]
+    rw [model_eval_bvnot_eq, hXEval]
   have hAllOnesEval := eval_allOnes M w W hW hW0
   have hEvalEq :
       __smtx_model_eval M
@@ -1445,7 +1467,7 @@ private theorem facts_term2_core
         __smtx_model_eval_bvnot
           (SmtValue.Binary (native_nat_to_int width) nx) := by
     change __smtx_model_eval M (SmtTerm.bvnot (__eo_to_smt x)) = _
-    rw [smtx_eval_bvnot_term_eq, hXEval]
+    rw [model_eval_bvnot_eq, hXEval]
   have hAllOnesEval := eval_allOnes M w W hW hW0
   have hEvalEq :
       __smtx_model_eval M

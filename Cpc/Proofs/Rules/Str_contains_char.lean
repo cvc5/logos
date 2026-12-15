@@ -6,6 +6,7 @@ public import Cpc.Proofs.RuleSupport.NativeSeqSupport
 import all Cpc.Proofs.RuleSupport.NativeSeqSupport
 public import Cpc.Proofs.RuleSupport.StringSupport
 import all Cpc.Proofs.RuleSupport.StringSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -58,41 +59,6 @@ private theorem term_apply_ne_stuck (f a : Term) :
   intro h
   cases h
 
-private theorem seq_empty_seq_ne_stuck (T : Term) :
-    __seq_empty (Term.Apply Term.Seq T) ≠ Term.Stuck := by
-  cases T <;> simp [__seq_empty, Term.Seq]
-  case UOp op =>
-    cases op <;> simp [__seq_empty, Term.Seq]
-
-private theorem eo_typeof_seq_empty_seq_of_ne_stuck
-    (T : Term)
-    (h : __eo_typeof (__seq_empty (Term.Apply Term.Seq T)) ≠ Term.Stuck) :
-    __eo_typeof (__seq_empty (Term.Apply Term.Seq T)) =
-      Term.Apply Term.Seq T := by
-  by_cases hChar : T = Term.Char
-  · subst T
-    rfl
-  · have hDefault :
-        __seq_empty (Term.Apply Term.Seq T) =
-          Term.seq_empty (Term.Apply Term.Seq T) := by
-      cases T <;> simp [__seq_empty] at hChar ⊢
-      case UOp op =>
-        cases op <;> simp [__seq_empty] at hChar ⊢
-    rw [hDefault] at h
-    rw [hDefault]
-    change
-      __eo_typeof_seq_empty
-          (__eo_typeof_Seq (__eo_typeof T))
-          (Term.Apply Term.Seq T) =
-        Term.Apply Term.Seq T
-    change
-      __eo_typeof_seq_empty
-          (__eo_typeof_Seq (__eo_typeof T))
-          (Term.Apply Term.Seq T) ≠ Term.Stuck at h
-    cases hTy : __eo_typeof T <;>
-      simp [__eo_typeof_Seq, __eo_typeof_seq_empty,
-        __eo_disamb_type_seq_empty, hTy] at h ⊢
-
 private theorem contains_char_empty_eq_type_bool_of_rhs_ne_stuck
     (x y T : Term)
     (h : __eo_typeof (containsCharRhs x y T) ≠ Term.Stuck) :
@@ -117,7 +83,7 @@ private theorem contains_char_type_arg_eq
       (__eo_typeof (containsCharEmpty T)) (__eo_typeof y) hEmptyEqTy
   have hEmptyTy :
       __eo_typeof (containsCharEmpty T) = Term.Apply Term.Seq T := by
-    exact eo_typeof_seq_empty_seq_of_ne_stuck T hOps.1
+    exact RuleProofs.eo_typeof_seq_empty_seq_type_of_ne_stuck T hOps.1
   rw [hEmptyTy, hYTy] at hEmptyEqTy
   change __eo_requires
       (__eo_eq (Term.Apply Term.Seq T) (Term.Apply Term.Seq U))
@@ -136,28 +102,22 @@ private theorem contains_char_type_arg_eq
   cases hSeqEq
   rfl
 
-private theorem mk_apply_eq (f a : Term)
-    (hF : f ≠ Term.Stuck) (hA : a ≠ Term.Stuck) :
-    __eo_mk_apply f a = Term.Apply f a := by
-  cases f <;> cases a <;> simp [__eo_mk_apply] at hF hA ⊢
-
 private theorem generated_conclusion_eq
     (x y T : Term) (hY : y ≠ Term.Stuck) :
     containsCharGeneratedConclusion x y T =
       containsCharConclusion x y T := by
   have hEmpty : containsCharEmpty T ≠ Term.Stuck :=
-    seq_empty_seq_ne_stuck T
+    RuleProofs.seq_empty_seq_type_ne_stuck T
   have hEqHead :
       __eo_mk_apply Term.eq (containsCharEmpty T) =
         Term.Apply Term.eq (containsCharEmpty T) := by
-    exact mk_apply_eq Term.eq (containsCharEmpty T) (by simp) hEmpty
+    exact eo_mk_apply_apply_eq (by simp) hEmpty
   have hEmptyEq :
       __eo_mk_apply
           (__eo_mk_apply Term.eq (containsCharEmpty T)) y =
         containsCharEmptyEq y T := by
     rw [hEqHead]
-    exact mk_apply_eq (Term.Apply Term.eq (containsCharEmpty T)) y
-      (term_apply_ne_stuck Term.eq (containsCharEmpty T)) hY
+    exact eo_mk_apply_apply_eq (term_apply_ne_stuck Term.eq (containsCharEmpty T)) hY
   have hEmptyEqNotStuck : containsCharEmptyEq y T ≠ Term.Stuck :=
     term_apply_ne_stuck (Term.Apply Term.eq (containsCharEmpty T)) y
   have hOrHead :
@@ -166,8 +126,7 @@ private theorem generated_conclusion_eq
             (__eo_mk_apply Term.eq (containsCharEmpty T)) y) =
         Term.Apply Term.or (containsCharEmptyEq y T) := by
     rw [hEmptyEq]
-    exact mk_apply_eq Term.or (containsCharEmptyEq y T) (by simp)
-      hEmptyEqNotStuck
+    exact eo_mk_apply_apply_eq (by simp) hEmptyEqNotStuck
   have hInnerOrNotStuck :
       Term.Apply (Term.Apply Term.or (containsCharSelfEq x y))
           (Term.Boolean false) ≠ Term.Stuck :=
@@ -178,10 +137,7 @@ private theorem generated_conclusion_eq
         containsCharRhs x y T := by
     dsimp [containsCharGeneratedRhs, containsCharRhs]
     rw [hOrHead]
-    exact mk_apply_eq (Term.Apply Term.or (containsCharEmptyEq y T))
-      (Term.Apply (Term.Apply Term.or (containsCharSelfEq x y))
-        (Term.Boolean false))
-      (term_apply_ne_stuck Term.or (containsCharEmptyEq y T))
+    exact eo_mk_apply_apply_eq (term_apply_ne_stuck Term.or (containsCharEmptyEq y T))
       hInnerOrNotStuck
   have hRhsNotStuck : containsCharRhs x y T ≠ Term.Stuck := by
     dsimp [containsCharRhs]
@@ -190,29 +146,7 @@ private theorem generated_conclusion_eq
         (Term.Boolean false))
   dsimp [containsCharGeneratedConclusion, containsCharConclusion]
   rw [hRhs]
-  exact mk_apply_eq (Term.Apply Term.eq (containsCharLhs x y))
-    (containsCharRhs x y T)
-    (term_apply_ne_stuck Term.eq (containsCharLhs x y)) hRhsNotStuck
-
-private theorem eo_typeof_str_contains_args_of_ne_stuck
-    (A B : Term)
-    (h : __eo_typeof_str_contains A B ≠ Term.Stuck) :
-    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U := by
-  cases A <;> simp [__eo_typeof_str_contains] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_contains] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_contains] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_contains] at h ⊢
-        case Apply g y =>
-          cases g <;> simp [__eo_typeof_str_contains] at h ⊢
-          case UOp opg =>
-            cases opg <;> simp [__eo_typeof_str_contains] at h ⊢
-            case Seq =>
-              have hyx : y = x :=
-                RuleProofs.eq_of_requires_eq_true_not_stuck x y Term.Bool h
-              exact hyx
+  exact eo_mk_apply_apply_eq (term_apply_ne_stuck Term.eq (containsCharLhs x y)) hRhsNotStuck
 
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -251,14 +185,6 @@ private theorem smtx_eval_str_contains_term_eq
       __smtx_model_eval_str_contains
         (__smtx_model_eval M x) (__smtx_model_eval M y) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_boolean_term_eq (M : SmtModel) (b : native_Bool) :
-    __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by
-  rw [__smtx_model_eval.eq_def]
-
-private theorem smtx_eval_numeral_term_eq (M : SmtModel) (n : native_Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_def]
 
 private theorem native_seq_indexof_rec_nil
     (xs : List SmtValue) (i fuel : Nat)
@@ -494,7 +420,7 @@ private theorem facts___eo_prog_str_contains_char_impl
                 (SmtTerm.Numeral 1)) =
             SmtValue.Boolean true at hEval
           rw [smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq, hXEval,
-            smtx_eval_numeral_term_eq] at hEval
+            model_eval_numeral_eq] at hEval
           simpa [__smtx_model_eval_str_len, __smtx_model_eval_eq,
             native_veq] using hEval
     have hLenInt : ((native_unpack_seq sx).length : Int) = 1 := by
@@ -513,7 +439,7 @@ private theorem facts___eo_prog_str_contains_char_impl
             (SmtTerm.Boolean false)))
     rw [smtx_eval_str_contains_term_eq, smtx_eval_or_term_eq,
       smtx_eval_eq_term_eq, smtx_eval_or_term_eq, smtx_eval_eq_term_eq,
-      hEmptyEval, hXEval, hYEval, smtx_eval_boolean_term_eq]
+      hEmptyEval, hXEval, hYEval, RuleProofs.model_eval_boolean_eq]
     rw [← native_pack_unpack_seq sx, ← native_pack_unpack_seq sy]
     rw [hXElem, hYElem]
     simp [__smtx_model_eval_str_contains, __smtx_model_eval_eq,
@@ -598,7 +524,7 @@ by
                                 __eo_typeof a2 = Term.Apply Term.Seq U := by
                             change __eo_typeof_str_contains (__eo_typeof a1)
                                 (__eo_typeof a2) ≠ Term.Stuck at hLhsNotStuck
-                            exact eo_typeof_str_contains_args_of_ne_stuck
+                            exact RuleProofs.eo_typeof_str_contains_args_seq_of_ne_stuck
                               (__eo_typeof a1) (__eo_typeof a2) hLhsNotStuck
                           rcases hArgTypes with ⟨U, hA1TyU, hA2TyU⟩
                           have hRhsNotStuck :

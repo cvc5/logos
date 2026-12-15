@@ -34,12 +34,20 @@ private def smtValueNonzero : SmtValue -> Prop
 private theorem rat_mul_pos_of_neg_neg {a b : native_Real} (ha : a < 0) (hb : b < 0) :
     0 < a * b := mul_pos_of_neg_of_neg ha hb
 
+/-- A positive or negative value is a numeral or a real, the two shapes on which
+`__smtx_model_eval_mult` computes. -/
+private theorem smtValue_numeral_or_real_of_sign {v : SmtValue}
+    (h : smtValuePos v ∨ smtValueNeg v) :
+    (∃ n, v = SmtValue.Numeral n) ∨ (∃ q, v = SmtValue.Real q) := by
+  cases v <;> simp [smtValuePos, smtValueNeg] at h ⊢
+
 private theorem smtValuePos_mult_pos_pos
     {v1 v2 : SmtValue}
     (h1 : smtValuePos v1) (h2 : smtValuePos v2)
     (hTy : __smtx_typeof_value v1 = __smtx_typeof_value v2) :
     smtValuePos (__smtx_model_eval_mult v1 v2) := by
-  cases v1 <;> cases v2 <;>
+  rcases smtValue_numeral_or_real_of_sign (.inl h1) with ⟨n1, rfl⟩ | ⟨q1, rfl⟩ <;>
+    rcases smtValue_numeral_or_real_of_sign (.inl h2) with ⟨n2, rfl⟩ | ⟨q2, rfl⟩ <;>
     simp [smtValuePos, __smtx_typeof_value, __smtx_model_eval_mult] at h1 h2 hTy ⊢
   · exact Int.mul_pos h1 h2
   · exact mul_pos h1 h2
@@ -49,7 +57,8 @@ private theorem smtValueNeg_mult_pos_neg
     (h1 : smtValuePos v1) (h2 : smtValueNeg v2)
     (hTy : __smtx_typeof_value v1 = __smtx_typeof_value v2) :
     smtValueNeg (__smtx_model_eval_mult v1 v2) := by
-  cases v1 <;> cases v2 <;>
+  rcases smtValue_numeral_or_real_of_sign (.inl h1) with ⟨n1, rfl⟩ | ⟨q1, rfl⟩ <;>
+    rcases smtValue_numeral_or_real_of_sign (.inr h2) with ⟨n2, rfl⟩ | ⟨q2, rfl⟩ <;>
     simp [smtValuePos, smtValueNeg, __smtx_typeof_value, __smtx_model_eval_mult] at h1 h2 hTy ⊢
   · exact Int.mul_neg_of_pos_of_neg h1 h2
   · exact mul_neg_of_pos_of_neg h1 h2
@@ -59,7 +68,8 @@ private theorem smtValueNeg_mult_neg_pos
     (h1 : smtValueNeg v1) (h2 : smtValuePos v2)
     (hTy : __smtx_typeof_value v1 = __smtx_typeof_value v2) :
     smtValueNeg (__smtx_model_eval_mult v1 v2) := by
-  cases v1 <;> cases v2 <;>
+  rcases smtValue_numeral_or_real_of_sign (.inr h1) with ⟨n1, rfl⟩ | ⟨q1, rfl⟩ <;>
+    rcases smtValue_numeral_or_real_of_sign (.inl h2) with ⟨n2, rfl⟩ | ⟨q2, rfl⟩ <;>
     simp [smtValuePos, smtValueNeg, __smtx_typeof_value, __smtx_model_eval_mult] at h1 h2 hTy ⊢
   · exact Int.mul_neg_of_neg_of_pos h1 h2
   · exact mul_neg_of_neg_of_pos h1 h2
@@ -69,7 +79,8 @@ private theorem smtValuePos_mult_neg_neg
     (h1 : smtValueNeg v1) (h2 : smtValueNeg v2)
     (hTy : __smtx_typeof_value v1 = __smtx_typeof_value v2) :
     smtValuePos (__smtx_model_eval_mult v1 v2) := by
-  cases v1 <;> cases v2 <;>
+  rcases smtValue_numeral_or_real_of_sign (.inr h1) with ⟨n1, rfl⟩ | ⟨q1, rfl⟩ <;>
+    rcases smtValue_numeral_or_real_of_sign (.inr h2) with ⟨n2, rfl⟩ | ⟨q2, rfl⟩ <;>
     simp [smtValuePos, smtValueNeg, __smtx_typeof_value, __smtx_model_eval_mult] at h1 h2 hTy ⊢
   · exact Int.mul_pos_of_neg_of_neg h1 h2
   · exact rat_mul_pos_of_neg_neg h1 h2
@@ -156,11 +167,11 @@ private theorem smtValuePos_of_one_term
   rcases term_one_shape_of_to_q_one one hOne with h | h
   · subst one
     change smtValuePos (__smtx_model_eval M (SmtTerm.Numeral 1))
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
     simp [smtValuePos]
   · subst one
     change smtValuePos (__smtx_model_eval M (SmtTerm.Rational (native_mk_rational 1 1)))
-    rw [__smtx_model_eval.eq_3]
+    rw [model_eval_rational_eq]
     simp [smtValuePos, native_mk_rational_one]
 
 private theorem requires_rational_bool_result {x r : Term} {q : Rat} {out : Bool} :
@@ -186,7 +197,7 @@ private theorem smtValuePos_of_gt_zero
     change smt_interprets M (SmtTerm.gt (__eo_to_smt t) (SmtTerm.Numeral 0)) true at hGt
     cases hGt with
     | intro_true _ hEval =>
-        rw [__smtx_model_eval.eq_20, __smtx_model_eval.eq_2] at hEval
+        rw [model_eval_gt_eq, model_eval_numeral_eq] at hEval
         cases hv : __smtx_model_eval M (__eo_to_smt t) <;>
           simp [smtValuePos, hv, __smtx_model_eval_gt, __smtx_model_eval_lt,
             native_zlt, SmtEval.native_zlt] at hEval ⊢
@@ -197,7 +208,7 @@ private theorem smtValuePos_of_gt_zero
       (SmtTerm.gt (__eo_to_smt t) (SmtTerm.Rational (native_mk_rational 0 1))) true at hGt
     cases hGt with
     | intro_true _ hEval =>
-        rw [__smtx_model_eval.eq_20, __smtx_model_eval.eq_3] at hEval
+        rw [model_eval_gt_eq, model_eval_rational_eq] at hEval
         cases hv : __smtx_model_eval M (__eo_to_smt t) <;>
           simp [smtValuePos, hv, __smtx_model_eval_gt, __smtx_model_eval_lt,
             native_mk_rational_zero] at hEval ⊢
@@ -214,7 +225,7 @@ private theorem smtValueNeg_of_lt_zero
     change smt_interprets M (SmtTerm.lt (__eo_to_smt t) (SmtTerm.Numeral 0)) true at hLt
     cases hLt with
     | intro_true _ hEval =>
-        rw [__smtx_model_eval.eq_18, __smtx_model_eval.eq_2] at hEval
+        rw [model_eval_lt_eq, model_eval_numeral_eq] at hEval
         cases hv : __smtx_model_eval M (__eo_to_smt t) <;>
           simp [smtValueNeg, hv, __smtx_model_eval_lt,
             native_zlt, SmtEval.native_zlt] at hEval ⊢
@@ -225,7 +236,7 @@ private theorem smtValueNeg_of_lt_zero
       (SmtTerm.lt (__eo_to_smt t) (SmtTerm.Rational (native_mk_rational 0 1))) true at hLt
     cases hLt with
     | intro_true _ hEval =>
-        rw [__smtx_model_eval.eq_18, __smtx_model_eval.eq_3] at hEval
+        rw [model_eval_lt_eq, model_eval_rational_eq] at hEval
         cases hv : __smtx_model_eval M (__eo_to_smt t) <;>
           simp [smtValueNeg, hv, __smtx_model_eval_lt,
             native_mk_rational_zero] at hEval ⊢
@@ -267,7 +278,7 @@ private theorem smtValueNonzero_of_not_eq_zero
             (__eo_to_smt t) (by simp [term_has_non_none_type, hTType])
         rcases int_value_canonical hEvalTy with ⟨n, hn⟩
         rw [hn]
-        rw [__smtx_model_eval.eq_7, smtx_eval_eq_term_eq, __smtx_model_eval.eq_2,
+        rw [RuleProofs.model_eval_not_eq, smtx_eval_eq_term_eq, model_eval_numeral_eq,
           hn] at hEval
         simp [smtValueNonzero, __smtx_model_eval_not, __smtx_model_eval_eq,
           native_veq, SmtEval.native_not] at hEval ⊢
@@ -304,7 +315,7 @@ private theorem smtValueNonzero_of_not_eq_zero
             (__eo_to_smt t) (by simp [term_has_non_none_type, hTType])
         rcases real_value_canonical hEvalTy with ⟨q, hqv⟩
         rw [hqv]
-        rw [__smtx_model_eval.eq_7, smtx_eval_eq_term_eq, __smtx_model_eval.eq_3,
+        rw [RuleProofs.model_eval_not_eq, smtx_eval_eq_term_eq, model_eval_rational_eq,
           hqv] at hEval
         simp [smtValueNonzero, __smtx_model_eval_not, __smtx_model_eval_eq,
           native_veq, SmtEval.native_not, native_mk_rational_zero] at hEval ⊢
@@ -367,7 +378,7 @@ private theorem eval_mult_pos_pos
     smtValuePos
       (__smtx_model_eval M (__eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.mult) x) y))) := by
   rcases mult_operands_non_none_and_eval_type_eq M hM x y hNN with ⟨_, _, hTy⟩
-  rw [eo_to_smt_mult_eq, __smtx_model_eval.eq_17]
+  rw [eo_to_smt_mult_eq, model_eval_mult_eq]
   exact smtValuePos_mult_pos_pos hx hy hTy
 
 private theorem eval_mult_pos_neg
@@ -379,7 +390,7 @@ private theorem eval_mult_pos_neg
     smtValueNeg
       (__smtx_model_eval M (__eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.mult) x) y))) := by
   rcases mult_operands_non_none_and_eval_type_eq M hM x y hNN with ⟨_, _, hTy⟩
-  rw [eo_to_smt_mult_eq, __smtx_model_eval.eq_17]
+  rw [eo_to_smt_mult_eq, model_eval_mult_eq]
   exact smtValueNeg_mult_pos_neg hx hy hTy
 
 private theorem eval_mult_neg_pos
@@ -391,7 +402,7 @@ private theorem eval_mult_neg_pos
     smtValueNeg
       (__smtx_model_eval M (__eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.mult) x) y))) := by
   rcases mult_operands_non_none_and_eval_type_eq M hM x y hNN with ⟨_, _, hTy⟩
-  rw [eo_to_smt_mult_eq, __smtx_model_eval.eq_17]
+  rw [eo_to_smt_mult_eq, model_eval_mult_eq]
   exact smtValueNeg_mult_neg_pos hx hy hTy
 
 private theorem eval_mult_neg_neg
@@ -403,7 +414,7 @@ private theorem eval_mult_neg_neg
     smtValuePos
       (__smtx_model_eval M (__eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.mult) x) y))) := by
   rcases mult_operands_non_none_and_eval_type_eq M hM x y hNN with ⟨_, _, hTy⟩
-  rw [eo_to_smt_mult_eq, __smtx_model_eval.eq_17]
+  rw [eo_to_smt_mult_eq, model_eval_mult_eq]
   exact smtValuePos_mult_neg_neg hx hy hTy
 
 private def signMatches (M : SmtModel) (acc out : Bool) (m : Term) : Prop :=
@@ -421,15 +432,7 @@ private theorem not_signMatches_stuck (M : SmtModel) (acc out : Bool) :
     rfl
   unfold signMatches
   rw [hEval]
-  cases acc <;> cases out <;>
-    simp [smtValuePos, smtValueNeg]
-
-private theorem term_eq_of_eo_eq_true {a b : Term} :
-    __eo_eq a b = Term.Boolean true -> a = b := by
-  intro h
-  have hba : b = a := by
-    cases a <;> cases b <;> simpa [__eo_eq, native_teq] using h
-  exact hba.symm
+  simp [smtValuePos, smtValueNeg]
 
 private theorem eo_eq_pair_true_eq
     {t a b : Term}
@@ -512,265 +515,70 @@ private theorem strip_even_exponent_signMatches
       __smtx_typeof (__eo_to_smt m) ≠ SmtType.None ->
       smtValueNonzero (__smtx_model_eval M (__eo_to_smt t)) ->
       signMatches M acc out (__strip_even_exponent t m) ->
-      signMatches M acc out m
-  | Term.Stuck, _acc, _out, hNN, _htNZ, _hSign => by
-      exfalso
-      apply hNN
-      change __smtx_typeof SmtTerm.None = SmtType.None
-      unfold __smtx_typeof
-      rfl
-  | Term.Apply (Term.Apply (Term.UOp UserOp.mult) t2)
-      (Term.Apply (Term.Apply (Term.UOp UserOp.mult) t3) m), acc, out, hNN, htNZ, hSign => by
-      by_cases htStuck : t = Term.Stuck
-      · subst t
-        have hSt : signMatches M acc out Term.Stuck := by
-          simpa [__strip_even_exponent] using hSign
-        exfalso
-        exact not_signMatches_stuck M acc out hSt
-      · rcases mult_operands_non_none_and_eval_type_eq M hM t2
-          (Term.Apply (Term.Apply (Term.UOp UserOp.mult) t3) m) hNN with
-          ⟨ht2NN, hTailNN, _⟩
-        rcases mult_operands_non_none_and_eval_type_eq M hM t3 m hTailNN with
-          ⟨ht3NN, hmNN, _⟩
-        have ht2Ne : t2 ≠ Term.Stuck :=
-          RuleProofs.term_ne_stuck_of_has_smt_translation t2 ht2NN
-        have ht3Ne : t3 ≠ Term.Stuck :=
-          RuleProofs.term_ne_stuck_of_has_smt_translation t3 ht3NN
-        cases hCond : __eo_and (__eo_eq t t2) (__eo_eq t t3) with
-        | Boolean b =>
-            cases b with
-            | true =>
-                rcases eo_eq_pair_true_eq htStuck ht2Ne ht3Ne hCond with ⟨rfl, rfl⟩
-                have hSub : signMatches M acc out (__strip_even_exponent t m) := by
-                  simpa [__strip_even_exponent, __eo_ite, hCond, htStuck, __eo_l_1___strip_even_exponent, native_ite, native_teq] using hSign
-                have hmSign : signMatches M acc out m :=
-                  strip_even_exponent_signMatches M hM t m acc out hmNN htNZ hSub
-                exact signMatches_square_factor M hM acc out t m hNN htNZ hmSign
-            | false =>
-                simpa [__strip_even_exponent, __eo_ite, __eo_l_1___strip_even_exponent,
-                  hCond, htStuck, native_ite, native_teq] using hSign
-        | Stuck =>
-            have hSt : signMatches M acc out Term.Stuck := by
-              simpa [__strip_even_exponent, __eo_ite, hCond, htStuck, __eo_l_1___strip_even_exponent, native_ite, native_teq] using hSign
-            exfalso
-            exact not_signMatches_stuck M acc out hSt
-        | _ =>
-            have hSt : signMatches M acc out Term.Stuck := by
-              simpa [__strip_even_exponent, __eo_ite, hCond, htStuck, __eo_l_1___strip_even_exponent, native_ite, native_teq] using hSign
-            exfalso
-            exact not_signMatches_stuck M acc out hSt
-  | m, acc, out, _hNN, _htNZ, hSign => by
-      cases m <;>
-        try
-          (by_cases htStuck : t = Term.Stuck
-           · subst t
-             have hSt : signMatches M acc out Term.Stuck := by
-               simpa [__strip_even_exponent] using hSign
-             exfalso
-             exact not_signMatches_stuck M acc out hSt
-           · simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htStuck]
-               using hSign)
-      case Apply f a =>
-        cases f <;>
-          try
-            (by_cases htStuck : t = Term.Stuck
-             · subst t
-               have hSt : signMatches M acc out Term.Stuck := by
-                 simpa [__strip_even_exponent] using hSign
-               exfalso
-               exact not_signMatches_stuck M acc out hSt
-             · simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htStuck]
-                 using hSign)
-        case Apply f1 t2 =>
-          cases f1 <;>
-            try
-              (by_cases htStuck : t = Term.Stuck
-               · subst t
-                 have hSt : signMatches M acc out Term.Stuck := by
-                   simpa [__strip_even_exponent] using hSign
-                 exfalso
-                 exact not_signMatches_stuck M acc out hSt
-               · simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htStuck]
-                   using hSign)
-          case UOp op =>
-            cases op <;>
-              try
-                (by_cases htStuck : t = Term.Stuck
-                 · subst t
-                   have hSt : signMatches M acc out Term.Stuck := by
-                     simpa [__strip_even_exponent] using hSign
-                   exfalso
-                   exact not_signMatches_stuck M acc out hSt
-                 · simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htStuck]
-                     using hSign)
-            case mult =>
-              cases a <;>
-                try
-                  (by_cases htStuck : t = Term.Stuck
-                   · subst t
-                     have hSt : signMatches M acc out Term.Stuck := by
-                       simpa [__strip_even_exponent] using hSign
-                     exfalso
-                     exact not_signMatches_stuck M acc out hSt
-                   · simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htStuck]
-                       using hSign)
-              case Apply g m =>
-                cases g <;>
-                  try
-                    (by_cases htStuck : t = Term.Stuck
-                     · subst t
-                       have hSt : signMatches M acc out Term.Stuck := by
-                         simpa [__strip_even_exponent] using hSign
-                       exfalso
-                       exact not_signMatches_stuck M acc out hSt
-                     · simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htStuck]
-                         using hSign)
-                case Apply g1 t3 =>
-                  cases g1 <;>
-                    try
-                      (by_cases htStuck : t = Term.Stuck
-                       · subst t
-                         have hSt : signMatches M acc out Term.Stuck := by
-                           simpa [__strip_even_exponent] using hSign
-                         exfalso
-                         exact not_signMatches_stuck M acc out hSt
-                       · simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent,
-                           htStuck] using hSign)
-                  case UOp op2 =>
-                    cases op2 <;>
-                      try
-                        (by_cases htStuck : t = Term.Stuck
-                         · subst t
-                           have hSt : signMatches M acc out Term.Stuck := by
-                             simpa [__strip_even_exponent] using hSign
-                           exfalso
-                           exact not_signMatches_stuck M acc out hSt
-                         · simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent,
-                             htStuck] using hSign)
-                    case mult =>
-                      by_cases htStuck : t = Term.Stuck
-                      · subst t
-                        have hSt : signMatches M acc out Term.Stuck := by
-                          simpa [__strip_even_exponent] using hSign
-                        exfalso
-                        exact not_signMatches_stuck M acc out hSt
-                      · rcases mult_operands_non_none_and_eval_type_eq M hM t2
-                          (Term.Apply (Term.Apply (Term.UOp UserOp.mult) t3) m) _hNN with
-                          ⟨ht2NN, hTailNN, _⟩
-                        rcases mult_operands_non_none_and_eval_type_eq M hM t3 m hTailNN with
-                          ⟨ht3NN, hmNN, _⟩
-                        have ht2Ne : t2 ≠ Term.Stuck :=
-                          RuleProofs.term_ne_stuck_of_has_smt_translation t2 ht2NN
-                        have ht3Ne : t3 ≠ Term.Stuck :=
-                          RuleProofs.term_ne_stuck_of_has_smt_translation t3 ht3NN
-                        cases hCond : __eo_and (__eo_eq t t2) (__eo_eq t t3) with
-                        | Boolean b =>
-                            cases b with
-                            | true =>
-                                rcases eo_eq_pair_true_eq htStuck ht2Ne ht3Ne hCond with
-                                  ⟨rfl, rfl⟩
-                                have hSub : signMatches M acc out
-                                    (__strip_even_exponent t m) := by
-                                  simpa [__strip_even_exponent, __eo_ite, hCond, htStuck, __eo_l_1___strip_even_exponent, hSign, native_ite, native_teq]
-                                    using hSign
-                                have hmSign : signMatches M acc out m :=
-                                  strip_even_exponent_signMatches M hM t m acc out hmNN
-                                    _htNZ hSub
-                                exact signMatches_square_factor M hM acc out t m _hNN
-                                  _htNZ hmSign
-                            | false =>
-                                simpa [__strip_even_exponent, __eo_ite,
-                                  __eo_l_1___strip_even_exponent, hCond, htStuck, hSign, native_ite, native_teq]
-                                  using hSign
-                        | Stuck =>
-                            have hSt : signMatches M acc out Term.Stuck := by
-                              simpa [__strip_even_exponent, __eo_ite, hCond, htStuck, __eo_l_1___strip_even_exponent, hSign, native_ite, native_teq]
-                                using hSign
-                            exfalso
-                            exact not_signMatches_stuck M acc out hSt
-                        | _ =>
-                            have hSt : signMatches M acc out Term.Stuck := by
-                              simpa [__strip_even_exponent, __eo_ite, hCond, htStuck, __eo_l_1___strip_even_exponent, hSign, native_ite, native_teq]
-                                using hSign
-                            exfalso
-                            exact not_signMatches_stuck M acc out hSt
+      signMatches M acc out m := by
+  intro m acc out hNN htNZ hSign
+  -- Split on the arms of `__strip_even_exponent`, rather than on the shape of `m`.
+  unfold __strip_even_exponent at hSign
+  split at hSign
+  · exact absurd hSign (not_signMatches_stuck M acc out)
+  · exact absurd hSign (not_signMatches_stuck M acc out)
+  next t2 t3 m htStuck =>
+    rcases mult_operands_non_none t2
+        (Term.Apply (Term.Apply (Term.UOp UserOp.mult) t3) m) hNN with
+      ⟨ht2NN, hTailNN⟩
+    rcases mult_operands_non_none t3 m hTailNN with ⟨ht3NN, hmNN⟩
+    have ht2Ne : t2 ≠ Term.Stuck :=
+      RuleProofs.term_ne_stuck_of_has_smt_translation t2 ht2NN
+    have ht3Ne : t3 ≠ Term.Stuck :=
+      RuleProofs.term_ne_stuck_of_has_smt_translation t3 ht3NN
+    rcases eo_eq_pair_bool htStuck ht2Ne ht3Ne with ⟨b, hCond⟩
+    cases b with
+    | true =>
+        rcases eo_eq_pair_true_eq htStuck ht2Ne ht3Ne hCond with ⟨rfl, rfl⟩
+        have hSub : signMatches M acc out (__strip_even_exponent t m) := by
+          simpa [__eo_ite, hCond, native_ite, native_teq] using hSign
+        have hmSign : signMatches M acc out m :=
+          strip_even_exponent_signMatches M hM t m acc out hmNN htNZ hSub
+        exact signMatches_square_factor M hM acc out t m hNN htNZ hmSign
+    | false =>
+        simpa [__eo_ite, __eo_l_1___strip_even_exponent, hCond, htStuck, native_ite,
+          native_teq] using hSign
+  · simpa only [__eo_l_1___strip_even_exponent] using hSign
 termination_by m _ _ _ _ _ => m
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem strip_even_exponent_has_smt_translation (t : Term) :
     ∀ (m : Term),
       t ≠ Term.Stuck ->
       __smtx_typeof (__eo_to_smt m) ≠ SmtType.None ->
-      __smtx_typeof (__eo_to_smt (__strip_even_exponent t m)) ≠ SmtType.None
-  | Term.Stuck, _htNe, hNN => by
-      exfalso
-      apply hNN
-      change __smtx_typeof SmtTerm.None = SmtType.None
-      unfold __smtx_typeof
-      rfl
-  | Term.Apply (Term.Apply (Term.UOp UserOp.mult) t2)
-      (Term.Apply (Term.Apply (Term.UOp UserOp.mult) t3) m), htNe, hNN => by
-      rcases mult_operands_non_none t2
-          (Term.Apply (Term.Apply (Term.UOp UserOp.mult) t3) m) hNN with
-        ⟨ht2NN, hTailNN⟩
-      rcases mult_operands_non_none t3 m hTailNN with
-        ⟨ht3NN, hmNN⟩
-      have ht2Ne : t2 ≠ Term.Stuck :=
-        RuleProofs.term_ne_stuck_of_has_smt_translation t2 ht2NN
-      have ht3Ne : t3 ≠ Term.Stuck :=
-        RuleProofs.term_ne_stuck_of_has_smt_translation t3 ht3NN
-      rcases eo_eq_pair_bool htNe ht2Ne ht3Ne with ⟨b, hCond⟩
-      cases b with
-      | true =>
-          rcases eo_eq_pair_true_eq htNe ht2Ne ht3Ne hCond with ⟨rfl, rfl⟩
-          have hRec := strip_even_exponent_has_smt_translation t m htNe hmNN
-          simpa [__strip_even_exponent, __eo_ite, hCond, htNe, __eo_l_1___strip_even_exponent, native_ite, native_teq] using hRec
-      | false =>
-          simpa [__strip_even_exponent, __eo_ite, __eo_l_1___strip_even_exponent,
-            hCond, htNe, native_ite, native_teq] using hNN
-  | m, htNe, hNN => by
-      cases m <;>
-        try simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htNe] using hNN
-      case Apply f a =>
-        cases f <;>
-          try simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htNe] using hNN
-        case Apply f1 t2 =>
-          cases f1 <;>
-            try simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htNe] using hNN
-          case UOp op =>
-            cases op <;>
-              try simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htNe] using hNN
-            case mult =>
-              cases a <;>
-                try simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htNe] using hNN
-              case Apply g m =>
-                cases g <;>
-                  try simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htNe] using hNN
-                case Apply g1 t3 =>
-                  cases g1 <;>
-                    try simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htNe] using hNN
-                  case UOp op2 =>
-                    cases op2 <;>
-                      try simpa [__strip_even_exponent, __eo_l_1___strip_even_exponent, htNe] using hNN
-                    case mult =>
-                      rcases mult_operands_non_none t2
-                          (Term.Apply (Term.Apply (Term.UOp UserOp.mult) t3) m) hNN with
-                        ⟨ht2NN, hTailNN⟩
-                      rcases mult_operands_non_none t3 m hTailNN with
-                        ⟨ht3NN, hmNN⟩
-                      have ht2Ne : t2 ≠ Term.Stuck :=
-                        RuleProofs.term_ne_stuck_of_has_smt_translation t2 ht2NN
-                      have ht3Ne : t3 ≠ Term.Stuck :=
-                        RuleProofs.term_ne_stuck_of_has_smt_translation t3 ht3NN
-                      rcases eo_eq_pair_bool htNe ht2Ne ht3Ne with ⟨b, hCond⟩
-                      cases b with
-                      | true =>
-                          rcases eo_eq_pair_true_eq htNe ht2Ne ht3Ne hCond with ⟨rfl, rfl⟩
-                          have hRec := strip_even_exponent_has_smt_translation t m htNe hmNN
-                          simpa [__strip_even_exponent, __eo_ite, hCond, htNe, __eo_l_1___strip_even_exponent, native_ite, native_teq] using hRec
-                      | false =>
-                          simpa [__strip_even_exponent, __eo_ite,
-                            __eo_l_1___strip_even_exponent, hCond, htNe, native_ite, native_teq] using hNN
+      __smtx_typeof (__eo_to_smt (__strip_even_exponent t m)) ≠ SmtType.None := by
+  intro m htNe hNN
+  -- Split on the arms of `__strip_even_exponent`, rather than on the shape of `m`.
+  unfold __strip_even_exponent
+  split
+  · exact absurd rfl htNe
+  · exact hNN
+  next t2 t3 m _ =>
+    rcases mult_operands_non_none t2
+        (Term.Apply (Term.Apply (Term.UOp UserOp.mult) t3) m) hNN with
+      ⟨ht2NN, hTailNN⟩
+    rcases mult_operands_non_none t3 m hTailNN with ⟨ht3NN, hmNN⟩
+    have ht2Ne : t2 ≠ Term.Stuck :=
+      RuleProofs.term_ne_stuck_of_has_smt_translation t2 ht2NN
+    have ht3Ne : t3 ≠ Term.Stuck :=
+      RuleProofs.term_ne_stuck_of_has_smt_translation t3 ht3NN
+    rcases eo_eq_pair_bool htNe ht2Ne ht3Ne with ⟨b, hCond⟩
+    cases b with
+    | true =>
+        rcases eo_eq_pair_true_eq htNe ht2Ne ht3Ne hCond with ⟨rfl, rfl⟩
+        have hRec := strip_even_exponent_has_smt_translation t m htNe hmNN
+        simpa [__eo_ite, hCond, native_ite, native_teq] using hRec
+    | false =>
+        simpa [__eo_ite, __eo_l_1___strip_even_exponent, hCond, htNe, native_ite,
+          native_teq] using hNN
+  · simpa only [__eo_l_1___strip_even_exponent] using hNN
 termination_by m _ _ => m
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private inductive MultSignStage where
   | top
@@ -822,10 +630,7 @@ private theorem mk_arith_mult_sign_sgn_stage_signMatches
                   __eo_l_3___mk_arith_mult_sign_sgn, hmNe] using hOut
               rcases requires_rational_bool_result hReq with ⟨hOne, hAcc⟩
               have hPos := smtValuePos_of_one_term M m hOne
-              unfold signMatches
-              cases acc <;> cases out <;> simp at hAcc ⊢
-              · exact hPos
-              · exact hPos
+              simpa [signMatches, Term.Boolean.inj hAcc] using hPos
           | false =>
               exfalso
               simpa [run_arith_mult_sign_sgn_stage,
@@ -861,7 +666,7 @@ private theorem mk_arith_mult_sign_sgn_stage_signMatches
       | Boolean b =>
           cases b with
           | true =>
-              have hEq := term_eq_of_eo_eq_true hCond
+              have hEq := support_eq_of_eo_eq_true t t2 hCond
               have htNe : t ≠ Term.Stuck := by
                 intro ht
                 exact ht2Ne (hEq ▸ ht)
@@ -933,7 +738,7 @@ private theorem mk_arith_mult_sign_sgn_stage_signMatches
       | Boolean b =>
           cases b with
           | true =>
-              have hEq := term_eq_of_eo_eq_true hCond
+              have hEq := support_eq_of_eo_eq_true t t2 hCond
               have htNe : t ≠ Term.Stuck := by
                 intro ht
                 exact ht2Ne (hEq ▸ ht)
@@ -1052,9 +857,10 @@ private theorem mk_arith_mult_sign_sgn_stage_signMatches
             native_ite, native_teq] using hOut
 termination_by stage _sgn cube _m _acc _out _ _ _ _ => (sizeOf cube, multSignStageRank stage)
 decreasing_by
+  -- The case splits leave `stage = …` and `cube = …` in the context: rewrite the goal with
+  -- them, since `subst_vars` would rewrite the whole (large) context.
   all_goals
-    subst_vars
-    simp_wf
+    simp only [*]
     simp [multSignStageRank]
     omega
 
@@ -1115,12 +921,12 @@ private theorem eo_interprets_gt_zero_of_smtValuePos
         rw [hTy]
         change __smtx_typeof_arith_overload_op_2_ret SmtType.Int
           (__smtx_typeof (SmtTerm.Numeral 0)) SmtType.Bool = SmtType.Bool
-        rw [__smtx_typeof.eq_2]
+        rw [typeof_numeral_eq]
         rfl
-      · rw [hEoTy, __smtx_model_eval.eq_20]
+      · rw [hEoTy, model_eval_gt_eq]
         change __smtx_model_eval_gt (__smtx_model_eval M (__eo_to_smt m))
           (__smtx_model_eval M (SmtTerm.Numeral 0)) = SmtValue.Boolean true
-        rw [__smtx_model_eval.eq_2, hEval]
+        rw [model_eval_numeral_eq, hEval]
         simpa [__smtx_model_eval_gt, __smtx_model_eval_lt, native_zlt,
           SmtEval.native_zlt] using hPos
   | Real q =>
@@ -1145,13 +951,13 @@ private theorem eo_interprets_gt_zero_of_smtValuePos
         change __smtx_typeof_arith_overload_op_2_ret SmtType.Real
           (__smtx_typeof (SmtTerm.Rational (native_mk_rational 0 1))) SmtType.Bool =
             SmtType.Bool
-        rw [__smtx_typeof.eq_3]
+        rw [typeof_rational_eq]
         rfl
-      · rw [hEoTy, __smtx_model_eval.eq_20]
+      · rw [hEoTy, model_eval_gt_eq]
         change __smtx_model_eval_gt (__smtx_model_eval M (__eo_to_smt m))
           (__smtx_model_eval M (SmtTerm.Rational (native_mk_rational 0 1))) =
             SmtValue.Boolean true
-        rw [__smtx_model_eval.eq_3, hEval]
+        rw [model_eval_rational_eq, hEval]
         simpa [__smtx_model_eval_gt, __smtx_model_eval_lt, native_rlt,
           native_rlt, native_mk_rational_zero] using hPos
   | _ =>
@@ -1187,12 +993,12 @@ private theorem eo_interprets_lt_zero_of_smtValueNeg
         rw [hTy]
         change __smtx_typeof_arith_overload_op_2_ret SmtType.Int
           (__smtx_typeof (SmtTerm.Numeral 0)) SmtType.Bool = SmtType.Bool
-        rw [__smtx_typeof.eq_2]
+        rw [typeof_numeral_eq]
         rfl
-      · rw [hEoTy, __smtx_model_eval.eq_18]
+      · rw [hEoTy, model_eval_lt_eq]
         change __smtx_model_eval_lt (__smtx_model_eval M (__eo_to_smt m))
           (__smtx_model_eval M (SmtTerm.Numeral 0)) = SmtValue.Boolean true
-        rw [__smtx_model_eval.eq_2, hEval]
+        rw [model_eval_numeral_eq, hEval]
         simpa [__smtx_model_eval_lt, native_zlt, SmtEval.native_zlt] using hNeg
   | Real q =>
       rw [hEval] at hNeg
@@ -1216,13 +1022,13 @@ private theorem eo_interprets_lt_zero_of_smtValueNeg
         change __smtx_typeof_arith_overload_op_2_ret SmtType.Real
           (__smtx_typeof (SmtTerm.Rational (native_mk_rational 0 1))) SmtType.Bool =
             SmtType.Bool
-        rw [__smtx_typeof.eq_3]
+        rw [typeof_rational_eq]
         rfl
-      · rw [hEoTy, __smtx_model_eval.eq_18]
+      · rw [hEoTy, model_eval_lt_eq]
         change __smtx_model_eval_lt (__smtx_model_eval M (__eo_to_smt m))
           (__smtx_model_eval M (SmtTerm.Rational (native_mk_rational 0 1))) =
             SmtValue.Boolean true
-        rw [__smtx_model_eval.eq_3, hEval]
+        rw [model_eval_rational_eq, hEval]
         simpa [__smtx_model_eval_lt, native_rlt,
           native_mk_rational_zero] using hNeg
   | _ =>
@@ -1306,7 +1112,7 @@ private theorem gt_zero_has_bool_type_of_typeof_bool
     rw [hmTy]
     change __smtx_typeof_arith_overload_op_2_ret SmtType.Int
       (__smtx_typeof (SmtTerm.Numeral 0)) SmtType.Bool = SmtType.Bool
-    rw [__smtx_typeof.eq_2]
+    rw [typeof_numeral_eq]
     rfl
   · have hmTy : __smtx_typeof (__eo_to_smt m) = SmtType.Real := by
       simpa [hReal] using TranslationProofs.eo_to_smt_typeof_matches_translation m hMTrans
@@ -1316,7 +1122,7 @@ private theorem gt_zero_has_bool_type_of_typeof_bool
     change __smtx_typeof_arith_overload_op_2_ret SmtType.Real
       (__smtx_typeof (SmtTerm.Rational (native_mk_rational 0 1))) SmtType.Bool =
         SmtType.Bool
-    rw [__smtx_typeof.eq_3]
+    rw [typeof_rational_eq]
     rfl
 
 private theorem lt_zero_has_bool_type_of_typeof_bool
@@ -1342,7 +1148,7 @@ private theorem lt_zero_has_bool_type_of_typeof_bool
     rw [hmTy]
     change __smtx_typeof_arith_overload_op_2_ret SmtType.Int
       (__smtx_typeof (SmtTerm.Numeral 0)) SmtType.Bool = SmtType.Bool
-    rw [__smtx_typeof.eq_2]
+    rw [typeof_numeral_eq]
     rfl
   · have hmTy : __smtx_typeof (__eo_to_smt m) = SmtType.Real := by
       simpa [hReal] using TranslationProofs.eo_to_smt_typeof_matches_translation m hMTrans
@@ -1352,7 +1158,7 @@ private theorem lt_zero_has_bool_type_of_typeof_bool
     change __smtx_typeof_arith_overload_op_2_ret SmtType.Real
       (__smtx_typeof (SmtTerm.Rational (native_mk_rational 0 1))) SmtType.Bool =
         SmtType.Bool
-    rw [__smtx_typeof.eq_3]
+    rw [typeof_rational_eq]
     rfl
 public theorem cmd_step_arith_mult_sign_properties
     (M : SmtModel) (hM : model_wf M)

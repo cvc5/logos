@@ -10,27 +10,6 @@ open Smtm
 set_option linter.unusedVariables false
 set_option maxHeartbeats 10000000
 
-private theorem eo_requires_arg_eq_of_ne_stuck
-    {x y z : Term} :
-    __eo_requires x y z ≠ Term.Stuck ->
-    x = y := by
-  intro hReq
-  by_cases hxy : x = y
-  · exact hxy
-  · have hStuck : __eo_requires x y z = Term.Stuck := by
-      simp [__eo_requires, native_teq, native_ite, hxy]
-    exact False.elim (hReq hStuck)
-
-private theorem eo_requires_left_ne_stuck_of_ne_stuck
-    {x y z : Term} :
-    __eo_requires x y z ≠ Term.Stuck ->
-    x ≠ Term.Stuck := by
-  intro hReq hx
-  have hStuck : __eo_requires x y z = Term.Stuck := by
-    subst x
-    simp [__eo_requires, native_teq, native_ite, native_not, SmtEval.native_not]
-  exact hReq hStuck
-
 private theorem smt_eval_bv_concat_right_empty
     (M : SmtModel) (hM : model_wf M) (a : Term) (w : native_Nat)
     (haTy : __smtx_typeof (__eo_to_smt a) = SmtType.BitVec w) :
@@ -97,12 +76,6 @@ private theorem term_ne_stuck_of_smt_bitvec
   subst a
   exact (eo_typeof_ne_stuck_of_smt_bitvec Term.Stuck w haTy) rfl
 
-private theorem eo_mk_apply_of_ne_stuck
-    {f x : Term}
-    (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) :
-    __eo_mk_apply f x = Term.Apply f x := by
-  cases f <;> cases x <;> simp [__eo_mk_apply] at hf hx ⊢
-
 private theorem concat_apply_head_ne_stuck (a : Term) :
     Term.Apply (Term.UOp UserOp.concat) a ≠ Term.Stuck := by
   intro h
@@ -118,9 +91,9 @@ private theorem eo_is_list_true_of_get_nil_eq
     intro hGet
     rw [hGet] at hNil
     exact hNilNe hNil.symm
-  cases f <;> cases x <;>
-    simp [__eo_is_list, __eo_is_ok, native_teq, native_not,
-      SmtEval.native_not, hGetNe] at hf hx hNil hNilNe ⊢
+  -- No case split on `f` and `x` is needed: the `Stuck` arms of `__eo_is_list`
+  -- are discharged from `hf` and `hx`.
+  simp [__eo_is_list, __eo_is_ok, native_teq, native_not, SmtEval.native_not, hGetNe]
 
 private theorem bv_list_repeat_rec_zero_eq
     (a : Term) (hANe : a ≠ Term.Stuck) :
@@ -146,13 +119,12 @@ private theorem bv_list_repeat_rec_ne_stuck
   induction n with
   | zero =>
       have hTyNe := eo_typeof_ne_stuck_of_smt_bitvec a w haTy
-      rw [bv_list_repeat_rec_zero_eq a hANe]
-      cases hTy : __eo_typeof a
-      case Stuck => exact False.elim (hTyNe hTy)
-      all_goals simp [__eo_nil]
+      rw [bv_list_repeat_rec_zero_eq a hANe, eo_nil_concat_eq hTyNe]
+      intro h
+      cases h
   | succ n ih =>
       rw [bv_list_repeat_rec_succ_eq a hANe n]
-      rw [eo_mk_apply_of_ne_stuck (concat_apply_head_ne_stuck a) ih]
+      rw [eo_mk_apply_apply_eq (concat_apply_head_ne_stuck a) ih]
       intro h
       cases h
 
@@ -168,16 +140,13 @@ private theorem bv_list_repeat_rec_get_nil
   induction n with
   | zero =>
       have hTyNe := eo_typeof_ne_stuck_of_smt_bitvec a w haTy
-      rw [bv_list_repeat_rec_zero_eq a hANe]
-      cases hTy : __eo_typeof a
-      case Stuck => exact False.elim (hTyNe hTy)
-      all_goals
-        simp [__eo_nil, __eo_get_nil_rec, __eo_is_list_nil, __eo_requires,
-          native_ite, native_teq, native_not, SmtEval.native_not]
+      rw [bv_list_repeat_rec_zero_eq a hANe, eo_nil_concat_eq hTyNe]
+      simp [__eo_get_nil_rec, eo_is_list_nil_concat_eq, __eo_requires,
+        native_ite, native_teq, native_not, SmtEval.native_not]
   | succ n ih =>
       have hTailNe := bv_list_repeat_rec_ne_stuck a w haTy n
       rw [bv_list_repeat_rec_succ_eq a hANe n]
-      rw [eo_mk_apply_of_ne_stuck (concat_apply_head_ne_stuck a) hTailNe]
+      rw [eo_mk_apply_apply_eq (concat_apply_head_ne_stuck a) hTailNe]
       simp [__eo_get_nil_rec, __eo_requires, native_ite, native_teq,
         native_not, SmtEval.native_not, ih]
 
@@ -203,8 +172,8 @@ private theorem bv_list_repeat_rec_succ_not_nil
   have hANe := term_ne_stuck_of_smt_bitvec a w haTy
   have hTailNe := bv_list_repeat_rec_ne_stuck a w haTy n
   rw [bv_list_repeat_rec_succ_eq a hANe n]
-  rw [eo_mk_apply_of_ne_stuck (concat_apply_head_ne_stuck a) hTailNe]
-  simp [__eo_is_list_nil]
+  rw [eo_mk_apply_apply_eq (concat_apply_head_ne_stuck a) hTailNe]
+  exact eo_is_list_nil_concat_other_eq (by intro h; cases h) (by intro h; cases h)
 
 private theorem bv_list_repeat_rec_eval_eq_repeat_rec
     (M : SmtModel) (a : Term) (w : native_Nat)
@@ -219,18 +188,14 @@ private theorem bv_list_repeat_rec_eval_eq_repeat_rec
   induction n with
   | zero =>
       have hTyNe := eo_typeof_ne_stuck_of_smt_bitvec a w haTy
-      rw [bv_list_repeat_rec_zero_eq a hANe]
-      cases hTy : __eo_typeof a
-      case Stuck => exact False.elim (hTyNe hTy)
-      all_goals
-        simp [__eo_nil]
-        change __smtx_model_eval M (SmtTerm.Binary 0 0) =
-          SmtValue.Binary 0 0
-        rw [__smtx_model_eval.eq_5]
+      rw [bv_list_repeat_rec_zero_eq a hANe, eo_nil_concat_eq hTyNe]
+      change __smtx_model_eval M (SmtTerm.Binary 0 0) =
+        SmtValue.Binary 0 0
+      rw [model_eval_binary_eq]
   | succ n ih =>
       have hTailNe := bv_list_repeat_rec_ne_stuck a w haTy n
       rw [bv_list_repeat_rec_succ_eq a hANe n]
-      rw [eo_mk_apply_of_ne_stuck (concat_apply_head_ne_stuck a) hTailNe]
+      rw [eo_mk_apply_apply_eq (concat_apply_head_ne_stuck a) hTailNe]
       rw [show
         __eo_to_smt
           (Term.Apply
@@ -239,7 +204,8 @@ private theorem bv_list_repeat_rec_eval_eq_repeat_rec
           SmtTerm.concat (__eo_to_smt a)
             (__eo_to_smt
               (__eo_list_repeat_rec (Term.UOp UserOp.concat) a n)) by rfl]
-      rw [__smtx_model_eval.eq_37, __smtx_repeat_rec]
+      rw [model_eval_concat_eq]
+      simp only [__smtx_repeat_rec]
       rw [ih]
 
 private theorem bv_list_repeat_singleton_eval_eq_repeat_rec
@@ -257,17 +223,14 @@ private theorem bv_list_repeat_singleton_eval_eq_repeat_rec
   cases n with
   | zero =>
       have hTyNe := eo_typeof_ne_stuck_of_smt_bitvec a w haTy
-      rw [bv_list_repeat_rec_zero_eq a hANe]
-      cases hTy : __eo_typeof a
-      case Stuck => exact False.elim (hTyNe hTy)
-      all_goals
-        simp [__eo_nil, __eo_list_singleton_elim,
-          __eo_list_singleton_elim_2, __eo_is_list, __eo_get_nil_rec,
-          __eo_is_list_nil, __eo_is_ok, __eo_requires, native_ite,
-          native_teq, native_not, SmtEval.native_not]
-        change __smtx_model_eval M (SmtTerm.Binary 0 0) =
-          SmtValue.Binary 0 0
-        rw [__smtx_model_eval.eq_5]
+      rw [bv_list_repeat_rec_zero_eq a hANe, eo_nil_concat_eq hTyNe]
+      simp [__eo_list_singleton_elim,
+        __eo_list_singleton_elim_2, __eo_is_list, __eo_get_nil_rec,
+        eo_is_list_nil_concat_eq, __eo_is_ok, __eo_requires, native_ite,
+        native_teq, native_not, SmtEval.native_not]
+      change __smtx_model_eval M (SmtTerm.Binary 0 0) =
+        SmtValue.Binary 0 0
+      rw [model_eval_binary_eq]
   | succ n =>
       cases n with
       | zero =>
@@ -276,18 +239,15 @@ private theorem bv_list_repeat_singleton_eval_eq_repeat_rec
           have hRight :=
             smt_eval_bv_concat_right_empty M hM a w haTy
           rw [bv_list_repeat_rec_succ_eq a hANe (0 : native_Nat)]
-          rw [eo_mk_apply_of_ne_stuck (concat_apply_head_ne_stuck a) hTailNe]
-          rw [bv_list_repeat_rec_zero_eq a hANe]
+          rw [eo_mk_apply_apply_eq (concat_apply_head_ne_stuck a) hTailNe]
           have hTyNe := eo_typeof_ne_stuck_of_smt_bitvec a w haTy
-          cases hTy : __eo_typeof a
-          case Stuck => exact False.elim (hTyNe hTy)
-          all_goals
-            simp [__eo_nil, __eo_list_singleton_elim,
-              __eo_list_singleton_elim_2, __eo_is_list, __eo_get_nil_rec,
-              __eo_is_list_nil, __eo_is_ok, __eo_requires, native_ite,
-              native_teq, native_not, SmtEval.native_not,
-              __smtx_repeat_rec]
-            exact hRight.symm
+          rw [bv_list_repeat_rec_zero_eq a hANe, eo_nil_concat_eq hTyNe]
+          simp [__eo_list_singleton_elim,
+            __eo_list_singleton_elim_2, __eo_is_list, __eo_get_nil_rec,
+            eo_is_list_nil_concat_eq, __eo_is_ok, __eo_requires, native_ite,
+            native_teq, native_not, SmtEval.native_not,
+            __smtx_repeat_rec]
+          exact hRight.symm
       | succ n =>
           have hTailNe :=
             bv_list_repeat_rec_ne_stuck a w haTy (Nat.succ n)
@@ -314,14 +274,16 @@ private theorem bv_list_repeat_singleton_eval_eq_repeat_rec
           simp [__eo_requires, native_ite, native_teq, native_not,
             SmtEval.native_not]
           rw [bv_list_repeat_rec_succ_eq a hANe (Nat.succ n)]
-          rw [eo_mk_apply_of_ne_stuck (concat_apply_head_ne_stuck a) hTailNe]
+          rw [eo_mk_apply_apply_eq (concat_apply_head_ne_stuck a) hTailNe]
           simp [__eo_list_singleton_elim_2, hTailNotNil, __eo_ite,
             native_ite, native_teq]
           -- v4.33 `simp` already leaves the concat translated, so the explicit
           -- `rw` is redundant; only the `succ`/`+ 1` spelling has to be aligned.
           simp only [Nat.succ_eq_add_one] at hTailEval
-          rw [__smtx_model_eval.eq_37, __smtx_repeat_rec]
-          rw [hTailEval]
+          -- `simp only` unfolds `__smtx_repeat_rec` on both sides alike, so the
+          -- tail is rewritten first.
+          rw [model_eval_concat_eq, hTailEval]
+          simp only [__smtx_repeat_rec]
 
 /-- Past the maximum repeat count the generated list is stuck, and so is the
 expansion. -/
@@ -419,9 +381,32 @@ private theorem bv_repeat_elim_eval_rel
     type_preservation M hM (__eo_to_smt a) hANN
   rw [haTy] at hEvalTy
   rcases bitvec_value_canonical hEvalTy with ⟨payload, hEvalA⟩
-  rw [__smtx_model_eval.eq_39, __smtx_model_eval.eq_2, hEvalA]
+  rw [model_eval_repeat_eq, model_eval_numeral_eq, hEvalA]
   simp [__smtx_model_eval_repeat]
   exact RuleProofs.smt_value_rel_refl _
+
+/-- The arm of `__eo_prog_bv_repeat_elim` that applies the rule. -/
+private theorem prog_bv_repeat_elim_main_eq (n a b : Term) :
+    __eo_prog_bv_repeat_elim
+      (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.repeat n) a)) b) =
+      __eo_requires
+        (__eo_list_singleton_elim (Term.UOp UserOp.concat)
+          (__eo_ite (__eo_and (__eo_is_z n) (__eo_not (__eo_is_neg n)))
+            (__eo_list_repeat (Term.UOp UserOp.concat) a n)
+            (Term.Apply (Term.UOp1 UserOp1.repeat n) a)))
+        b
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.repeat n) a))
+          b) := by
+  simp only [__eo_prog_bv_repeat_elim]
+
+/-- `__eo_prog_bv_repeat_elim` is stuck when no earlier arm matches. -/
+private theorem prog_bv_repeat_elim_other_eq
+    (x : Term)
+    (hXEq : ∀ (n a b : Term),
+      x ≠ Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.UOp1 UserOp1.repeat n) a))
+        b) :
+    __eo_prog_bv_repeat_elim x = Term.Stuck := by
+  simp only [__eo_prog_bv_repeat_elim]
 
 private theorem bv_repeat_elim_shape_of_ne_stuck (A : Term) :
     __eo_prog_bv_repeat_elim A ≠ Term.Stuck ->
@@ -439,7 +424,7 @@ private theorem bv_repeat_elim_shape_of_ne_stuck (A : Term) :
               (Term.Apply (Term.UOp1 UserOp1.repeat n) a)) b
   · exact hShape
   · have hStuck : __eo_prog_bv_repeat_elim A = Term.Stuck := by
-      rw [__eo_prog_bv_repeat_elim.eq_2]
+      rw [prog_bv_repeat_elim_other_eq]
       intro n a b hEq
       exact hShape ⟨n, a, b, hEq⟩
     exact False.elim (h hStuck)
@@ -496,9 +481,9 @@ by
                 simpa [__eo_prog_bv_repeat_elim, rep, expanded, orig] using
                   hProgNe'
               have hExpandedEq : expanded = rhs :=
-                eo_requires_arg_eq_of_ne_stuck hReqNe
+                eo_requires_args_eq hReqNe
               have hExpandedNe : expanded ≠ Term.Stuck :=
-                eo_requires_left_ne_stuck_of_ne_stuck hReqNe
+                eo_requires_cond_ne_stuck hReqNe
               have hRhsNe : rhs ≠ Term.Stuck := by
                 rw [← hExpandedEq]
                 exact hExpandedNe
@@ -506,7 +491,7 @@ by
                   __eo_prog_bv_repeat_elim
                       (Term.Apply (Term.Apply (Term.UOp UserOp.eq) rep) rhs) =
                     orig := by
-                rw [__eo_prog_bv_repeat_elim.eq_1]
+                rw [prog_bv_repeat_elim_main_eq]
                 change __eo_requires expanded rhs orig = orig
                 simp [__eo_requires, hExpandedEq, hRhsNe, native_ite,
                   native_teq, native_not, SmtEval.native_not]

@@ -96,11 +96,11 @@ class SynchronizationTests(unittest.TestCase):
             "-- existing proof\n"
         )
 
-    def invoke(self, script, *args):
+    def invoke(self, script, *args, ethos=True):
         return subprocess.run(
             [
                 "bash", str(self.repo / "install" / script),
-                "--ethos", str(self.ethos),
+                *(("--ethos", str(self.ethos)) if ethos else ()),
                 "--out-dir", str(self.root / "out"),
                 *map(str, args),
             ],
@@ -124,10 +124,10 @@ class SynchronizationTests(unittest.TestCase):
             for path in self.repo.rglob("*") if path.is_file()
         }
 
-    def check(self, script, *args, status=0, cached=False):
+    def check(self, script, *args, status=0, cached=False, ethos=True):
         before = self.snapshot()
         source = ["--cached"] if cached else [self.source]
-        result = self.invoke(script, "--check", *source, *args)
+        result = self.invoke(script, "--check", *source, *args, ethos=ethos)
         self.assertEqual(before, self.snapshot(), result.stdout)
         self.assertEqual(list(self.tmp.iterdir()), [], result.stdout)
         self.assertEqual(result.returncode, status, result.stdout)
@@ -234,6 +234,38 @@ class SynchronizationTests(unittest.TestCase):
                 output = self.check(script, status=1)
                 self.assertIn(STALE_MESSAGE, output)
                 self.assertIn("  update  Cpc/Logos.lean", output)
+
+    def test_compiler_must_be_the_pinned_one(self):
+        # The recorded compiler, which is what a run without --ethos uses.
+        install = self.repo / "install"
+        pin = install / "get-eo-compiler.sh"
+        record = install / "deps" / "eoc-env.sh"
+        record.parent.mkdir()
+        tree = f'EOC_ETHOS_DIR="{self.ethos}"\n'
+        old, new = "a" * 40, "b" * 40
+        pin.write_text(f'ETHOS_VERSION="{new}"\n')
+
+        record.write_text(tree + f'EOC_ETHOS_VERSION="{new}"\n')
+        for script in ENTRY_POINTS:
+            with self.subTest(script=script):
+                self.check(script, ethos=False)
+
+        for recorded, shown in ((f'EOC_ETHOS_VERSION="{old}"\n', old), ("", "unknown")):
+            record.write_text(tree + recorded)
+            for script in ENTRY_POINTS:
+                with self.subTest(script=script, built=shown):
+                    output = self.check(script, status=1, ethos=False)
+                    self.assertIn("is not the pinned version", output)
+                    self.assertIn(shown, output)
+                    self.assertIn(new, output)
+                    self.assertNotIn(STALE_MESSAGE, output)
+                    # An install stops as well, before it writes anything.
+                    before = self.snapshot()
+                    result = self.invoke(script, self.source, ethos=False)
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertEqual(before, self.snapshot(), result.stdout)
+                    # A tree named with --ethos is not held to the pin.
+                    self.check(script)
 
     def test_compilation_failure_is_not_reported_as_drift(self):
         self.driver.write_text('raise SystemExit("fixture compiler failure")\n')

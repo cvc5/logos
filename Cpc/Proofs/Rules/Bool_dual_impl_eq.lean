@@ -20,7 +20,7 @@ private theorem prog_bool_dual_impl_eq_eq_of_ne_stuck (t1 s1 : Term) :
             (Term.Boolean true))))
         (Term.Apply (Term.Apply Term.eq t1) s1) := by
   intro hT1 hS1
-  cases t1 <;> cases s1 <;> simp [__eo_prog_bool_dual_impl_eq] at hT1 hS1 ⊢
+  simp only [__eo_prog_bool_dual_impl_eq]
 
 private theorem typeof_args_of_prog_bool_dual_impl_eq_bool (t1 s1 : Term) :
     __eo_typeof (__eo_prog_bool_dual_impl_eq t1 s1) = Term.Bool ->
@@ -49,9 +49,13 @@ private theorem typeof_args_of_prog_bool_dual_impl_eq_bool (t1 s1 : Term) :
         (__eo_typeof_or (__eo_typeof_or (__eo_typeof t1) (__eo_typeof s1))
           (__eo_typeof_or (__eo_typeof_or (__eo_typeof s1) (__eo_typeof t1)) Term.Bool))
         (__eo_typeof_eq (__eo_typeof t1) (__eo_typeof s1)) = Term.Bool at hTy
-      cases hTT : __eo_typeof t1 <;> cases hTS : __eo_typeof s1 <;>
-        simp [__eo_typeof_eq, __eo_typeof_or, __eo_requires, __eo_eq,
-          native_ite, native_teq, native_not, hTT, hTS] at hTy ⊢
+      -- No case split on the two types: off `Bool`, `__eo_typeof_or` is `Stuck`, and then
+      -- so is `__eo_typeof_eq`.
+      constructor
+      · by_contra hT
+        simp [__eo_typeof_or, __eo_typeof_eq, hT] at hTy
+      · by_contra hS
+        simp [__eo_typeof_or, __eo_typeof_eq, hS] at hTy
 
 private theorem typed___eo_prog_bool_dual_impl_eq_impl (t1 s1 : Term) :
   RuleProofs.eo_has_smt_translation t1 ->
@@ -135,8 +139,8 @@ private theorem facts___eo_prog_bool_dual_impl_eq_impl
           (SmtTerm.Boolean true)) by rfl]
     rw [show __eo_to_smt (Term.Apply (Term.Apply Term.eq t1) s1) =
       SmtTerm.eq (__eo_to_smt t1) (__eo_to_smt s1) by rfl]
-    simp only [__smtx_model_eval.eq_1, __smtx_model_eval.eq_9, __smtx_model_eval.eq_10,
-      smtx_eval_eq_term_eq, hEvalT1, hEvalS1]
+    simp only [RuleProofs.model_eval_boolean_eq, RuleProofs.model_eval_and_eq,
+      RuleProofs.model_eval_imp_eq, smtx_eval_eq_term_eq, hEvalT1, hEvalS1]
     cases bt <;> cases bs <;>
       simp [RuleProofs.smt_value_rel, __smtx_model_eval_eq, __smtx_model_eval_and,
         __smtx_model_eval_imp, __smtx_model_eval_or, __smtx_model_eval_not, native_veq,

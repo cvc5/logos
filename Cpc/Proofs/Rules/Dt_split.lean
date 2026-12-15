@@ -39,27 +39,6 @@ private theorem eo_prog_dt_split_of_non_stuck (x : Term) :
   intro hx
   cases x <;> simp [__eo_prog_dt_split] at hx ⊢
 
-private theorem eo_mk_apply_of_ne_stuck {f x : Term}
-    (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) :
-    __eo_mk_apply f x = Term.Apply f x := by
-  cases f <;> cases x <;> simp [__eo_mk_apply] at hf hx ⊢
-
-private theorem datatype_constructors_rec_ne_stuck
-    (s : native_String) (dd : DatatypeDecl) :
-    ∀ current start,
-      __eo_datatype_constructors_rec s dd current start ≠ Term.Stuck
-  | Datatype.null, start => by
-      simp [__eo_datatype_constructors_rec]
-  | Datatype.sum c d, start => by
-      let tail := __eo_datatype_constructors_rec s dd d (Nat.succ start)
-      have hTail : tail ≠ Term.Stuck :=
-        datatype_constructors_rec_ne_stuck s dd d (Nat.succ start)
-      change
-        __eo_mk_apply (Term.Apply Term.__eo_List_cons (Term.DtCons s dd start)) tail ≠
-          Term.Stuck
-      rw [eo_mk_apply_of_ne_stuck (by simp) hTail]
-      simp
-
 private theorem mk_dt_split_nil_of_ne_stuck (x : Term) :
     x ≠ Term.Stuck ->
     __mk_dt_split Term.__eo_List_nil x = Term.Boolean false := by
@@ -175,7 +154,7 @@ private theorem mk_dt_split_has_bool_type
       have hTailBool : RuleProofs.eo_has_bool_type tail :=
         mk_dt_split_has_bool_type x s dd hReserved hxTy d (Nat.succ start) hTailRange
       have hCtorTailNe : ctorTail ≠ Term.Stuck :=
-        datatype_constructors_rec_ne_stuck s dd d (Nat.succ start)
+        eo_datatype_constructors_rec_ne_stuck s dd d (Nat.succ start)
       have hTailNe : tail ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_smt_translation tail
           (RuleProofs.eo_has_smt_translation_of_has_bool_type tail hTailBool)
@@ -183,12 +162,12 @@ private theorem mk_dt_split_has_bool_type
         RuleProofs.eo_has_bool_type
           (__mk_dt_split
             (__eo_mk_apply (Term.Apply Term.__eo_List_cons ctor) ctorTail) x)
-      rw [eo_mk_apply_of_ne_stuck (by simp [ctor]) hCtorTailNe]
+      rw [CnfSupport.mk_apply_eq_apply (by simp [ctor]) hCtorTailNe]
       rw [mk_dt_split_cons_of_ne_stuck ctor ctorTail x hxNe]
       change
         RuleProofs.eo_has_bool_type
           (__eo_mk_apply (Term.Apply (Term.UOp UserOp.or) tester) tail)
-      rw [eo_mk_apply_of_ne_stuck (by simp [tester]) hTailNe]
+      rw [CnfSupport.mk_apply_eq_apply (by simp [tester]) hTailNe]
       exact RuleProofs.eo_has_bool_type_or_of_bool_args tester tail hTesterBool hTailBool
 
 private theorem dt_split_ctor_tester_interprets_true
@@ -269,7 +248,7 @@ private theorem mk_dt_split_interprets_true
       have hTailBool : RuleProofs.eo_has_bool_type tail :=
         mk_dt_split_has_bool_type x s dd hReserved hxTy d (Nat.succ start) hTailRange
       have hCtorTailNe : ctorTail ≠ Term.Stuck :=
-        datatype_constructors_rec_ne_stuck s dd d (Nat.succ start)
+        eo_datatype_constructors_rec_ne_stuck s dd d (Nat.succ start)
       have hTailNe : tail ≠ Term.Stuck :=
         RuleProofs.term_ne_stuck_of_has_smt_translation tail
           (RuleProofs.eo_has_smt_translation_of_has_bool_type tail hTailBool)
@@ -277,12 +256,12 @@ private theorem mk_dt_split_interprets_true
         eo_interprets M
           (__mk_dt_split
             (__eo_mk_apply (Term.Apply Term.__eo_List_cons ctor) ctorTail) x) true
-      rw [eo_mk_apply_of_ne_stuck (by simp [ctor]) hCtorTailNe]
+      rw [CnfSupport.mk_apply_eq_apply (by simp [ctor]) hCtorTailNe]
       rw [mk_dt_split_cons_of_ne_stuck ctor ctorTail x hxNe]
       change
         eo_interprets M
           (__eo_mk_apply (Term.Apply (Term.UOp UserOp.or) tester) tail) true
-      rw [eo_mk_apply_of_ne_stuck (by simp [tester]) hTailNe]
+      rw [CnfSupport.mk_apply_eq_apply (by simp [tester]) hTailNe]
       cases rel with
       | zero =>
           have hTesterTrue : eo_interprets M tester true := by
@@ -306,18 +285,6 @@ private theorem mk_dt_split_interprets_true
           exact RuleProofs.eo_interprets_or_right_intro M hM tester tail
             hTesterBool hTailTrue
 
-private theorem orList_get_nil_rec_ne_stuck_local {c : Term} :
-    CnfSupport.OrList c ->
-    __eo_get_nil_rec (Term.UOp UserOp.or) c ≠ Term.Stuck := by
-  intro hList
-  induction hList with
-  | false =>
-      simp [__eo_get_nil_rec, __eo_requires, __eo_is_list_nil, native_ite,
-        native_teq, native_not, SmtEval.native_not]
-  | cons x xs hXs ih =>
-      simpa [__eo_get_nil_rec, __eo_requires, native_ite, native_teq,
-        native_not, SmtEval.native_not] using ih
-
 private theorem mk_dt_split_orList
     (x : Term) (s : native_String) (dd : DatatypeDecl) :
     x ≠ Term.Stuck ->
@@ -335,7 +302,7 @@ private theorem mk_dt_split_orList
       let ctorTail := __eo_datatype_constructors_rec s dd d (Nat.succ start)
       let tail := __mk_dt_split ctorTail x
       have hCtorTailNe : ctorTail ≠ Term.Stuck :=
-        datatype_constructors_rec_ne_stuck s dd d (Nat.succ start)
+        eo_datatype_constructors_rec_ne_stuck s dd d (Nat.succ start)
       have hTailList : CnfSupport.OrList tail :=
         mk_dt_split_orList x s dd hx d (Nat.succ start)
       have hTailNe : tail ≠ Term.Stuck :=
@@ -344,12 +311,12 @@ private theorem mk_dt_split_orList
         CnfSupport.OrList
           (__mk_dt_split
             (__eo_mk_apply (Term.Apply Term.__eo_List_cons ctor) ctorTail) x)
-      rw [eo_mk_apply_of_ne_stuck (by simp [ctor]) hCtorTailNe]
+      rw [CnfSupport.mk_apply_eq_apply (by simp [ctor]) hCtorTailNe]
       rw [mk_dt_split_cons_of_ne_stuck ctor ctorTail x hx]
       change
         CnfSupport.OrList
           (__eo_mk_apply (Term.Apply (Term.UOp UserOp.or) tester) tail)
-      rw [eo_mk_apply_of_ne_stuck (by simp [tester]) hTailNe]
+      rw [CnfSupport.mk_apply_eq_apply (by simp [tester]) hTailNe]
       exact CnfSupport.OrList.cons tester tail hTailList
 
 private theorem eo_interprets_or_left_of_right_false
@@ -373,14 +340,14 @@ private theorem eo_interprets_or_left_of_right_false
         | intro_false _ hEvalB =>
             cases hOrTrue with
             | intro_true _ hEvalOr =>
-                rw [__smtx_model_eval.eq_8, hEvalA, hEvalB] at hEvalOr
+                rw [RuleProofs.model_eval_or_eq, hEvalA, hEvalB] at hEvalOr
                 simp [__smtx_model_eval_or, SmtEval.native_or] at hEvalOr
 
 private theorem list_singleton_elim_or_singleton (x : Term) :
     __eo_list_singleton_elim (Term.UOp UserOp.or)
       (Term.Apply (Term.Apply (Term.UOp UserOp.or) x) (Term.Boolean false)) = x := by
   simp [__eo_list_singleton_elim, __eo_list_singleton_elim_2, __eo_is_list,
-    __eo_get_nil_rec, __eo_is_ok, __eo_requires, __eo_is_list_nil,
+    __eo_get_nil_rec, __eo_is_ok, __eo_requires, eo_is_list_nil_or_eq,
     __eo_ite, native_ite, native_teq, native_not, SmtEval.native_not]
 
 private theorem list_singleton_elim_or_multiple (x y ys : Term)
@@ -391,7 +358,7 @@ private theorem list_singleton_elim_or_multiple (x y ys : Term)
       Term.Apply (Term.Apply (Term.UOp UserOp.or) x)
         (Term.Apply (Term.Apply (Term.UOp UserOp.or) y) ys) := by
   simp [__eo_list_singleton_elim, __eo_list_singleton_elim_2, __eo_is_list,
-    __eo_get_nil_rec, __eo_is_ok, __eo_requires, __eo_is_list_nil,
+    __eo_get_nil_rec, __eo_is_ok, __eo_requires, eo_is_list_nil_or_other_eq,
     __eo_ite, native_ite, native_teq, native_not, SmtEval.native_not, hYs]
 
 private theorem dt_split_datatype_program_true
@@ -456,12 +423,12 @@ private theorem dt_split_datatype_program_true
                     Term.__eo_List_nil) x =
                 Term.Apply (Term.Apply (Term.UOp UserOp.or) tester)
                   (Term.Boolean false)
-            rw [eo_mk_apply_of_ne_stuck (by simp) (by simp)]
+            rw [CnfSupport.mk_apply_eq_apply (by simp) (by simp)]
             rw [mk_dt_split_cons_of_ne_stuck
               (Term.DtCons s dd 0)
               Term.__eo_List_nil x hxNe]
             rw [mk_dt_split_nil_of_ne_stuck x hxNe]
-            rw [eo_mk_apply_of_ne_stuck (by simp) (by simp)]
+            rw [CnfSupport.mk_apply_eq_apply (by simp) (by simp)]
           have hTesterTrue : eo_interprets M tester true := by
             rw [hRawEq] at hRawTrue
             exact eo_interprets_or_left_of_right_false M hM tester (Term.Boolean false)
@@ -483,7 +450,7 @@ private theorem dt_split_datatype_program_true
             simpa [ys] using
               mk_dt_split_orList x s dd hxNe d2 2
           have hYsGet : __eo_get_nil_rec (Term.UOp UserOp.or) ys ≠ Term.Stuck :=
-            orList_get_nil_rec_ne_stuck_local hYsList
+            CnfSupport.orList_get_nil_rec_ne_stuck hYsList
           have hYsNe : ys ≠ Term.Stuck :=
             CnfSupport.orList_ne_stuck hYsList
           have hTailEq :
@@ -493,7 +460,7 @@ private theorem dt_split_datatype_program_true
             let ctorTail :=
               __eo_datatype_constructors_rec s dd d2 2
             have hCtorTailNe : ctorTail ≠ Term.Stuck :=
-              datatype_constructors_rec_ne_stuck s dd d2 2
+              eo_datatype_constructors_rec_ne_stuck s dd d2 2
             change
               __mk_dt_split
                   (__eo_mk_apply
@@ -501,14 +468,14 @@ private theorem dt_split_datatype_program_true
                       (Term.DtCons s dd 1))
                     ctorTail) x =
                 Term.Apply (Term.Apply (Term.UOp UserOp.or) tester1) ys
-            rw [eo_mk_apply_of_ne_stuck (by simp) hCtorTailNe]
+            rw [CnfSupport.mk_apply_eq_apply (by simp) hCtorTailNe]
             rw [mk_dt_split_cons_of_ne_stuck
               (Term.DtCons s dd 1)
               ctorTail x hxNe]
             change
               __eo_mk_apply (Term.Apply (Term.UOp UserOp.or) tester1) ys =
                 Term.Apply (Term.Apply (Term.UOp UserOp.or) tester1) ys
-            rw [eo_mk_apply_of_ne_stuck (by simp [tester1]) hYsNe]
+            rw [CnfSupport.mk_apply_eq_apply (by simp [tester1]) hYsNe]
           have hRawEq :
               raw =
                 Term.Apply (Term.Apply (Term.UOp UserOp.or) tester0)
@@ -516,7 +483,7 @@ private theorem dt_split_datatype_program_true
             let ctorTail :=
               __eo_datatype_constructors_rec s dd (Datatype.sum c2 d2) 1
             have hCtorTailNe : ctorTail ≠ Term.Stuck :=
-              datatype_constructors_rec_ne_stuck s dd (Datatype.sum c2 d2) 1
+              eo_datatype_constructors_rec_ne_stuck s dd (Datatype.sum c2 d2) 1
             dsimp [raw, root]
             rw [hRoot]
             change
@@ -527,12 +494,12 @@ private theorem dt_split_datatype_program_true
                     ctorTail) x =
                 Term.Apply (Term.Apply (Term.UOp UserOp.or) tester0)
                   (Term.Apply (Term.Apply (Term.UOp UserOp.or) tester1) ys)
-            rw [eo_mk_apply_of_ne_stuck (by simp) hCtorTailNe]
+            rw [CnfSupport.mk_apply_eq_apply (by simp) hCtorTailNe]
             rw [mk_dt_split_cons_of_ne_stuck
               (Term.DtCons s dd 0)
               ctorTail x hxNe]
             rw [hTailEq]
-            rw [eo_mk_apply_of_ne_stuck (by simp)
+            rw [CnfSupport.mk_apply_eq_apply (by simp)
               (by
                 rw [← hTailEq]
                 exact CnfSupport.orList_ne_stuck
@@ -668,7 +635,7 @@ private theorem dt_split_unit_tuple_program_true
     rw [mk_dt_split_cons_of_ne_stuck (Term.UOp UserOp.tuple_unit)
       Term.__eo_List_nil x hxNe]
     rw [mk_dt_split_nil_of_ne_stuck x hxNe]
-    rw [eo_mk_apply_of_ne_stuck (by simp) (by simp)]
+    rw [CnfSupport.mk_apply_eq_apply (by simp) (by simp)]
   rw [hRawEq]
   rw [list_singleton_elim_or_singleton tester]
   exact hTesterTrue
@@ -724,15 +691,13 @@ private theorem facts___eo_prog_dt_split_impl
         exact dt_split_unit_tuple_program_true M hM x (by simpa using hT)
           hxTy hEvalTy
       · rw [eo_prog_dt_split_of_non_stuck x hxNe, hT] at hResultTy
-        cases op <;>
-          first
-          | exact False.elim (hUnit rfl)
-          | have hFalse : False := by
-              simpa [__dt_get_constructors, __eo_dt_constructors,
-                __eo_dt_constructors_main, __mk_dt_split, __eo_list_singleton_elim,
-                __eo_is_list, __eo_requires, eo_typeof_stuck, native_ite,
-                native_teq] using hResultTy
-            exact False.elim hFalse
+        -- `hUnit` lets `simp` take the catch-all arm of `__dt_get_constructors`
+        have hFalse : False := by
+          simpa [__dt_get_constructors, __eo_dt_constructors,
+            __eo_dt_constructors_main, __mk_dt_split, __eo_list_singleton_elim,
+            __eo_is_list, __eo_requires, eo_typeof_stuck, native_ite,
+            native_teq, hUnit] using hResultTy
+        exact False.elim hFalse
   | Apply f a =>
       have hxMatchT :
           __smtx_typeof (__eo_to_smt x) =
@@ -741,59 +706,61 @@ private theorem facts___eo_prog_dt_split_impl
       rw [eo_prog_dt_split_of_non_stuck x hxNe, hT] at hResultTy
       cases f with
       | UOp op =>
-          cases op <;>
-            first
-            | have hFalse : False := by
-                simpa [__dt_get_constructors, __eo_dt_constructors,
-                  __eo_dt_constructors_main, __mk_dt_split, __eo_list_singleton_elim,
-                  __eo_is_list, __eo_requires, eo_typeof_stuck, native_ite,
-                  native_teq] using hResultTy
-              exact False.elim hFalse
-            | have hNone : __smtx_typeof (__eo_to_smt x) = SmtType.None := by
-                simpa [__eo_to_smt_type] using hxMatchT
-              exact False.elim (hXTrans hNone)
+          by_cases hUnit : op = UserOp.UnitTuple
+          · subst op
+            have hNone : __smtx_typeof (__eo_to_smt x) = SmtType.None := by
+              simpa [__eo_to_smt_type] using hxMatchT
+            exact False.elim (hXTrans hNone)
+          · -- `hUnit` lets `simp` take the catch-all arms of `__dt_get_constructors`
+            have hFalse : False := by
+              simpa [__dt_get_constructors, __eo_dt_constructors,
+                __eo_dt_constructors_main, __mk_dt_split, __eo_list_singleton_elim,
+                __eo_is_list, __eo_requires, eo_typeof_stuck, native_ite,
+                native_teq, hUnit] using hResultTy
+            exact False.elim hFalse
       | Apply g b =>
           cases g with
           | UOp op =>
-              cases op with
-              | Tuple =>
-                  let tester :=
-                    Term.Apply (Term.UOp1 UserOp1.is (Term.UOp UserOp.tuple)) x
-                  have hRawEq :
-                      __mk_dt_split
-                          (__dt_get_constructors
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.Tuple) b) a)) x =
-                        Term.Apply (Term.Apply (Term.UOp UserOp.or) tester)
-                          (Term.Boolean false) := by
-                    change
-                      __mk_dt_split
+              by_cases hTuple : op = UserOp.Tuple
+              · subst op
+                let tester :=
+                  Term.Apply (Term.UOp1 UserOp1.is (Term.UOp UserOp.tuple)) x
+                have hRawEq :
+                    __mk_dt_split
+                        (__dt_get_constructors
                           (Term.Apply
-                            (Term.Apply Term.__eo_List_cons
-                              (Term.UOp UserOp.tuple))
-                            Term.__eo_List_nil) x =
-                        Term.Apply (Term.Apply (Term.UOp UserOp.or) tester)
-                          (Term.Boolean false)
-                    rw [mk_dt_split_cons_of_ne_stuck (Term.UOp UserOp.tuple)
-                      Term.__eo_List_nil x hxNe]
-                    rw [mk_dt_split_nil_of_ne_stuck x hxNe]
-                    rw [eo_mk_apply_of_ne_stuck (by simp) (by simp)]
-                  rw [hRawEq] at hResultTy
-                  rw [list_singleton_elim_or_singleton tester] at hResultTy
+                            (Term.Apply (Term.UOp UserOp.Tuple) b) a)) x =
+                      Term.Apply (Term.Apply (Term.UOp UserOp.or) tester)
+                        (Term.Boolean false) := by
+                  change
+                    __mk_dt_split
+                        (Term.Apply
+                          (Term.Apply Term.__eo_List_cons
+                            (Term.UOp UserOp.tuple))
+                          Term.__eo_List_nil) x =
+                      Term.Apply (Term.Apply (Term.UOp UserOp.or) tester)
+                        (Term.Boolean false)
+                  rw [mk_dt_split_cons_of_ne_stuck (Term.UOp UserOp.tuple)
+                    Term.__eo_List_nil x hxNe]
+                  rw [mk_dt_split_nil_of_ne_stuck x hxNe]
+                  rw [CnfSupport.mk_apply_eq_apply (by simp) (by simp)]
+                rw [hRawEq] at hResultTy
+                rw [list_singleton_elim_or_singleton tester] at hResultTy
+                have hFalse : False := by
+                  simpa [tester, eo_typeof_tuple_tester_stuck] using hResultTy
+                exact False.elim hFalse
+              · by_cases hUnit : op = UserOp.UnitTuple
+                · subst op
+                  have hNone : __smtx_typeof (__eo_to_smt x) = SmtType.None := by
+                    simpa [__eo_to_smt_type] using hxMatchT
+                  exact False.elim (hXTrans hNone)
+                · -- `hTuple` and `hUnit` let `simp` take the catch-all arms
                   have hFalse : False := by
-                    simpa [tester, eo_typeof_tuple_tester_stuck] using hResultTy
+                    simpa [__dt_get_constructors, __eo_dt_constructors,
+                      __eo_dt_constructors_main, __mk_dt_split,
+                      __eo_list_singleton_elim, __eo_is_list, __eo_requires,
+                      eo_typeof_stuck, native_ite, native_teq, hTuple, hUnit] using hResultTy
                   exact False.elim hFalse
-              | _ =>
-                  first
-                  | have hFalse : False := by
-                      simpa [__dt_get_constructors, __eo_dt_constructors,
-                        __eo_dt_constructors_main, __mk_dt_split,
-                        __eo_list_singleton_elim, __eo_is_list, __eo_requires,
-                        eo_typeof_stuck, native_ite, native_teq] using hResultTy
-                    exact False.elim hFalse
-                  | have hNone : __smtx_typeof (__eo_to_smt x) = SmtType.None := by
-                      simpa [__eo_to_smt_type] using hxMatchT
-                    exact False.elim (hXTrans hNone)
           | _ =>
               first
               | have hFalse : False := by

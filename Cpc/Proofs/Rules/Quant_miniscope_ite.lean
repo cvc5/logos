@@ -81,50 +81,6 @@ private theorem qforall_exists_type_bool_of_has_smt_translation
         simpa [RuleProofs.eo_has_smt_translation,
           eo_to_smt_forall_eq x F hx] using hTrans))
 
-private theorem eo_requires_arg_eq_of_ne_stuck {x y z : Term} :
-    __eo_requires x y z ≠ Term.Stuck -> x = y := by
-  intro h
-  unfold __eo_requires at h
-  by_cases hxy : native_teq x y = true
-  · simpa [native_teq] using hxy
-  · simp [hxy, native_ite] at h
-
-private theorem eo_requires_result_eq_of_ne_stuck {x y z : Term} :
-    __eo_requires x y z ≠ Term.Stuck -> __eo_requires x y z = z := by
-  intro h
-  unfold __eo_requires at h ⊢
-  by_cases hxy : native_teq x y = true
-  · by_cases hx : native_teq x Term.Stuck = true
-    · simp [hxy, hx, native_ite, SmtEval.native_not] at h
-    · simp [hxy, hx, native_ite, SmtEval.native_not]
-  · simp [hxy, native_ite] at h
-
-private theorem body_ne_stuck_of_requires_ne_stuck {x y B : Term} :
-    __eo_requires x y B ≠ Term.Stuck ->
-    B ≠ Term.Stuck := by
-  intro hReq hB
-  subst B
-  unfold __eo_requires at hReq
-  by_cases hEq : native_teq x y = true
-  · by_cases hStuck : native_teq x Term.Stuck = true
-    · simp [hEq, hStuck, native_ite] at hReq
-    · have hStuckFalse : native_teq x Term.Stuck = false := by
-        cases h : native_teq x Term.Stuck <;> simp [h] at hStuck ⊢
-      simp [hEq, hStuckFalse, native_ite] at hReq
-  · have hEqFalse : native_teq x y = false := by
-      cases h : native_teq x y <;> simp [h] at hEq ⊢
-    simp [hEqFalse, native_ite] at hReq
-
-private theorem eo_eq_true_eq
-    {a b : Term}
-    (hEq : __eo_eq a b = Term.Boolean true) :
-  a = b := by
-  have hEqSymm : b = a := by
-    cases a <;> cases b <;> simp [__eo_eq, native_teq] at hEq ⊢
-    all_goals exact hEq
-  exact hEqSymm.symm
-
-
 private theorem qforall_body_has_bool_type
     (x F : Term) :
     RuleProofs.eo_has_smt_translation (qforall x F) ->
@@ -401,195 +357,63 @@ private theorem quant_miniscope_ite_shape_of_not_stuck
       __eo_prog_quant_miniscope_ite a1 =
         quantMiniscopeIteFormula x A F1 F2 := by
   intro hProg
-  cases a1 with
-  | Apply lhs rhs =>
-      cases lhs with
-      | Apply eqHead lhsArg =>
-          cases eqHead with
-          | UOp opEq =>
-              cases opEq with
-              | eq =>
-                  cases lhsArg with
-                  | Apply forallHead body =>
-                      cases forallHead with
-                      | Apply forallOp x =>
-                          cases forallOp with
-                          | UOp opForall =>
-                              cases opForall with
-                              | «forall» =>
-                                  cases body with
-                                  | Apply iteElseHead F2 =>
-                                      cases iteElseHead with
-                                      | Apply iteThenHead F1 =>
-                                          cases iteThenHead with
-                                          | Apply iteOp A =>
-                                              cases iteOp with
-                                              | UOp opIte =>
-                                                  cases opIte with
-                                                  | ite =>
-                                                      cases rhs with
-                                                      | Apply rhsElseHead rhsElse =>
-                                                          cases rhsElseHead with
-                                                          | Apply rhsThenHead rhsThen =>
-                                                              cases rhsThenHead with
-                                                              | Apply rhsIteOp A₂ =>
-                                                                  cases rhsIteOp with
-                                                                  | UOp rhsOp =>
-                                                                      cases rhsOp with
-                                                                      | ite =>
-                                                                          cases rhsThen with
-                                                                          | Apply rhsThenQHead F1₂ =>
-                                                                              cases rhsThenQHead with
-                                                                              | Apply rhsThenQ x₂ =>
-                                                                                  cases rhsThenQ with
-                                                                                  | UOp rhsThenOp =>
-                                                                                      cases rhsThenOp with
-                                                                                      | «forall» =>
-                                                                                          cases rhsElse with
-                                                                                          | Apply rhsElseQHead F2₂ =>
-                                                                                              cases rhsElseQHead with
-                                                                                              | Apply rhsElseQ x₃ =>
-                                                                                                  cases rhsElseQ with
-                                                                                                  | UOp rhsElseOp =>
-                                                                                                      cases rhsElseOp with
-                                                                                                      | «forall» =>
-                                                                                                          let guard :=
-                                                                                                            __eo_and
-                                                                                                              (__eo_and
-                                                                                                                (__eo_and
-                                                                                                                  (__eo_and (__eo_eq A A₂)
-                                                                                                                    (__eo_eq x x₂))
-                                                                                                                  (__eo_eq F1 F1₂))
-                                                                                                                (__eo_eq x x₃))
-                                                                                                              (__eo_eq F2 F2₂)
-                                                                                                          let bodyReq :=
-                                                                                                            __eo_requires
-                                                                                                              (__contains_atomic_term_list_free_rec A x Term.__eo_List_nil)
-                                                                                                              (Term.Boolean false)
-                                                                                                              (quantMiniscopeIteFormula x A F1 F2)
-                                                                                                          have hReq :
-                                                                                                              __eo_requires guard
-                                                                                                                (Term.Boolean true)
-                                                                                                                bodyReq ≠
-                                                                                                              Term.Stuck := by
-                                                                                                            simpa [guard, bodyReq,
-                                                                                                              quantMiniscopeIteFormula,
-                                                                                                              qeq, qforall, qite,
-                                                                                                              __eo_prog_quant_miniscope_ite]
-                                                                                                              using hProg
-                                                                                                          have hGuard :
-                                                                                                              guard = Term.Boolean true :=
-                                                                                                            eo_requires_arg_eq_of_ne_stuck hReq
-                                                                                                          have hInnerNe :
-                                                                                                              bodyReq ≠ Term.Stuck :=
-                                                                                                            body_ne_stuck_of_requires_ne_stuck hReq
-                                                                                                          have hNoFree :
-                                                                                                              __contains_atomic_term_list_free_rec A x Term.__eo_List_nil =
-                                                                                                                Term.Boolean false :=
-                                                                                                            eo_requires_arg_eq_of_ne_stuck hInnerNe
-                                                                                                          have hOuterEq :
-                                                                                                              __eo_requires guard
-                                                                                                                (Term.Boolean true)
-                                                                                                                bodyReq =
-                                                                                                              bodyReq :=
-                                                                                                            eo_requires_result_eq_of_ne_stuck hReq
-                                                                                                          have hInnerEq :
-                                                                                                              bodyReq =
-                                                                                                                quantMiniscopeIteFormula x A F1 F2 :=
-                                                                                                            eo_requires_result_eq_of_ne_stuck hInnerNe
-                                                                                                          have hG1 :=
-                                                                                                            eo_and_eq_true_cases hGuard
-                                                                                                          have hG2 :=
-                                                                                                            eo_and_eq_true_cases hG1.1
-                                                                                                          have hG3 :=
-                                                                                                            eo_and_eq_true_cases hG2.1
-                                                                                                          have hG4 :=
-                                                                                                            eo_and_eq_true_cases hG3.1
-                                                                                                          have hAEq : A = A₂ :=
-                                                                                                            eo_eq_true_eq hG4.1
-                                                                                                          have hxEq₂ : x = x₂ :=
-                                                                                                            eo_eq_true_eq hG4.2
-                                                                                                          have hF1Eq : F1 = F1₂ :=
-                                                                                                            eo_eq_true_eq hG3.2
-                                                                                                          have hxEq₃ : x = x₃ :=
-                                                                                                            eo_eq_true_eq hG2.2
-                                                                                                          have hF2Eq : F2 = F2₂ :=
-                                                                                                            eo_eq_true_eq hG1.2
-                                                                                                          subst A₂
-                                                                                                          subst x₂
-                                                                                                          subst F1₂
-                                                                                                          subst x₃
-                                                                                                          subst F2₂
-                                                                                                          refine ⟨x, A, F1, F2, rfl, hNoFree, ?_⟩
-                                                                                                          change __eo_prog_quant_miniscope_ite
-                                                                                                              (quantMiniscopeIteFormula x A F1 F2) =
-                                                                                                            quantMiniscopeIteFormula x A F1 F2
-                                                                                                          calc
-                                                                                                            __eo_prog_quant_miniscope_ite
-                                                                                                                (quantMiniscopeIteFormula x A F1 F2)
-                                                                                                                =
-                                                                                                              __eo_requires guard
-                                                                                                                (Term.Boolean true)
-                                                                                                                bodyReq := by
-                                                                                                                  simp [guard, bodyReq,
-                                                                                                                    quantMiniscopeIteFormula,
-                                                                                                                    qeq, qforall, qite,
-                                                                                                                    __eo_prog_quant_miniscope_ite]
-                                                                                                            _ = bodyReq := hOuterEq
-                                                                                                            _ = quantMiniscopeIteFormula x A F1 F2 :=
-                                                                                                              hInnerEq
-                                                                                                      | _ =>
-                                                                                                          simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                                                                  | _ =>
-                                                                                                      simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                                                              | _ =>
-                                                                                                  simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                                                          | _ =>
-                                                                                              simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                                                      | _ =>
-                                                                                          simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                                                  | _ =>
-                                                                                      simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                                              | _ =>
-                                                                                  simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                                          | _ =>
-                                                                              simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                                      | _ =>
-                                                                          simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                                  | _ =>
-                                                                      simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                              | _ =>
-                                                                  simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                          | _ =>
-                                                              simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                      | _ =>
-                                                          simp [__eo_prog_quant_miniscope_ite] at hProg
-                                                  | _ =>
-                                                      simp [__eo_prog_quant_miniscope_ite] at hProg
-                                              | _ =>
-                                                  simp [__eo_prog_quant_miniscope_ite] at hProg
-                                          | _ =>
-                                              simp [__eo_prog_quant_miniscope_ite] at hProg
-                                      | _ =>
-                                          simp [__eo_prog_quant_miniscope_ite] at hProg
-                                  | _ =>
-                                      simp [__eo_prog_quant_miniscope_ite] at hProg
-                              | _ =>
-                                  simp [__eo_prog_quant_miniscope_ite] at hProg
-                          | _ =>
-                              simp [__eo_prog_quant_miniscope_ite] at hProg
-                      | _ =>
-                          simp [__eo_prog_quant_miniscope_ite] at hProg
-                  | _ =>
-                      simp [__eo_prog_quant_miniscope_ite] at hProg
-              | _ =>
-                  simp [__eo_prog_quant_miniscope_ite] at hProg
-          | _ =>
-              simp [__eo_prog_quant_miniscope_ite] at hProg
-      | _ =>
-          simp [__eo_prog_quant_miniscope_ite] at hProg
-  | _ =>
-      simp [__eo_prog_quant_miniscope_ite] at hProg
+  -- Only the `forall`/`ite` equation avoids the program's `Stuck` fall-through.
+  -- Splitting the program's own match avoids a `cases` on every constructor.
+  obtain ⟨x, A, F1, F2, A₂, x₂, F1₂, x₃, F2₂, rfl⟩ : ∃ x A F1 F2 A₂ x₂ F1₂ x₃ F2₂,
+      a1 = qeq (qforall x (qite A F1 F2)) (qite A₂ (qforall x₂ F1₂) (qforall x₃ F2₂)) := by
+    have hProg' := hProg
+    unfold __eo_prog_quant_miniscope_ite at hProg'
+    split at hProg'
+    · exact ⟨_, _, _, _, _, _, _, _, _, rfl⟩
+    · exact absurd rfl hProg'
+  let guard :=
+    __eo_and
+      (__eo_and
+        (__eo_and (__eo_and (__eo_eq A A₂) (__eo_eq x x₂)) (__eo_eq F1 F1₂))
+        (__eo_eq x x₃))
+      (__eo_eq F2 F2₂)
+  let bodyReq :=
+    __eo_requires
+      (__contains_atomic_term_list_free_rec A x Term.__eo_List_nil)
+      (Term.Boolean false)
+      (quantMiniscopeIteFormula x A F1 F2)
+  -- The program's first arm, by definition.
+  have hReq : __eo_requires guard (Term.Boolean true) bodyReq ≠ Term.Stuck := hProg
+  have hGuard : guard = Term.Boolean true :=
+    eo_requires_args_eq hReq
+  have hInnerNe : bodyReq ≠ Term.Stuck :=
+    eo_requires_result_ne_stuck hReq
+  have hNoFree :
+      __contains_atomic_term_list_free_rec A x Term.__eo_List_nil =
+        Term.Boolean false :=
+    eo_requires_args_eq hInnerNe
+  have hOuterEq : __eo_requires guard (Term.Boolean true) bodyReq = bodyReq :=
+    eo_requires_result_eq _ _ _ hReq
+  have hInnerEq : bodyReq = quantMiniscopeIteFormula x A F1 F2 :=
+    eo_requires_result_eq _ _ _ hInnerNe
+  have hG1 := eo_and_eq_true_both hGuard
+  have hG2 := eo_and_eq_true_both hG1.1
+  have hG3 := eo_and_eq_true_both hG2.1
+  have hG4 := eo_and_eq_true_both hG3.1
+  have hAEq : A = A₂ := (support_eq_of_eo_eq_true _ _ hG4.1).symm
+  have hxEq₂ : x = x₂ := (support_eq_of_eo_eq_true _ _ hG4.2).symm
+  have hF1Eq : F1 = F1₂ := (support_eq_of_eo_eq_true _ _ hG3.2).symm
+  have hxEq₃ : x = x₃ := (support_eq_of_eo_eq_true _ _ hG2.2).symm
+  have hF2Eq : F2 = F2₂ := (support_eq_of_eo_eq_true _ _ hG1.2).symm
+  subst A₂
+  subst x₂
+  subst F1₂
+  subst x₃
+  subst F2₂
+  refine ⟨x, A, F1, F2, rfl, hNoFree, ?_⟩
+  change __eo_prog_quant_miniscope_ite
+      (quantMiniscopeIteFormula x A F1 F2) =
+    quantMiniscopeIteFormula x A F1 F2
+  calc
+    __eo_prog_quant_miniscope_ite (quantMiniscopeIteFormula x A F1 F2)
+        = __eo_requires guard (Term.Boolean true) bodyReq := rfl
+    _ = bodyReq := hOuterEq
+    _ = quantMiniscopeIteFormula x A F1 F2 := hInnerEq
 
 public theorem cmd_step_quant_miniscope_ite_properties
     (M : SmtModel) (hM : model_wf M)

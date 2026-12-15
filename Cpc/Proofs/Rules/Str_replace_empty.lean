@@ -6,6 +6,7 @@ public import Cpc.Proofs.RuleSupport.NativeSeqSupport
 import all Cpc.Proofs.RuleSupport.NativeSeqSupport
 public import Cpc.Proofs.RuleSupport.StrEqReplSupport
 import all Cpc.Proofs.RuleSupport.StrEqReplSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -40,37 +41,6 @@ private abbrev replaceEmptyRhs (t s : Term) : Term :=
 private abbrev replaceEmptyConclusion (t s r : Term) : Term :=
   Term.Apply (Term.Apply Term.eq (replaceEmptyLhs t s r))
     (replaceEmptyRhs t s)
-
-private theorem eo_typeof_str_replace_args_of_ne_stuck
-    (A B C : Term)
-    (h : __eo_typeof_str_replace A B C ≠ Term.Stuck) :
-    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U ∧
-      C = Term.Apply Term.Seq U := by
-  cases A <;> simp [__eo_typeof_str_replace] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_replace] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_replace] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_replace] at h ⊢
-        case Apply g y =>
-          cases g <;> simp [__eo_typeof_str_replace] at h ⊢
-          case UOp opg =>
-            cases opg <;> simp [__eo_typeof_str_replace] at h ⊢
-            case Seq =>
-              cases C <;> simp [__eo_typeof_str_replace] at h ⊢
-              case Apply k z =>
-                cases k <;> simp [__eo_typeof_str_replace] at h ⊢
-                case UOp opk =>
-                  cases opk <;> simp [__eo_typeof_str_replace] at h ⊢
-                  case Seq =>
-                    have hEq :=
-                      RuleProofs.eqs_of_requires_and_eq_true_not_stuck
-                        x x y z (Term.Apply Term.Seq x) h
-                    rcases hEq with ⟨hy, hz⟩
-                    subst y
-                    subst z
-                    simp
 
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -108,12 +78,6 @@ private theorem term_apply_ne_stuck (f a : Term) :
   intro h
   cases h
 
-private theorem seq_empty_seq_ne_stuck (T : Term) :
-    __seq_empty (Term.Apply Term.Seq T) ≠ Term.Stuck := by
-  cases T <;> simp [__seq_empty, Term.Seq]
-  case UOp op =>
-    cases op <;> simp [__seq_empty, Term.Seq]
-
 private theorem mk_apply_apply_eq (f a b : Term)
     (hB : b ≠ Term.Stuck) :
     __eo_mk_apply (Term.Apply f a) b = Term.Apply (Term.Apply f a) b := by
@@ -131,7 +95,7 @@ private theorem generated_conclusion_eq
     rfl
   have hEmptyNotStuck : __seq_empty (__eo_typeof s) ≠ Term.Stuck := by
     rw [hSTy]
-    exact seq_empty_seq_ne_stuck T
+    exact RuleProofs.seq_empty_seq_type_ne_stuck T
   have hInner :
       __eo_mk_apply (Term.Apply Term.str_concat t)
           (__eo_nil Term.str_concat (__eo_typeof s)) =
@@ -191,21 +155,6 @@ private theorem lhs_type_ne_stuck_of_generated_type_bool
     Term.Bool at hTy
   exact (RuleProofs.eo_typeof_eq_bool_operands_not_stuck
     (__eo_typeof lhs) (__eo_typeof rhsGen) hTy).1
-
-private theorem smtx_eval_str_replace_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_replace x y z) =
-      __smtx_model_eval_str_replace
-        (__smtx_model_eval M x) (__smtx_model_eval M y)
-        (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_str_concat_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_concat x y) =
-      __smtx_model_eval_str_concat
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 private theorem native_seq_replace_nil
     (xs repl : List SmtValue) :
@@ -407,11 +356,11 @@ private theorem facts___eo_prog_str_replace_empty_impl
         (SmtTerm.str_concat (__eo_to_smt s)
           (SmtTerm.str_concat (__eo_to_smt t)
             (__eo_to_smt (__seq_empty (__eo_typeof s)))))
-    rw [smtx_eval_str_replace_term_eq]
-    rw [smtx_eval_str_concat_term_eq M (__eo_to_smt s)
+    rw [model_eval_str_replace_eq]
+    rw [model_eval_str_concat_eq M (__eo_to_smt s)
       (SmtTerm.str_concat (__eo_to_smt t)
         (__eo_to_smt (__seq_empty (__eo_typeof s))))]
-    rw [smtx_eval_str_concat_term_eq M (__eo_to_smt t)
+    rw [model_eval_str_concat_eq M (__eo_to_smt t)
       (__eo_to_smt (__seq_empty (__eo_typeof s)))]
     rw [hTEval, hSEval, hREval, hEmptyEval]
     simp [__smtx_model_eval_str_replace, __smtx_model_eval_str_concat,
@@ -496,7 +445,7 @@ by
                             change __eo_typeof_str_replace (__eo_typeof a1)
                                 (__eo_typeof a3) (__eo_typeof a2) ≠
                               Term.Stuck at hLhsNotStuck
-                            rcases eo_typeof_str_replace_args_of_ne_stuck
+                            rcases RuleProofs.eo_typeof_str_replace_args_seq_of_ne_stuck
                                 (__eo_typeof a1) (__eo_typeof a3)
                                 (__eo_typeof a2) hLhsNotStuck with
                               ⟨T, hA1Ty, hA3Ty, hA2Ty⟩

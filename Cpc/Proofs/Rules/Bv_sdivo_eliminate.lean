@@ -46,17 +46,45 @@ private def bvSdivoTerm (x y w wm : Term) : Term :=
       (Term.Apply (Term.Apply (Term.UOp UserOp.bvsdivo) x) y))
     (bvSdivoRhs x y w wm)
 
-private theorem eo_and_eq_true_left {x y : Term} :
-    __eo_and x y = Term.Boolean true ->
-    x = Term.Boolean true := by
-  intro h
-  exact (RuleProofs.eo_and_eq_true_args x y h).1
+/-- `__eo_prog_bv_sdivo_eliminate` is stuck when `x` is stuck. -/
+private theorem prog_bv_sdivo_eliminate_x_stuck_eq (y w wm : Term) (pf pf2 : Proof) :
+    __eo_prog_bv_sdivo_eliminate Term.Stuck y w wm pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_sdivo_eliminate]
 
-private theorem eo_and_eq_true_right {x y : Term} :
-    __eo_and x y = Term.Boolean true ->
-    y = Term.Boolean true := by
-  intro h
-  exact (RuleProofs.eo_and_eq_true_args x y h).2
+/-- `__eo_prog_bv_sdivo_eliminate` is stuck when `y` is stuck. -/
+private theorem prog_bv_sdivo_eliminate_y_stuck_eq
+    (x w wm : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) :
+    __eo_prog_bv_sdivo_eliminate x Term.Stuck w wm pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_sdivo_eliminate]
+
+/-- `__eo_prog_bv_sdivo_eliminate` is stuck when `w` is stuck. -/
+private theorem prog_bv_sdivo_eliminate_w_stuck_eq
+    (x y wm : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck) :
+    __eo_prog_bv_sdivo_eliminate x y Term.Stuck wm pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_sdivo_eliminate]
+
+/-- `__eo_prog_bv_sdivo_eliminate` is stuck when `wm` is stuck. -/
+private theorem prog_bv_sdivo_eliminate_wm_stuck_eq
+    (x y w : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
+    (hW : w ≠ Term.Stuck) :
+    __eo_prog_bv_sdivo_eliminate x y w Term.Stuck pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_sdivo_eliminate]
+
+/-- `__eo_prog_bv_sdivo_eliminate` is stuck when no earlier arm matches. -/
+private theorem prog_bv_sdivo_eliminate_other_eq
+    (x y w wm : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
+    (hW : w ≠ Term.Stuck) (hWm : wm ≠ Term.Stuck)
+    (hPf : ∀ (wm2 x2 w2 y2 : Term),
+      pf = Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) wm2)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
+            (Term.Numeral 1))) →
+      pf2 ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
+          (Term.Apply (Term.UOp UserOp._at_bvsize) y2))) :
+    __eo_prog_bv_sdivo_eliminate x y w wm pf pf2 = Term.Stuck := by
+  simp only [__eo_prog_bv_sdivo_eliminate]
 
 private theorem prog_bv_sdivo_eliminate_eq_of_ne_stuck
     (x y w wm : Term) :
@@ -70,8 +98,7 @@ private theorem prog_bv_sdivo_eliminate_eq_of_ne_stuck
       bvSdivoTerm x y w wm := by
   intro hX hY hW hWm
   unfold bvSdivoPremMin bvSdivoPremWidth
-  rw [__eo_prog_bv_sdivo_eliminate.eq_5 x y w wm wm x w y
-    hX hY hW hWm]
+  simp only [__eo_prog_bv_sdivo_eliminate]
   unfold bvSdivoTerm bvSdivoRhs bvSdivoDivisor bvNegoMin
   simp [__eo_requires, __eo_and, __eo_eq, native_ite, native_teq,
     native_not, SmtEval.native_not, SmtEval.native_and, hX, hY, hW, hWm]
@@ -89,22 +116,22 @@ private theorem bv_sdivo_shape_of_ne_stuck
   have hx : x ≠ Term.Stuck := by
     intro hx
     subst x
-    exact hProg (__eo_prog_bv_sdivo_eliminate.eq_1 y w wm
+    exact hProg (prog_bv_sdivo_eliminate_x_stuck_eq y w wm
       (Proof.pf P1) (Proof.pf P2))
   have hy : y ≠ Term.Stuck := by
     intro hy
     subst y
-    exact hProg (__eo_prog_bv_sdivo_eliminate.eq_2 x w wm
+    exact hProg (prog_bv_sdivo_eliminate_y_stuck_eq x w wm
       (Proof.pf P1) (Proof.pf P2) hx)
   have hw : w ≠ Term.Stuck := by
     intro hw
     subst w
-    exact hProg (__eo_prog_bv_sdivo_eliminate.eq_3 x y wm
+    exact hProg (prog_bv_sdivo_eliminate_w_stuck_eq x y wm
       (Proof.pf P1) (Proof.pf P2) hx hy)
   have hwm : wm ≠ Term.Stuck := by
     intro hwm
     subst wm
-    exact hProg (__eo_prog_bv_sdivo_eliminate.eq_4 x y w
+    exact hProg (prog_bv_sdivo_eliminate_wm_stuck_eq x y w
       (Proof.pf P1) (Proof.pf P2) hx hy hw)
   by_cases hShape :
       ∃ pwm px pw py,
@@ -115,7 +142,7 @@ private theorem bv_sdivo_shape_of_ne_stuck
   · have hStuck :
         __eo_prog_bv_sdivo_eliminate x y w wm (Proof.pf P1) (Proof.pf P2) =
           Term.Stuck := by
-      exact __eo_prog_bv_sdivo_eliminate.eq_6 x y w wm
+      exact prog_bv_sdivo_eliminate_other_eq x y w wm
         (Proof.pf P1) (Proof.pf P2) hx hy hw hwm (by
           intro pwm px pw py hp1 hp2
           cases hp1
@@ -128,11 +155,6 @@ private theorem eo_typeof_bvult_args_of_ne_stuck {A B : Term}
     ∃ w, A = Term.Apply (Term.UOp UserOp.BitVec) w ∧
       B = Term.Apply (Term.UOp UserOp.BitVec) w ∧ w ≠ Term.Stuck := by
   exact RuleProofs.eo_typeof_bvult_args_of_ne_stuck A B h
-
-private theorem eo_typeof_or_bool_args (A B : Term) :
-    __eo_typeof_or A B = Term.Bool -> A = Term.Bool ∧ B = Term.Bool := by
-  intro h
-  exact RuleProofs.eo_typeof_or_bool_args A B h
 
 private theorem bv_sdivo_divisor_type_inv (w width : Term) :
     __eo_typeof (bvSdivoDivisor w) =
@@ -169,18 +191,12 @@ private theorem bv_sdivo_divisor_type_inv (w width : Term) :
       cases op <;> simp [__eo_typeof_int_to_bv, hWNe, hTy] at hAtTy ⊢
   exact at_bv_type_bitvec_inv w width hWNe hWTy hAtTy
 
-private theorem smtx_typeof_bvsdivo_term_eq (x y : SmtTerm) :
-    __smtx_typeof (SmtTerm.bvsdivo x y) =
-      __smtx_typeof_bv_op_2_ret (__smtx_typeof x) (__smtx_typeof y)
-        SmtType.Bool := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-
 private theorem smt_typeof_bvsdivo (x y : SmtTerm) (n : Nat) :
     __smtx_typeof x = SmtType.BitVec n ->
     __smtx_typeof y = SmtType.BitVec n ->
     __smtx_typeof (SmtTerm.bvsdivo x y) = SmtType.Bool := by
   intro hX hY
-  rw [smtx_typeof_bvsdivo_term_eq]
+  rw [typeof_bvsdivo_eq]
   simp [__smtx_typeof_bv_op_2_ret, hX, hY, native_nateq, native_ite]
 
 private theorem smt_typeof_bv_sdivo_divisor (w : native_Int) :
@@ -195,7 +211,7 @@ private theorem smt_typeof_bv_sdivo_divisor (w : native_Int) :
         (__eo_to_smt
           (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral w)) (Term.Numeral 0)))) =
     SmtType.BitVec (native_int_to_nat w)
-  rw [smtx_typeof_bvnot_term_eq]
+  rw [typeof_bvnot_eq]
   have hConst := smt_typeof_bv_const 0 w hW
   simp [__smtx_typeof_bv_op_1, hConst]
 
@@ -225,7 +241,7 @@ private theorem eval_bv_sdivo_divisor
         (__eo_to_smt
           (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral w)) (Term.Numeral 0)))) =
     __smtx_model_eval_bvnot (SmtValue.Binary w 0)
-  rw [smtx_eval_bvnot_term_eq, eval_bv_const M 0 w hW]
+  rw [model_eval_bvnot_eq, eval_bv_const M 0 w hW]
   rw [native_mod_zero_pow2 hW]
 
 private theorem bv_sdivo_context
@@ -293,7 +309,7 @@ private theorem bv_sdivo_context
                 (bvSdivoDivisor w)))
             (Term.Boolean true))) = Term.Bool := by
     exact hRightTy
-  rcases eo_typeof_or_bool_args _ _ hOuterAnd with ⟨hEqXMinBool, hInnerAndBool⟩
+  rcases RuleProofs.eo_typeof_or_bool_args _ _ hOuterAnd with ⟨hEqXMinBool, hInnerAndBool⟩
   have hInnerAnd :
       __eo_typeof_or
         (__eo_typeof
@@ -301,7 +317,7 @@ private theorem bv_sdivo_context
             (bvSdivoDivisor w)))
         (__eo_typeof (Term.Boolean true)) = Term.Bool := by
     exact hInnerAndBool
-  rcases eo_typeof_or_bool_args _ _ hInnerAnd with ⟨hEqYDivBool, _hTrueBool⟩
+  rcases RuleProofs.eo_typeof_or_bool_args _ _ hInnerAnd with ⟨hEqYDivBool, _hTrueBool⟩
   have hBvNegoTermTy : __eo_typeof (bvNegoTerm x wm) = Term.Bool := by
     unfold bvNegoTerm
     change __eo_typeof_eq (__eo_typeof_bvnego (__eo_typeof x))
@@ -592,28 +608,28 @@ by
                                   have hEqA4 : pwm = a4 := by
                                     have hAnd1 :
                                         __eo_eq a4 pwm = Term.Boolean true := by
-                                      have hLeft := eo_and_eq_true_left hReqCond
-                                      have hLeft2 := eo_and_eq_true_left hLeft
-                                      exact eo_and_eq_true_left hLeft2
-                                    exact RuleProofs.eq_of_eo_eq_true a4 pwm hAnd1
+                                      have hLeft := (eo_and_eq_true_both hReqCond).1
+                                      have hLeft2 := (eo_and_eq_true_both hLeft).1
+                                      exact (eo_and_eq_true_both hLeft2).1
+                                    exact support_eq_of_eo_eq_true a4 pwm hAnd1
                                   have hEqA1 : px = a1 := by
                                     have hAnd1 :
                                         __eo_eq a1 px = Term.Boolean true := by
-                                      have hLeft := eo_and_eq_true_left hReqCond
-                                      have hLeft2 := eo_and_eq_true_left hLeft
-                                      exact eo_and_eq_true_right hLeft2
-                                    exact RuleProofs.eq_of_eo_eq_true a1 px hAnd1
+                                      have hLeft := (eo_and_eq_true_both hReqCond).1
+                                      have hLeft2 := (eo_and_eq_true_both hLeft).1
+                                      exact (eo_and_eq_true_both hLeft2).2
+                                    exact support_eq_of_eo_eq_true a1 px hAnd1
                                   have hEqA3 : pw = a3 := by
                                     have hAnd1 :
                                         __eo_eq a3 pw = Term.Boolean true := by
-                                      have hLeft := eo_and_eq_true_left hReqCond
-                                      exact eo_and_eq_true_right hLeft
-                                    exact RuleProofs.eq_of_eo_eq_true a3 pw hAnd1
+                                      have hLeft := (eo_and_eq_true_both hReqCond).1
+                                      exact (eo_and_eq_true_both hLeft).2
+                                    exact support_eq_of_eo_eq_true a3 pw hAnd1
                                   have hEqA2 : py = a2 := by
                                     have hAnd1 :
                                         __eo_eq a2 py = Term.Boolean true :=
-                                      eo_and_eq_true_right hReqCond
-                                    exact RuleProofs.eq_of_eo_eq_true a2 py hAnd1
+                                      (eo_and_eq_true_both hReqCond).2
+                                    exact support_eq_of_eo_eq_true a2 py hAnd1
                                   subst pwm
                                   subst px
                                   subst pw

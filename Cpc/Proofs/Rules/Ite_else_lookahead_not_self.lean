@@ -18,7 +18,12 @@ private theorem prog_ite_else_lookahead_not_self_eq_of_ne_stuck (c1 x1 : Term) :
         (Term.Apply (Term.Apply (Term.Apply Term.ite c1) x1) (Term.Apply Term.not c1)))
         (Term.Apply (Term.Apply (Term.Apply Term.ite c1) x1) (Term.Boolean true)) := by
   intro hC1 hX1
-  cases c1 <;> cases x1 <;> simp [__eo_prog_ite_else_lookahead_not_self] at hC1 hX1 ⊢
+  -- Split on the program's arms, not on the constructors of `c1` and `x1`.
+  unfold __eo_prog_ite_else_lookahead_not_self
+  split
+  · exact absurd rfl hC1
+  · exact absurd rfl hX1
+  · rfl
 
 private theorem typeof_args_of_prog_ite_else_lookahead_not_self_bool (c1 x1 : Term) :
     __eo_typeof (__eo_prog_ite_else_lookahead_not_self c1 x1) = Term.Bool ->
@@ -42,9 +47,18 @@ private theorem typeof_args_of_prog_ite_else_lookahead_not_self_bool (c1 x1 : Te
             (__eo_typeof_not (__eo_typeof c1)))
           (__eo_typeof_ite (__eo_typeof c1) (__eo_typeof x1) Term.Bool) =
         Term.Bool at hTy
-      cases hC : __eo_typeof c1 <;> cases hX : __eo_typeof x1 <;>
-        simp [__eo_typeof_eq, __eo_typeof_ite, __eo_typeof_not, __eo_requires,
-          __eo_eq, native_ite, native_teq, native_not, hC, hX] at hTy ⊢
+      -- Both sides are equal, and `__eo_typeof_ite` is `Stuck` unless the condition is `Bool`
+      -- and both branches agree: no split on the two types. `simp` takes the `Stuck` arms
+      -- from `hC` and `hX`.
+      rw [support_eo_typeof_eq_bool_operands_eq _ _ hTy] at hTy
+      by_cases hX : __eo_typeof x1 = Term.Stuck
+      · simp [__eo_typeof_eq, __eo_typeof_ite, hX] at hTy
+      by_cases hC : __eo_typeof c1 = Term.Bool
+      · by_cases hXB : __eo_typeof x1 = Term.Bool
+        · exact ⟨hC, hXB⟩
+        · simp [__eo_typeof_eq, __eo_typeof_ite, __eo_requires, __eo_eq, native_ite,
+            native_teq, hC, Ne.symm hXB] at hTy
+      · simp [__eo_typeof_eq, __eo_typeof_ite] at hTy
 
 private theorem typed___eo_prog_ite_else_lookahead_not_self_impl (c1 x1 : Term) :
   RuleProofs.eo_has_smt_translation c1 ->
@@ -119,7 +133,7 @@ private theorem facts___eo_prog_ite_else_lookahead_not_self_impl
     simp only [smtx_eval_ite_term_eq, hEvalC1]
     cases bc
     · simpa [__smtx_model_eval_ite, smtx_eval_not_term_eq, __smtx_model_eval_not,
-        SmtEval.native_not, hEvalC1, __smtx_model_eval.eq_1] using
+        SmtEval.native_not, hEvalC1, RuleProofs.model_eval_boolean_eq] using
         RuleProofs.smt_value_rel_refl (SmtValue.Boolean true)
     · simpa [__smtx_model_eval_ite] using
         RuleProofs.smt_value_rel_refl (__smtx_model_eval M (__eo_to_smt x1))

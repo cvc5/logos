@@ -39,20 +39,6 @@ private theorem eo_to_smt_mod_total_eq (t n : Term) :
       SmtTerm.mod_total (__eo_to_smt t) (__eo_to_smt n) := by
   rfl
 
-private theorem smtx_eval_divisible_term_eq
-    (M : SmtModel) (n t : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.divisible n t) =
-      __smtx_model_eval_divisible
-        (__smtx_model_eval M n) (__smtx_model_eval M t) := by
-  rw [__smtx_model_eval.eq_29]
-
-private theorem smtx_eval_mod_total_term_eq
-    (M : SmtModel) (t n : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.mod_total t n) =
-      __smtx_model_eval_mod_total
-        (__smtx_model_eval M t) (__smtx_model_eval M n) := by
-  rw [__smtx_model_eval.eq_33]
-
 private theorem smtx_typeof_of_eo_int
     (a : Term)
     (hTrans : RuleProofs.eo_has_smt_translation a)
@@ -98,33 +84,16 @@ private theorem typeof_args_of_prog_arith_divisible_elim_bool
   change __eo_typeof_eq (__eo_typeof_divisible (__eo_typeof n) (__eo_typeof t))
       (__eo_typeof_eq (__eo_typeof (modTotalTerm t n))
         (__eo_typeof (Term.Numeral 0))) = Term.Bool at hResultTy
-  change __eo_typeof_eq (__eo_typeof_divisible (__eo_typeof n) (__eo_typeof t))
-      (__eo_typeof_eq (__eo_typeof_div (__eo_typeof t) (__eo_typeof n))
-        (__eo_typeof (Term.Numeral 0))) = Term.Bool at hResultTy
-  have hZeroTy : __eo_typeof (Term.Numeral 0) = Term.Int := by
-    decide +kernel
-  rw [hZeroTy] at hResultTy
-  cases hn : __eo_typeof n with
-  | UOp op =>
-      cases op <;>
-        simp [__eo_typeof_eq, __eo_typeof_divisible, __eo_typeof_div,
-          __eo_requires, __eo_eq, native_ite, native_teq, native_not, hn]
-          at hResultTy ⊢
-      case Int =>
-        cases ht : __eo_typeof t with
-        | UOp op2 =>
-            cases op2 <;>
-              simp [__eo_typeof_eq, __eo_typeof_divisible, __eo_typeof_div,
-                __eo_requires, __eo_eq, native_ite, native_teq, native_not,
-                hn, ht] at hResultTy ⊢
-        | _ =>
-            simp [__eo_typeof_eq, __eo_typeof_divisible, __eo_typeof_div,
-              __eo_requires, __eo_eq, native_ite, native_teq, native_not,
-              hn, ht] at hResultTy
-  | _ =>
-      simp [__eo_typeof_eq, __eo_typeof_divisible, __eo_typeof_div,
-        __eo_requires, __eo_eq, native_ite, native_teq, native_not, hn]
-        at hResultTy
+  -- The type of `divisible n t` is not stuck, since the equality is well typed, and
+  -- `divisible` accepts only two `Int`s.
+  have hDiv : __eo_typeof_divisible (__eo_typeof n) (__eo_typeof t) ≠ Term.Stuck := by
+    intro h
+    rw [h] at hResultTy
+    simp [__eo_typeof_eq] at hResultTy
+  unfold __eo_typeof_divisible at hDiv
+  split at hDiv
+  next hn ht => exact ⟨hn, ht⟩
+  next => exact absurd rfl hDiv
 
 private theorem typed___eo_prog_arith_divisible_elim_impl
     (n t P : Term) :
@@ -158,7 +127,7 @@ private theorem typed___eo_prog_arith_divisible_elim_impl
       (by
         rw [hModTotalTy]
         change SmtType.Int = __smtx_typeof (SmtTerm.Numeral 0)
-        rw [__smtx_typeof.eq_2])
+        rw [typeof_numeral_eq])
       (by
         rw [hModTotalTy]
         decide)
@@ -211,7 +180,7 @@ private theorem facts___eo_prog_arith_divisible_elim_impl
       __smtx_model_eval M (__eo_to_smt (divisibleTerm n t)) =
         __smtx_model_eval_eq
           (SmtValue.Numeral (native_mod_total ti ni)) (SmtValue.Numeral 0) := by
-    rw [eo_to_smt_divisible_eq, smtx_eval_divisible_term_eq]
+    rw [eo_to_smt_divisible_eq, model_eval_divisible_eq]
     rw [hNEval, hTEval]
     simp [__smtx_model_eval_divisible, __smtx_model_eval_mod_total]
   have hEvalModZero :
@@ -222,9 +191,9 @@ private theorem facts___eo_prog_arith_divisible_elim_impl
         __smtx_model_eval M (__eo_to_smt (Term.Numeral 0)) =
           SmtValue.Numeral 0 := by
       change __smtx_model_eval M (SmtTerm.Numeral 0) = SmtValue.Numeral 0
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
     rw [RuleProofs.eo_to_smt_eq_eq, eo_to_smt_mod_total_eq,
-      smtx_eval_eq_term_eq, smtx_eval_mod_total_term_eq]
+      smtx_eval_eq_term_eq, model_eval_mod_total_eq]
     rw [hTEval, hNEval, hEvalZero]
     simp [__smtx_model_eval_mod_total]
   rw [hProgEq]

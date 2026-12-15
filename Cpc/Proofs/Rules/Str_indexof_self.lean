@@ -4,6 +4,7 @@ public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
 public import Cpc.Proofs.RuleSupport.NativeSeqSupport
 import all Cpc.Proofs.RuleSupport.NativeSeqSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -29,20 +30,6 @@ private theorem native_seq_indexof_self_eq_empty_self
   | negSucc n =>
       simp [native_seq_indexof]
 
-private theorem eo_typeof_str_indexof_self_args_of_ne_stuck
-    (T N : Term)
-    (h : __eo_typeof_str_indexof T T N ≠ Term.Stuck) :
-    ∃ U, T = Term.Apply Term.Seq U ∧ N = Term.Int := by
-  cases T <;> simp [__eo_typeof_str_indexof] at h ⊢
-  case Apply f x =>
-    cases f <;> simp at h ⊢
-    case UOp op =>
-      cases op <;> simp at h ⊢
-      case Seq =>
-        cases N <;> simp at h ⊢
-        case UOp opn =>
-          cases opn <;> simp at h ⊢
-
 private theorem prog_str_indexof_self_eq_of_seq
     (t n U : Term) (ht : t ≠ Term.Stuck) (hn : n ≠ Term.Stuck) :
     __eo_prog_str_indexof_self t n (Term.Apply Term.Seq U) =
@@ -60,9 +47,9 @@ private theorem prog_str_indexof_self_eq_of_seq
   · contradiction
   · next heq =>
       cases heq
-      cases U <;> simp [__eo_mk_apply, __seq_empty]
-      case UOp op =>
-        cases op <;> simp [__eo_mk_apply, __seq_empty]
+      -- `__seq_empty` of a sequence type is not `Stuck`, so each `__eo_mk_apply` applies.
+      have hE := seq_empty_ne_stuck_of_ne_stuck (Term.Apply Term.Seq U) nofun
+      simp only [__eo_mk_apply]
   · next hno =>
       exact False.elim (hno U rfl)
 
@@ -131,13 +118,14 @@ private theorem smt_typeof_seq_empty_of_wf_type
   · subst A
     change __smtx_typeof (SmtTerm.String (native_string_lit "")) ≠
       SmtType.None
-    rw [__smtx_typeof.eq_4]
+    rw [typeof_string_eq]
     simp [native_string_lit, native_string_valid, native_ite]
   · by_cases hStuck : A = Term.Stuck
     · subst A
       simp [__eo_to_smt_type] at hA
     · have hDefault : __seq_empty A = Term.seq_empty A := by
-        cases A <;> simp [__seq_empty] at hStuck hSpecial ⊢
+        -- `hStuck` and `hSpecial` discharge the first two arms.
+        simp only [__seq_empty]
       rw [hDefault]
       change __smtx_typeof (__eo_to_smt_seq_empty (__eo_to_smt_type A)) ≠
         SmtType.None
@@ -147,14 +135,6 @@ private theorem smt_typeof_seq_empty_of_wf_type
       have hSeqWf : __smtx_type_wf (SmtType.Seq T) = true := by
         simpa [hA] using hAWf
       simp [__smtx_typeof_guard_wf, hSeqWf, native_ite]
-
-private theorem smtx_eval_str_indexof_term_eq
-    (M : SmtModel) (x y n : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_indexof x y n) =
-      __smtx_model_eval_str_indexof
-        (__smtx_model_eval M x) (__smtx_model_eval M y)
-        (__smtx_model_eval M n) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 private theorem typed___eo_prog_str_indexof_self_impl
     (t n ty : Term)
@@ -292,7 +272,7 @@ private theorem facts___eo_prog_str_indexof_self_impl
       __smtx_model_eval M
         (SmtTerm.str_indexof (__eo_to_smt empty) (__eo_to_smt empty)
           (__eo_to_smt n))
-    rw [smtx_eval_str_indexof_term_eq, smtx_eval_str_indexof_term_eq]
+    rw [model_eval_str_indexof_eq, model_eval_str_indexof_eq]
     rw [hTEval, hNEval, hEmptyEval]
     simp [__smtx_model_eval_str_indexof, native_seq_indexof_self_eq_empty_self]
   rw [hProg]
@@ -404,9 +384,9 @@ by
                         change __eo_typeof_str_indexof (__eo_typeof a1)
                           (__eo_typeof a1) (__eo_typeof a2) ≠ Term.Stuck
                           at hLhsNotStuck
-                        rcases eo_typeof_str_indexof_self_args_of_ne_stuck
-                            (__eo_typeof a1) (__eo_typeof a2) hLhsNotStuck with
-                          ⟨T, hA1Ty, hA2Ty⟩
+                        rcases RuleProofs.eo_typeof_str_indexof_args_seq_of_ne_stuck
+                            (__eo_typeof a1) (__eo_typeof a1) (__eo_typeof a2) hLhsNotStuck with
+                          ⟨T, hA1Ty, -, hA2Ty⟩
                         exact ⟨⟨T, hA1Ty⟩, hA2Ty⟩
                       have hProps :
                           StepRuleProperties M (premiseTermList s CIndexList.nil)

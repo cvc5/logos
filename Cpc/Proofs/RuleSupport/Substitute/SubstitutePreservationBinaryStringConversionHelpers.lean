@@ -23,20 +23,11 @@ theorem eo_typeof_strings_stoi_result_arg_types_of_ne_stuck
     (h : __eo_typeof__at_strings_stoi_result A B ≠ Term.Stuck) :
     A = Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char) ∧
       B = Term.UOp UserOp.Int := by
-  cases A <;> cases B <;>
-    simp [__eo_typeof__at_strings_stoi_result] at h ⊢
-  case Apply.UOp f arg opB =>
-    cases f <;> cases opB <;>
-      simp [__eo_typeof__at_strings_stoi_result] at h ⊢
-    case UOp.Int opInner =>
-      cases opInner <;>
-        simp [__eo_typeof__at_strings_stoi_result] at h ⊢
-      case Seq =>
-        cases arg <;>
-          simp [__eo_typeof__at_strings_stoi_result] at h ⊢
-        case UOp inner =>
-          cases inner <;>
-            simp [__eo_typeof__at_strings_stoi_result] at h ⊢
+  -- Only the first arm is not `Stuck`.
+  unfold __eo_typeof__at_strings_stoi_result at h
+  split at h
+  · exact ⟨rfl, rfl⟩
+  · exact absurd rfl h
 
 theorem eo_typeof_strings_stoi_result_args_not_stuck_of_ne_stuck
     {A B : Term}
@@ -78,7 +69,7 @@ theorem smt_strings_stoi_result_non_none_of_eo_typeof_ne_stuck
     exact hMatch
   have hZero :
       __smtx_typeof (SmtTerm.Numeral 0) = SmtType.Int := by
-    rw [__smtx_typeof.eq_2]
+    rw [typeof_numeral_eq]
   have hSubTy :
       __smtx_typeof
           (SmtTerm.str_substr (__eo_to_smt X) (SmtTerm.Numeral 0)
@@ -126,7 +117,7 @@ theorem smt_strings_itos_result_non_none_of_eo_typeof_ne_stuck
     smt_typeof_eo_to_smt_int_of_typeof_int hYTrans hArgTy.2
   have hZero :
       __smtx_typeof (SmtTerm.Numeral 0) = SmtType.Int := by
-    rw [__smtx_typeof.eq_2]
+    rw [typeof_numeral_eq]
   have hFromInt :
       __smtx_typeof
           (SmtTerm.str_from_int (__eo_to_smt X)) =
@@ -191,35 +182,11 @@ theorem eo_typeof_strings_num_occur_re_arg_types_of_ne_stuck
     (h : __eo_typeof__at_strings_num_occur_re A B ≠ Term.Stuck) :
     A = Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char) ∧
       B = Term.UOp UserOp.RegLan := by
-  cases A with
-  | Apply f n =>
-      cases f with
-      | UOp opA =>
-          cases opA with
-          | Seq =>
-              cases n with
-              | UOp innerA =>
-                  cases innerA with
-                  | Char =>
-                      cases B with
-                      | UOp opB =>
-                          cases opB with
-                          | RegLan =>
-                              exact ⟨rfl, rfl⟩
-                          | _ =>
-                              simp [__eo_typeof__at_strings_num_occur_re] at h
-                      | _ =>
-                          simp [__eo_typeof__at_strings_num_occur_re] at h
-                  | _ =>
-                      simp [__eo_typeof__at_strings_num_occur_re] at h
-              | _ =>
-                  simp [__eo_typeof__at_strings_num_occur_re] at h
-          | _ =>
-              simp [__eo_typeof__at_strings_num_occur_re] at h
-      | _ =>
-          simp [__eo_typeof__at_strings_num_occur_re] at h
-  | _ =>
-      simp [__eo_typeof__at_strings_num_occur_re] at h
+  -- Only the first arm is not `Stuck`.
+  unfold __eo_typeof__at_strings_num_occur_re at h
+  split at h
+  · exact ⟨rfl, rfl⟩
+  · exact absurd rfl h
 
 theorem eo_typeof_strings_num_occur_re_args_not_stuck_of_ne_stuck
     {A B : Term}

@@ -56,7 +56,9 @@ private theorem prog_str_substr_concat1_info
       n0 = n ∧ s0 = s ∧ n1 = n ∧ m0 = m ∧
       __eo_prog_str_substr_concat1 s tail n m (Proof.pf P1) (Proof.pf P2) =
         substrConcat1Conclusion s tail n m := by
-  unfold __eo_prog_str_substr_concat1 at hProg
+  -- Unfolded in the goal too, `split at hProg` leaves the arm's body there as well, so the
+  -- program's equation lemmas are not needed.
+  unfold __eo_prog_str_substr_concat1 at hProg ⊢
   split at hProg <;> try contradiction
   next heq1 heq2 =>
     cases heq1
@@ -65,7 +67,7 @@ private theorem prog_str_substr_concat1_info
         _ _ _ _ _ _ _ _ _ hProg with ⟨hN0, hS, hN1, hM⟩
     subst_vars
     refine ⟨_, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
-    simp [__eo_prog_str_substr_concat1, __eo_requires,
+    simp [__eo_requires,
       __eo_eq, __eo_and, SmtEval.native_ite, native_teq, native_and,
       SmtEval.native_not, substrConcat1Conclusion,
       substrConcat1Lhs, substrConcat1Rhs,
@@ -203,10 +205,10 @@ private theorem facts___eo_prog_str_substr_concat1_impl
                   (SmtTerm.plus (__eo_to_smt m) (SmtTerm.Numeral 0))))
               (SmtTerm.Boolean true)) =
           SmtValue.Boolean true at hEval
-        rw [smtx_eval_eq_term_eq, smtx_eval_geq_term_eq,
-          smtx_eval_str_len_term_eq, hSEval, smtx_eval_plus_term_eq,
-          hNEval, smtx_eval_plus_term_eq, hMEval,
-          smtx_eval_numeral_term_eq, smtx_eval_boolean_term_eq] at hEval
+        rw [smtx_eval_eq_term_eq, model_eval_geq_eq,
+          smtx_eval_str_len_term_eq, hSEval, model_eval_plus_eq,
+          hNEval, model_eval_plus_eq, hMEval,
+          model_eval_numeral_eq, RuleProofs.model_eval_boolean_eq] at hEval
         have hLeBool :
             native_zleq
               (native_zplus ni (native_zplus mi 0))
@@ -229,8 +231,8 @@ private theorem facts___eo_prog_str_substr_concat1_impl
       __smtx_model_eval M
         (SmtTerm.str_substr (__eo_to_smt s) (__eo_to_smt n)
           (__eo_to_smt m))
-    rw [smtx_eval_str_substr_term_eq, smtx_eval_str_concat_term_eq,
-      smtx_eval_str_substr_term_eq, hSEval, hTailEval, hNEval, hMEval]
+    rw [model_eval_str_substr_eq, model_eval_str_concat_eq,
+      model_eval_str_substr_eq, hSEval, hTailEval, hNEval, hMEval]
     simp [__smtx_model_eval_str_substr, __smtx_model_eval_str_concat,
       native_seq_concat, Smtm.native_unpack_pack_seq,
       elem_typeof_pack_seq,

@@ -137,28 +137,12 @@ theorem str_membership_re_eq_rebuild
         (Term.Apply (Term.UOp UserOp.str_in_re)
           (__str_membership_str t))
         r := by
-  cases t <;> simp [__str_membership_re] at hRe hRNe ⊢
-  case Apply f x =>
-    cases f <;> simp at hRe hRNe ⊢
-    case Apply g s =>
-      cases g <;> simp at hRe hRNe ⊢
-      case UOp op =>
-        cases op <;> simp at hRe hRNe ⊢
-        case str_in_re =>
-          subst r
-          simp [__str_membership_str]
-        all_goals
-          exfalso
-          exact hRNe hRe.symm
-      all_goals
-        exfalso
-        exact hRNe hRe.symm
-    all_goals
-      exfalso
-      exact hRNe hRe.symm
-  all_goals
-    exfalso
-    exact hRNe hRe.symm
+  -- Only the `str.in_re` arm of `__str_membership_re` is not `Stuck`.
+  unfold __str_membership_re at hRe
+  split at hRe
+  · subst hRe
+    rw [str_membership_str_str_in_re]
+  · exact absurd hRe.symm hRNe
 
 theorem str_membership_re_eq_eps_rebuild
     (t : Term)
@@ -217,14 +201,8 @@ theorem eo_ite_false_result_cases
 theorem eo_and_eq_true_local
     (a b : Term)
     (h : __eo_and a b = Term.Boolean true) :
-    a = Term.Boolean true ∧ b = Term.Boolean true := by
-  cases a <;> cases b <;>
-    try simp [__eo_and] at h
-  case Boolean.Boolean x y =>
-    simpa [__eo_and, SmtEval.native_and] using h
-  case Binary.Binary w1 n1 w2 n2 =>
-    simp [__eo_requires, native_ite, native_teq, native_not] at h
-    split at h <;> cases h
+    a = Term.Boolean true ∧ b = Term.Boolean true :=
+  eo_and_eq_true_args a b h
 
 theorem StrInReConsumeInternal.eo_and_false_left_eq_false_of_ne_stuck_local
     (x : Term)
@@ -290,11 +268,9 @@ theorem eq_of_eo_is_eq_true_consume_local
     (x y : Term)
     (h : __eo_is_eq x y = Term.Boolean true) :
     x = y := by
-  symm
-  apply eq_of_eo_eq_true x y
-  cases x <;> cases y <;>
-    simpa [__eo_is_eq, __eo_eq, native_teq, native_and, native_not,
-      SmtEval.native_and, SmtEval.native_not] using h
+  simp [__eo_is_eq, native_teq, native_and, native_not,
+    SmtEval.native_and, SmtEval.native_not] at h
+  exact h.2.2.symm
 
 theorem str_membership_rebuild_of_eo_is_eq_eps
     (t : Term)
@@ -310,7 +286,7 @@ theorem str_membership_rebuild_of_eo_is_eq_eps
   have hReEq :
       __str_membership_re t =
         Term.Apply (Term.UOp UserOp.str_to_re) (Term.String []) :=
-    eq_of_eo_is_eq_true_consume_local (__str_membership_re t)
+    eq_of_eo_is_eq_eq_true (__str_membership_re t)
       (Term.Apply (Term.UOp UserOp.str_to_re) (Term.String [])) hRe
   exact str_membership_re_eq_eps_rebuild t hReEq
 
@@ -473,51 +449,39 @@ theorem strConcat_singleton_elim_rel_eval_local
   rw [hList]
   simp [__eo_requires, native_ite, native_teq, native_not,
     SmtEval.native_not]
-  cases c with
-  | Apply f tail =>
-      cases f with
-      | Apply g head =>
-          have hg : g = Term.UOp UserOp.str_concat :=
-            strConcat_is_list_cons_head_eq_of_true g head tail hList
-          subst g
-          have hTailList :
-              __eo_is_list (Term.UOp UserOp.str_concat) tail =
-                Term.Boolean true :=
-            strConcat_is_list_tail_true_of_cons_self head tail hList
-          have hTypes := strConcat_args_of_seq_type head tail T hcTy
-          cases hNil : __eo_is_list_nil (Term.UOp UserOp.str_concat) tail
-          all_goals
-            simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
-              native_teq]
-          case Boolean b =>
-            cases b
-            · exact RuleProofs.smt_value_rel_refl
-                (__smtx_model_eval M
-                  (__eo_to_smt
-                    (Term.Apply
-                      (Term.Apply (Term.UOp UserOp.str_concat) head) tail)))
-            · exact RuleProofs.smt_value_rel_symm
-                (__smtx_model_eval M
-                  (__eo_to_smt
-                    (Term.Apply
-                      (Term.Apply (Term.UOp UserOp.str_concat) head) tail)))
-                (__smtx_model_eval M (__eo_to_smt head))
-                (strConcat_smt_value_rel_list_nil_right_empty M hM
-                  head tail T hTypes.1 hNil hTypes.2)
-          all_goals
-            have hTailNe : tail ≠ Term.Stuck :=
-              term_ne_stuck_of_smt_seq_type_local hTypes.2
-            cases tail <;>
-              simp [__eo_is_list_nil, __eo_is_list_nil_str_concat,
-                __eo_eq, native_teq] at hNil hTailNe
-            case UOp1 op A =>
-              cases op <;> simp at hNil
-      | _ =>
-          simpa [__eo_list_singleton_elim_2] using
-            RuleProofs.smt_value_rel_refl _
-  | _ =>
-      simpa [__eo_list_singleton_elim_2] using
-        RuleProofs.smt_value_rel_refl _
+  -- Only the cons arm of `__eo_list_singleton_elim_2` changes its argument.
+  unfold __eo_list_singleton_elim_2
+  split
+  · exact RuleProofs.smt_value_rel_refl _
+  · next g head tail =>
+      have hg : g = Term.UOp UserOp.str_concat :=
+        strConcat_is_list_cons_head_eq_of_true g head tail hList
+      subst g
+      have hTailList :
+          __eo_is_list (Term.UOp UserOp.str_concat) tail =
+            Term.Boolean true :=
+        strConcat_is_list_tail_true_of_cons_self head tail hList
+      have hTypes := strConcat_args_of_seq_type head tail T hcTy
+      -- The nil test of a tail that is not `Stuck` is a Boolean.
+      rcases eo_is_list_nil_str_concat_boolean_of_ne_stuck tail
+          (term_ne_stuck_of_smt_seq_type_local hTypes.2) with
+        ⟨b, hNil⟩
+      simp [hNil, __eo_ite, native_ite, native_teq]
+      cases b
+      · exact RuleProofs.smt_value_rel_refl
+          (__smtx_model_eval M
+            (__eo_to_smt
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.str_concat) head) tail)))
+      · exact RuleProofs.smt_value_rel_symm
+          (__smtx_model_eval M
+            (__eo_to_smt
+              (Term.Apply
+                (Term.Apply (Term.UOp UserOp.str_concat) head) tail)))
+          (__smtx_model_eval M (__eo_to_smt head))
+          (strConcat_smt_value_rel_list_nil_right_empty M hM
+            head tail T hTypes.1 hNil hTypes.2)
+  · exact RuleProofs.smt_value_rel_refl _
 
 theorem str_collect_tail_ne_stuck_of_cons_ne_stuck_local
     (head tail : Term)
@@ -637,6 +601,20 @@ theorem str_collect_merge_empty_is_list_true_local
   exact strConcat_is_list_cons_true_of_tail_list head (Term.String [])
     hEmptyList
 
+/-- `__str_collect_merge` is not `Stuck` only on a `str.++` cons or on the
+empty string. -/
+private theorem str_collect_merge_ne_stuck_cases
+    {head x : Term} (h : __str_collect_merge head x ≠ Term.Stuck) :
+    (∃ s1 stail,
+        x = Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) s1) stail) ∨
+      x = Term.String [] := by
+  unfold __str_collect_merge at h
+  split at h
+  · exact absurd rfl h
+  · exact Or.inl ⟨_, _, rfl⟩
+  · exact Or.inr rfl
+  · exact absurd rfl h
+
 theorem str_collect_is_list_true_of_ne_stuck_local :
     ∀ (parts : Term),
       __eo_is_list (Term.UOp UserOp.str_concat) parts =
@@ -683,59 +661,38 @@ theorem str_collect_is_list_true_of_ne_stuck_local :
       · have hMergeNe :
             __str_collect_merge head collectedTail ≠ Term.Stuck :=
           eo_ite_then_ne_stuck_of_ne_stuck _ _ _ hIteNe hLen
-        cases hCollectedTail : collectedTail with
-        | Apply f stail =>
-            cases f with
-            | Apply g s1 =>
-                have hg : g = Term.UOp UserOp.str_concat :=
-                  strConcat_is_list_cons_head_eq_of_true g s1 stail
-                    (by simpa [collectedTail, hCollectedTail] using
-                      hTailCollectList)
-                subst g
-                have hStailList :
-                    __eo_is_list (Term.UOp UserOp.str_concat) stail =
-                      Term.Boolean true :=
-                  strConcat_is_list_tail_true_of_cons_self s1 stail
-                    (by simpa [collectedTail, hCollectedTail] using
-                      hTailCollectList)
-                rw [__str_collect, hLen, eo_ite_true]
+        -- The merge is not `Stuck` only on a `str.++` cons or on `""`.
+        rcases str_collect_merge_ne_stuck_cases hMergeNe with
+          ⟨s1, stail, hCollectedTail⟩ | hCollectedTail
+        · have hStailList :
+              __eo_is_list (Term.UOp UserOp.str_concat) stail =
+                Term.Boolean true :=
+            strConcat_is_list_tail_true_of_cons_self s1 stail
+              (by simpa [collectedTail, hCollectedTail] using
+                hTailCollectList)
+          simp only [__str_collect]
+          rw [hLen, eo_ite_true]
+          simpa [collectedTail, hCollectedTail] using
+            str_collect_merge_cons_is_list_true_local head s1
+              stail hStailList (by
+                simpa [collectedTail, hCollectedTail] using hMergeNe)
+        · simp only [__str_collect]
+          rw [hLen, eo_ite_true]
+          simpa [collectedTail, hCollectedTail] using
+            str_collect_merge_empty_is_list_true_local head
+              (by
                 simpa [collectedTail, hCollectedTail] using
-                  str_collect_merge_cons_is_list_true_local head s1
-                    stail hStailList (by
-                      simpa [collectedTail, hCollectedTail] using hMergeNe)
-            | _ =>
-                cases head <;>
-                  simp [collectedTail, hCollectedTail, __str_collect_merge]
-                    at hMergeNe
-        | String str =>
-            cases str with
-            | nil =>
-                rw [__str_collect, hLen, eo_ite_true]
-                simpa [collectedTail, hCollectedTail] using
-                  str_collect_merge_empty_is_list_true_local head
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hTailCollectList)
-                    (by
-                      simpa [collectedTail, hCollectedTail] using hMergeNe)
-            | cons c cs =>
-                simp [collectedTail, hCollectedTail, __eo_is_list,
-                  __eo_get_nil_rec, __eo_is_list_nil,
-                  __eo_is_list_nil_str_concat, __eo_eq, __eo_requires,
-                  __eo_is_ok, native_teq, native_ite, SmtEval.native_ite,
-                  SmtEval.native_not]
-                  at hTailCollectList
-        | _ =>
-            cases head <;>
-              simp [collectedTail, hCollectedTail, __str_collect_merge]
-                at hMergeNe
+                  hTailCollectList)
+              (by
+                simpa [collectedTail, hCollectedTail] using hMergeNe)
       · have hElseNe :
             __eo_mk_apply
                 (Term.Apply (Term.UOp UserOp.str_concat) head)
                 collectedTail ≠
               Term.Stuck :=
           eo_ite_else_ne_stuck_of_ne_stuck _ _ _ hIteNe hLen
-        rw [__str_collect, hLen, eo_ite_false]
+        simp only [__str_collect]
+        rw [hLen, eo_ite_false]
         rw [eo_mk_apply_eq_apply_of_ne_stuck _ _ hElseNe]
         exact strConcat_is_list_cons_true_of_tail_list head collectedTail
           hTailCollectList
@@ -758,7 +715,7 @@ theorem string_seq_type_char_local (w : native_String) (T : SmtType)
         SmtType.Seq T) :
     T = SmtType.Char := by
   change __smtx_typeof (SmtTerm.String w) = SmtType.Seq T at hTy
-  rw [__smtx_typeof.eq_4] at hTy
+  rw [typeof_string_eq] at hTy
   cases hValid : native_string_valid w
   · simp [hValid, native_ite] at hTy
   · simp [hValid, native_ite] at hTy
@@ -817,7 +774,7 @@ theorem str_collect_eo_concat_string_type_local
     native_string_valid_of_smtx_typeof_eo_string y hYTy
   change __smtx_typeof (SmtTerm.String (native_str_concat x y)) =
     SmtType.Seq SmtType.Char
-  rw [__smtx_typeof.eq_4]
+  rw [typeof_string_eq]
   simp [native_str_concat, native_string_valid_append hXValid hYValid,
     native_ite]
 
@@ -1195,212 +1152,192 @@ theorem str_collect_eval_rel_local
       · have hMergeNe :
             __str_collect_merge head collectedTail ≠ Term.Stuck :=
           eo_ite_then_ne_stuck_of_ne_stuck _ _ _ hIteNe hLen
-        cases hCollectedTail : collectedTail with
-        | Apply f stail =>
-            cases f with
-            | Apply g s1 =>
-                have hg : g = Term.UOp UserOp.str_concat :=
-                  strConcat_is_list_cons_head_eq_of_true g s1 stail
-                    (by simpa [collectedTail, hCollectedTail] using
-                      hTailCollectList)
-                subst g
-                have hTailCollectArgs :=
-                  strConcat_args_of_seq_type s1 stail T
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hTailCollectTy)
-                have hMergeTy :
-                    __smtx_typeof
-                        (__eo_to_smt
-                          (__str_collect_merge head
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.str_concat) s1)
-                              stail))) =
-                      SmtType.Seq T :=
-                  str_collect_merge_cons_type_local head s1 stail T
-                    hArgs.1 hTailCollectArgs.1 hTailCollectArgs.2
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hMergeNe)
-                have hMergeRel :
-                    RuleProofs.smt_value_rel
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (__str_collect_merge head
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.str_concat) s1)
-                              stail))))
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.str_concat) head)
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.str_concat) s1)
-                              stail)))) :=
-                  str_collect_merge_cons_eval_rel_local M hM head s1
-                    stail T hArgs.1 hTailCollectArgs.1
-                    hTailCollectArgs.2
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hMergeNe)
-                have hRightRel :
-                    RuleProofs.smt_value_rel
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.str_concat) head)
-                            collectedTail)))
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.str_concat) head)
-                            tail))) :=
-                  strConcat_smt_value_rel_right_congr M hM head
-                    collectedTail tail T hArgs.1 hTailCollectTy hArgs.2
-                    hTailRelEval
-                have hAllRel :
-                    RuleProofs.smt_value_rel
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (__str_collect_merge head
-                            (Term.Apply
-                              (Term.Apply (Term.UOp UserOp.str_concat) s1)
-                              stail))))
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.str_concat) head)
-                            tail))) :=
-                  RuleProofs.smt_value_rel_trans _ _ _ hMergeRel
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hRightRel)
-                have hOutEvalTy :
-                    __smtx_typeof_value
-                        (__smtx_model_eval M
-                          (__eo_to_smt
-                            (__str_collect_merge head
-                              (Term.Apply
-                                (Term.Apply (Term.UOp UserOp.str_concat) s1)
-                                stail)))) =
-                      SmtType.Seq T := by
-                  simpa [hMergeTy] using
-                    smt_model_eval_preserves_type_of_non_none M hM
-                      (__eo_to_smt
-                        (__str_collect_merge head
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.str_concat) s1)
-                            stail))) (by
-                        unfold term_has_non_none_type
-                        rw [hMergeTy]
-                        simp)
-                rcases seq_value_canonical hOutEvalTy with
-                  ⟨outSs, hOutEval⟩
-                refine ⟨outSs, ?_, ?_, ?_, ?_⟩
-                · rw [__str_collect, hLen, eo_ite_true]
-                  simpa [collectedTail, hCollectedTail] using hOutEval
-                · rw [__str_collect, hLen, eo_ite_true]
-                  simpa [collectedTail, hCollectedTail] using hMergeTy
-                · simpa using hCollectList
-                · rw [hOutEval, hEval] at hAllRel; exact hAllRel
-            | _ =>
-                cases head <;>
-                  simp [collectedTail, hCollectedTail, __str_collect_merge]
-                    at hMergeNe
-        | String str =>
-            cases str with
-            | nil =>
-                have hEmptyTy :
-                    __smtx_typeof (__eo_to_smt (Term.String [])) =
-                      SmtType.Seq T := by
-                  simpa [collectedTail, hCollectedTail] using
-                    hTailCollectTy
-                have hMergeTy :
-                    __smtx_typeof
-                        (__eo_to_smt
-                          (__str_collect_merge head (Term.String []))) =
-                      SmtType.Seq T :=
-                  str_collect_merge_empty_type_local head T hArgs.1
-                    hEmptyTy
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hMergeNe)
-                have hMergeRel :
-                    RuleProofs.smt_value_rel
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (__str_collect_merge head (Term.String []))))
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.str_concat) head)
-                            (Term.String [])))) :=
-                  str_collect_merge_empty_eval_rel_local M head
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hMergeNe)
-                have hRightRel :
-                    RuleProofs.smt_value_rel
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.str_concat) head)
-                            collectedTail)))
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.str_concat) head)
-                            tail))) :=
-                  strConcat_smt_value_rel_right_congr M hM head
-                    collectedTail tail T hArgs.1 hTailCollectTy hArgs.2
-                    hTailRelEval
-                have hAllRel :
-                    RuleProofs.smt_value_rel
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (__str_collect_merge head (Term.String []))))
-                      (__smtx_model_eval M
-                        (__eo_to_smt
-                          (Term.Apply
-                            (Term.Apply (Term.UOp UserOp.str_concat) head)
-                            tail))) :=
-                  RuleProofs.smt_value_rel_trans _ _ _ hMergeRel
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hRightRel)
-                have hOutEvalTy :
-                    __smtx_typeof_value
-                        (__smtx_model_eval M
-                          (__eo_to_smt
-                            (__str_collect_merge head (Term.String [])))) =
-                      SmtType.Seq T := by
-                  simpa [hMergeTy] using
-                    smt_model_eval_preserves_type_of_non_none M hM
-                      (__eo_to_smt
-                        (__str_collect_merge head (Term.String []))) (by
-                        unfold term_has_non_none_type
-                        rw [hMergeTy]
-                        simp)
-                rcases seq_value_canonical hOutEvalTy with
-                  ⟨outSs, hOutEval⟩
-                refine ⟨outSs, ?_, ?_, ?_, ?_⟩
-                · rw [__str_collect, hLen, eo_ite_true]
-                  simpa [collectedTail, hCollectedTail] using hOutEval
-                · rw [__str_collect, hLen, eo_ite_true]
-                  simpa [collectedTail, hCollectedTail] using hMergeTy
-                · simpa using hCollectList
-                · rw [hOutEval, hEval] at hAllRel; exact hAllRel
-            | cons c cs =>
-                simp [collectedTail, hCollectedTail, __eo_is_list,
-                  __eo_get_nil_rec, __eo_is_list_nil,
-                  __eo_is_list_nil_str_concat, __eo_eq, __eo_requires,
-                  __eo_is_ok, native_teq, native_ite, SmtEval.native_ite,
-                  SmtEval.native_not]
-                  at hTailCollectList
-        | _ =>
-            cases head <;>
-              simp [collectedTail, hCollectedTail, __str_collect_merge]
-                at hMergeNe
+        -- The merge is not `Stuck` only on a `str.++` cons or on `""`.
+        rcases str_collect_merge_ne_stuck_cases hMergeNe with
+          ⟨s1, stail, hCollectedTail⟩ | hCollectedTail
+        · have hTailCollectArgs :=
+            strConcat_args_of_seq_type s1 stail T
+              (by
+                simpa [collectedTail, hCollectedTail] using
+                  hTailCollectTy)
+          have hMergeTy :
+              __smtx_typeof
+                  (__eo_to_smt
+                    (__str_collect_merge head
+                      (Term.Apply
+                        (Term.Apply (Term.UOp UserOp.str_concat) s1)
+                        stail))) =
+                SmtType.Seq T :=
+            str_collect_merge_cons_type_local head s1 stail T
+              hArgs.1 hTailCollectArgs.1 hTailCollectArgs.2
+              (by
+                simpa [collectedTail, hCollectedTail] using
+                  hMergeNe)
+          have hMergeRel :
+              RuleProofs.smt_value_rel
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (__str_collect_merge head
+                      (Term.Apply
+                        (Term.Apply (Term.UOp UserOp.str_concat) s1)
+                        stail))))
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (Term.Apply
+                      (Term.Apply (Term.UOp UserOp.str_concat) head)
+                      (Term.Apply
+                        (Term.Apply (Term.UOp UserOp.str_concat) s1)
+                        stail)))) :=
+            str_collect_merge_cons_eval_rel_local M hM head s1
+              stail T hArgs.1 hTailCollectArgs.1
+              hTailCollectArgs.2
+              (by
+                simpa [collectedTail, hCollectedTail] using
+                  hMergeNe)
+          have hRightRel :
+              RuleProofs.smt_value_rel
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (Term.Apply
+                      (Term.Apply (Term.UOp UserOp.str_concat) head)
+                      collectedTail)))
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (Term.Apply
+                      (Term.Apply (Term.UOp UserOp.str_concat) head)
+                      tail))) :=
+            strConcat_smt_value_rel_right_congr M hM head
+              collectedTail tail T hArgs.1 hTailCollectTy hArgs.2
+              hTailRelEval
+          have hAllRel :
+              RuleProofs.smt_value_rel
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (__str_collect_merge head
+                      (Term.Apply
+                        (Term.Apply (Term.UOp UserOp.str_concat) s1)
+                        stail))))
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (Term.Apply
+                      (Term.Apply (Term.UOp UserOp.str_concat) head)
+                      tail))) :=
+            RuleProofs.smt_value_rel_trans _ _ _ hMergeRel
+              (by
+                simpa [collectedTail, hCollectedTail] using
+                  hRightRel)
+          have hOutEvalTy :
+              __smtx_typeof_value
+                  (__smtx_model_eval M
+                    (__eo_to_smt
+                      (__str_collect_merge head
+                        (Term.Apply
+                          (Term.Apply (Term.UOp UserOp.str_concat) s1)
+                          stail)))) =
+                SmtType.Seq T := by
+            simpa [hMergeTy] using
+              smt_model_eval_preserves_type_of_non_none M hM
+                (__eo_to_smt
+                  (__str_collect_merge head
+                    (Term.Apply
+                      (Term.Apply (Term.UOp UserOp.str_concat) s1)
+                      stail))) (by
+                  unfold term_has_non_none_type
+                  rw [hMergeTy]
+                  simp)
+          rcases seq_value_canonical hOutEvalTy with
+            ⟨outSs, hOutEval⟩
+          refine ⟨outSs, ?_, ?_, ?_, ?_⟩
+          · simp only [__str_collect]
+            rw [hLen, eo_ite_true]
+            simpa [collectedTail, hCollectedTail] using hOutEval
+          · simp only [__str_collect]
+            rw [hLen, eo_ite_true]
+            simpa [collectedTail, hCollectedTail] using hMergeTy
+          · simpa using hCollectList
+          · rw [hOutEval, hEval] at hAllRel; exact hAllRel
+        · have hEmptyTy :
+              __smtx_typeof (__eo_to_smt (Term.String [])) =
+                SmtType.Seq T := by
+            simpa [collectedTail, hCollectedTail] using
+              hTailCollectTy
+          have hMergeTy :
+              __smtx_typeof
+                  (__eo_to_smt
+                    (__str_collect_merge head (Term.String []))) =
+                SmtType.Seq T :=
+            str_collect_merge_empty_type_local head T hArgs.1
+              hEmptyTy
+              (by
+                simpa [collectedTail, hCollectedTail] using
+                  hMergeNe)
+          have hMergeRel :
+              RuleProofs.smt_value_rel
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (__str_collect_merge head (Term.String []))))
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (Term.Apply
+                      (Term.Apply (Term.UOp UserOp.str_concat) head)
+                      (Term.String [])))) :=
+            str_collect_merge_empty_eval_rel_local M head
+              (by
+                simpa [collectedTail, hCollectedTail] using
+                  hMergeNe)
+          have hRightRel :
+              RuleProofs.smt_value_rel
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (Term.Apply
+                      (Term.Apply (Term.UOp UserOp.str_concat) head)
+                      collectedTail)))
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (Term.Apply
+                      (Term.Apply (Term.UOp UserOp.str_concat) head)
+                      tail))) :=
+            strConcat_smt_value_rel_right_congr M hM head
+              collectedTail tail T hArgs.1 hTailCollectTy hArgs.2
+              hTailRelEval
+          have hAllRel :
+              RuleProofs.smt_value_rel
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (__str_collect_merge head (Term.String []))))
+                (__smtx_model_eval M
+                  (__eo_to_smt
+                    (Term.Apply
+                      (Term.Apply (Term.UOp UserOp.str_concat) head)
+                      tail))) :=
+            RuleProofs.smt_value_rel_trans _ _ _ hMergeRel
+              (by
+                simpa [collectedTail, hCollectedTail] using
+                  hRightRel)
+          have hOutEvalTy :
+              __smtx_typeof_value
+                  (__smtx_model_eval M
+                    (__eo_to_smt
+                      (__str_collect_merge head (Term.String [])))) =
+                SmtType.Seq T := by
+            simpa [hMergeTy] using
+              smt_model_eval_preserves_type_of_non_none M hM
+                (__eo_to_smt
+                  (__str_collect_merge head (Term.String []))) (by
+                  unfold term_has_non_none_type
+                  rw [hMergeTy]
+                  simp)
+          rcases seq_value_canonical hOutEvalTy with
+            ⟨outSs, hOutEval⟩
+          refine ⟨outSs, ?_, ?_, ?_, ?_⟩
+          · simp only [__str_collect]
+            rw [hLen, eo_ite_true]
+            simpa [collectedTail, hCollectedTail] using hOutEval
+          · simp only [__str_collect]
+            rw [hLen, eo_ite_true]
+            simpa [collectedTail, hCollectedTail] using hMergeTy
+          · simpa using hCollectList
+          · rw [hOutEval, hEval] at hAllRel; exact hAllRel
       · have hElseNe :
             __eo_mk_apply
                 (Term.Apply (Term.UOp UserOp.str_concat) head)
@@ -1459,9 +1396,11 @@ theorem str_collect_eval_rel_local
           exact hsimpa
         rcases seq_value_canonical hOutEvalTy with ⟨outSs, hOutEval⟩
         refine ⟨outSs, ?_, ?_, ?_, ?_⟩
-        · rw [__str_collect, hLen, eo_ite_false, hElseEq]
+        · simp only [__str_collect]
+          rw [hLen, eo_ite_false, hElseEq]
           exact hOutEval
-        · rw [__str_collect, hLen, eo_ite_false, hElseEq]
+        · simp only [__str_collect]
+          rw [hLen, eo_ite_false, hElseEq]
           exact hOutTy
         · simpa using hCollectList
         · rw [hOutEval, hEval] at hRightRel; exact hRightRel
@@ -1544,38 +1483,28 @@ theorem strConcat_singleton_elim_type_local
   rw [hList]
   simp [__eo_requires, native_ite, native_teq, native_not,
     SmtEval.native_not]
-  cases c with
-  | Apply f tail =>
-      cases f with
-      | Apply g head =>
-          have hg : g = Term.UOp UserOp.str_concat :=
-            strConcat_is_list_cons_head_eq_of_true g head tail hList
-          subst g
-          have hTailList :
-              __eo_is_list (Term.UOp UserOp.str_concat) tail =
-                Term.Boolean true :=
-            strConcat_is_list_tail_true_of_cons_self head tail hList
-          have hTypes := strConcat_args_of_seq_type head tail T hcTy
-          cases hNil : __eo_is_list_nil (Term.UOp UserOp.str_concat) tail
-          all_goals
-            simp [__eo_list_singleton_elim_2, hNil, __eo_ite,
-              native_ite, native_teq]
-          case Boolean b =>
-            cases b
-            · exact hcTy
-            · exact hTypes.1
-          all_goals
-            have hTailNe : tail ≠ Term.Stuck :=
-              term_ne_stuck_of_smt_seq_type_local hTypes.2
-            cases tail <;>
-              simp [__eo_is_list_nil, __eo_is_list_nil_str_concat,
-                __eo_eq, native_teq] at hNil hTailNe
-            case UOp1 op A =>
-              cases op <;> simp at hNil
-      | _ =>
-          simpa [__eo_list_singleton_elim_2] using hcTy
-  | _ =>
-      simpa [__eo_list_singleton_elim_2] using hcTy
+  -- Only the cons arm of `__eo_list_singleton_elim_2` changes its argument.
+  unfold __eo_list_singleton_elim_2
+  split
+  · exact hcTy
+  · next g head tail =>
+      have hg : g = Term.UOp UserOp.str_concat :=
+        strConcat_is_list_cons_head_eq_of_true g head tail hList
+      subst g
+      have hTailList :
+          __eo_is_list (Term.UOp UserOp.str_concat) tail =
+            Term.Boolean true :=
+        strConcat_is_list_tail_true_of_cons_self head tail hList
+      have hTypes := strConcat_args_of_seq_type head tail T hcTy
+      -- The nil test of a tail that is not `Stuck` is a Boolean.
+      rcases eo_is_list_nil_str_concat_boolean_of_ne_stuck tail
+          (term_ne_stuck_of_smt_seq_type_local hTypes.2) with
+        ⟨b, hNil⟩
+      simp [hNil, __eo_ite, native_ite, native_teq]
+      cases b
+      · exact hcTy
+      · exact hTypes.1
+  · exact hcTy
 
 theorem str_collect_type_local :
     ∀ (parts : Term) (T : SmtType),
@@ -1629,57 +1558,35 @@ theorem str_collect_type_local :
       · have hMergeNe :
             __str_collect_merge head collectedTail ≠ Term.Stuck :=
           eo_ite_then_ne_stuck_of_ne_stuck _ _ _ hIteNe hLen
-        cases hCollectedTail : collectedTail with
-        | Apply f stail =>
-            cases f with
-            | Apply g s1 =>
-                have hg : g = Term.UOp UserOp.str_concat :=
-                  strConcat_is_list_cons_head_eq_of_true g s1 stail
-                    (by simpa [collectedTail, hCollectedTail] using
-                      hTailCollectList)
-                subst g
-                have hTailCollectArgs :=
-                  strConcat_args_of_seq_type s1 stail T
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hTailCollectTy)
-                rw [__str_collect, hLen, eo_ite_true]
+        -- The merge is not `Stuck` only on a `str.++` cons or on `""`.
+        rcases str_collect_merge_ne_stuck_cases hMergeNe with
+          ⟨s1, stail, hCollectedTail⟩ | hCollectedTail
+        · have hTailCollectArgs :=
+            strConcat_args_of_seq_type s1 stail T
+              (by
                 simpa [collectedTail, hCollectedTail] using
-                  str_collect_merge_cons_type_local head s1 stail T
-                    hArgs.1 hTailCollectArgs.1 hTailCollectArgs.2
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hMergeNe)
-            | _ =>
-                cases head <;>
-                  simp [collectedTail, hCollectedTail, __str_collect_merge]
-                    at hMergeNe
-        | String str =>
-            cases str with
-            | nil =>
-                have hEmptyTy :
-                    __smtx_typeof (__eo_to_smt (Term.String [])) =
-                      SmtType.Seq T := by
-                  simpa [collectedTail, hCollectedTail] using
-                    hTailCollectTy
-                rw [__str_collect, hLen, eo_ite_true]
+                  hTailCollectTy)
+          simp only [__str_collect]
+          rw [hLen, eo_ite_true]
+          simpa [collectedTail, hCollectedTail] using
+            str_collect_merge_cons_type_local head s1 stail T
+              hArgs.1 hTailCollectArgs.1 hTailCollectArgs.2
+              (by
                 simpa [collectedTail, hCollectedTail] using
-                  str_collect_merge_empty_type_local head T hArgs.1
-                    hEmptyTy
-                    (by
-                      simpa [collectedTail, hCollectedTail] using
-                        hMergeNe)
-            | cons c cs =>
-                simp [collectedTail, hCollectedTail, __eo_is_list,
-                  __eo_get_nil_rec, __eo_is_list_nil,
-                  __eo_is_list_nil_str_concat, __eo_eq, __eo_requires,
-                  __eo_is_ok, native_teq, native_ite, SmtEval.native_ite,
-                  SmtEval.native_not]
-                  at hTailCollectList
-        | _ =>
-            cases head <;>
-              simp [collectedTail, hCollectedTail, __str_collect_merge]
-                at hMergeNe
+                  hMergeNe)
+        · have hEmptyTy :
+              __smtx_typeof (__eo_to_smt (Term.String [])) =
+                SmtType.Seq T := by
+            simpa [collectedTail, hCollectedTail] using
+              hTailCollectTy
+          simp only [__str_collect]
+          rw [hLen, eo_ite_true]
+          simpa [collectedTail, hCollectedTail] using
+            str_collect_merge_empty_type_local head T hArgs.1
+              hEmptyTy
+              (by
+                simpa [collectedTail, hCollectedTail] using
+                  hMergeNe)
       · have hElseNe :
             __eo_mk_apply
                 (Term.Apply (Term.UOp UserOp.str_concat) head)
@@ -1694,7 +1601,8 @@ theorem str_collect_type_local :
                 (Term.Apply (Term.UOp UserOp.str_concat) head)
                 collectedTail :=
           eo_mk_apply_eq_apply_of_ne_stuck _ _ hElseNe
-        rw [__str_collect, hLen, eo_ite_false, hElseEq]
+        simp only [__str_collect]
+        rw [hLen, eo_ite_false, hElseEq]
         exact strConcat_typeof_concat_of_seq head collectedTail T
           hArgs.1 hTailCollectTy
   | case3 t _hStuck _hNotConcat =>
@@ -2393,7 +2301,7 @@ theorem str_re_consume_model_rel_of_side_false
   change RuleProofs.smt_value_rel
     (SmtValue.Boolean false)
     (__smtx_model_eval M (SmtTerm.Boolean false))
-  rw [__smtx_model_eval.eq_1]
+  rw [model_eval_boolean_eq]
   exact RuleProofs.smt_value_rel_refl _
 
 theorem native_str_in_re_eq_of_seq_reglan_rel
@@ -2571,7 +2479,7 @@ theorem str_re_consume_model_rel_of_re_none_result
     (Term.UOp UserOp.re_none) side hEqTrans hSideFalse
   intro ss rv _hSEval hREval
   change __smtx_model_eval M SmtTerm.re_none = SmtValue.RegLan rv at hREval
-  rw [__smtx_model_eval.eq_106] at hREval
+  rw [model_eval_re_none_eq] at hREval
   cases hREval
   exact native_str_in_re_re_none (native_unpack_string ss)
 
@@ -2615,7 +2523,7 @@ theorem str_re_consume_model_rel_of_re_all_result
       native_string_valid (native_unpack_string ss) = true :=
     native_unpack_string_valid_of_typeof_seq_char hSeqTy
   change __smtx_model_eval M SmtTerm.re_all = SmtValue.RegLan rv at hREval
-  rw [__smtx_model_eval.eq_107] at hREval
+  rw [model_eval_re_all_eq] at hREval
   cases hREval
   have hInputTrue :
       native_str_in_re (native_unpack_string ss) native_re_all = true :=
@@ -2650,8 +2558,7 @@ theorem str_re_consume_rec_re_all_eq
     __str_re_consume_rec s (Term.UOp UserOp.re_all) fuel =
       Term.Apply (Term.Apply (Term.UOp UserOp.str_in_re) s)
         (Term.UOp UserOp.re_all) := by
-  cases s <;> cases fuel <;>
-    simp [__str_re_consume_rec] at hS hFuel ⊢
+  simp [__str_re_consume_rec]
 
 theorem str_re_consume_rec_re_none_model_rel
     (M : SmtModel) (hM : model_wf M)
@@ -4111,10 +4018,9 @@ theorem StrInReConsumeInternal.consume_eo_is_list_nil_str_concat_of_str_is_empty
     (e : Term) (he : __str_is_empty e = Term.Boolean true) :
     __eo_is_list_nil (Term.UOp UserOp.str_concat) e =
       Term.Boolean true := by
-  rcases StrInReConsumeInternal.consume_str_is_empty_cases e he with ⟨U, rfl⟩ | rfl
-  · simp [__eo_is_list_nil, __eo_is_list_nil_str_concat]
-  · simp [__eo_is_list_nil, __eo_is_list_nil_str_concat, __eo_eq,
-      native_teq]
+  -- Both empty forms are concrete, so `rfl` reduces `__eo_is_list_nil`: `simp` with it would
+  -- make all of its equation lemmas in this module.
+  rcases StrInReConsumeInternal.consume_str_is_empty_cases e he with ⟨U, rfl⟩ | rfl <;> rfl
 
 theorem StrInReConsumeInternal.consume_eo_get_nil_rec_atom_chain (xs : List Term)
     (e : Term) (he : __str_is_empty e = Term.Boolean true) :
@@ -4171,7 +4077,7 @@ theorem StrInReConsumeInternal.consume_eo_list_rev_atom_chain (xs : List Term) (
       StrInReConsumeInternal.consume_atom_chain_term xs.reverse e := by
   have hList := StrInReConsumeInternal.consume_eo_is_list_atom_chain xs e he
   have hGet := StrInReConsumeInternal.consume_eo_get_nil_rec_atom_chain xs e he
-  rw [__eo_list_rev, hList]
+  simp only [__eo_list_rev, hList]
   rw [eo_requires_self_eq_of_ne_stuck (Term.Boolean true)
     (__eo_list_rev_rec (StrInReConsumeInternal.consume_atom_chain_term xs e)
       (__eo_get_nil_rec (Term.UOp UserOp.str_concat)
@@ -4391,7 +4297,7 @@ theorem StrInReConsumeInternal.consume_char_atoms_type (w : native_String)
     exact List.all_eq_true.1 hValid ch hMem
   change __smtx_typeof (SmtTerm.String [ch]) =
     SmtType.Seq SmtType.Char
-  rw [__smtx_typeof.eq_4]
+  rw [typeof_string_eq]
   simp [native_string_valid, hCharValid, native_ite]
 
 theorem StrInReConsumeInternal.consume_char_atoms_shape (w : native_String) :
@@ -5414,11 +5320,14 @@ theorem StrInReConsumeInternal.eval_str_concat_seq_cases_consume_local
   change __smtx_model_eval M
       (SmtTerm.str_concat (__eo_to_smt x) (__eo_to_smt y)) =
     SmtValue.Seq ss at hEval
-  cases hx : __smtx_model_eval M (__eo_to_smt x) <;>
-    cases hy : __smtx_model_eval M (__eo_to_smt y) <;>
-    simp [__smtx_model_eval, __smtx_model_eval_str_concat, hx, hy] at hEval
-  case Seq.Seq sx sy =>
-    exact ⟨sx, sy, rfl, rfl, hEval.symm⟩
+  rw [model_eval_str_concat_eq] at hEval
+  -- Only the `Seq`, `Seq` arm of the concatenation is a sequence.
+  unfold __smtx_model_eval_str_concat at hEval
+  split at hEval
+  · next sx sy hx hy =>
+      cases hEval
+      exact ⟨sx, sy, hx, hy, rfl⟩
+  · cases hEval
 
 theorem str_re_consume_str_to_re_singleton_no_prefix_of_evals_local
     (M : SmtModel) (hM : model_wf M)
@@ -6664,6 +6573,38 @@ theorem re_unflatten_false_re_union_eval_rel_step_local
   · simpa [__re_unflatten, unflatC1, elimC1, unflatC2,
       eo_ite_false, hInnerEq, hOuterEq] using hFullTy
 
+/-- `__re_unflatten_str` is stuck when `acc` is stuck. -/
+private theorem re_unflatten_str_acc_stuck_eq (b : Term) :
+    __re_unflatten_str Term.Stuck b = Term.Stuck := by
+  simp only [__re_unflatten_str]
+
+/-- The arm of `__re_unflatten_str` for `re_concat (str_to_re s) b`. -/
+private theorem re_unflatten_str_re_concat_eq (acc s b : Term) (hAcc : acc ≠ Term.Stuck) :
+    __re_unflatten_str acc
+      (Term.Apply
+        (Term.Apply (Term.UOp UserOp.re_concat) (Term.Apply (Term.UOp UserOp.str_to_re) s))
+        b) =
+      __re_unflatten_str
+        (__eo_list_concat (Term.UOp UserOp.str_concat) acc
+          (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) s))
+        b := by
+  simp only [__re_unflatten_str]
+
+/-- The last arm of `__re_unflatten_str`, when no earlier arm matches. -/
+private theorem re_unflatten_str_other_eq
+    (acc a : Term) (hAcc : acc ≠ Term.Stuck) (hA : a ≠ Term.Stuck)
+    (hAReConcat : ∀ (s b : Term),
+      a ≠ Term.Apply
+        (Term.Apply (Term.UOp UserOp.re_concat) (Term.Apply (Term.UOp UserOp.str_to_re) s))
+        b) :
+    __re_unflatten_str acc a =
+      __eo_mk_apply
+        (__eo_mk_apply (Term.UOp UserOp.re_concat)
+          (__eo_mk_apply (Term.UOp UserOp.str_to_re)
+            (__eo_list_singleton_elim (Term.UOp UserOp.str_concat) (__str_collect acc))))
+        (__re_unflatten (Term.Boolean true) a) := by
+  simp only [__re_unflatten_str]
+
 theorem re_unflatten_str_false_str_to_re_eval_rel_step_local
     (M : SmtModel)
     (acc s b : Term) (accSs ss newSs : SmtSeq)
@@ -6780,7 +6721,7 @@ theorem re_unflatten_str_false_str_to_re_eval_rel_step_local
           (__eo_list_concat (Term.UOp UserOp.str_concat) acc
             (__str_nary_intro s)) b := by
     simpa [__str_nary_intro] using
-      __re_unflatten_str.eq_3 acc s b hAccNe
+      re_unflatten_str_re_concat_eq acc s b hAccNe
   exact ⟨recRv,
     by
       rw [hUnfold]
@@ -6913,7 +6854,7 @@ theorem re_unflatten_str_false_default_eval_rel_step_local
           unflatB := by
     simpa [collectedString, headRe, unflatB, eo_ite_false, hHeadMkEq,
       hInnerMkEq, hOuterMkEq] using
-      __re_unflatten_str.eq_4 acc b hAccNe hBNe hNotStrPrefix
+      re_unflatten_str_other_eq acc b hAccNe hBNe hNotStrPrefix
   rcases re_unflatten_str_finish_eval_rel_local M hM acc unflatB accSs
       rb rb' hAccList hAccTy hAccEval
       (by simpa [unflatB] using hUnflatBTy)
@@ -6928,6 +6869,72 @@ theorem re_unflatten_str_false_default_eval_rel_step_local
       rw [hUnfold]
       simpa [headRe, collectedString, unflatB] using hFinishTy,
     hFinishRel⟩
+
+/-- The arm of `__re_unflatten` for `true` and `re_concat (str_to_re s) b`. -/
+private theorem re_unflatten_true_re_concat_str_to_re_eq (s b : Term) :
+    __re_unflatten (Term.Boolean true)
+      (Term.Apply
+        (Term.Apply (Term.UOp UserOp.re_concat) (Term.Apply (Term.UOp UserOp.str_to_re) s))
+        b) =
+      __re_unflatten_str (__eo_list_singleton_intro (Term.UOp UserOp.str_concat) s) b := by
+  simp only [__re_unflatten]
+
+/-- The arm of `__re_unflatten` for `true` and `re_concat a b`. -/
+private theorem re_unflatten_true_re_concat_eq
+    (a b : Term) (hAStrToRe : ∀ (s : Term), a ≠ Term.Apply (Term.UOp UserOp.str_to_re) s) :
+    __re_unflatten (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) a) b) =
+      __eo_mk_apply
+        (__eo_mk_apply (Term.UOp UserOp.re_concat) (__re_unflatten (Term.Boolean false) a))
+        (__re_unflatten (Term.Boolean true) b) := by
+  simp only [__re_unflatten]
+
+/-- The arm of `__re_unflatten` for `true`. -/
+private theorem re_unflatten_true_eq
+    (c : Term) (hC : c ≠ Term.Stuck)
+    (hCReConcatStrToRe : ∀ (s b : Term),
+      c ≠ Term.Apply
+        (Term.Apply (Term.UOp UserOp.re_concat) (Term.Apply (Term.UOp UserOp.str_to_re) s))
+        b)
+    (hCReConcat : ∀ (a b : Term), c ≠ Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) a) b) :
+    __re_unflatten (Term.Boolean true) c = c := by
+  simp only [__re_unflatten]
+
+/-- The arm of `__re_unflatten` for `false` and `re_mult body`. -/
+private theorem re_unflatten_false_re_mult_eq (body : Term) :
+    __re_unflatten (Term.Boolean false) (Term.Apply (Term.UOp UserOp.re_mult) body) =
+      __eo_mk_apply (Term.UOp UserOp.re_mult)
+        (__eo_list_singleton_elim (Term.UOp UserOp.re_concat)
+          (__re_unflatten (Term.Boolean true) body)) := by
+  simp only [__re_unflatten]
+
+/-- The arm of `__re_unflatten` for `false` and `re_inter c c2`. -/
+private theorem re_unflatten_false_re_inter_eq (c c2 : Term) :
+    __re_unflatten (Term.Boolean false) (Term.Apply (Term.Apply (Term.UOp UserOp.re_inter) c) c2) =
+      __eo_mk_apply
+        (__eo_mk_apply (Term.UOp UserOp.re_inter)
+          (__eo_list_singleton_elim (Term.UOp UserOp.re_concat)
+            (__re_unflatten (Term.Boolean true) c)))
+        (__re_unflatten (Term.Boolean false) c2) := by
+  simp only [__re_unflatten]
+
+/-- The arm of `__re_unflatten` for `false` and `re_union c c2`. -/
+private theorem re_unflatten_false_re_union_eq (c c2 : Term) :
+    __re_unflatten (Term.Boolean false) (Term.Apply (Term.Apply (Term.UOp UserOp.re_union) c) c2) =
+      __eo_mk_apply
+        (__eo_mk_apply (Term.UOp UserOp.re_union)
+          (__eo_list_singleton_elim (Term.UOp UserOp.re_concat)
+            (__re_unflatten (Term.Boolean true) c)))
+        (__re_unflatten (Term.Boolean false) c2) := by
+  simp only [__re_unflatten]
+
+/-- The arm of `__re_unflatten` for `false`. -/
+private theorem re_unflatten_false_eq
+    (c : Term) (hC : c ≠ Term.Stuck)
+    (hCReMult : ∀ (body : Term), c ≠ Term.Apply (Term.UOp UserOp.re_mult) body)
+    (hCReInter : ∀ (c3 c2 : Term), c ≠ Term.Apply (Term.Apply (Term.UOp UserOp.re_inter) c3) c2)
+    (hCReUnion : ∀ (c3 c2 : Term), c ≠ Term.Apply (Term.Apply (Term.UOp UserOp.re_union) c3) c2) :
+    __re_unflatten (Term.Boolean false) c = c := by
+  simp only [__re_unflatten]
 
 theorem re_unflatten_false_true_re_concat_eval_rel_step_local
     (M : SmtModel) (hM : model_wf M)
@@ -7025,7 +7032,7 @@ theorem re_unflatten_false_true_re_concat_eval_rel_step_local
         Term.Apply (Term.Apply (Term.UOp UserOp.re_concat) unflatA)
           unflatB := by
     simpa [unflatA, unflatB, hInnerEq, hOuterEq] using
-      __re_unflatten.eq_3 a b hANotStrToRe
+      re_unflatten_true_re_concat_eq a b hANotStrToRe
   have hFullEval :
       __smtx_model_eval M
           (__eo_to_smt
@@ -7110,7 +7117,7 @@ theorem re_unflatten_false_true_str_to_re_eval_rel_step_local
               (Term.Apply (Term.UOp UserOp.str_to_re) s)) b) =
         __re_unflatten_str (__str_nary_intro s) b := by
     simpa [__str_nary_intro] using
-      __re_unflatten.eq_2 s b
+      re_unflatten_true_re_concat_str_to_re_eq s b
   have hTailRel :
       RuleProofs.smt_value_rel
         (SmtValue.RegLan
@@ -7157,7 +7164,7 @@ theorem re_unflatten_false_true_default_eval_rel_step_local
         (SmtValue.RegLan rv) := by
   have hUnfold :
       __re_unflatten (Term.Boolean true) r = r :=
-    __re_unflatten.eq_4 r hRNe
+    re_unflatten_true_eq r hRNe
       hNotStrPrefix hNotConcat
   exact ⟨rv, by rw [hUnfold]; exact hREval,
     by rw [hUnfold]; exact hRTy,
@@ -7194,7 +7201,7 @@ theorem re_unflatten_false_false_default_eval_rel_step_local
         (SmtValue.RegLan rv) := by
   have hUnfold :
       __re_unflatten (Term.Boolean false) r = r :=
-    __re_unflatten.eq_8 r hRNe
+    re_unflatten_false_eq r hRNe
       hNotMult hNotInter hNotUnion
   exact ⟨rv, by rw [hUnfold]; exact hREval,
     by rw [hUnfold]; exact hRTy,
@@ -7210,7 +7217,7 @@ theorem re_unflatten_false_re_mult_child_list_of_ne_stuck_local
         (__re_unflatten (Term.Boolean true) body) =
       Term.Boolean true := by
   have hEq :=
-    __re_unflatten.eq_5 body
+    re_unflatten_false_re_mult_eq body
   rw [hEq] at hNe
   have hArgNe :
       __eo_list_singleton_elim (Term.UOp UserOp.re_concat)
@@ -7232,7 +7239,7 @@ theorem re_unflatten_false_re_inter_child_list_of_ne_stuck_local
         (__re_unflatten (Term.Boolean true) c1) =
       Term.Boolean true := by
   have hEq :=
-    __re_unflatten.eq_6 c1 c2
+    re_unflatten_false_re_inter_eq c1 c2
   rw [hEq] at hNe
   have hInnerNe :
       __eo_mk_apply (Term.UOp UserOp.re_inter)
@@ -7259,7 +7266,7 @@ theorem re_unflatten_false_re_inter_right_ne_stuck_of_ne_stuck_local
     __re_unflatten (Term.Boolean false) c2 ≠
       Term.Stuck := by
   have hEq :=
-    __re_unflatten.eq_6 c1 c2
+    re_unflatten_false_re_inter_eq c1 c2
   rw [hEq] at hNe
   exact eo_mk_apply_arg_ne_stuck_of_ne_stuck _ _ hNe
 
@@ -7273,7 +7280,7 @@ theorem re_unflatten_false_re_union_child_list_of_ne_stuck_local
         (__re_unflatten (Term.Boolean true) c1) =
       Term.Boolean true := by
   have hEq :=
-    __re_unflatten.eq_7 c1 c2
+    re_unflatten_false_re_union_eq c1 c2
   rw [hEq] at hNe
   have hInnerNe :
       __eo_mk_apply (Term.UOp UserOp.re_union)
@@ -7300,7 +7307,7 @@ theorem re_unflatten_false_re_union_right_ne_stuck_of_ne_stuck_local
     __re_unflatten (Term.Boolean false) c2 ≠
       Term.Stuck := by
   have hEq :=
-    __re_unflatten.eq_7 c1 c2
+    re_unflatten_false_re_union_eq c1 c2
   rw [hEq] at hNe
   exact eo_mk_apply_arg_ne_stuck_of_ne_stuck _ _ hNe
 
@@ -7315,7 +7322,7 @@ theorem re_unflatten_false_true_str_to_re_child_ne_stuck_local
     __re_unflatten_str (__str_nary_intro s) b ≠
       Term.Stuck := by
   have hEq :=
-    __re_unflatten.eq_2 s b
+    re_unflatten_true_re_concat_str_to_re_eq s b
   rw [hEq] at hNe
   simpa [__str_nary_intro] using hNe
 
@@ -7333,7 +7340,7 @@ theorem re_unflatten_false_true_re_concat_children_ne_stuck_local
       __re_unflatten (Term.Boolean true) b ≠
         Term.Stuck := by
   have hEq :=
-    __re_unflatten.eq_3 a b hANotStrToRe
+    re_unflatten_true_re_concat_eq a b hANotStrToRe
   rw [hEq] at hNe
   have hInnerNe :
       __eo_mk_apply (Term.UOp UserOp.re_concat)
@@ -7358,7 +7365,7 @@ theorem re_unflatten_str_false_str_to_re_tail_ne_stuck_local
           (__str_nary_intro s)) b ≠
       Term.Stuck := by
   have hEq :=
-    __re_unflatten_str.eq_3 acc s b hAccNe
+    re_unflatten_str_re_concat_eq acc s b hAccNe
   rw [hEq] at hNe
   simpa [__str_nary_intro] using hNe
 
@@ -7379,7 +7386,7 @@ theorem re_unflatten_str_false_default_children_ne_stuck_local
       __re_unflatten (Term.Boolean true) b ≠
         Term.Stuck := by
   have hEq :=
-    __re_unflatten_str.eq_4 acc b hAccNe hBNe hNotStrPrefix
+    re_unflatten_str_other_eq acc b hAccNe hBNe hNotStrPrefix
   rw [hEq] at hNe
   let collected :=
     __str_collect acc
@@ -8803,7 +8810,7 @@ theorem StrInReConsumeInternal.re_unflatten_re_concat_rels_local
             Term.Stuck := by
         intro hStuck
         rw [hStuck] at hTailNe
-        exact hTailNe (__re_unflatten_str.eq_1 b)
+        exact hTailNe (re_unflatten_str_acc_stuck_eq b)
       rcases str_list_concat_singleton_intro_str_to_re_rel_local M hM
           acc s accSs ss hAccList hAccTy hAccEval hSTy hSEval
           hIntroNe hConcatNe with
@@ -9818,8 +9825,7 @@ theorem str_re_consume_rec_non_str_concat_re_concat_empty_left_eq
           r)
         fuel =
       __str_re_consume_rec s r fuel := by
-  cases s <;> cases fuel <;>
-    simp [__str_re_consume_rec] at hS hFuel hNotConcat ⊢
+  simp [__str_re_consume_rec]
 
 theorem str_re_consume_rec_re_concat_empty_left_eq
     (s r fuel : Term)
@@ -10449,7 +10455,7 @@ theorem str_re_consume_string_singleton_of_seq_type_len_one
     exfalso
     change __smtx_typeof (SmtTerm.Binary w n) =
       SmtType.Seq SmtType.Char at hTy
-    rw [__smtx_typeof.eq_5] at hTy
+    rw [typeof_binary_eq] at hTy
     cases hCond :
         native_and (native_zleq 0 w)
           (native_zeq n (native_mod_total n (native_int_pow2 w))) <;>
@@ -10788,15 +10794,8 @@ theorem str_re_consume_range_concat_no_prefix_of_tail_no_prefix_evals_local
         ∀ pre suf : native_String,
           pre ++ suf = native_unpack_string ss ->
             native_str_in_re pre rv = false := by
-  rcases eo_and_eq_true_local
-      (__eo_is_eq (__eo_len s1) (Term.Numeral 1))
-      (__eo_and (__eo_is_eq (__eo_len s3) (Term.Numeral 1))
-        (__eo_is_eq (__eo_len s5) (Term.Numeral 1))) hLen with
-    ⟨hS1Len, hRangeLens⟩
-  rcases eo_and_eq_true_local
-      (__eo_is_eq (__eo_len s3) (Term.Numeral 1))
-      (__eo_is_eq (__eo_len s5) (Term.Numeral 1)) hRangeLens with
-    ⟨hS3Len, hS5Len⟩
+  rcases eo_and_eq_true_both hLen with ⟨hS1Len, hRangeLens⟩
+  rcases eo_and_eq_true_both hRangeLens with ⟨hS3Len, hS5Len⟩
   rcases str_re_consume_string_singleton_of_seq_type_len_one s1 hS1Ty
       hS1Len with ⟨c, hS1Eq⟩
   rcases str_re_consume_string_singleton_of_seq_type_len_one s3 hS3Ty
@@ -10939,15 +10938,8 @@ theorem str_re_consume_range_concat_residual_of_tail_residual_evals_local
         native_str_in_re (native_unpack_string ss)
             (native_re_concat rv qv) =
           native_str_in_re (native_unpack_string ss') qv := by
-  rcases eo_and_eq_true_local
-      (__eo_is_eq (__eo_len s1) (Term.Numeral 1))
-      (__eo_and (__eo_is_eq (__eo_len s3) (Term.Numeral 1))
-        (__eo_is_eq (__eo_len s5) (Term.Numeral 1))) hLen with
-    ⟨hS1Len, hRangeLens⟩
-  rcases eo_and_eq_true_local
-      (__eo_is_eq (__eo_len s3) (Term.Numeral 1))
-      (__eo_is_eq (__eo_len s5) (Term.Numeral 1)) hRangeLens with
-    ⟨hS3Len, hS5Len⟩
+  rcases eo_and_eq_true_both hLen with ⟨hS1Len, hRangeLens⟩
+  rcases eo_and_eq_true_both hRangeLens with ⟨hS3Len, hS5Len⟩
   rcases str_re_consume_string_singleton_of_seq_type_len_one s1 hS1Ty
       hS1Len with
     ⟨c, hS1Eq⟩
@@ -11351,7 +11343,7 @@ theorem str_re_consume_model_rel_of_str_concat_re_allchar_prefix
         SmtValue.RegLan native_re_allchar := by
     change __smtx_model_eval M SmtTerm.re_allchar =
       SmtValue.RegLan native_re_allchar
-    rw [__smtx_model_eval.eq_105]
+    rw [model_eval_re_allchar_eq]
   have hRConcatEval :
       __smtx_model_eval M
           (__eo_to_smt
@@ -11513,15 +11505,8 @@ theorem str_re_consume_model_rel_of_str_concat_re_range_prefix
       simp
     exact seq_char_binop_args_of_non_none (op := SmtTerm.re_range)
       (typeof_re_range_eq (__eo_to_smt s3) (__eo_to_smt s5)) hNN
-  rcases eo_and_eq_true_local
-      (__eo_is_eq (__eo_len s1) (Term.Numeral 1))
-      (__eo_and (__eo_is_eq (__eo_len s3) (Term.Numeral 1))
-        (__eo_is_eq (__eo_len s5) (Term.Numeral 1))) hLen with
-    ⟨hS1Len, hRangeLens⟩
-  rcases eo_and_eq_true_local
-      (__eo_is_eq (__eo_len s3) (Term.Numeral 1))
-      (__eo_is_eq (__eo_len s5) (Term.Numeral 1)) hRangeLens with
-    ⟨hS3Len, hS5Len⟩
+  rcases eo_and_eq_true_both hLen with ⟨hS1Len, hRangeLens⟩
+  rcases eo_and_eq_true_both hRangeLens with ⟨hS3Len, hS5Len⟩
   rcases str_re_consume_string_singleton_of_seq_type_len_one s1 hS1Ty
       hS1Len with ⟨c, hS1Eq⟩
   rcases str_re_consume_string_singleton_of_seq_type_len_one s3
@@ -12687,15 +12672,8 @@ theorem str_re_consume_rec_str_concat_re_range_mismatch_model_rel
       simp
     exact seq_char_binop_args_of_non_none (op := SmtTerm.re_range)
       (typeof_re_range_eq (__eo_to_smt s3) (__eo_to_smt s5)) hNN
-  rcases eo_and_eq_true_local
-      (__eo_is_eq (__eo_len s1) (Term.Numeral 1))
-      (__eo_and (__eo_is_eq (__eo_len s3) (Term.Numeral 1))
-        (__eo_is_eq (__eo_len s5) (Term.Numeral 1))) hLen with
-    ⟨hS1Len, hRangeLens⟩
-  rcases eo_and_eq_true_local
-      (__eo_is_eq (__eo_len s3) (Term.Numeral 1))
-      (__eo_is_eq (__eo_len s5) (Term.Numeral 1)) hRangeLens with
-    ⟨hS3Len, hS5Len⟩
+  rcases eo_and_eq_true_both hLen with ⟨hS1Len, hRangeLens⟩
+  rcases eo_and_eq_true_both hRangeLens with ⟨hS3Len, hS5Len⟩
   rcases str_re_consume_string_singleton_of_seq_type_len_one s1 hS1Ty
       hS1Len with ⟨c, hS1Eq⟩
   rcases str_re_consume_string_singleton_of_seq_type_len_one s3
@@ -12881,10 +12859,7 @@ theorem str_re_consume_rec_str_concat_str_to_re_len_mismatch_model_rel
       simp
     exact seq_char_arg_of_non_none (op := SmtTerm.str_to_re)
       (typeof_str_to_re_eq (__eo_to_smt s3)) hNN
-  rcases eo_and_eq_true_local
-      (__eo_is_eq (__eo_len s1) (Term.Numeral 1))
-      (__eo_is_eq (__eo_len s3) (Term.Numeral 1)) hLen with
-    ⟨hS1Len, hS3Len⟩
+  rcases eo_and_eq_true_both hLen with ⟨hS1Len, hS3Len⟩
   rcases str_re_consume_string_singleton_of_seq_type_len_one s1 hS1Ty
       hS1Len with ⟨c, hS1Eq⟩
   rcases str_re_consume_string_singleton_of_seq_type_len_one s3 hS3Ty
@@ -13047,7 +13022,7 @@ theorem str_re_consume_model_rel_of_re_inter_all_right
         SmtValue.RegLan native_re_all := by
     change __smtx_model_eval M SmtTerm.re_all =
       SmtValue.RegLan native_re_all
-    rw [__smtx_model_eval.eq_107]
+    rw [model_eval_re_all_eq]
   have hInterEval :
       __smtx_model_eval M (__eo_to_smt inter) =
         SmtValue.RegLan (native_re_inter rv native_re_all) := by
@@ -13157,7 +13132,7 @@ theorem str_re_consume_model_rel_of_re_inter_all_left
         SmtValue.RegLan native_re_all := by
     change __smtx_model_eval M SmtTerm.re_all =
       SmtValue.RegLan native_re_all
-    rw [__smtx_model_eval.eq_107]
+    rw [model_eval_re_all_eq]
   have hInterEval :
       __smtx_model_eval M (__eo_to_smt inter) =
         SmtValue.RegLan (native_re_inter native_re_all rv) := by
@@ -13265,7 +13240,7 @@ theorem str_re_consume_model_rel_of_re_union_none_right
         SmtValue.RegLan native_re_none := by
     change __smtx_model_eval M SmtTerm.re_none =
       SmtValue.RegLan native_re_none
-    rw [__smtx_model_eval.eq_106]
+    rw [model_eval_re_none_eq]
   have hUnionEval :
       __smtx_model_eval M (__eo_to_smt union) =
         SmtValue.RegLan (native_re_union rv native_re_none) := by
@@ -13371,7 +13346,7 @@ theorem str_re_consume_model_rel_of_re_union_none_left
         SmtValue.RegLan native_re_none := by
     change __smtx_model_eval M SmtTerm.re_none =
       SmtValue.RegLan native_re_none
-    rw [__smtx_model_eval.eq_106]
+    rw [model_eval_re_none_eq]
   have hUnionEval :
       __smtx_model_eval M (__eo_to_smt union) =
         SmtValue.RegLan (native_re_union native_re_none rv) := by
@@ -13930,7 +13905,7 @@ theorem str_re_consume_model_rel_of_re_inter_left_false
   rw [hOrigEval, hNativeFalse, hSideFalse]
   change RuleProofs.smt_value_rel (SmtValue.Boolean false)
     (__smtx_model_eval M (SmtTerm.Boolean false))
-  rw [__smtx_model_eval.eq_1]
+  rw [model_eval_boolean_eq]
   exact RuleProofs.smt_value_rel_refl _
 
 theorem str_re_consume_model_rel_of_re_inter_right_false
@@ -14048,7 +14023,7 @@ theorem str_re_consume_model_rel_of_re_inter_right_false
   rw [hOrigEval, hNativeFalse, hSideFalse]
   change RuleProofs.smt_value_rel (SmtValue.Boolean false)
     (__smtx_model_eval M (SmtTerm.Boolean false))
-  rw [__smtx_model_eval.eq_1]
+  rw [model_eval_boolean_eq]
   exact RuleProofs.smt_value_rel_refl _
 
 theorem str_re_consume_model_rel_of_re_inter_same_branches
@@ -14205,8 +14180,7 @@ theorem str_re_consume_inter_re_all_eq
           (Term.UOp UserOp.re_all))
         fuel =
       __str_re_consume_rec s r fuel := by
-  cases s <;> cases fuel <;>
-    simp [__str_re_consume_inter] at hS hFuel ⊢
+  simp [__str_re_consume_inter]
 
 theorem str_re_consume_inter_left_false_eq
     (s c1 c2 fuel : Term)
@@ -14348,8 +14322,7 @@ theorem str_re_consume_union_re_none_eq
           (Term.UOp UserOp.re_none))
         fuel =
       __str_re_consume_rec s r fuel := by
-  cases s <;> cases fuel <;>
-    simp [__str_re_consume_union] at hS hFuel ⊢
+  simp [__str_re_consume_union]
 
 theorem str_re_consume_union_left_false_eq
     (s c1 c2 fuel : Term)
@@ -14651,8 +14624,7 @@ theorem str_re_consume_rec_re_inter_all_eq
           (Term.UOp UserOp.re_all))
         fuel =
       __str_re_consume_rec s r fuel := by
-  cases s <;> cases fuel <;>
-    simp [__str_re_consume_rec, __str_re_consume_inter] at hS hFuel ⊢
+  simp [__str_re_consume_rec, __str_re_consume_inter]
 
 theorem str_re_consume_rec_re_inter_eq
     (s r1 r2 fuel : Term)
@@ -14676,8 +14648,7 @@ theorem str_re_consume_rec_re_union_none_eq
           (Term.UOp UserOp.re_none))
         fuel =
       __str_re_consume_rec s r fuel := by
-  cases s <;> cases fuel <;>
-    simp [__str_re_consume_rec, __str_re_consume_union] at hS hFuel ⊢
+  simp [__str_re_consume_rec, __str_re_consume_union]
 
 theorem str_re_consume_rec_re_union_eq
     (s r1 r2 fuel : Term)
@@ -14962,7 +14933,7 @@ theorem str_re_consume_rec_stuck_left_absurd
     False := by
   apply hSideNe
   rw [hSide]
-  cases r <;> cases fuel <;> simp [__str_re_consume_rec]
+  simp [__str_re_consume_rec]
 
 theorem str_re_consume_rec_stuck_right_absurd
     (s fuel side : Term)
@@ -14983,7 +14954,7 @@ theorem str_re_consume_rec_stuck_fuel_absurd
     False := by
   apply hSideNe
   rw [hSide]
-  cases s <;> cases r <;> simp [__str_re_consume_rec] at hS hR ⊢
+  simp [__str_re_consume_rec]
 
 theorem str_re_consume_union_stuck_left_absurd
     (r fuel side : Term)
@@ -14992,7 +14963,7 @@ theorem str_re_consume_union_stuck_left_absurd
     False := by
   apply hSideNe
   rw [hSide]
-  cases r <;> cases fuel <;> simp [__str_re_consume_union]
+  simp [__str_re_consume_union]
 
 theorem str_re_consume_union_stuck_fuel_absurd
     (s r side : Term)
@@ -15011,7 +14982,7 @@ theorem str_re_consume_inter_stuck_left_absurd
     False := by
   apply hSideNe
   rw [hSide]
-  cases r <;> cases fuel <;> simp [__str_re_consume_inter]
+  simp [__str_re_consume_inter]
 
 theorem str_re_consume_inter_stuck_fuel_absurd
     (s r side : Term)

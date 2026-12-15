@@ -23,33 +23,15 @@ private theorem eo_typeof_str_update_args_of_ne_stuck
     (A B C : Term)
     (h : __eo_typeof_str_update A B C ≠ Term.Stuck) :
     ∃ T, A = Term.Apply Term.Seq T ∧ B = Term.Int ∧ C = Term.Apply Term.Seq T := by
-  cases A <;> simp [__eo_typeof_str_update] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_update] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_update] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_update] at h ⊢
-        case UOp opB =>
-          cases opB <;> simp [__eo_typeof_str_update] at h ⊢
-          case Int =>
-            cases C <;>
-              simp [__eo_typeof_str_update] at h ⊢
-            case Apply g y =>
-              cases g <;>
-                simp [__eo_typeof_str_update] at h ⊢
-              case UOp opC =>
-                cases opC <;>
-                  simp [__eo_typeof_str_update] at h ⊢
-                case Seq =>
-                  have hReqNe :
-                      __eo_requires (__eo_eq x y) (Term.Boolean true)
-                          (Term.Apply Term.Seq x) ≠ Term.Stuck := by
-                    intro hReq
-                    apply h
-                    rw [hReq]
-                  exact RuleProofs.eq_of_requires_eq_true_not_stuck x y
-                    (Term.Apply Term.Seq x) hReqNe
+  -- Only the `Seq, Int, Seq` arm avoids `Stuck`: split on the arms rather than on each
+  -- argument and its operator.
+  unfold __eo_typeof_str_update at h
+  split at h
+  next x y =>
+    have hyx : y = x :=
+      RuleProofs.eq_of_requires_eq_true_not_stuck x y (Term.Apply Term.Seq x) h
+    exact ⟨x, rfl, rfl, by rw [hyx]⟩
+  next => exact absurd rfl h
 
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -83,27 +65,12 @@ private theorem smtx_typeof_of_eo_int
   rw [hTy] at hTyRaw
   simpa [TranslationProofs.eo_to_smt_type_int] using hTyRaw
 
-private theorem smtx_eval_str_update_term_eq
-    (M : SmtModel) (x y n : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_update x y n) =
-      __smtx_model_eval_str_update
-        (__smtx_model_eval M x) (__smtx_model_eval M y)
-        (__smtx_model_eval M n) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem eval_seq (M : SmtModel) (hM : model_wf M) (a : Term) (T : SmtType)
     (h : __smtx_typeof (__eo_to_smt a) = SmtType.Seq T) :
     ∃ xs, __smtx_model_eval M (__eo_to_smt a) = SmtValue.Seq xs := by
   apply seq_value_canonical
   simpa [h] using smt_model_eval_preserves_type_of_non_none M hM (__eo_to_smt a)
     (term_has_non_none_of_type_eq h (by simp))
-
-
-private theorem eval_concat (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_concat a b) =
-      __smtx_model_eval_str_concat (__smtx_model_eval M a) (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def]
-
 
 private abbrev tail (ps r qs : Term) :=
   __eo_list_concat Term.str_concat ps (mkConcat r qs)
@@ -122,6 +89,15 @@ private abbrev indexPremise (p ps n : Term) :=
 private abbrev lengthPremise (r x : Term) :=
   Term.Apply (Term.Apply Term.eq (Term.Apply Term.str_len r)) (Term.Apply Term.str_len x)
 
+/-- `__eo_mk_apply f a` is `Stuck` exactly when `f` or `a` is. -/
+private theorem mk_apply_eq_stuck_iff (f a : Term) :
+    __eo_mk_apply f a = Term.Stuck ↔ f = Term.Stuck ∨ a = Term.Stuck := by
+  by_cases hF : f = Term.Stuck
+  · simp [hF, __eo_mk_apply]
+  by_cases hA : a = Term.Stuck
+  · simp [hA, __eo_mk_apply]
+  simp [hF, hA, __eo_mk_apply]
+
 private theorem program_info (p ps r qs n x P Q : Term)
     (hp : p ≠ Term.Stuck) (hps : ps ≠ Term.Stuck) (hr : r ≠ Term.Stuck)
     (hqs : qs ≠ Term.Stuck) (hn : n ≠ Term.Stuck) (hx : x ≠ Term.Stuck)
@@ -129,8 +105,11 @@ private theorem program_info (p ps r qs n x P Q : Term)
     P = indexPremise p ps n ∧ Q = lengthPremise r x ∧
     __eo_prog_str_update_concat_fit p ps r qs n x (Proof.pf P) (Proof.pf Q) =
       conclusion p ps r qs n x := by
-  unfold __eo_prog_str_update_concat_fit at h
-  split at h <;> try contradiction
+  -- Split with `h` reverted, so that the goal's copy of the program becomes the arm too,
+  -- without the program's equation lemmas.
+  revert h
+  unfold __eo_prog_str_update_concat_fit
+  split <;> intro h <;> try contradiction
   next heP heQ =>
     cases heP
     cases heQ
@@ -149,10 +128,11 @@ private theorem program_info (p ps r qs n x P Q : Term)
     have hp2 := RuleProofs.eq_of_eo_eq_true _ _ (StrEqReplSupport.eo_and_eq_true_left hg)
     subst_vars
     refine ⟨rfl, rfl, ?_⟩
-    simp_all [__eo_prog_str_update_concat_fit, __eo_requires, __eo_eq, __eo_and,
-      native_ite, native_teq, native_and, SmtEval.native_not, __eo_mk_apply,
-      conclusion, lhs, source, tail, mkConcat]
-    all_goals repeat (first | (split <;> simp_all [__eo_mk_apply]) | assumption)
+    simp [__eo_requires, __eo_eq, __eo_and, native_ite, native_teq, native_and,
+      SmtEval.native_not, hp, hps, hr, hqs, hn, hx] at h ⊢
+    -- No `__eo_mk_apply` of the body is `Stuck`, so neither are the two list concatenations.
+    simp only [ne_eq, mk_apply_eq_stuck_iff, reduceCtorEq, false_or, or_false, not_or] at h
+    simp [__eo_mk_apply, h, conclusion, lhs, source, tail, mkConcat]
 
 private theorem indexPremise_types (p ps n : Term)
     (hBool : RuleProofs.eo_has_bool_type (indexPremise p ps n)) :
@@ -226,11 +206,6 @@ private theorem eval_tail (M : SmtModel) (hM : model_wf M)
   rw [hv] at hRel ⊢
   exact (RuleProofs.smt_value_rel_iff_eq _ _ (by rintro ⟨r1, r2, _, h⟩; cases h)).mp hRel
 
-private theorem eval_plus (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.plus a b) =
-      __smtx_model_eval_plus (__smtx_model_eval M a) (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def]
-
 private theorem conclusion_facts (M : SmtModel) (hM : model_wf M)
     (p ps r qs n x : Term) (T : SmtType)
     (hp : __smtx_typeof (__eo_to_smt p) = SmtType.Seq T)
@@ -263,8 +238,8 @@ private theorem conclusion_facts (M : SmtModel) (hM : model_wf M)
           (SmtTerm.plus (__eo_to_smt n) (SmtTerm.Numeral 0)))) = SmtValue.Boolean true at he
       have hZero : __smtx_model_eval M (SmtTerm.Numeral 0) = SmtValue.Numeral 0 := by
         rw [__smtx_model_eval.eq_def]
-      simp only [smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq, eval_concat,
-        eval_plus, hpe, hpse, hne, hZero] at he
+      simp only [smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq, model_eval_str_concat_eq,
+        model_eval_plus_eq, hpe, hpse, hne, hZero] at he
       simp [__smtx_model_eval_eq, __smtx_model_eval_str_len, __smtx_model_eval_str_concat,
         __smtx_model_eval_plus, native_seq_concat, native_seq_len,
         Smtm.native_unpack_pack_seq, native_veq, native_zplus, native_nat_to_int,
@@ -289,7 +264,7 @@ private theorem conclusion_facts (M : SmtModel) (hM : model_wf M)
       (SmtTerm.str_concat (__eo_to_smt p) (__eo_to_smt (tail ps r qs)))
       (__eo_to_smt n) (__eo_to_smt x)) =
       __smtx_model_eval M (SmtTerm.str_concat (__eo_to_smt p) (__eo_to_smt (tail ps x qs)))
-    simp only [smtx_eval_str_update_term_eq, eval_concat, hFlatR, hFlatX]
+    simp only [model_eval_str_update_eq, model_eval_str_concat_eq, hFlatR, hFlatX]
     change __smtx_model_eval_str_update
       (__smtx_model_eval_str_concat (__smtx_model_eval M (__eo_to_smt p))
         (__smtx_model_eval M (SmtTerm.str_concat (__eo_to_smt ps)
@@ -298,7 +273,7 @@ private theorem conclusion_facts (M : SmtModel) (hM : model_wf M)
       __smtx_model_eval_str_concat (__smtx_model_eval M (__eo_to_smt p))
         (__smtx_model_eval M (SmtTerm.str_concat (__eo_to_smt ps)
           (SmtTerm.str_concat (__eo_to_smt x) (__eo_to_smt qs))))
-    simp only [eval_concat, hpe, hpse, hre, hqse, hxe, hne, hi]
+    simp only [model_eval_str_concat_eq, hpe, hpse, hre, hqse, hxe, hne, hi]
     simp [__smtx_model_eval_str_update, __smtx_model_eval_str_concat, native_seq_concat,
       Smtm.native_unpack_pack_seq, elem_typeof_pack_seq, ← List.append_assoc]
     simpa only [List.length_append, Int.ofNat_eq_natCast, Int.natCast_add] using

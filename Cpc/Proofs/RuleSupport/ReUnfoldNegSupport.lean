@@ -195,7 +195,7 @@ theorem native_unpack_string_substr_split
     exact native_seq_extract_zero_nat xs n hNLe
   have hLenSub :
       native_seq_len xs - Int.ofNat n = Int.ofNat (xs.length - n) := by
-    rw [native_seq_len]
+    simp only [native_seq_len]
     exact (Int.ofNat_sub hNLe).symm
   have hRight :
       native_seq_extract xs i (native_seq_len xs - i) = xs.drop n := by
@@ -240,26 +240,11 @@ theorem reConcat_nil_eval_empty_of_is_list_nil_true
       __eo_is_list_nil (Term.UOp UserOp.re_concat) nil = Term.Boolean true) :
     __smtx_model_eval M (__eo_to_smt nil) =
       SmtValue.RegLan (native_str_to_re ([] : native_String)) := by
-  cases nil <;> try (simp only [__eo_is_list_nil] at hNil; cases hNil)
-  case Apply f x =>
-    cases f <;> try (simp only [__eo_is_list_nil] at hNil; cases hNil)
-    case UOp op =>
-      cases op <;> try (simp only [__eo_is_list_nil] at hNil; cases hNil)
-      case str_to_re =>
-        cases x <;> try (simp only [__eo_is_list_nil] at hNil; cases hNil)
-        case String s =>
-          cases s with
-          | nil =>
-              change __smtx_model_eval M
-                  (SmtTerm.str_to_re (SmtTerm.String [])) =
-                SmtValue.RegLan (native_str_to_re ([] : native_String))
-              simp [__smtx_model_eval, __smtx_model_eval_str_to_re,
-                native_str_to_re, impl_native_re_of_list, native_pack_string,
-                native_pack_seq, native_unpack_seq,
-                ]
-          | cons _ _ =>
-              simp only [__eo_is_list_nil] at hNil
-              cases hNil
+  obtain rfl := eo_is_list_nil_re_concat_nil_unique hNil
+  change __smtx_model_eval M (SmtTerm.str_to_re (SmtTerm.String [])) =
+    SmtValue.RegLan (native_str_to_re ([] : native_String))
+  simp [__smtx_model_eval, __smtx_model_eval_str_to_re, native_str_to_re,
+    impl_native_re_of_list, native_pack_string, native_pack_seq, native_unpack_seq]
 
 private theorem reConcat_smt_value_rel_right_empty_eval
     (M : SmtModel) (x id : Term) (r : SmtRegLan) :
@@ -280,34 +265,6 @@ private theorem reConcat_smt_value_rel_right_empty_eval
   cases r <;>
     simp [__smtx_model_eval_eq, native_re_concat,
       native_str_to_re, impl_native_re_of_list, impl_native_string_to_values]
-
-private theorem reConcat_is_list_nil_boolean_of_ne_stuck (t : Term) :
-    t ≠ Term.Stuck ->
-    ∃ b, __eo_is_list_nil (Term.UOp UserOp.re_concat) t = Term.Boolean b := by
-  intro hNe
-  cases t
-  case Stuck =>
-    exact False.elim (hNe rfl)
-  case Apply f x =>
-    cases f
-    case UOp op =>
-      cases op
-      case str_to_re =>
-        cases x
-        case String s =>
-          cases s with
-          | nil =>
-              exact ⟨true, by simp [__eo_is_list_nil]⟩
-          | cons _ _ =>
-              exact ⟨false, by simp [__eo_is_list_nil]⟩
-        all_goals
-          exact ⟨false, by simp [__eo_is_list_nil]⟩
-      all_goals
-        exact ⟨false, by simp [__eo_is_list_nil]⟩
-    all_goals
-      exact ⟨false, by simp [__eo_is_list_nil]⟩
-  all_goals
-    exact ⟨false, by simp [__eo_is_list_nil]⟩
 
 theorem reConcat_singleton_elim_rel_eval
     (M : SmtModel) (c : Term) :
@@ -344,8 +301,8 @@ theorem reConcat_singleton_elim_rel_eval
             intro h
             subst tail
             simp [__eo_is_list] at hTailList
-          rcases reConcat_is_list_nil_boolean_of_ne_stuck tail hTailNe with
-            ⟨b, hNil⟩
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.re_concat) nofun
+            hTailNe with ⟨b, hNil⟩
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]
           cases b
@@ -367,45 +324,9 @@ theorem reConcat_singleton_elim_rel_eval
                   (reConcat_smt_value_rel_right_empty_eval M
                     head tail rHead hHeadEval
                     (reConcat_nil_eval_empty_of_is_list_nil_true M tail hNil))
-            | NotValue =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | Boolean _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | Numeral _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | Real _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | Binary _ _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | Fun _ _ _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | Char _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | Seq _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | Map _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | Set _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | UValue _ _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | DtCons _ _ _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
-            | Apply _ _ =>
-                cases hTailEval : __smtx_model_eval M (__eo_to_smt tail) <;>
-                  simp [__smtx_model_eval_re_concat, hHeadEval, hTailEval] at hConcatEval'
+            | _ =>
+                -- A head that is no regular language makes `re_concat` `NotValue`.
+                simp [__smtx_model_eval_re_concat, hHeadEval] at hConcatEval'
       | _ =>
           simpa [__eo_list_singleton_elim_2] using
             RuleProofs.smt_value_rel_refl _
@@ -459,8 +380,8 @@ theorem reConcat_singleton_elim_has_reglan_type (c : Term) :
             intro h
             subst tail
             simp [__eo_is_list] at hTailList
-          rcases reConcat_is_list_nil_boolean_of_ne_stuck tail hTailNe with
-            ⟨b, hNil⟩
+          rcases eo_is_list_nil_boolean_of_ne_stuck (f := Term.UOp UserOp.re_concat) nofun
+            hTailNe with ⟨b, hNil⟩
           have hArgs := smtx_typeof_re_concat_args_of_reglan head tail hTy
           simp [__eo_list_singleton_elim_2, hNil, __eo_ite, native_ite,
             native_teq]

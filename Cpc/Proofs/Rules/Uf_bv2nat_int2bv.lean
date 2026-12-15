@@ -43,9 +43,7 @@ private theorem prog_uf_bv2nat_int2bv_eq (w1 t1 lt lw : Term)
             (Term.Apply (Term.UOp UserOp._at_bvsize) lt)) lw)) =
       __eo_requires (__eo_and (__eo_eq t1 lt) (__eo_eq w1 lw))
         (Term.Boolean true) (ufBv2natInt2bvConclusion w1 t1) := by
-  cases w1 <;> cases t1 <;>
-    simp [__eo_prog_uf_bv2nat_int2bv, ufBv2natInt2bvConclusion,
-      intToBvTerm, ubvToIntTerm] at hW hT ⊢
+  simp only [__eo_prog_uf_bv2nat_int2bv]
 
 /-- A non-stuck program forces both args to be non-stuck. -/
 private theorem args_ne_stuck_of_prog_not_stuck
@@ -80,60 +78,14 @@ private theorem shape_of_prog_uf_bv2nat_int2bv_not_stuck
     exact ⟨lt, lw, heq⟩
   · exact absurd rfl h
 
-private theorem eq_of_eo_eq_true (x y : Term)
-    (h : __eo_eq x y = Term.Boolean true) :
-    y = x := by
-  by_cases hx : x = Term.Stuck
-  · subst x
-    simp [__eo_eq] at h
-  · by_cases hy : y = Term.Stuck
-    · subst y
-      simp [__eo_eq] at h
-    · have hDec : native_teq y x = true := by
-        simpa [__eo_eq, hx, hy] using h
-      simpa [native_teq] using hDec
-
-private theorem eqs_of_requires_and_eq_true_not_stuck (x1 y1 x2 y2 B : Term) :
-    __eo_requires (__eo_and (__eo_eq x1 x2) (__eo_eq y1 y2))
-      (Term.Boolean true) B ≠ Term.Stuck ->
-    x2 = x1 ∧ y2 = y1 := by
-  intro hProg
-  have hProg' := hProg
-  simp [__eo_requires, native_ite, native_teq, native_not, SmtEval.native_not] at hProg'
-  have hAnd : __eo_and (__eo_eq x1 x2) (__eo_eq y1 y2) = Term.Boolean true := hProg'.1
-  have hBoth :
-      __eo_eq x1 x2 = Term.Boolean true ∧ __eo_eq y1 y2 = Term.Boolean true := by
-    have eq_stuck_or_bool :
-        ∀ a b : Term, __eo_eq a b = Term.Stuck ∨
-          ∃ c : native_Bool, __eo_eq a b = Term.Boolean c := by
-      intro a b
-      by_cases ha : a = Term.Stuck
-      · subst a
-        exact Or.inl (by simp [__eo_eq])
-      · by_cases hb : b = Term.Stuck
-        · subst b
-          exact Or.inl (by simp [__eo_eq])
-        · exact Or.inr ⟨native_teq b a, by simp [__eo_eq]⟩
-    rcases eq_stuck_or_bool x1 x2 with hX | ⟨b1, hX⟩
-    · simp [__eo_and, hX] at hAnd
-    rcases eq_stuck_or_bool y1 y2 with hY | ⟨b2, hY⟩
-    · simp [__eo_and, hX, hY] at hAnd
-    cases b1 <;> cases b2 <;> simp [__eo_and, hX, hY, native_and] at hAnd ⊢
-  exact ⟨eq_of_eo_eq_true x1 x2 hBoth.1, eq_of_eo_eq_true y1 y2 hBoth.2⟩
-
-private theorem eo_eq_self_true_of_ne_stuck (x : Term)
-    (hx : x ≠ Term.Stuck) :
-    __eo_eq x x = Term.Boolean true := by
-  cases x <;> simp [__eo_eq, native_teq] at hx ⊢
-
 private theorem requires_and_eq_self_true_body
     (w t body : Term)
     (hWNotStuck : w ≠ Term.Stuck)
     (hTNotStuck : t ≠ Term.Stuck) :
     __eo_requires (__eo_and (__eo_eq t t) (__eo_eq w w))
       (Term.Boolean true) body = body := by
-  simp [__eo_requires, __eo_and, eo_eq_self_true_of_ne_stuck w hWNotStuck,
-    eo_eq_self_true_of_ne_stuck t hTNotStuck, native_ite, native_teq,
+  simp [__eo_requires, __eo_and, TranslationProofs.eo_eq_self_of_non_stuck w hWNotStuck,
+    TranslationProofs.eo_eq_self_of_non_stuck t hTNotStuck, native_ite, native_teq,
     native_not, SmtEval.native_not, SmtEval.native_and]
 
 /-- `int_to_bv` typing yields `Stuck` whenever its operand type is `Stuck`
@@ -141,14 +93,20 @@ private theorem requires_and_eq_self_true_body
 private theorem typeof_int_to_bv_stuck_of_arg_stuck (A w : Term) :
     __eo_typeof_int_to_bv A w Term.Stuck = Term.Stuck := by
   unfold __eo_typeof_int_to_bv
-  split <;> simp_all
+  split
+  · rfl
+  · contradiction
+  · rfl
 
 /-- `int_to_bv` typing yields `Stuck` whenever the width type is not `Int`. -/
 private theorem typeof_int_to_bv_stuck_of_width_ty_ne_int (A w B : Term)
     (hA : A ≠ Term.UOp UserOp.Int) :
     __eo_typeof_int_to_bv A w B = Term.Stuck := by
   unfold __eo_typeof_int_to_bv
-  split <;> simp_all
+  split
+  · rfl
+  · exact absurd rfl hA
+  · rfl
 
 /-- Inversion: if `int_to_bv` (with an `Int` operand type) yields a `BitVec`
     type, then the width type is `Int`, the width is a nonnegative numeral and
@@ -199,29 +157,6 @@ private theorem bvsize_stuck_of_not_bitvec (T : Term) :
       | _ => rfl
   | _ => rfl
 
-/-- Inversion for `__eo_typeof_eq`: a `Bool` result forces both operand types to
-    be equal (and non-stuck). -/
-private theorem typeof_eq_bool_inv (A B : Term)
-    (h : __eo_typeof_eq A B = Term.Bool) :
-    B = A := by
-  -- `typeof_eq A B = requires (eq A B) true Bool`; a `Bool` result is non-stuck.
-  have hNeStuck : __eo_typeof_eq A B ≠ Term.Stuck := by
-    rw [h]; intro hc; cases hc
-  by_cases hAStuck : A = Term.Stuck
-  · subst A; simp [__eo_typeof_eq] at hNeStuck
-  · by_cases hBStuck : B = Term.Stuck
-    · subst B
-      cases A <;> simp [__eo_typeof_eq] at hNeStuck
-    · have hReqEq : __eo_typeof_eq A B =
-          __eo_requires (__eo_eq A B) (Term.Boolean true) Term.Bool := by
-        cases A <;> cases B <;> simp_all [__eo_typeof_eq]
-      rw [hReqEq] at hNeStuck
-      have hReq' := hNeStuck
-      simp [__eo_requires, native_ite, native_teq, native_not,
-        SmtEval.native_not] at hReq'
-      have hEqTrue : __eo_eq A B = Term.Boolean true := hReq'.1
-      exact eq_of_eo_eq_true A B hEqTrue
-
 /-- From the result type being `Bool`, the width is a nonnegative numeral and
     `t`'s type is exactly `BitVec` of that same numeral. -/
 private theorem typeof_args_of_conclusion_bool (w t : Term) :
@@ -236,7 +171,7 @@ private theorem typeof_args_of_conclusion_bool (w t : Term) :
       __eo_typeof t =
         __eo_typeof_int_to_bv (__eo_typeof w) w
           (__eo_typeof__at_bvsize (__eo_typeof t)) :=
-    typeof_eq_bool_inv _ _ hTy
+    (support_eo_typeof_eq_bool_operands_eq _ _ hTy).symm
   -- The LHS type is a `BitVec`, so `typeof t` is a `BitVec` and the inversion
   -- of `int_to_bv` applies.
   by_cases hBv : ∃ m, __eo_typeof t = Term.Apply (Term.UOp UserOp.BitVec) m
@@ -349,7 +284,7 @@ private theorem eval_lhs_matches_t
   rw [smtx_eval_int_to_bv_term_eq, smtx_eval_ubv_to_int_term_eq, hEvalT]
   have hEvalN :
       __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   rw [hEvalN]
   simp [__smtx_model_eval_ubv_to_int, __smtx_model_eval_int_to_bv, hMod]
 
@@ -462,7 +397,7 @@ by
                         prog_uf_bv2nat_int2bv_eq a1 a2 lt lw hA1NS hA2NS
                       rw [hProgEq] at hProgArg hResultTy
                       have hAlign : lt = a2 ∧ lw = a1 :=
-                        eqs_of_requires_and_eq_true_not_stuck a2 a1 lt lw
+                        eqs_of_eo_requires_and_eq_ne_stuck a2 a1 lt lw
                           (ufBv2natInt2bvConclusion a1 a2) hProgArg
                       obtain ⟨hLt, hLw⟩ := hAlign
                       subst lt

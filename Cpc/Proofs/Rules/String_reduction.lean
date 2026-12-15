@@ -43,90 +43,16 @@ private theorem sr_eval_boolean_term_eq (M : SmtModel) (b : native_Bool) :
     __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
-private theorem sr_eval_numeral_term_eq (M : SmtModel) (n : native_Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem sr_eval_var_term_eq
     (M : SmtModel) (s : native_String) (T : SmtType) :
     __smtx_model_eval M (SmtTerm.Var s T) =
       native_model_var_lookup M s T := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
-private theorem sr_eval_purify_term_eq (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm._at_purify x) =
-      __smtx_model_eval__at_purify (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem sr_eval_neg_term_eq (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.neg x y) =
-      __smtx_model_eval__ (__smtx_model_eval M x)
-        (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem sr_eval_gt_term_eq (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.gt x y) =
-      __smtx_model_eval_gt (__smtx_model_eval M x)
-        (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem sr_eval_lt_term_eq (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.lt x y) =
-      __smtx_model_eval_lt (__smtx_model_eval M x)
-        (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem sr_eval_leq_term_eq (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.leq x y) =
-      __smtx_model_eval_leq (__smtx_model_eval M x)
-        (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem sr_eval_geq_term_eq (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.geq x y) =
-      __smtx_model_eval_geq (__smtx_model_eval M x)
-        (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem sr_eval_str_contains_term_eq
     (M : SmtModel) (x y : SmtTerm) :
     __smtx_model_eval M (SmtTerm.str_contains x y) =
       __smtx_model_eval_str_contains (__smtx_model_eval M x)
-        (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem sr_eval_str_indexof_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_indexof x y z) =
-      __smtx_model_eval_str_indexof (__smtx_model_eval M x)
-        (__smtx_model_eval M y) (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem sr_eval_str_replace_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_replace x y z) =
-      __smtx_model_eval_str_replace (__smtx_model_eval M x)
-        (__smtx_model_eval M y) (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem sr_eval_str_update_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_update x y z) =
-      __smtx_model_eval_str_update (__smtx_model_eval M x)
-        (__smtx_model_eval M y) (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem sr_eval_str_indexof_re_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_indexof_re x y z) =
-      __smtx_model_eval_str_indexof_re (__smtx_model_eval M x)
-        (__smtx_model_eval M y) (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem sr_eval_str_in_re_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_in_re x y) =
-      __smtx_model_eval_str_in_re (__smtx_model_eval M x)
         (__smtx_model_eval M y) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
@@ -248,18 +174,6 @@ private theorem sr_native_pack_unpack_string
   rw [hMap]
   simpa [hElem] using native_pack_unpack_seq ss
 
-/-- String extraction commutes with the sequence encoding used by SMT values. -/
-private theorem sr_native_seq_extract_pack_string
-    (s : native_String) (i n : native_Int) :
-    native_pack_seq SmtType.Char
-        (native_seq_extract (impl_native_string_to_values s) i n) =
-      native_pack_string (native_str_substr s i n) := by
-  simp only [native_pack_string, impl_native_string_to_values,
-    native_seq_extract, native_str_substr, native_str_len]
-  simp only [List.length_map, apply_ite, List.map_nil,
-    List.map_take, List.map_drop]
-  split <;> simp_all
-
 /-- The generated evaluator retains the packed sequence's inferred element
     type at extraction sites; for strings, that type is `Char`. -/
 private theorem sr_native_seq_extract_pack_string_eval
@@ -272,7 +186,7 @@ private theorem sr_native_seq_extract_pack_string_eval
         SmtType.Char := by
     simp [native_pack_string, elem_typeof_pack_seq]
   rw [hElem]
-  exact sr_native_seq_extract_pack_string s i n
+  exact RuleProofs.native_pack_seq_extract_string_values s i n
 
 /-- The generated `Int.ofNat` constructor and Lean's ordinary natural-number
     cast denote the same integer. -/
@@ -294,7 +208,7 @@ private theorem sr_native_unpack_extract_pack_string
     simp [native_pack_string, elem_typeof_pack_seq]
   rw [hElem]
   have h := congrArg native_unpack_string
-    (sr_native_seq_extract_pack_string s i n)
+    (RuleProofs.native_pack_seq_extract_string_values s i n)
   simpa [sr_native_unpack_pack_string] using h
 
 @[simp] private theorem sr_native_unpack_extract_pack_string_char
@@ -304,7 +218,7 @@ private theorem sr_native_unpack_extract_pack_string
           (native_seq_extract (impl_native_string_to_values s) i n)) =
       native_str_substr s i n := by
   have h := congrArg native_unpack_string
-    (sr_native_seq_extract_pack_string s i n)
+    (RuleProofs.native_pack_seq_extract_string_values s i n)
   simpa [sr_native_unpack_pack_string] using h
 
 @[simp] private theorem sr_native_unpack_seq_extract_pack_string
@@ -1046,7 +960,7 @@ private theorem sr_native_str_to_int_from_int (i : native_Int)
             (Int.ofNat n))
         try simp [native_str_from_int, hNonneg] at hsimpa ⊢
         exact hsimpa
-      rw [native_str_from_int, ite_eq_right hNonneg]
+      simp only [native_str_from_int, ite_eq_right hNonneg]
       change native_str_to_int (native_string_lit (toString n)) = Int.ofNat n
       rw [sr_native_str_to_int_of_ne_nil_all _
         (sr_native_string_lit_nat_toString_ne_nil n) hAll]
@@ -1287,7 +1201,7 @@ private theorem sr_prefix_digit_dead (xs : native_String) (n : Nat) :
         (SmtRegLan.inter SmtRegLan.epsilon
           (SmtRegLan.comp SmtRegLan.epsilon))
         (SmtValue.Char c :: impl_native_string_to_values cs) n = none
-      rw [impl_native_re_prefix_match_len_go.eq_2]
+      rw [impl_native_re_prefix_match_len_go_cons_eq]
       simp [native_re_nullable, native_re_deriv, native_re_mk_inter,
         native_re_mk_comp, native_re_inter, native_re_comp,
         native_re_prefix_go_empty, sr_prefix_empty]
@@ -1304,7 +1218,7 @@ private theorem sr_nondigit_prefix (c : native_Char) (cs : native_String)
       if impl_native_char_is_digit c then none else some 1 := by
   unfold sr_nondigit_re native_re_prefix_match_len? native_re_allchar
     native_re_comp native_re_inter native_re_range native_string_lit
-  rw [impl_native_re_prefix_match_len_go.eq_2]
+  rw [impl_native_re_prefix_match_len_go_cons_eq]
   by_cases hd : 48 ≤ c ∧ c ≤ 57
   · have h48 : native_char_valid 48 = true := by decide +kernel
     have h57 : native_char_valid 57 = true := by decide +kernel
@@ -1402,13 +1316,6 @@ private theorem sr_native_seq_extract_valid_ofNat
     simpa using native_seq_extract_eq_drop_take xs i (Int.ofNat k)
       hNonneg hkPos
 
-/-- A true generated syntactic-equality test identifies its operands. -/
-private theorem sr_eq_of_eo_is_eq_true (a b : Term)
-    (h : __eo_is_eq a b = Term.Boolean true) : a = b := by
-  simp [__eo_is_eq, native_teq, native_and, native_not,
-    SmtEval.native_and, SmtEval.native_not] at h
-  exact h.2.2.symm
-
 /-- At an in-bounds index, native update has exactly the decomposition used by
     the generated string-reduction predicate. -/
 private theorem sr_native_seq_update_active_facts
@@ -1499,7 +1406,7 @@ private theorem sr_str_value_len_one_eval_length
   rcases RuleProofs.value_len_numeral_cases x 1 hLen with
       ⟨w, rfl⟩ | ⟨e, ss, rfl⟩ | ⟨U, rfl⟩ | ⟨e, rfl⟩
   · change __smtx_model_eval M (SmtTerm.String w) = SmtValue.Seq sx at hxEval
-    rw [__smtx_model_eval.eq_4] at hxEval
+    rw [model_eval_string_eq] at hxEval
     injection hxEval with hsx
     rw [← hsx, RuleProofs.unpack_pack_string_map, List.length_map]
     simp [__str_value_len, __eo_is_str, __eo_is_str_internal, __eo_ite,
@@ -3084,7 +2991,7 @@ private theorem str_to_lower_reduction_pred_true
                 Smtm.native_unpack_pack_seq,
                 sr_native_unpack_pack_string,
                 sr_native_unpack_pack_string_length, List.length_map,
-                sr_native_seq_extract_pack_string,
+                RuleProofs.native_pack_seq_extract_string_values,
                 sr_native_unpack_extract_pack_string,
                 hCode, hk0, hklt,
                 hNotLenLe]
@@ -3118,7 +3025,7 @@ private theorem str_to_lower_reduction_pred_true
                 Smtm.native_unpack_pack_seq,
                 sr_native_unpack_pack_string,
                 sr_native_unpack_pack_string_length, List.length_map,
-                sr_native_seq_extract_pack_string,
+                RuleProofs.native_pack_seq_extract_string_values,
                 sr_native_unpack_extract_pack_string,
                 hk0, hklt, hLenLe]
               left
@@ -3142,7 +3049,7 @@ private theorem str_to_lower_reduction_pred_true
               Smtm.native_unpack_pack_seq,
               sr_native_unpack_pack_string,
               sr_native_unpack_pack_string_length, List.length_map,
-              sr_native_seq_extract_pack_string,
+              RuleProofs.native_pack_seq_extract_string_values,
               sr_native_unpack_extract_pack_string,
               hk0, hkNeg]
         exact sr_eval_forall_encoding_true M idxName SmtType.Int
@@ -3329,7 +3236,7 @@ private theorem str_to_upper_reduction_pred_true
                 Smtm.native_unpack_pack_seq,
                 sr_native_unpack_pack_string,
                 sr_native_unpack_pack_string_length, List.length_map,
-                sr_native_seq_extract_pack_string,
+                RuleProofs.native_pack_seq_extract_string_values,
                 sr_native_unpack_extract_pack_string,
                 hCode, hk0, hklt,
                 hNotLenLe]
@@ -3363,7 +3270,7 @@ private theorem str_to_upper_reduction_pred_true
                 Smtm.native_unpack_pack_seq,
                 sr_native_unpack_pack_string,
                 sr_native_unpack_pack_string_length, List.length_map,
-                sr_native_seq_extract_pack_string,
+                RuleProofs.native_pack_seq_extract_string_values,
                 sr_native_unpack_extract_pack_string,
                 hk0, hklt, hLenLe]
               left
@@ -3387,7 +3294,7 @@ private theorem str_to_upper_reduction_pred_true
               Smtm.native_unpack_pack_seq,
               sr_native_unpack_pack_string,
               sr_native_unpack_pack_string_length, List.length_map,
-              sr_native_seq_extract_pack_string,
+              RuleProofs.native_pack_seq_extract_string_values,
               sr_native_unpack_extract_pack_string,
               hk0, hkNeg]
         exact sr_eval_forall_encoding_true M idxName SmtType.Int
@@ -3860,7 +3767,9 @@ private theorem str_contains_reduction_pred_true
                 (sr_native_seq_contains_iff_extract ys xs).2
                   ⟨j, hBound, hEq⟩
               rw [hTrue] at hContainsFalse
-              contradiction
+              -- Not `contradiction`: in this large context its search
+              -- of the hypotheses is slow.
+              exact Bool.noConfusion hContainsFalse
             have hSliceEqEval :
                 __smtx_model_eval Mk (SmtTerm.eq slice tx) =
                   SmtValue.Boolean false := by
@@ -4354,7 +4263,7 @@ private theorem str_leq_reduction_pred_true
             Smtm.native_unpack_pack_seq,
             sr_native_unpack_pack_string,
             sr_native_pack_string_eq_iff,
-            sr_native_seq_extract_pack_string,
+            RuleProofs.native_pack_seq_extract_string_values,
             sr_native_seq_extract_pack_string_eval,
             sr_native_unpack_extract_pack_string,
             hPrefixStringY, hPrefixStringX, hPrefix, native_veq]
@@ -4379,7 +4288,7 @@ private theorem str_leq_reduction_pred_true
               __smtx_model_eval_str_to_code, native_zleq,
               Smtm.native_unpack_pack_seq,
               sr_native_unpack_pack_string,
-              sr_native_seq_extract_pack_string,
+              RuleProofs.native_pack_seq_extract_string_values,
               sr_native_unpack_extract_pack_string,
               hLeqB, hNotLe]
             rw [sr_int_natCast_eq_ofNat j]
@@ -4399,7 +4308,7 @@ private theorem str_leq_reduction_pred_true
               __smtx_model_eval_str_to_code, native_zleq,
               Smtm.native_unpack_pack_seq,
               sr_native_unpack_pack_string,
-              sr_native_seq_extract_pack_string,
+              RuleProofs.native_pack_seq_extract_string_values,
               sr_native_unpack_extract_pack_string,
               hLeqB, hNotLe]
             rw [sr_int_natCast_eq_ofNat j]
@@ -5074,15 +4983,15 @@ private theorem str_replace_reduction_pred_true
     · simp [formula, result, emptyResult, contains, foundCase,
         sourceDecomp, resultDecomp, priorHay, needlePre, suffix, cut,
         sourceLen, needleLen, preS, idx, sr_eval_boolean_term_eq,
-        sr_eval_numeral_term_eq, smtx_eval_ite_term_eq,
+        model_eval_numeral_eq, smtx_eval_ite_term_eq,
         smtx_eval_and_term_eq, smtx_eval_eq_term_eq,
-        smtx_eval_not_term_eq, sr_eval_str_replace_term_eq,
-        sr_eval_str_contains_term_eq, sr_eval_str_indexof_term_eq,
-        StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-        StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-        smtx_eval_str_len_term_eq, sr_eval_purify_term_eq,
-        StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-        sr_eval_neg_term_eq,
+        smtx_eval_not_term_eq, model_eval_str_replace_eq,
+        sr_eval_str_contains_term_eq, model_eval_str_indexof_eq,
+        model_eval_str_substr_eq,
+        model_eval_str_concat_eq,
+        smtx_eval_str_len_term_eq, model_eval_at_purify_eq,
+        model_eval_plus_eq,
+        model_eval_neg_eq,
         __smtx_model_eval_ite, __smtx_model_eval_and,
         __smtx_model_eval_eq, __smtx_model_eval_not,
         __smtx_model_eval_str_replace,
@@ -5167,17 +5076,17 @@ private theorem str_replace_reduction_pred_true
         simp [formula, result, emptyResult, contains, foundCase,
           sourceDecomp, resultDecomp, priorHay, needlePre, suffix,
           cut, sourceLen, needleLen, preS, idx,
-          sr_eval_boolean_term_eq, sr_eval_numeral_term_eq,
+          sr_eval_boolean_term_eq, model_eval_numeral_eq,
           smtx_eval_ite_term_eq, smtx_eval_and_term_eq,
           smtx_eval_eq_term_eq, smtx_eval_not_term_eq,
-          sr_eval_str_replace_term_eq,
+          model_eval_str_replace_eq,
           sr_eval_str_contains_term_eq,
-          sr_eval_str_indexof_term_eq,
-          StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-          StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-          smtx_eval_str_len_term_eq, sr_eval_purify_term_eq,
-          StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-          sr_eval_neg_term_eq,
+          model_eval_str_indexof_eq,
+          model_eval_str_substr_eq,
+          model_eval_str_concat_eq,
+          smtx_eval_str_len_term_eq, model_eval_at_purify_eq,
+          model_eval_plus_eq,
+          model_eval_neg_eq,
           __smtx_model_eval_ite, __smtx_model_eval_and,
           __smtx_model_eval_eq, __smtx_model_eval_not,
           __smtx_model_eval_str_replace,
@@ -5209,17 +5118,17 @@ private theorem str_replace_reduction_pred_true
         simp [formula, result, emptyResult, contains, foundCase,
           sourceDecomp, resultDecomp, priorHay, needlePre, suffix,
           cut, sourceLen, needleLen, preS, idx,
-          sr_eval_boolean_term_eq, sr_eval_numeral_term_eq,
+          sr_eval_boolean_term_eq, model_eval_numeral_eq,
           smtx_eval_ite_term_eq, smtx_eval_and_term_eq,
           smtx_eval_eq_term_eq, smtx_eval_not_term_eq,
-          sr_eval_str_replace_term_eq,
+          model_eval_str_replace_eq,
           sr_eval_str_contains_term_eq,
-          sr_eval_str_indexof_term_eq,
-          StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-          StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-          smtx_eval_str_len_term_eq, sr_eval_purify_term_eq,
-          StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-          sr_eval_neg_term_eq,
+          model_eval_str_indexof_eq,
+          model_eval_str_substr_eq,
+          model_eval_str_concat_eq,
+          smtx_eval_str_len_term_eq, model_eval_at_purify_eq,
+          model_eval_plus_eq,
+          model_eval_neg_eq,
           __smtx_model_eval_ite, __smtx_model_eval_and,
           __smtx_model_eval_eq, __smtx_model_eval_not,
           __smtx_model_eval_str_replace,
@@ -5601,16 +5510,16 @@ private theorem str_indexof_reduction_pred_true
       simp [formula, invalid, resultEq, result, resultFound,
         foundCase, tailDecomp, priorHay, needlePre, suffix, cut,
         needleLen, preS, tailIdx, tailLen, tail, sourceLen, contains,
-        sr_eval_boolean_term_eq, sr_eval_numeral_term_eq,
+        sr_eval_boolean_term_eq, model_eval_numeral_eq,
         smtx_eval_ite_term_eq, smtx_eval_or_term_eq,
         smtx_eval_and_term_eq, smtx_eval_eq_term_eq,
-        smtx_eval_not_term_eq, sr_eval_gt_term_eq,
-        sr_eval_str_contains_term_eq, sr_eval_str_indexof_term_eq,
-        StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-        StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-        smtx_eval_str_len_term_eq, sr_eval_purify_term_eq,
-        StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-        sr_eval_neg_term_eq, __smtx_model_eval_ite,
+        smtx_eval_not_term_eq, model_eval_gt_eq,
+        sr_eval_str_contains_term_eq, model_eval_str_indexof_eq,
+        model_eval_str_substr_eq,
+        model_eval_str_concat_eq,
+        smtx_eval_str_len_term_eq, model_eval_at_purify_eq,
+        model_eval_plus_eq,
+        model_eval_neg_eq, __smtx_model_eval_ite,
         __smtx_model_eval_or, __smtx_model_eval_and,
         __smtx_model_eval_eq, __smtx_model_eval_not,
         __smtx_model_eval_gt, __smtx_model_eval_lt,
@@ -5642,16 +5551,16 @@ private theorem str_indexof_reduction_pred_true
           foundCase, tailDecomp, priorHay, needlePre, suffix, cut,
           needleLen, preS, tailIdx, tailLen, tail, sourceLen,
           contains, sr_eval_boolean_term_eq,
-          sr_eval_numeral_term_eq, smtx_eval_ite_term_eq,
+          model_eval_numeral_eq, smtx_eval_ite_term_eq,
           smtx_eval_or_term_eq, smtx_eval_and_term_eq,
           smtx_eval_eq_term_eq, smtx_eval_not_term_eq,
-          sr_eval_gt_term_eq, sr_eval_str_contains_term_eq,
-          sr_eval_str_indexof_term_eq,
-          StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-          StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-          smtx_eval_str_len_term_eq, sr_eval_purify_term_eq,
-          StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-          sr_eval_neg_term_eq, __smtx_model_eval_ite,
+          model_eval_gt_eq, sr_eval_str_contains_term_eq,
+          model_eval_str_indexof_eq,
+          model_eval_str_substr_eq,
+          model_eval_str_concat_eq,
+          smtx_eval_str_len_term_eq, model_eval_at_purify_eq,
+          model_eval_plus_eq,
+          model_eval_neg_eq, __smtx_model_eval_ite,
           __smtx_model_eval_or, __smtx_model_eval_and,
           __smtx_model_eval_eq, __smtx_model_eval_not,
           __smtx_model_eval_gt, __smtx_model_eval_lt,
@@ -5730,16 +5639,16 @@ private theorem str_indexof_reduction_pred_true
               foundCase, tailDecomp, priorHay, needlePre, suffix, cut,
               needleLen, preS, tailIdx, tailLen, tail, sourceLen,
               contains, sr_eval_boolean_term_eq,
-              sr_eval_numeral_term_eq, smtx_eval_ite_term_eq,
+              model_eval_numeral_eq, smtx_eval_ite_term_eq,
               smtx_eval_or_term_eq, smtx_eval_and_term_eq,
               smtx_eval_eq_term_eq, smtx_eval_not_term_eq,
-              sr_eval_gt_term_eq, sr_eval_str_contains_term_eq,
-              sr_eval_str_indexof_term_eq,
-              StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-              StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-              smtx_eval_str_len_term_eq, sr_eval_purify_term_eq,
-              StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-              sr_eval_neg_term_eq, __smtx_model_eval_ite,
+              model_eval_gt_eq, sr_eval_str_contains_term_eq,
+              model_eval_str_indexof_eq,
+              model_eval_str_substr_eq,
+              model_eval_str_concat_eq,
+              smtx_eval_str_len_term_eq, model_eval_at_purify_eq,
+              model_eval_plus_eq,
+              model_eval_neg_eq, __smtx_model_eval_ite,
               __smtx_model_eval_or, __smtx_model_eval_and,
               __smtx_model_eval_eq, __smtx_model_eval_not,
               __smtx_model_eval_gt, __smtx_model_eval_lt,
@@ -5936,16 +5845,16 @@ private theorem str_indexof_reduction_pred_true
               foundCase, tailDecomp, priorHay, needlePre, suffix, cut,
               needleLen, preS, tailIdx, tailLen, tail, sourceLen,
               contains, sr_eval_boolean_term_eq,
-              sr_eval_numeral_term_eq, smtx_eval_ite_term_eq,
+              model_eval_numeral_eq, smtx_eval_ite_term_eq,
               smtx_eval_or_term_eq, smtx_eval_and_term_eq,
               smtx_eval_eq_term_eq, smtx_eval_not_term_eq,
-              sr_eval_gt_term_eq, sr_eval_str_contains_term_eq,
-              sr_eval_str_indexof_term_eq,
-              StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-              StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-              smtx_eval_str_len_term_eq, sr_eval_purify_term_eq,
-              StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-              sr_eval_neg_term_eq, __smtx_model_eval_ite,
+              model_eval_gt_eq, sr_eval_str_contains_term_eq,
+              model_eval_str_indexof_eq,
+              model_eval_str_substr_eq,
+              model_eval_str_concat_eq,
+              smtx_eval_str_len_term_eq, model_eval_at_purify_eq,
+              model_eval_plus_eq,
+              model_eval_neg_eq, __smtx_model_eval_ite,
               __smtx_model_eval_or, __smtx_model_eval_and,
               __smtx_model_eval_eq, __smtx_model_eval_not,
               __smtx_model_eval_gt, __smtx_model_eval_lt,
@@ -6000,16 +5909,16 @@ private theorem str_indexof_reduction_pred_true
             foundCase, tailDecomp, priorHay, needlePre, suffix, cut,
             needleLen, preS, tailIdx, tailLen, tail, sourceLen,
             contains, sr_eval_boolean_term_eq,
-            sr_eval_numeral_term_eq, smtx_eval_ite_term_eq,
+            model_eval_numeral_eq, smtx_eval_ite_term_eq,
             smtx_eval_or_term_eq, smtx_eval_and_term_eq,
             smtx_eval_eq_term_eq, smtx_eval_not_term_eq,
-            sr_eval_gt_term_eq, sr_eval_str_contains_term_eq,
-            sr_eval_str_indexof_term_eq,
-            StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-            StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-            smtx_eval_str_len_term_eq, sr_eval_purify_term_eq,
-            StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-            sr_eval_neg_term_eq, __smtx_model_eval_ite,
+            model_eval_gt_eq, sr_eval_str_contains_term_eq,
+            model_eval_str_indexof_eq,
+            model_eval_str_substr_eq,
+            model_eval_str_concat_eq,
+            smtx_eval_str_len_term_eq, model_eval_at_purify_eq,
+            model_eval_plus_eq,
+            model_eval_neg_eq, __smtx_model_eval_ite,
             __smtx_model_eval_or, __smtx_model_eval_and,
             __smtx_model_eval_eq, __smtx_model_eval_not,
             __smtx_model_eval_gt, __smtx_model_eval_lt,
@@ -6269,415 +6178,375 @@ private theorem str_update_reduction_pred_true
     simp only [__str_reduction_pred, __eo_mk_apply, hZTermNe,
       hYTermNe, hXTermNe, hSelectedNe, hSelectedRawNe, hNilNe']
     rfl
-  cases shortcut
-  all_goals
-    simp [hNilNe', hShortcut, __eo_ite, native_ite,
-      native_teq, SmtEval.native_ite, __eo_mk_apply] at hBodyTy
-    change eo_interprets M
-      (__str_reduction_pred
+  simp [hNilNe', hShortcut, __eo_ite, native_ite,
+    native_teq, SmtEval.native_ite, __eo_mk_apply] at hBodyTy
+  change eo_interprets M
+    (__str_reduction_pred
+      (Term.Apply
         (Term.Apply
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.str_update) z) y) x)) true
-    apply RuleProofs.eo_interprets_of_bool_eval M _ true
-    · unfold RuleProofs.eo_has_bool_type
-      rw [hFormulaEq]
-      simp [formula, typeof_ite_eq, typeof_eq_eq, hCondTy, hRhsTy,
-        hResultTy, tz, hzTy, __smtx_typeof_ite,
-        __smtx_typeof_eq, __smtx_typeof_guard, native_ite,
-        native_Teq]
-    · rw [hFormulaEq]
-      have hZValTy :
-          __smtx_typeof_value (__smtx_model_eval M tz) =
-            SmtType.Seq T := by
-        simpa [tz, hzTy] using
-          smt_model_eval_preserves_type_of_non_none M hM tz hZNN
-      rcases seq_value_canonical hZValTy with ⟨sz, hZEval⟩
-      have hYValTy :
-          __smtx_typeof_value (__smtx_model_eval M tn) =
-            SmtType.Int := by
-        simpa [tn, hyTy] using
-          smt_model_eval_preserves_type_of_non_none M hM tn hYNN
-      rcases int_value_canonical hYValTy with ⟨n, hNEval⟩
-      have hXValTy :
-          __smtx_typeof_value (__smtx_model_eval M tr) =
-            SmtType.Seq T := by
-        simpa [tr, hxTy] using
-          smt_model_eval_preserves_type_of_non_none M hM tr hXNN
-      rcases seq_value_canonical hXValTy with ⟨sx, hXEval⟩
-      have hSzTy : __smtx_typeof_seq_value sz = SmtType.Seq T := by
-        simpa [hZEval, __smtx_typeof_value] using hZValTy
-      have hSxTy : __smtx_typeof_seq_value sx = SmtType.Seq T := by
-        simpa [hXEval, __smtx_typeof_value] using hXValTy
-      have hElemZ : __smtx_elem_typeof_seq_value sz = T :=
-        elem_typeof_seq_value_of_typeof_seq_value hSzTy
-      have hElemX : __smtx_elem_typeof_seq_value sx = T :=
-        elem_typeof_seq_value_of_typeof_seq_value hSxTy
-      let zs := native_unpack_seq sz
-      let ys := native_unpack_seq sx
-      have hZPack : native_pack_seq T zs = sz := by
-        simpa [zs, hElemZ] using native_pack_unpack_seq sz
-      have hXPack : native_pack_seq T ys = sx := by
-        simpa [ys, hElemX] using native_pack_unpack_seq sx
-      have hNilEval :
-          __smtx_model_eval M nilS =
-            SmtValue.Seq (SmtSeq.empty T) := by
-        simpa [nilS] using
-          eval_nil_str_concat_typeof_of_smt_type_seq M pre T
-            hPreEoTy
-      by_cases hn0 : 0 ≤ n
-      · by_cases hnLt : n < Int.ofNat zs.length
-        · let j := Int.toNat n
-          let chosen := ys.take (zs.length - j)
-          have hCast : Int.ofNat j = n := by
-            simpa [j] using Int.toNat_of_nonneg hn0
-          have hjLt : j < zs.length := by
-            apply Int.ofNat_lt.mp
-            calc
-              Int.ofNat j = n := hCast
-              _ < Int.ofNat zs.length := hnLt
-          have hRemaining :
-              Int.ofNat zs.length - n =
-                Int.ofNat (zs.length - j) := by
+          (Term.Apply (Term.UOp UserOp.str_update) z) y) x)) true
+  apply RuleProofs.eo_interprets_of_bool_eval M _ true
+  · unfold RuleProofs.eo_has_bool_type
+    rw [hFormulaEq]
+    simp [formula, typeof_ite_eq, typeof_eq_eq, hCondTy, hRhsTy,
+      hResultTy, tz, hzTy, __smtx_typeof_ite,
+      __smtx_typeof_eq, __smtx_typeof_guard, native_ite,
+      native_Teq]
+  · rw [hFormulaEq]
+    have hZValTy :
+        __smtx_typeof_value (__smtx_model_eval M tz) =
+          SmtType.Seq T := by
+      simpa [tz, hzTy] using
+        smt_model_eval_preserves_type_of_non_none M hM tz hZNN
+    rcases seq_value_canonical hZValTy with ⟨sz, hZEval⟩
+    have hYValTy :
+        __smtx_typeof_value (__smtx_model_eval M tn) =
+          SmtType.Int := by
+      simpa [tn, hyTy] using
+        smt_model_eval_preserves_type_of_non_none M hM tn hYNN
+    rcases int_value_canonical hYValTy with ⟨n, hNEval⟩
+    have hXValTy :
+        __smtx_typeof_value (__smtx_model_eval M tr) =
+          SmtType.Seq T := by
+      simpa [tr, hxTy] using
+        smt_model_eval_preserves_type_of_non_none M hM tr hXNN
+    rcases seq_value_canonical hXValTy with ⟨sx, hXEval⟩
+    have hSzTy : __smtx_typeof_seq_value sz = SmtType.Seq T := by
+      simpa [hZEval, __smtx_typeof_value] using hZValTy
+    have hSxTy : __smtx_typeof_seq_value sx = SmtType.Seq T := by
+      simpa [hXEval, __smtx_typeof_value] using hXValTy
+    have hElemZ : __smtx_elem_typeof_seq_value sz = T :=
+      elem_typeof_seq_value_of_typeof_seq_value hSzTy
+    have hElemX : __smtx_elem_typeof_seq_value sx = T :=
+      elem_typeof_seq_value_of_typeof_seq_value hSxTy
+    let zs := native_unpack_seq sz
+    let ys := native_unpack_seq sx
+    have hZPack : native_pack_seq T zs = sz := by
+      simpa [zs, hElemZ] using native_pack_unpack_seq sz
+    have hXPack : native_pack_seq T ys = sx := by
+      simpa [ys, hElemX] using native_pack_unpack_seq sx
+    have hNilEval :
+        __smtx_model_eval M nilS =
+          SmtValue.Seq (SmtSeq.empty T) := by
+      simpa [nilS] using
+        eval_nil_str_concat_typeof_of_smt_type_seq M pre T
+          hPreEoTy
+    by_cases hn0 : 0 ≤ n
+    · by_cases hnLt : n < Int.ofNat zs.length
+      · let j := Int.toNat n
+        let chosen := ys.take (zs.length - j)
+        have hCast : Int.ofNat j = n := by
+          simpa [j] using Int.toNat_of_nonneg hn0
+        have hjLt : j < zs.length := by
+          apply Int.ofNat_lt.mp
+          calc
+            Int.ofNat j = n := hCast
+            _ < Int.ofNat zs.length := hnLt
+        have hRemaining :
+            Int.ofNat zs.length - n =
+              Int.ofNat (zs.length - j) := by
+          rw [← hCast]
+          exact (Int.ofNat_sub (Nat.le_of_lt hjLt)).symm
+        rcases sr_native_seq_update_active_facts zs ys n hn0 hnLt
+            with ⟨hUpdate, hSource, hPreLen, hChosenMidLen⟩
+        change native_seq_update zs n ys =
+            zs.take j ++ chosen ++ zs.drop (j + chosen.length)
+          at hUpdate
+        change zs = zs.take j ++
+            (zs.drop j).take chosen.length ++
+            zs.drop (j + chosen.length) at hSource
+        change (zs.take j).length = j at hPreLen
+        change chosen.length =
+            ((zs.drop j).take chosen.length).length
+          at hChosenMidLen
+        have hChosenLenLe : j + chosen.length ≤ zs.length := by
+          dsimp [chosen]
+          simp only [List.length_take]
+          omega
+        have hPrefixExtract :
+            native_seq_extract zs 0 n = zs.take j := by
+          rw [native_seq_extract_zero_eq_take zs n hn0]
+        have hMidExtract :
+            native_seq_extract zs n (Int.ofNat chosen.length) =
+              (zs.drop j).take chosen.length := by
+          simpa [j] using sr_native_seq_extract_valid_ofNat zs n
+            chosen.length hn0 hnLt
+        have hSuffixExtract :
+            native_seq_extract zs
+                (n + Int.ofNat chosen.length)
+                (Int.ofNat zs.length -
+                  (n + Int.ofNat chosen.length)) =
+              zs.drop (j + chosen.length) := by
+          have hStartNonneg :
+              0 ≤ n + Int.ofNat chosen.length :=
+            Int.add_nonneg hn0 (Int.natCast_nonneg _)
+          have hStartLe :
+              n + Int.ofNat chosen.length ≤
+                Int.ofNat zs.length := by
             rw [← hCast]
-            exact (Int.ofNat_sub (Nat.le_of_lt hjLt)).symm
-          rcases sr_native_seq_update_active_facts zs ys n hn0 hnLt
-              with ⟨hUpdate, hSource, hPreLen, hChosenMidLen⟩
-          change native_seq_update zs n ys =
-              zs.take j ++ chosen ++ zs.drop (j + chosen.length)
-            at hUpdate
-          change zs = zs.take j ++
-              (zs.drop j).take chosen.length ++
-              zs.drop (j + chosen.length) at hSource
-          change (zs.take j).length = j at hPreLen
-          change chosen.length =
-              ((zs.drop j).take chosen.length).length
-            at hChosenMidLen
-          have hChosenLenLe : j + chosen.length ≤ zs.length := by
-            dsimp [chosen]
-            simp only [List.length_take]
-            omega
-          have hPrefixExtract :
-              native_seq_extract zs 0 n = zs.take j := by
-            rw [native_seq_extract_zero_eq_take zs n hn0]
-          have hMidExtract :
-              native_seq_extract zs n (Int.ofNat chosen.length) =
-                (zs.drop j).take chosen.length := by
-            simpa [j] using sr_native_seq_extract_valid_ofNat zs n
-              chosen.length hn0 hnLt
-          have hSuffixExtract :
-              native_seq_extract zs
-                  (n + Int.ofNat chosen.length)
-                  (Int.ofNat zs.length -
-                    (n + Int.ofNat chosen.length)) =
-                zs.drop (j + chosen.length) := by
-            have hStartNonneg :
-                0 ≤ n + Int.ofNat chosen.length :=
-              Int.add_nonneg hn0 (Int.natCast_nonneg _)
-            have hStartLe :
-                n + Int.ofNat chosen.length ≤
-                  Int.ofNat zs.length := by
-              rw [← hCast]
-              exact Int.ofNat_le.mpr hChosenLenLe
-            rw [sr_native_seq_extract_to_end_of_bounds zs
-              (n + Int.ofNat chosen.length) hStartNonneg hStartLe]
-            congr 1
-            have hSumCast :
-                Int.ofNat (j + chosen.length) =
-                  n + Int.ofNat chosen.length := by
-              calc
-                Int.ofNat (j + chosen.length) =
-                    Int.ofNat j + Int.ofNat chosen.length :=
-                  (Int.ofNat_add_ofNat j chosen.length).symm
-                _ = n + Int.ofNat chosen.length := by rw [hCast]
-            apply Int.ofNat_inj.mp
+            exact Int.ofNat_le.mpr hChosenLenLe
+          rw [sr_native_seq_extract_to_end_of_bounds zs
+            (n + Int.ofNat chosen.length) hStartNonneg hStartLe]
+          congr 1
+          have hSumCast :
+              Int.ofNat (j + chosen.length) =
+                n + Int.ofNat chosen.length := by
             calc
-              Int.ofNat
-                  (Int.toNat (n + Int.ofNat chosen.length)) =
-                  n + Int.ofNat chosen.length :=
-                Int.toNat_of_nonneg hStartNonneg
-              _ = Int.ofNat (j + chosen.length) := hSumCast.symm
-          have hSelectedEval :
-              __smtx_model_eval M selectedS =
-                SmtValue.Seq (native_pack_seq T chosen) := by
-            first
-            | have hLenEq :
-                  __str_value_len x = Term.Numeral 1 :=
-                sr_eq_of_eo_is_eq_true
-                  (__str_value_len x) (Term.Numeral 1) hShortcut
-              have hYsLen : ys.length = 1 := by
-                simpa [tr, ys, hXEval] using
-                  sr_str_value_len_one_eval_length M x T sx
-                    (by simpa [tr] using hxTy)
-                    (by simpa [tr] using hXEval) hLenEq
-              have hChosenEq : chosen = ys := by
-                dsimp [chosen]
-                apply List.take_of_length_le
-                omega
-              simpa [selectedS, selectedEo, hShortcut, tr,
-                hChosenEq, hXPack, __eo_ite, native_ite,
-                native_teq, SmtEval.native_ite] using hXEval
-            | have hSelectedEoEq :
-                  selectedEo =
+              Int.ofNat (j + chosen.length) =
+                  Int.ofNat j + Int.ofNat chosen.length :=
+                (Int.ofNat_add_ofNat j chosen.length).symm
+              _ = n + Int.ofNat chosen.length := by rw [hCast]
+          apply Int.ofNat_inj.mp
+          calc
+            Int.ofNat
+                (Int.toNat (n + Int.ofNat chosen.length)) =
+                n + Int.ofNat chosen.length :=
+              Int.toNat_of_nonneg hStartNonneg
+            _ = Int.ofNat (j + chosen.length) := hSumCast.symm
+        have hSelectedEval :
+            __smtx_model_eval M selectedS =
+              SmtValue.Seq (native_pack_seq T chosen) := by
+          -- Split `shortcut` only here, where the selected operand is evaluated:
+          -- split at the top, it made the whole proof elaborate twice.
+          cases shortcut with
+          | true =>
+            have hLenEq :
+                __str_value_len x = Term.Numeral 1 :=
+              eq_of_eo_is_eq_eq_true
+                (__str_value_len x) (Term.Numeral 1) hShortcut
+            have hYsLen : ys.length = 1 := by
+              simpa [tr, ys, hXEval] using
+                sr_str_value_len_one_eval_length M x T sx
+                  (by simpa [tr] using hxTy)
+                  (by simpa [tr] using hXEval) hLenEq
+            have hChosenEq : chosen = ys := by
+              dsimp [chosen]
+              apply List.take_of_length_le
+              omega
+            simpa [selectedS, selectedEo, hShortcut, tr,
+              hChosenEq, hXPack, __eo_ite, native_ite,
+              native_teq, SmtEval.native_ite] using hXEval
+          | false =>
+            have hSelectedEoEq :
+                selectedEo =
+                  (Term.Apply
                     (Term.Apply
-                      (Term.Apply
-                        (Term.Apply (Term.UOp UserOp.str_substr) x)
-                        (Term.Numeral 0))
-                      (Term.Apply
-                        (Term.Apply (Term.UOp UserOp.neg)
-                          (Term.Apply (Term.UOp UserOp.str_len) z))
-                        y)) := by
-                simp [selectedEo, hShortcut, __eo_ite, native_ite,
-                  native_teq, SmtEval.native_ite]
-              rw [show selectedS = __eo_to_smt selectedEo from rfl,
-                hSelectedEoEq]
-              have hXEval' :
-                  __smtx_model_eval M (__eo_to_smt x) =
-                    SmtValue.Seq sx := by
-                simpa [tr] using hXEval
-              have hZEval' :
-                  __smtx_model_eval M (__eo_to_smt z) =
-                    SmtValue.Seq sz := by
-                simpa [tz] using hZEval
-              have hNEval' :
-                  __smtx_model_eval M (__eo_to_smt y) =
-                    SmtValue.Numeral n := by
-                simpa [tn] using hNEval
-              have hRemaining' :
-                  (zs.length : native_Int) + -n =
-                    Int.ofNat (zs.length - j) := by
-                simpa [Int.ofNat_eq_natCast, Int.sub_eq_add_neg]
-                  using hRemaining
-              change __smtx_model_eval M
-                  (SmtTerm.str_substr tr (SmtTerm.Numeral 0)
-                    remaining) =
-                SmtValue.Seq (native_pack_seq T chosen)
-              rw [StrSubstrContainsSupport.smtx_eval_str_substr_term_eq]
-              simp [remaining, sourceLen, tr, tz, tn, hXEval,
-                hZEval, hNEval, hXEval', hZEval', hNEval',
-                __smtx_model_eval, __smtx_model_eval_str_substr,
-                __smtx_model_eval__, __smtx_model_eval_str_len,
-                native_seq_len, native_zplus, native_zneg,
-                native_seq_extract_zero_eq_take, hRemaining',
-                hElemX, chosen, zs, ys,
-                Smtm.native_unpack_pack_seq]
-          dsimp [zs, ys] at hnLt hUpdate hSource hPreLen hChosenMidLen hPrefixExtract hMidExtract hSuffixExtract hSelectedEval hZPack hXPack hChosenLenLe
-          have hCondEval :
-              __smtx_model_eval M cond = SmtValue.Boolean true := by
-            simp [cond, sourceLen, sr_eval_boolean_term_eq,
-              sr_eval_numeral_term_eq, smtx_eval_and_term_eq,
-              StrSubstrContainsSupport.smtx_eval_geq_term_eq,
-              sr_eval_gt_term_eq, smtx_eval_str_len_term_eq,
-              __smtx_model_eval_and, __smtx_model_eval_geq,
-              __smtx_model_eval_leq, __smtx_model_eval_gt,
-              __smtx_model_eval_lt, __smtx_model_eval_str_len,
-              hZEval, hNEval, native_seq_len, native_and,
-              native_zleq, native_zlt, hn0, hnLt,
-              Int.ofNat_eq_natCast]
-          change __smtx_model_eval M
-              (SmtTerm.ite cond rhs (SmtTerm.eq result tz)) =
-            SmtValue.Boolean true
-          rw [smtx_eval_ite_term_eq, hCondEval]
-          simp only [__smtx_model_eval_ite]
-          have hPreEval :
-              __smtx_model_eval M preS =
-                SmtValue.Seq (native_pack_seq T (zs.take j)) := by
-            simp [preS, sr_eval_purify_term_eq,
-              StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-              sr_eval_numeral_term_eq, __smtx_model_eval__at_purify,
-              __smtx_model_eval_str_substr, hZEval, hNEval,
-              hPrefixExtract, hElemZ, zs]
-          have hMidEval :
-              __smtx_model_eval M mid =
-                SmtValue.Seq
-                  (native_pack_seq T
-                    ((zs.drop j).take chosen.length)) := by
-            simp [mid, selectedLen, sr_eval_purify_term_eq,
-              StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-              smtx_eval_str_len_term_eq,
-              __smtx_model_eval__at_purify,
-              __smtx_model_eval_str_substr,
-              __smtx_model_eval_str_len, hZEval, hNEval,
-              hSelectedEval, hMidExtract, hElemZ, zs,
-              native_seq_len, Smtm.native_unpack_pack_seq,
-              elem_typeof_pack_seq]
-          have hSuffixEval :
-              __smtx_model_eval M suffix =
-                SmtValue.Seq
-                  (native_pack_seq T
-                    (zs.drop (j + chosen.length))) := by
-            simp [suffix, next, selectedLen, sourceLen,
-              sr_eval_purify_term_eq,
-              StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-              StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-              sr_eval_neg_term_eq, smtx_eval_str_len_term_eq,
-              sr_eval_numeral_term_eq,
-              __smtx_model_eval__at_purify,
-              __smtx_model_eval_str_substr,
-              __smtx_model_eval_plus, __smtx_model_eval__,
-              __smtx_model_eval_str_len, hZEval, hNEval,
-              hSelectedEval, hSuffixExtract, hElemZ, zs,
+                      (Term.Apply (Term.UOp UserOp.str_substr) x)
+                      (Term.Numeral 0))
+                    (Term.Apply
+                      (Term.Apply (Term.UOp UserOp.neg)
+                        (Term.Apply (Term.UOp UserOp.str_len) z))
+                      y)) := by
+              simp [selectedEo, hShortcut, __eo_ite, native_ite,
+                native_teq, SmtEval.native_ite]
+            rw [show selectedS = __eo_to_smt selectedEo from rfl,
+              hSelectedEoEq]
+            have hXEval' :
+                __smtx_model_eval M (__eo_to_smt x) =
+                  SmtValue.Seq sx := by
+              simpa [tr] using hXEval
+            have hZEval' :
+                __smtx_model_eval M (__eo_to_smt z) =
+                  SmtValue.Seq sz := by
+              simpa [tz] using hZEval
+            have hNEval' :
+                __smtx_model_eval M (__eo_to_smt y) =
+                  SmtValue.Numeral n := by
+              simpa [tn] using hNEval
+            have hRemaining' :
+                (zs.length : native_Int) + -n =
+                  Int.ofNat (zs.length - j) := by
+              simpa [Int.ofNat_eq_natCast, Int.sub_eq_add_neg]
+                using hRemaining
+            change __smtx_model_eval M
+                (SmtTerm.str_substr tr (SmtTerm.Numeral 0)
+                  remaining) =
+              SmtValue.Seq (native_pack_seq T chosen)
+            rw [model_eval_str_substr_eq]
+            simp [remaining, sourceLen, tr, tz, tn, hXEval,
+              hZEval, hNEval, hXEval', hZEval', hNEval',
+              __smtx_model_eval, __smtx_model_eval_str_substr,
+              __smtx_model_eval__, __smtx_model_eval_str_len,
               native_seq_len, native_zplus, native_zneg,
-              Smtm.native_unpack_pack_seq, elem_typeof_pack_seq,
-              Int.ofNat_eq_natCast, Int.sub_eq_add_neg]
-            apply congrArg (native_pack_seq T)
-            simpa [Int.sub_eq_add_neg] using hSuffixExtract
-          have hResultEval :
-              __smtx_model_eval M result =
-                SmtValue.Seq
-                  (native_pack_seq T
-                    (zs.take j ++ chosen ++
-                      zs.drop (j + chosen.length))) := by
-            simp [result, sr_eval_purify_term_eq,
-              sr_eval_str_update_term_eq,
-              __smtx_model_eval__at_purify,
-              __smtx_model_eval_str_update, hZEval, hNEval,
-              hXEval, hUpdate, hElemZ, zs, ys]
-          have hUpdatedEval :
-              __smtx_model_eval M updated =
-                SmtValue.Seq
-                  (native_pack_seq T
-                    (zs.take j ++ chosen ++
-                      zs.drop (j + chosen.length))) := by
-            simp [updated,
-              StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-              __smtx_model_eval_str_concat, hPreEval,
-              hSelectedEval, hSuffixEval, hNilEval,
-              Smtm.native_unpack_pack_seq, elem_typeof_pack_seq,
-              native_unpack_seq, native_seq_concat,
-              List.append_assoc]
-          have hOriginalEval :
-              __smtx_model_eval M original = SmtValue.Seq sz := by
-            simp [original,
-              StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-              __smtx_model_eval_str_concat, hPreEval, hMidEval,
-              hSuffixEval, hNilEval, Smtm.native_unpack_pack_seq,
-              elem_typeof_pack_seq, native_unpack_seq,
-              native_seq_concat, hSource, hZPack,
-              List.append_assoc]
-            exact hZPack
-          have hPreLenEval :
-              __smtx_model_eval M (SmtTerm.str_len preS) =
-                SmtValue.Numeral n := by
-            simp [smtx_eval_str_len_term_eq,
-              __smtx_model_eval_str_len, hPreEval, native_seq_len,
-              Smtm.native_unpack_pack_seq, hPreLen, hCast,
-              Int.ofNat_eq_natCast]
-            have hTakeLen :
-                Int.ofNat (min j zs.length) = n := by
-              calc
-                Int.ofNat (min j zs.length) = Int.ofNat j := by
-                  exact congrArg Int.ofNat (by
-                    simpa [List.length_take] using hPreLen)
-                _ = n := hCast
-            simpa only [Int.ofNat_eq_natCast, Nat.cast_min] using hTakeLen
-          have hSelectedLenEval :
-              __smtx_model_eval M selectedLen =
-                SmtValue.Numeral (Int.ofNat chosen.length) := by
-            simp [selectedLen, smtx_eval_str_len_term_eq,
-              __smtx_model_eval_str_len, hSelectedEval,
-              native_seq_len, Smtm.native_unpack_pack_seq]
-          have hMidLenEval :
-              __smtx_model_eval M (SmtTerm.str_len mid) =
-                SmtValue.Numeral (Int.ofNat chosen.length) := by
-            rw [smtx_eval_str_len_term_eq, hMidEval]
-            have hUnpack :
-                native_unpack_seq
-                    (native_pack_seq T
-                      ((zs.drop j).take chosen.length)) =
-                  (zs.drop j).take chosen.length := by
-              simp [Smtm.native_unpack_pack_seq,
-                elem_typeof_pack_seq]
-            simp only [__smtx_model_eval_str_len, hUnpack,
-              native_seq_len]
-            rw [← hChosenMidLen]
-          have hResultEqEval :
-              __smtx_model_eval M (SmtTerm.eq result updated) =
-                SmtValue.Boolean true := by
-            simp [smtx_eval_eq_term_eq, __smtx_model_eval_eq,
-              hResultEval, hUpdatedEval, native_veq]
-          have hSourceEqEval :
-              __smtx_model_eval M (SmtTerm.eq tz original) =
-                SmtValue.Boolean true := by
-            simp [smtx_eval_eq_term_eq, __smtx_model_eval_eq,
-              hZEval, hOriginalEval, native_veq]
-          have hPreLenEqEval :
-              __smtx_model_eval M
-                  (SmtTerm.eq (SmtTerm.str_len preS) tn) =
-                SmtValue.Boolean true := by
-            simp [smtx_eval_eq_term_eq, __smtx_model_eval_eq,
-              hPreLenEval, hNEval, native_veq]
-          have hMidLenEqEval :
-              __smtx_model_eval M
-                  (SmtTerm.eq selectedLen (SmtTerm.str_len mid)) =
-                SmtValue.Boolean true := by
-            simp [smtx_eval_eq_term_eq, __smtx_model_eval_eq,
-              hSelectedLenEval, hMidLenEval, native_veq]
-          simp [rhs, smtx_eval_and_term_eq,
-            sr_eval_boolean_term_eq, __smtx_model_eval_and,
-            hResultEqEval, hSourceEqEval, hPreLenEqEval,
-            hMidLenEqEval, native_and]
-        · have hHigh : Int.ofNat zs.length ≤ n :=
-            Int.le_of_not_gt hnLt
-          have hHigh' : (zs.length : native_Int) ≤ n := by
-            simpa [Int.ofNat_eq_natCast] using hHigh
-          have hUpdate :=
-            sr_native_seq_update_eq_self_of_invalid zs ys n
-              (Or.inr hHigh)
-          dsimp [zs, ys] at hHigh hHigh' hUpdate hZPack hXPack
-          have hCondEval :
-              __smtx_model_eval M cond = SmtValue.Boolean false := by
-            simp [cond, sourceLen, sr_eval_boolean_term_eq,
-              sr_eval_numeral_term_eq, smtx_eval_and_term_eq,
-              StrSubstrContainsSupport.smtx_eval_geq_term_eq,
-              sr_eval_gt_term_eq, smtx_eval_str_len_term_eq,
-              __smtx_model_eval_and, __smtx_model_eval_geq,
-              __smtx_model_eval_leq, __smtx_model_eval_gt,
-              __smtx_model_eval_lt, __smtx_model_eval_str_len,
-              hZEval, hNEval, native_seq_len, native_and,
-              native_zleq, native_zlt, hHigh',
-              Int.ofNat_eq_natCast]
-          change __smtx_model_eval M
-              (SmtTerm.ite cond rhs (SmtTerm.eq result tz)) =
-            SmtValue.Boolean true
-          rw [smtx_eval_ite_term_eq, hCondEval]
-          simp only [__smtx_model_eval_ite]
-          simp [result,
-            preS, mid, suffix, next, selectedLen, sourceLen,
-            selectedS, nilS, sr_eval_boolean_term_eq,
-            sr_eval_numeral_term_eq, smtx_eval_ite_term_eq,
-            smtx_eval_and_term_eq, smtx_eval_eq_term_eq,
-            StrSubstrContainsSupport.smtx_eval_geq_term_eq,
-            sr_eval_gt_term_eq, sr_eval_str_update_term_eq,
-            StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-            StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-            smtx_eval_str_len_term_eq, sr_eval_purify_term_eq,
-            StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-            sr_eval_neg_term_eq,
-            __smtx_model_eval_ite, __smtx_model_eval_and,
-            __smtx_model_eval_eq, __smtx_model_eval_geq,
-            __smtx_model_eval_leq, __smtx_model_eval_gt,
-            __smtx_model_eval_lt, __smtx_model_eval_str_update,
-            __smtx_model_eval_str_len,
-            __smtx_model_eval__at_purify, hZEval, hNEval, hXEval,
-            hElemZ, hHigh, hHigh', hUpdate, hZPack, native_seq_len,
-            native_and, native_zleq, native_zlt, native_veq,
-            Int.ofNat_eq_natCast]
-      · have hnNeg : n < 0 := Int.lt_of_not_ge hn0
-        have hUpdate :=
-          sr_native_seq_update_eq_self_of_invalid zs ys n
-            (Or.inl hnNeg)
-        dsimp [zs, ys] at hUpdate hZPack hXPack
+              native_seq_extract_zero_eq_take, hRemaining',
+              hElemX, chosen, zs, ys,
+              Smtm.native_unpack_pack_seq]
+        dsimp [zs, ys] at hnLt hUpdate hSource hPreLen hChosenMidLen hPrefixExtract hMidExtract hSuffixExtract hSelectedEval hZPack hXPack hChosenLenLe
         have hCondEval :
-            __smtx_model_eval M cond = SmtValue.Boolean false := by
+            __smtx_model_eval M cond = SmtValue.Boolean true := by
           simp [cond, sourceLen, sr_eval_boolean_term_eq,
-            sr_eval_numeral_term_eq, smtx_eval_and_term_eq,
-            StrSubstrContainsSupport.smtx_eval_geq_term_eq,
-            sr_eval_gt_term_eq, smtx_eval_str_len_term_eq,
+            model_eval_numeral_eq, smtx_eval_and_term_eq,
+            model_eval_geq_eq,
+            model_eval_gt_eq, smtx_eval_str_len_term_eq,
             __smtx_model_eval_and, __smtx_model_eval_geq,
             __smtx_model_eval_leq, __smtx_model_eval_gt,
             __smtx_model_eval_lt, __smtx_model_eval_str_len,
             hZEval, hNEval, native_seq_len, native_and,
-            native_zleq, native_zlt, hn0, hnNeg]
+            native_zleq, native_zlt, hn0, hnLt,
+            Int.ofNat_eq_natCast]
+        change __smtx_model_eval M
+            (SmtTerm.ite cond rhs (SmtTerm.eq result tz)) =
+          SmtValue.Boolean true
+        rw [smtx_eval_ite_term_eq, hCondEval]
+        simp only [__smtx_model_eval_ite]
+        have hPreEval :
+            __smtx_model_eval M preS =
+              SmtValue.Seq (native_pack_seq T (zs.take j)) := by
+          simp [preS, model_eval_at_purify_eq,
+            model_eval_str_substr_eq,
+            model_eval_numeral_eq, __smtx_model_eval__at_purify,
+            __smtx_model_eval_str_substr, hZEval, hNEval,
+            hPrefixExtract, hElemZ, zs]
+        have hMidEval :
+            __smtx_model_eval M mid =
+              SmtValue.Seq
+                (native_pack_seq T
+                  ((zs.drop j).take chosen.length)) := by
+          simp [mid, selectedLen, model_eval_at_purify_eq,
+            model_eval_str_substr_eq,
+            smtx_eval_str_len_term_eq,
+            __smtx_model_eval__at_purify,
+            __smtx_model_eval_str_substr,
+            __smtx_model_eval_str_len, hZEval, hNEval,
+            hSelectedEval, hMidExtract, hElemZ, zs,
+            native_seq_len, Smtm.native_unpack_pack_seq,
+            elem_typeof_pack_seq]
+        have hSuffixEval :
+            __smtx_model_eval M suffix =
+              SmtValue.Seq
+                (native_pack_seq T
+                  (zs.drop (j + chosen.length))) := by
+          simp [suffix, next, selectedLen, sourceLen,
+            model_eval_at_purify_eq,
+            model_eval_str_substr_eq,
+            model_eval_plus_eq,
+            model_eval_neg_eq, smtx_eval_str_len_term_eq,
+            model_eval_numeral_eq,
+            __smtx_model_eval__at_purify,
+            __smtx_model_eval_str_substr,
+            __smtx_model_eval_plus, __smtx_model_eval__,
+            __smtx_model_eval_str_len, hZEval, hNEval,
+            hSelectedEval, hSuffixExtract, hElemZ, zs,
+            native_seq_len, native_zplus, native_zneg,
+            Smtm.native_unpack_pack_seq, elem_typeof_pack_seq,
+            Int.ofNat_eq_natCast, Int.sub_eq_add_neg]
+          apply congrArg (native_pack_seq T)
+          simpa [Int.sub_eq_add_neg] using hSuffixExtract
+        have hResultEval :
+            __smtx_model_eval M result =
+              SmtValue.Seq
+                (native_pack_seq T
+                  (zs.take j ++ chosen ++
+                    zs.drop (j + chosen.length))) := by
+          simp [result, model_eval_at_purify_eq,
+            model_eval_str_update_eq,
+            __smtx_model_eval__at_purify,
+            __smtx_model_eval_str_update, hZEval, hNEval,
+            hXEval, hUpdate, hElemZ, zs, ys]
+        have hUpdatedEval :
+            __smtx_model_eval M updated =
+              SmtValue.Seq
+                (native_pack_seq T
+                  (zs.take j ++ chosen ++
+                    zs.drop (j + chosen.length))) := by
+          simp [updated,
+            model_eval_str_concat_eq,
+            __smtx_model_eval_str_concat, hPreEval,
+            hSelectedEval, hSuffixEval, hNilEval,
+            Smtm.native_unpack_pack_seq, elem_typeof_pack_seq,
+            native_unpack_seq, native_seq_concat,
+            List.append_assoc]
+        have hOriginalEval :
+            __smtx_model_eval M original = SmtValue.Seq sz := by
+          simp [original,
+            model_eval_str_concat_eq,
+            __smtx_model_eval_str_concat, hPreEval, hMidEval,
+            hSuffixEval, hNilEval, Smtm.native_unpack_pack_seq,
+            elem_typeof_pack_seq, native_unpack_seq,
+            native_seq_concat, hSource, hZPack,
+            List.append_assoc]
+          exact hZPack
+        have hPreLenEval :
+            __smtx_model_eval M (SmtTerm.str_len preS) =
+              SmtValue.Numeral n := by
+          simp [smtx_eval_str_len_term_eq,
+            __smtx_model_eval_str_len, hPreEval, native_seq_len,
+            Smtm.native_unpack_pack_seq, hPreLen, hCast,
+            Int.ofNat_eq_natCast]
+          have hTakeLen :
+              Int.ofNat (min j zs.length) = n := by
+            calc
+              Int.ofNat (min j zs.length) = Int.ofNat j := by
+                exact congrArg Int.ofNat (by
+                  simpa [List.length_take] using hPreLen)
+              _ = n := hCast
+          simpa only [Int.ofNat_eq_natCast, Nat.cast_min] using hTakeLen
+        have hSelectedLenEval :
+            __smtx_model_eval M selectedLen =
+              SmtValue.Numeral (Int.ofNat chosen.length) := by
+          simp [selectedLen, smtx_eval_str_len_term_eq,
+            __smtx_model_eval_str_len, hSelectedEval,
+            native_seq_len, Smtm.native_unpack_pack_seq]
+        have hMidLenEval :
+            __smtx_model_eval M (SmtTerm.str_len mid) =
+              SmtValue.Numeral (Int.ofNat chosen.length) := by
+          rw [smtx_eval_str_len_term_eq, hMidEval]
+          have hUnpack :
+              native_unpack_seq
+                  (native_pack_seq T
+                    ((zs.drop j).take chosen.length)) =
+                (zs.drop j).take chosen.length := by
+            simp [Smtm.native_unpack_pack_seq,
+              elem_typeof_pack_seq]
+          simp only [__smtx_model_eval_str_len, hUnpack,
+            native_seq_len]
+          rw [← hChosenMidLen]
+        have hResultEqEval :
+            __smtx_model_eval M (SmtTerm.eq result updated) =
+              SmtValue.Boolean true := by
+          simp [smtx_eval_eq_term_eq, __smtx_model_eval_eq,
+            hResultEval, hUpdatedEval, native_veq]
+        have hSourceEqEval :
+            __smtx_model_eval M (SmtTerm.eq tz original) =
+              SmtValue.Boolean true := by
+          simp [smtx_eval_eq_term_eq, __smtx_model_eval_eq,
+            hZEval, hOriginalEval, native_veq]
+        have hPreLenEqEval :
+            __smtx_model_eval M
+                (SmtTerm.eq (SmtTerm.str_len preS) tn) =
+              SmtValue.Boolean true := by
+          simp [smtx_eval_eq_term_eq, __smtx_model_eval_eq,
+            hPreLenEval, hNEval, native_veq]
+        have hMidLenEqEval :
+            __smtx_model_eval M
+                (SmtTerm.eq selectedLen (SmtTerm.str_len mid)) =
+              SmtValue.Boolean true := by
+          simp [smtx_eval_eq_term_eq, __smtx_model_eval_eq,
+            hSelectedLenEval, hMidLenEval, native_veq]
+        simp [rhs, smtx_eval_and_term_eq,
+          sr_eval_boolean_term_eq, __smtx_model_eval_and,
+          hResultEqEval, hSourceEqEval, hPreLenEqEval,
+          hMidLenEqEval, native_and]
+      · have hHigh : Int.ofNat zs.length ≤ n :=
+          Int.le_of_not_gt hnLt
+        have hHigh' : (zs.length : native_Int) ≤ n := by
+          simpa [Int.ofNat_eq_natCast] using hHigh
+        have hUpdate :=
+          sr_native_seq_update_eq_self_of_invalid zs ys n
+            (Or.inr hHigh)
+        dsimp [zs, ys] at hHigh hHigh' hUpdate hZPack hXPack
+        have hCondEval :
+            __smtx_model_eval M cond = SmtValue.Boolean false := by
+          simp [cond, sourceLen, sr_eval_boolean_term_eq,
+            model_eval_numeral_eq, smtx_eval_and_term_eq,
+            model_eval_geq_eq,
+            model_eval_gt_eq, smtx_eval_str_len_term_eq,
+            __smtx_model_eval_and, __smtx_model_eval_geq,
+            __smtx_model_eval_leq, __smtx_model_eval_gt,
+            __smtx_model_eval_lt, __smtx_model_eval_str_len,
+            hZEval, hNEval, native_seq_len, native_and,
+            native_zleq, native_zlt, hHigh',
+            Int.ofNat_eq_natCast]
         change __smtx_model_eval M
             (SmtTerm.ite cond rhs (SmtTerm.eq result tz)) =
           SmtValue.Boolean true
@@ -6686,24 +6555,66 @@ private theorem str_update_reduction_pred_true
         simp [result,
           preS, mid, suffix, next, selectedLen, sourceLen,
           selectedS, nilS, sr_eval_boolean_term_eq,
-          sr_eval_numeral_term_eq, smtx_eval_ite_term_eq,
+          model_eval_numeral_eq, smtx_eval_ite_term_eq,
           smtx_eval_and_term_eq, smtx_eval_eq_term_eq,
-          StrSubstrContainsSupport.smtx_eval_geq_term_eq,
-          sr_eval_gt_term_eq, sr_eval_str_update_term_eq,
-          StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
-          StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-          smtx_eval_str_len_term_eq, sr_eval_purify_term_eq,
-          StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-          sr_eval_neg_term_eq,
+          model_eval_geq_eq,
+          model_eval_gt_eq, model_eval_str_update_eq,
+          model_eval_str_substr_eq,
+          model_eval_str_concat_eq,
+          smtx_eval_str_len_term_eq, model_eval_at_purify_eq,
+          model_eval_plus_eq,
+          model_eval_neg_eq,
           __smtx_model_eval_ite, __smtx_model_eval_and,
           __smtx_model_eval_eq, __smtx_model_eval_geq,
           __smtx_model_eval_leq, __smtx_model_eval_gt,
           __smtx_model_eval_lt, __smtx_model_eval_str_update,
           __smtx_model_eval_str_len,
           __smtx_model_eval__at_purify, hZEval, hNEval, hXEval,
-          hElemZ, hnNeg, hUpdate, hZPack, native_seq_len,
+          hElemZ, hHigh, hHigh', hUpdate, hZPack, native_seq_len,
           native_and, native_zleq, native_zlt, native_veq,
           Int.ofNat_eq_natCast]
+    · have hnNeg : n < 0 := Int.lt_of_not_ge hn0
+      have hUpdate :=
+        sr_native_seq_update_eq_self_of_invalid zs ys n
+          (Or.inl hnNeg)
+      dsimp [zs, ys] at hUpdate hZPack hXPack
+      have hCondEval :
+          __smtx_model_eval M cond = SmtValue.Boolean false := by
+        simp [cond, sourceLen, sr_eval_boolean_term_eq,
+          model_eval_numeral_eq, smtx_eval_and_term_eq,
+          model_eval_geq_eq,
+          model_eval_gt_eq, smtx_eval_str_len_term_eq,
+          __smtx_model_eval_and, __smtx_model_eval_geq,
+          __smtx_model_eval_leq, __smtx_model_eval_gt,
+          __smtx_model_eval_lt, __smtx_model_eval_str_len,
+          hZEval, hNEval, native_seq_len, native_and,
+          native_zleq, native_zlt, hn0, hnNeg]
+      change __smtx_model_eval M
+          (SmtTerm.ite cond rhs (SmtTerm.eq result tz)) =
+        SmtValue.Boolean true
+      rw [smtx_eval_ite_term_eq, hCondEval]
+      simp only [__smtx_model_eval_ite]
+      simp [result,
+        preS, mid, suffix, next, selectedLen, sourceLen,
+        selectedS, nilS, sr_eval_boolean_term_eq,
+        model_eval_numeral_eq, smtx_eval_ite_term_eq,
+        smtx_eval_and_term_eq, smtx_eval_eq_term_eq,
+        model_eval_geq_eq,
+        model_eval_gt_eq, model_eval_str_update_eq,
+        model_eval_str_substr_eq,
+        model_eval_str_concat_eq,
+        smtx_eval_str_len_term_eq, model_eval_at_purify_eq,
+        model_eval_plus_eq,
+        model_eval_neg_eq,
+        __smtx_model_eval_ite, __smtx_model_eval_and,
+        __smtx_model_eval_eq, __smtx_model_eval_geq,
+        __smtx_model_eval_leq, __smtx_model_eval_gt,
+        __smtx_model_eval_lt, __smtx_model_eval_str_update,
+        __smtx_model_eval_str_len,
+        __smtx_model_eval__at_purify, hZEval, hNEval, hXEval,
+        hElemZ, hnNeg, hUpdate, hZPack, native_seq_len,
+        native_and, native_zleq, native_zlt, native_veq,
+        Int.ofNat_eq_natCast]
 
 /-- The `str_indexof_re` case of `string_reduction_pred_true`. -/
 private theorem str_indexof_re_reduction_pred_true
@@ -6950,8 +6861,8 @@ private theorem str_indexof_re_reduction_pred_true
     have hResultEval :
         __smtx_model_eval M result =
           SmtValue.Numeral nativeResult := by
-      simp [result, nativeResult, sr_eval_purify_term_eq,
-        sr_eval_str_indexof_re_term_eq,
+      simp [result, nativeResult, model_eval_at_purify_eq,
+        model_eval_str_indexof_re_eq,
         __smtx_model_eval__at_purify,
         __smtx_model_eval_str_indexof_re, hSEvalString, hREval,
         hNEval, sr_native_unpack_pack_string]
@@ -6968,7 +6879,7 @@ private theorem str_indexof_re_reduction_pred_true
           __smtx_model_eval M (SmtTerm.String []) =
             SmtValue.Seq (native_pack_string []) := by
         rw [__smtx_model_eval.eq_def]
-      simp [emptyMatch, sr_eval_str_in_re_term_eq,
+      simp [emptyMatch, model_eval_str_in_re_eq,
         __smtx_model_eval_str_in_re, hREval, hEmptyStringEval,
         sr_native_unpack_pack_string]
     have hSem := StringReductionRegex.search_semantics_int
@@ -6999,14 +6910,14 @@ private theorem str_indexof_re_reduction_pred_true
       have hInvalidEval :
           __smtx_model_eval M invalid = SmtValue.Boolean true := by
         rcases hInvalid with hHigh | hNeg
-        · simp [invalid, sr_eval_gt_term_eq,
-            smtx_eval_or_term_eq, sr_eval_numeral_term_eq,
+        · simp [invalid, model_eval_gt_eq,
+            smtx_eval_or_term_eq, model_eval_numeral_eq,
             sr_eval_boolean_term_eq,
             __smtx_model_eval_gt, __smtx_model_eval_lt,
             __smtx_model_eval_or, hNEval, hSourceLenEval,
             native_zlt, native_or, hHigh]
-        · simp [invalid, sr_eval_gt_term_eq,
-            smtx_eval_or_term_eq, sr_eval_numeral_term_eq,
+        · simp [invalid, model_eval_gt_eq,
+            smtx_eval_or_term_eq, model_eval_numeral_eq,
             sr_eval_boolean_term_eq,
             __smtx_model_eval_gt, __smtx_model_eval_lt,
             __smtx_model_eval_or, hNEval, hSourceLenEval,
@@ -7014,7 +6925,7 @@ private theorem str_indexof_re_reduction_pred_true
       rw [smtx_eval_ite_term_eq, hInvalidEval]
       simp [notFound, resultEq, smtx_eval_eq_term_eq,
         __smtx_model_eval_ite, __smtx_model_eval_eq,
-        hResultEval, hSem, sr_eval_numeral_term_eq, native_veq,
+        hResultEval, hSem, model_eval_numeral_eq, native_veq,
         nativeResult]
     · rw [ite_eq_right hInvalid] at hSem
       have hInvalidEval :
@@ -7023,8 +6934,8 @@ private theorem str_indexof_re_reduction_pred_true
           exact fun h => hInvalid (Or.inl h)
         have hNotNeg : ¬ start < 0 := by
           exact fun h => hInvalid (Or.inr h)
-        simp [invalid, sr_eval_gt_term_eq,
-          smtx_eval_or_term_eq, sr_eval_numeral_term_eq,
+        simp [invalid, model_eval_gt_eq,
+          smtx_eval_or_term_eq, model_eval_numeral_eq,
           sr_eval_boolean_term_eq,
           __smtx_model_eval_gt, __smtx_model_eval_lt,
           __smtx_model_eval_or, hNEval, hSourceLenEval,
@@ -7095,8 +7006,8 @@ private theorem str_indexof_re_reduction_pred_true
           have hResultEvalPush :
               __smtx_model_eval Mjk result =
                 SmtValue.Numeral nativeResult := by
-            simp [result, nativeResult, sr_eval_purify_term_eq,
-              sr_eval_str_indexof_re_term_eq,
+            simp [result, nativeResult, model_eval_at_purify_eq,
+              model_eval_str_indexof_re_eq,
               __smtx_model_eval__at_purify,
               __smtx_model_eval_str_indexof_re, hSEvalPush,
               hREvalPush, hNEvalPush,
@@ -7112,12 +7023,12 @@ private theorem str_indexof_re_reduction_pred_true
                 SmtValue.Boolean
                   (native_str_in_re
                     (native_str_substr source j k) regex) := by
-            simp [qMatch, sr_eval_str_in_re_term_eq,
-              StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
+            simp [qMatch, model_eval_str_in_re_eq,
+              model_eval_str_substr_eq,
               __smtx_model_eval_str_in_re,
               __smtx_model_eval_str_substr, ivar, lvar,
               hSEvalPush, hREvalPush, hIdxEval, hLenEval,
-              sr_native_seq_extract_pack_string,
+              RuleProofs.native_pack_seq_extract_string_values,
               sr_native_unpack_extract_pack_string,
               sr_native_unpack_pack_string, __smtx_model_eval]
           have hEndEval :
@@ -7130,12 +7041,12 @@ private theorem str_indexof_re_reduction_pred_true
                 smtx_eval_ite_term_eq, smtx_eval_eq_term_eq,
                 __smtx_model_eval_ite, __smtx_model_eval_eq,
                 hResultEvalPush, hSourceLenEvalPush,
-                sr_eval_numeral_term_eq, native_veq, hResultNeg]
+                model_eval_numeral_eq, native_veq, hResultNeg]
             · simp [endIndex, notFound, resultEq,
                 smtx_eval_ite_term_eq, smtx_eval_eq_term_eq,
                 __smtx_model_eval_ite, __smtx_model_eval_eq,
                 hResultEvalPush, hSourceLenEvalPush,
-                sr_eval_numeral_term_eq, native_veq, hResultNeg]
+                model_eval_numeral_eq, native_veq, hResultNeg]
           have hQBodyNative :
               __smtx_model_eval Mjk qBody =
                 SmtValue.Boolean
@@ -7149,12 +7060,12 @@ private theorem str_indexof_re_reduction_pred_true
                           (native_str_substr source j k) regex =
                         false)) := by
             simp [qBody, ivar, lvar, sr_eval_boolean_term_eq,
-              sr_eval_numeral_term_eq, sr_eval_var_term_eq,
+              model_eval_numeral_eq, sr_eval_var_term_eq,
               smtx_eval_or_term_eq,
               smtx_eval_not_term_eq,
-              sr_eval_geq_term_eq, sr_eval_lt_term_eq,
-              sr_eval_gt_term_eq, sr_eval_leq_term_eq,
-              sr_eval_neg_term_eq, hIdxEval, hLenEval, hNEvalPush,
+              model_eval_geq_eq, model_eval_lt_eq,
+              model_eval_gt_eq, model_eval_leq_eq,
+              model_eval_neg_eq, hIdxEval, hLenEval, hNEvalPush,
               hEndEval, hSourceLenEvalPush, hQMatchEval,
               __smtx_model_eval_or, __smtx_model_eval_not,
               __smtx_model_eval_geq, __smtx_model_eval_leq,
@@ -7203,8 +7114,8 @@ private theorem str_indexof_re_reduction_pred_true
             simp [foundClause, notFound, resultEq,
               smtx_eval_or_term_eq, smtx_eval_and_term_eq,
               smtx_eval_not_term_eq, smtx_eval_eq_term_eq,
-              sr_eval_geq_term_eq, sr_eval_boolean_term_eq,
-              sr_eval_numeral_term_eq, __smtx_model_eval_or,
+              model_eval_geq_eq, sr_eval_boolean_term_eq,
+              model_eval_numeral_eq, __smtx_model_eval_or,
               __smtx_model_eval_and, __smtx_model_eval_not,
               __smtx_model_eval_eq, __smtx_model_eval_geq,
               __smtx_model_eval_leq, hResultEval, hNEval,
@@ -7240,8 +7151,8 @@ private theorem str_indexof_re_reduction_pred_true
             have hResultEvalPush :
                 __smtx_model_eval Mk result =
                   SmtValue.Numeral nativeResult := by
-              simp [result, nativeResult, sr_eval_purify_term_eq,
-                sr_eval_str_indexof_re_term_eq,
+              simp [result, nativeResult, model_eval_at_purify_eq,
+                model_eval_str_indexof_re_eq,
                 __smtx_model_eval__at_purify,
                 __smtx_model_eval_str_indexof_re, hSEvalPush,
                 hREvalPush, hNEvalPush,
@@ -7259,12 +7170,12 @@ private theorem str_indexof_re_reduction_pred_true
                     (native_str_in_re
                       (native_str_substr source nativeResult k)
                       regex) := by
-              simp [foundMatch, sr_eval_str_in_re_term_eq,
-                StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
+              simp [foundMatch, model_eval_str_in_re_eq,
+                model_eval_str_substr_eq,
                 __smtx_model_eval_str_in_re,
                 __smtx_model_eval_str_substr, lvar, hSEvalPush,
                 hREvalPush, hResultEvalPush, hLenEval,
-                sr_native_seq_extract_pack_string,
+                RuleProofs.native_pack_seq_extract_string_values,
                 sr_native_unpack_extract_pack_string,
                 sr_native_unpack_pack_string,
                 __smtx_model_eval]
@@ -7275,10 +7186,10 @@ private theorem str_indexof_re_reduction_pred_true
                   k ≤ (source.length : Int) + -nativeResult := by
                 simpa [Int.sub_eq_add_neg] using hkBound
               simp [foundBody, lvar, sr_eval_boolean_term_eq,
-                sr_eval_numeral_term_eq, sr_eval_var_term_eq,
+                model_eval_numeral_eq, sr_eval_var_term_eq,
                 smtx_eval_or_term_eq, smtx_eval_not_term_eq,
-                sr_eval_geq_term_eq, sr_eval_leq_term_eq,
-                sr_eval_neg_term_eq, hLenEval, hResultEvalPush,
+                model_eval_geq_eq, model_eval_leq_eq,
+                model_eval_neg_eq, hLenEval, hResultEvalPush,
                 hSourceLenEvalPush, hFoundMatchEval,
                 __smtx_model_eval_or, __smtx_model_eval_not,
                 __smtx_model_eval_geq, __smtx_model_eval_leq,
@@ -7305,8 +7216,8 @@ private theorem str_indexof_re_reduction_pred_true
             simp [foundClause, notFound, resultEq,
               smtx_eval_or_term_eq, smtx_eval_and_term_eq,
               smtx_eval_not_term_eq, smtx_eval_eq_term_eq,
-              sr_eval_geq_term_eq, sr_eval_boolean_term_eq,
-              sr_eval_numeral_term_eq, __smtx_model_eval_or,
+              model_eval_geq_eq, sr_eval_boolean_term_eq,
+              model_eval_numeral_eq, __smtx_model_eval_or,
               __smtx_model_eval_and, __smtx_model_eval_not,
               __smtx_model_eval_eq, __smtx_model_eval_geq,
               __smtx_model_eval_leq, hResultEval, hNEval,
@@ -7330,63 +7241,34 @@ private theorem string_reduction_pred_true
       term_ne_stuck_of_typeof_bool hBodyTy
     apply hBodyNe
     simp [stringReductionBody, hPred, __eo_mk_apply]
-  -- `__str_reduction_pred` is `Stuck` on every shape but its sixteen arms, so
-  -- `hPredNe` closes the other cases by computation. Each arm has its own lemma.
-  cases s
-  all_goals try exact (hPredNe rfl).elim
-  case Apply f x =>
-    cases f
-    all_goals try exact (hPredNe rfl).elim
-    case UOp op =>
-      cases op
-      all_goals try exact (hPredNe rfl).elim
-      case str_to_int =>
-        exact str_to_int_reduction_pred_true M hM x hTrans hClosed
-      case str_from_int =>
-        exact str_from_int_reduction_pred_true M hM x hTrans hClosed
-      case str_to_lower =>
-        exact str_to_lower_reduction_pred_true M hM x hTrans hClosed
-      case str_to_upper =>
-        exact str_to_upper_reduction_pred_true M hM x hTrans hClosed
-      case str_rev =>
-        exact str_rev_reduction_pred_true M hM x hTrans hClosed
-    case Apply g y =>
-      cases g
-      all_goals try exact (hPredNe rfl).elim
-      case UOp op =>
-        cases op
-        all_goals try exact (hPredNe rfl).elim
-        case str_contains =>
-          exact str_contains_reduction_pred_true M hM y x hTrans hClosed
-        case seq_nth =>
-          exact seq_nth_reduction_pred_true M hM y x hTrans hBodyTy
-        case str_leq =>
-          exact str_leq_reduction_pred_true M hM y x hTrans hClosed
-      case Apply h z =>
-        cases h
-        all_goals try exact (hPredNe rfl).elim
-        case UOp op =>
-          cases op
-          all_goals try exact (hPredNe rfl).elim
-          case str_substr =>
-            exact str_substr_reduction_pred_true M hM z y x hTrans hBodyTy
-          case str_replace =>
-            exact str_replace_reduction_pred_true M hM z y x hTrans hBodyTy
-          case str_indexof =>
-            exact str_indexof_reduction_pred_true M hM z y x hTrans hBodyTy
-          case str_update =>
-            exact str_update_reduction_pred_true M hM z y x hTrans hBodyTy hPredNe
-          case str_replace_all =>
-            exact StrReplaceAllCase.str_replace_all_reduction_pred_true
-              M hM z y x hTrans hClosed
-          case str_replace_re =>
-            exact StrReplaceReCase.str_replace_re_reduction_pred_true
-              M hM z y x hTrans hClosed
-          case str_replace_re_all =>
-            exact StrReplaceReAllCase.str_replace_re_all_reduction_pred_true
-              M hM z y x hTrans hClosed
-          case str_indexof_re =>
-            exact str_indexof_re_reduction_pred_true M hM z y x hTrans hClosed
+  -- One `split` on the sixteen arms of `__str_reduction_pred`, in its order: cheaper than
+  -- `cases` on every `UserOp` at three depths. Its catch-all is `Stuck`, which `hPredNe`
+  -- rules out. Each arm has its own lemma.
+  have hNe := hPredNe
+  unfold __str_reduction_pred at hNe
+  split at hNe
+  next y x => exact str_contains_reduction_pred_true M hM y x hTrans hClosed
+  next z y x => exact str_substr_reduction_pred_true M hM z y x hTrans hBodyTy
+  next z y x => exact str_indexof_reduction_pred_true M hM z y x hTrans hBodyTy
+  next z y x => exact str_replace_reduction_pred_true M hM z y x hTrans hBodyTy
+  next x => exact str_from_int_reduction_pred_true M hM x hTrans hClosed
+  next x => exact str_to_int_reduction_pred_true M hM x hTrans hClosed
+  next y x => exact seq_nth_reduction_pred_true M hM y x hTrans hBodyTy
+  next z y x => exact str_update_reduction_pred_true M hM z y x hTrans hBodyTy hPredNe
+  next z y x =>
+    exact StrReplaceAllCase.str_replace_all_reduction_pred_true M hM z y x hTrans hClosed
+  next z y x =>
+    exact StrReplaceReCase.str_replace_re_reduction_pred_true M hM z y x hTrans hClosed
+  next z y x =>
+    exact StrReplaceReAllCase.str_replace_re_all_reduction_pred_true
+      M hM z y x hTrans hClosed
+  next z y x => exact str_indexof_re_reduction_pred_true M hM z y x hTrans hClosed
+  next y x => exact str_leq_reduction_pred_true M hM y x hTrans hClosed
+  next x => exact str_to_lower_reduction_pred_true M hM x hTrans hClosed
+  next x => exact str_to_upper_reduction_pred_true M hM x hTrans hClosed
+  next x => exact str_rev_reduction_pred_true M hM x hTrans hClosed
+  next => exact absurd rfl hNe
+
 /-- The complete generated result is true whenever its guard succeeds. -/
 private theorem string_reduction_true
     (M : SmtModel) (hM : model_wf M) (s : Term)

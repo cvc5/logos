@@ -112,15 +112,10 @@ private theorem c_real_of_result_bool
       (__eo_typeof_eq (__eo_typeof_to_real (__eo_typeof t)) (__eo_typeof c))
       Term.Bool = Term.Bool at hTy
   rw [hTInt] at hTy
-  cases hc : __eo_typeof c with
-  | UOp op =>
-      cases op <;> simp [__eo_typeof_eq, __eo_typeof_to_real,
-        __eo_requires, __is_arith_type, __eo_eq, native_ite, native_teq,
-        native_not, SmtEval.native_not, hc] at hTy ⊢
-  | _ =>
-      simp [__eo_typeof_eq, __eo_typeof_to_real, __eo_requires,
-        __is_arith_type, __eo_eq, native_ite, native_teq, native_not,
-        SmtEval.native_not, hc] at hTy
+  -- `to_real` of `Int` is `Real`, and both equality checks pass only for equal
+  -- types: no split on `c`'s type and its operator.
+  have hInner := support_eo_typeof_eq_bool_operands_eq _ _ hTy
+  exact (support_eo_typeof_eq_bool_operands_eq _ _ hInner).symm
 
 private theorem typed___eo_prog_arith_int_eq_conflict_impl
     (t c P : Term) :
@@ -165,7 +160,7 @@ private theorem typed___eo_prog_arith_int_eq_conflict_impl
     (by
       rw [hInnerTy]
       change SmtType.Bool = __smtx_typeof (SmtTerm.Boolean false)
-      rw [__smtx_typeof.eq_1]) hInnerTrans
+      rw [RuleProofs.typeof_boolean_eq]) hInnerTrans
 
 private theorem facts___eo_prog_arith_int_eq_conflict_impl
     (M : SmtModel) (hM : model_wf M) (t c P : Term) :
@@ -217,8 +212,8 @@ private theorem facts___eo_prog_arith_int_eq_conflict_impl
       __smtx_model_eval_eq
         (SmtValue.Real (native_int_to_real (native_real_to_int cq)))
         (SmtValue.Real cq) = SmtValue.Boolean false := by
-    rw [eo_to_smt_to_real_eq, smtx_eval_to_real_term_eq,
-      eo_to_smt_to_int_eq, smtx_eval_to_int_term_eq, hCEval] at hPremFalse
+    rw [eo_to_smt_to_real_eq, model_eval_to_real_eq,
+      eo_to_smt_to_int_eq, model_eval_to_int_eq, hCEval] at hPremFalse
     simpa [__smtx_model_eval_to_int, __smtx_model_eval_to_real] using hPremFalse
   have hCNonInt : native_int_to_real (native_real_to_int cq) ≠ cq := by
     intro hEq
@@ -237,14 +232,14 @@ private theorem facts___eo_prog_arith_int_eq_conflict_impl
         (SmtTerm.eq (__eo_to_smt (toRealTerm t)) (__eo_to_smt c)) =
         SmtValue.Boolean false
     rw [smtx_eval_eq_term_eq, eo_to_smt_to_real_eq,
-      smtx_eval_to_real_term_eq, hTEval, hCEval]
+      model_eval_to_real_eq, hTEval, hCEval]
     simp [__smtx_model_eval_to_real, __smtx_model_eval_eq, native_veq,
       native_req, hTargetNe']
   rw [hProgEq]
   exact RuleProofs.eo_interprets_eq_of_rel M
     (eqTerm (toRealTerm t) c) (Term.Boolean false) hProgBool' <| by
       rw [hEvalInner]
-      rw [RuleProofs.eo_to_smt_false_eq, __smtx_model_eval.eq_1]
+      rw [RuleProofs.eo_to_smt_false_eq, RuleProofs.model_eval_boolean_eq]
       exact RuleProofs.smt_value_rel_refl (SmtValue.Boolean false)
 
 end ArithIntEqConflict

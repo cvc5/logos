@@ -1,6 +1,7 @@
 module
 
 public import Cpc.Proofs.TypePreservation.Datatypes
+public import Cpc.Proofs.SmtArms
 import all Cpc.Proofs.ModelEval
 import all Cpc.Proofs.TypePreservation.Common
 
@@ -16,159 +17,6 @@ set_option maxHeartbeats 10000000
 
 namespace Smtm
 
-/-- Rewrites the typing equation for `ite`. -/
-theorem typeof_ite_eq
-    (c t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.ite c t1 t2) =
-      __smtx_typeof_ite (__smtx_typeof c) (__smtx_typeof t1) (__smtx_typeof t2) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-/-- Rewrites the typing equation for `select`. -/
-theorem typeof_select_eq
-    (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.select t1 t2) =
-      __smtx_typeof_select (__smtx_typeof t1) (__smtx_typeof t2) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-/-- Rewrites the typing equation for `store`. -/
-theorem typeof_store_eq
-    (t1 t2 t3 : SmtTerm) :
-    __smtx_typeof (SmtTerm.store t1 t2 t3) =
-      __smtx_typeof_store (__smtx_typeof t1) (__smtx_typeof t2) (__smtx_typeof t3) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-/-- Rewrites the typing equation for `map_diff`. -/
-theorem typeof_map_diff_eq
-    (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.map_diff t1 t2) =
-      __smtx_typeof_map_diff (__smtx_typeof t1) (__smtx_typeof t2) := by
-  simp [__smtx_typeof]
-
-/-- Rewrites the typing equation for `eq`. -/
-theorem typeof_eq_eq
-    (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.eq t1 t2) =
-      __smtx_typeof_eq (__smtx_typeof t1) (__smtx_typeof t2) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_not_eq (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.not t) =
-      native_ite (native_Teq (__smtx_typeof t) SmtType.Bool) SmtType.Bool SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_or_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.or t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Bool)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Bool) SmtType.Bool SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_and_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.and t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Bool)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Bool) SmtType.Bool SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_imp_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.imp t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Bool)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Bool) SmtType.Bool SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_xor_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.xor t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Bool)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Bool) SmtType.Bool SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_plus_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.plus t1 t2) =
-      __smtx_typeof_arith_overload_op_2 (__smtx_typeof t1) (__smtx_typeof t2) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_neg_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.neg t1 t2) =
-      __smtx_typeof_arith_overload_op_2 (__smtx_typeof t1) (__smtx_typeof t2) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_mult_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.mult t1 t2) =
-      __smtx_typeof_arith_overload_op_2 (__smtx_typeof t1) (__smtx_typeof t2) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_lt_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.lt t1 t2) =
-      __smtx_typeof_arith_overload_op_2_ret (__smtx_typeof t1) (__smtx_typeof t2) SmtType.Bool := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_leq_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.leq t1 t2) =
-      __smtx_typeof_arith_overload_op_2_ret (__smtx_typeof t1) (__smtx_typeof t2) SmtType.Bool := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_gt_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.gt t1 t2) =
-      __smtx_typeof_arith_overload_op_2_ret (__smtx_typeof t1) (__smtx_typeof t2) SmtType.Bool := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_geq_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.geq t1 t2) =
-      __smtx_typeof_arith_overload_op_2_ret (__smtx_typeof t1) (__smtx_typeof t2) SmtType.Bool := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_to_real_eq (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.to_real t) =
-      native_ite (native_Teq (__smtx_typeof t) SmtType.Int) SmtType.Real SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_to_int_eq (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.to_int t) =
-      native_ite (native_Teq (__smtx_typeof t) SmtType.Real) SmtType.Int SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_is_int_eq (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.is_int t) =
-      native_ite (native_Teq (__smtx_typeof t) SmtType.Real) SmtType.Bool SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_abs_eq (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.abs t) =
-      __smtx_typeof_arith_overload_op_1 (__smtx_typeof t) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_uneg_eq (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.uneg t) =
-      __smtx_typeof_arith_overload_op_1 (__smtx_typeof t) := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_div_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.div t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Int)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Int) SmtType.Int SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_mod_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.mod t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Int)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Int) SmtType.Int SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_divisible_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.divisible t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Int)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Int) SmtType.Bool SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_int_pow2_eq (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.int_pow2 t) =
-      native_ite (native_Teq (__smtx_typeof t) SmtType.Int) SmtType.Int SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_int_log2_eq (t : SmtTerm) :
-    __smtx_typeof (SmtTerm.int_log2 t) =
-      native_ite (native_Teq (__smtx_typeof t) SmtType.Int) SmtType.Int SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_div_total_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.div_total t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Int)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Int) SmtType.Int SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_mod_total_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.mod_total t1 t2) =
-      native_ite (native_Teq (__smtx_typeof t1) SmtType.Int)
-        (native_ite (native_Teq (__smtx_typeof t2) SmtType.Int) SmtType.Int SmtType.None)
-        SmtType.None := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_qdiv_total_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.qdiv_total t1 t2) =
-      __smtx_typeof_arith_overload_op_2_ret (__smtx_typeof t1) (__smtx_typeof t2) SmtType.Real := by
-  rw [__smtx_typeof.eq_def] <;> simp only
-theorem typeof_qdiv_eq (t1 t2 : SmtTerm) :
-    __smtx_typeof (SmtTerm.qdiv t1 t2) =
-      __smtx_typeof_arith_overload_op_2_ret (__smtx_typeof t1) (__smtx_typeof t2) SmtType.Real := by
-  rw [__smtx_typeof.eq_def] <;> simp only
 /-- Derives `ite_args` from `non_none`. -/
 theorem ite_args_of_non_none
     {c t1 t2 : SmtTerm}
@@ -511,12 +359,10 @@ theorem eq_term_typeof_of_non_none
     (ht : term_has_non_none_type (SmtTerm.eq t1 t2)) :
     __smtx_typeof (SmtTerm.eq t1 t2) = SmtType.Bool := by
   unfold term_has_non_none_type at ht
-  rw [typeof_eq_eq] at ht
-  rw [typeof_eq_eq]
-  cases h1 : __smtx_typeof t1 <;> cases h2 : __smtx_typeof t2 <;>
-    simp [__smtx_typeof_eq, __smtx_typeof_guard, native_ite, native_Teq, h1, h2] at ht ⊢
-  all_goals
-    first | exact ht
+  rw [typeof_eq_eq] at ht ⊢
+  revert ht
+  simp only [__smtx_typeof_eq, __smtx_typeof_guard, native_ite]
+  split_ifs <;> simp
 
 /-- Shows that evaluating `not` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_not
@@ -944,9 +790,8 @@ theorem int_binop_args_of_non_none
     (ht : term_has_non_none_type (op t1 t2)) :
     __smtx_typeof t1 = SmtType.Int ∧ __smtx_typeof t2 = SmtType.Int := by
   unfold term_has_non_none_type at ht
-  cases h1 : __smtx_typeof t1 <;> cases h2 : __smtx_typeof t2 <;>
-    simp [hTy, native_ite, native_Teq, h1, h2] at ht
-  simp
+  simp [hTy, native_ite, native_Teq] at ht
+  exact ⟨ht.1, ht.2.1⟩
 
 /-- The integer-to-integer native-function type used for arithmetic defaults is well formed. -/
 theorem fun_type_wf_int_int :

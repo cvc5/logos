@@ -4,6 +4,7 @@ public import Cpc.Proofs.RuleSupport.SequenceSupport
 import all Cpc.Proofs.RuleSupport.SequenceSupport
 public import Cpc.Proofs.RuleSupport.StringSupport
 import all Cpc.Proofs.RuleSupport.StringSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -36,62 +37,32 @@ private def sciFormula (t s : Term) : Term :=
     (sciOr (sciNot (sciCodeEq t s))
       (sciOr (sciEq t s) (Term.Boolean false)))
 
-private theorem typeof_or_left_bool (A B : Term) :
-    __eo_typeof (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B) = Term.Bool ->
-    __eo_typeof A = Term.Bool := by
-  intro h
-  change __eo_typeof_or (__eo_typeof A) (__eo_typeof B) = Term.Bool at h
-  cases hA : __eo_typeof A <;> cases hB : __eo_typeof B <;>
-    simp [__eo_typeof_or, hA, hB] at h ⊢
-
-private theorem typeof_or_right_bool (A B : Term) :
-    __eo_typeof (Term.Apply (Term.Apply (Term.UOp UserOp.or) A) B) = Term.Bool ->
-    __eo_typeof B = Term.Bool := by
-  intro h
-  change __eo_typeof_or (__eo_typeof A) (__eo_typeof B) = Term.Bool at h
-  cases hA : __eo_typeof A <;> cases hB : __eo_typeof B <;>
-    simp [__eo_typeof_or, hA, hB] at h ⊢
-
 private theorem typeof_str_to_code_arg_string (t : Term) :
     __eo_typeof (sciCode t) = Term.UOp UserOp.Int ->
     __eo_typeof t = Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char) := by
   intro h
   unfold sciCode at h
   change __eo_typeof_str_to_code (__eo_typeof t) = Term.UOp UserOp.Int at h
-  cases ht : __eo_typeof t <;> simp [__eo_typeof_str_to_code, ht] at h
-  case Apply f a =>
-    cases f
-    all_goals try simp at h
-    case UOp op =>
-      cases op <;> try simp at h
-      case Seq =>
-        cases a <;> try simp at h
-        case UOp op =>
-          cases op <;> try simp at h
-          case Char =>
-            rfl
+  -- Only the `Seq Char` arm is not `Stuck`: split on the arms rather than on the type
+  -- and its operators.
+  unfold __eo_typeof_str_to_code at h
+  split at h
+  next hT => exact hT
+  next => cases h
 
 private theorem sciFormula_left_arg_string (t s : Term) :
     __eo_typeof (sciFormula t s) = Term.Bool ->
     __eo_typeof t = Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char) := by
   intro hTy
   have hLeft : __eo_typeof (sciCodeNeg t) = Term.Bool := by
-    simpa [sciFormula, sciOr] using
-      typeof_or_left_bool (sciCodeNeg t)
-        (sciOr (sciNot (sciCodeEq t s))
-          (sciOr (sciEq t s) (Term.Boolean false))) hTy
+    simpa [sciFormula, sciOr] using (RuleProofs.eo_typeof_or_bool_args _ _ hTy).1
   have hCodeTy : __eo_typeof (sciCode t) = Term.UOp UserOp.Int := by
     unfold sciCodeNeg sciEq at hLeft
     change __eo_typeof_eq (__eo_typeof (sciCode t))
       (__eo_typeof (Term.Numeral (-1 : native_Int))) = Term.Bool at hLeft
     change __eo_typeof_eq (__eo_typeof (sciCode t)) (Term.UOp UserOp.Int) =
       Term.Bool at hLeft
-    cases hCode : __eo_typeof (sciCode t) <;>
-      simp [__eo_typeof_eq, __eo_requires, __eo_eq, native_ite, native_teq,
-        native_not, hCode] at hLeft ⊢
-    case UOp op =>
-      cases op <;>
-        simp at hLeft ⊢
+    exact support_eo_typeof_eq_bool_operands_eq _ _ hLeft
   exact typeof_str_to_code_arg_string t hCodeTy
 
 private theorem sciFormula_right_arg_string (t s : Term) :
@@ -101,14 +72,9 @@ private theorem sciFormula_right_arg_string (t s : Term) :
   have hRight : __eo_typeof
       (sciOr (sciNot (sciCodeEq t s))
         (sciOr (sciEq t s) (Term.Boolean false))) = Term.Bool := by
-    simpa [sciFormula, sciOr] using
-      typeof_or_right_bool (sciCodeNeg t)
-        (sciOr (sciNot (sciCodeEq t s))
-          (sciOr (sciEq t s) (Term.Boolean false))) hTy
+    simpa [sciFormula, sciOr] using (RuleProofs.eo_typeof_or_bool_args _ _ hTy).2
   have hNot : __eo_typeof (sciNot (sciCodeEq t s)) = Term.Bool := by
-    simpa [sciOr] using
-      typeof_or_left_bool (sciNot (sciCodeEq t s))
-        (sciOr (sciEq t s) (Term.Boolean false)) hRight
+    simpa [sciOr] using (RuleProofs.eo_typeof_or_bool_args _ _ hRight).1
   have hCodeEq : __eo_typeof (sciCodeEq t s) = Term.Bool := by
     unfold sciNot at hNot
     change __eo_typeof_not (__eo_typeof (sciCodeEq t s)) = Term.Bool at hNot
@@ -128,12 +94,7 @@ private theorem sciFormula_right_arg_string (t s : Term) :
     change __eo_typeof_eq (__eo_typeof (sciCode t)) (__eo_typeof (sciCode s)) =
       Term.Bool at hCodeEq
     rw [hCodeTTy] at hCodeEq
-    cases hS : __eo_typeof (sciCode s) <;>
-      simp [__eo_typeof_eq, __eo_requires, __eo_eq, native_ite, native_teq,
-        native_not, hS] at hCodeEq ⊢
-    case UOp opT =>
-      cases opT <;>
-        simp at hCodeEq ⊢
+    exact (support_eo_typeof_eq_bool_operands_eq _ _ hCodeEq).symm
   exact typeof_str_to_code_arg_string s hCodeSTy
 
 private theorem smt_type_seq_char_of_eo_type
@@ -177,7 +138,7 @@ private theorem sciFormula_has_bool_type
       (by
         rw [hCodeT]
         change SmtType.Int = __smtx_typeof (SmtTerm.Numeral (-1 : native_Int))
-        rw [__smtx_typeof.eq_2])
+        rw [typeof_numeral_eq])
       (by rw [hCodeT]; simp)
   have hCodeEq :
       RuleProofs.eo_has_bool_type (sciCodeEq t s) := by
@@ -327,9 +288,9 @@ private theorem facts_sciFormula
           (SmtTerm.or (SmtTerm.eq (__eo_to_smt t) (__eo_to_smt s))
             (SmtTerm.Boolean false)))) = SmtValue.Boolean true
   by_cases hNeg : native_str_to_code (native_unpack_string ts) = (-1 : native_Int)
-  · simp [__smtx_model_eval.eq_8, __smtx_model_eval.eq_7,
+  · simp [RuleProofs.model_eval_or_eq, RuleProofs.model_eval_not_eq,
       smtx_eval_eq_term_eq, smtx_eval_str_to_code_term_eq,
-      __smtx_model_eval.eq_2, __smtx_model_eval.eq_1,
+      model_eval_numeral_eq, RuleProofs.model_eval_boolean_eq,
       hEvalT, hEvalS, hNeg, __smtx_model_eval_str_to_code,
       __smtx_model_eval_eq, __smtx_model_eval_or, __smtx_model_eval_not,
       native_veq, SmtEval.native_or, SmtEval.native_not]
@@ -342,15 +303,15 @@ private theorem facts_sciFormula
       have hSeq : ts = ss := by
         rw [← native_pack_string_unpack_string_of_typeof_seq_char ts hTsTy,
           ← native_pack_string_unpack_string_of_typeof_seq_char ss hSsTy, hString]
-      simp [__smtx_model_eval.eq_8, __smtx_model_eval.eq_7,
+      simp [RuleProofs.model_eval_or_eq, RuleProofs.model_eval_not_eq,
         smtx_eval_eq_term_eq, smtx_eval_str_to_code_term_eq,
-        __smtx_model_eval.eq_2, __smtx_model_eval.eq_1,
+        model_eval_numeral_eq, RuleProofs.model_eval_boolean_eq,
         hEvalT, hEvalS,hSeq, __smtx_model_eval_str_to_code,
         __smtx_model_eval_eq, __smtx_model_eval_or, __smtx_model_eval_not,
         native_veq, SmtEval.native_or, SmtEval.native_not]
-    · simp [__smtx_model_eval.eq_8, __smtx_model_eval.eq_7,
+    · simp [RuleProofs.model_eval_or_eq, RuleProofs.model_eval_not_eq,
         smtx_eval_eq_term_eq, smtx_eval_str_to_code_term_eq,
-        __smtx_model_eval.eq_2, __smtx_model_eval.eq_1,
+        model_eval_numeral_eq, RuleProofs.model_eval_boolean_eq,
         hEvalT, hEvalS, hNeg, hCodes, __smtx_model_eval_str_to_code,
         __smtx_model_eval_eq, __smtx_model_eval_or, __smtx_model_eval_not,
         native_veq, SmtEval.native_or, SmtEval.native_not]

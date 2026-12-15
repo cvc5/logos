@@ -19,15 +19,6 @@ private abbrev epsilon : Term :=
 private abbrev mkReUnion (r s : Term) : Term :=
   Term.Apply (Term.Apply (Term.UOp UserOp.re_union) r) s
 
-private theorem reUnion_nil_unique_local :
-    ∀ t, __eo_is_list_nil (Term.UOp UserOp.re_union) t = Term.Boolean true ->
-      t = Term.UOp UserOp.re_none := by
-  intro t hNil
-  cases t <;> try cases hNil
-  case UOp op =>
-    cases op <;> try cases hNil
-    rfl
-
 private abbrev tail (ys : Term) : Term :=
   mkReUnion epsilon ys
 
@@ -55,10 +46,15 @@ private abbrev mkConcl (xs ys : Term) : Term :=
       (__eo_mk_apply (Term.UOp UserOp.re_mult) (body xs ys)))
     (__eo_mk_apply (Term.UOp UserOp.re_mult) (reduced xs ys))
 
-private theorem prog_mk_form (xs ys : Term)
-    (hxs : xs ≠ Term.Stuck) (hys : ys ≠ Term.Stuck) :
-    __eo_prog_re_star_union_drop_emp xs ys = mkConcl xs ys := by
-  exact __eo_prog_re_star_union_drop_emp.eq_3 xs ys hxs hys
+/-- `__eo_prog_re_star_union_drop_emp` is stuck when `x` is stuck. -/
+private theorem prog_re_star_union_drop_emp_x_stuck_eq (y : Term) :
+    __eo_prog_re_star_union_drop_emp Term.Stuck y = Term.Stuck := by
+  simp only [__eo_prog_re_star_union_drop_emp]
+
+/-- `__eo_prog_re_star_union_drop_emp` is stuck when `y` is stuck. -/
+private theorem prog_re_star_union_drop_emp_y_stuck_eq (x : Term) (hX : x ≠ Term.Stuck) :
+    __eo_prog_re_star_union_drop_emp x Term.Stuck = Term.Stuck := by
+  simp only [__eo_prog_re_star_union_drop_emp]
 
 private theorem smtx_typeof_epsilon :
     __smtx_typeof (__eo_to_smt epsilon) = SmtType.RegLan := by
@@ -145,8 +141,8 @@ private theorem type_and_facts
       __eo_is_list (Term.UOp UserOp.re_union) (joined xs ys) =
         Term.Boolean true := by
     have hReduce : joined xs ys = __eo_list_concat_rec xs ys := by
-      exact eo_list_concat_eq_rec_of_unique_nil reUnion_nil_unique_local
-        hXsList hYsList
+      exact eo_list_concat_eq_rec_of_unique_nil
+        (fun _ h => eo_is_list_nil_re_union_nil_unique h) hXsList hYsList
     rw [hReduce]
     exact eo_list_concat_rec_is_list_true_of_lists
       (Term.UOp UserOp.re_union) xs ys hXsList hYsList
@@ -241,19 +237,19 @@ by
                     intro h
                     subst a1
                     exact hProgLocal
-                      (__eo_prog_re_star_union_drop_emp.eq_1 a2)
+                      (ReStarUnionDropEmpProof.prog_re_star_union_drop_emp_x_stuck_eq a2)
                   have hA2Ne : a2 ≠ Term.Stuck := by
                     intro h
                     subst a2
                     exact hProgLocal
-                      (__eo_prog_re_star_union_drop_emp.eq_2 a1 hA1Ne)
+                      (ReStarUnionDropEmpProof.prog_re_star_union_drop_emp_y_stuck_eq a1 hA1Ne)
                   have hProgMk :
                       __eo_cmd_step_proven s CRule.re_star_union_drop_emp
                           (CArgList.cons a1 (CArgList.cons a2 CArgList.nil))
                           CIndexList.nil =
-                        ReStarUnionDropEmpProof.mkConcl a1 a2 :=
-                    ReStarUnionDropEmpProof.prog_mk_form
-                      a1 a2 hA1Ne hA2Ne
+                        ReStarUnionDropEmpProof.mkConcl a1 a2 := by
+                    change __eo_prog_re_star_union_drop_emp a1 a2 = _
+                    simp only [__eo_prog_re_star_union_drop_emp]
                   have hMkNe : ReStarUnionDropEmpProof.mkConcl a1 a2 ≠
                       Term.Stuck := by
                     simpa [hProgMk] using hProg

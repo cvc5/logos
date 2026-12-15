@@ -72,22 +72,18 @@ theorem bv_all_ones_const_context
   intro hNNe hWNe hTy
   change __eo_typeof_int_to_bv (__eo_typeof w) w (__eo_typeof n) =
     Term.Apply (Term.UOp UserOp.BitVec) width at hTy
-  have hNTy : __eo_typeof n = Term.UOp UserOp.Int := by
-    cases hn : __eo_typeof n <;>
-      simp [__eo_typeof_int_to_bv, hn, hWNe] at hTy ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_int_to_bv, hn, hWNe] at hTy ⊢
-  have hWTy : __eo_typeof w = Term.UOp UserOp.Int := by
-    cases hw : __eo_typeof w <;>
-      simp [__eo_typeof_int_to_bv, hNTy, hw, hWNe] at hTy ⊢
-    case UOp op =>
-      cases op <;>
-        simp [__eo_typeof_int_to_bv, hNTy, hw, hWNe] at hTy ⊢
-  have hReqTy :
-      __eo_requires (__eo_gt w (Term.Numeral (-1 : native_Int)))
-          (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) w) =
-        Term.Apply (Term.UOp UserOp.BitVec) width := by
-    simpa [__eo_typeof_int_to_bv, hNTy, hWTy, hWNe] using hTy
+  -- Only the arm with both types `Int` is not `Stuck`: split on the arms rather than on
+  -- each type and its operator.
+  obtain ⟨hNTy, hReqTy⟩ :
+      __eo_typeof n = Term.UOp UserOp.Int ∧
+        __eo_requires (__eo_gt w (Term.Numeral (-1 : native_Int)))
+            (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) w) =
+          Term.Apply (Term.UOp UserOp.BitVec) width := by
+    unfold __eo_typeof_int_to_bv at hTy
+    split at hTy
+    · cases hTy
+    · exact ⟨‹_›, hTy⟩
+    · cases hTy
   have hReqNe :
       __eo_requires (__eo_gt w (Term.Numeral (-1 : native_Int)))
           (Term.Boolean true) (Term.Apply (Term.UOp UserOp.BitVec) w) ≠
@@ -104,9 +100,7 @@ theorem bv_all_ones_const_context
         Term.Apply (Term.UOp UserOp.BitVec) w := by
     simp [__eo_requires, hGuard, native_ite, native_teq, native_not]
   rw [hReqEq] at hReqTy
-  have hWidth : width = w := by
-    injection hReqTy with _ h
-    exact h.symm
+  have hWidth : width = w := (Term.Apply.inj hReqTy).2.symm
   cases w <;> simp [__eo_gt] at hGuard
   case Numeral W =>
     have hW0 : native_zleq 0 W = true := by
@@ -192,29 +186,6 @@ theorem bv_ult_ones_context
   subst width
   exact ⟨W, hW, hW0, hXTy, hNTy, hXSmtTy, hNSmtTy⟩
 
-private theorem smtx_eval_neg_term_eq_local
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.neg x y) =
-      __smtx_model_eval__
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_int_pow2_term_eq_local
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.int_pow2 x) =
-      __smtx_model_eval_int_pow2 (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_numeral_term_eq_local
-    (M : SmtModel) (n : native_Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_def]
-
-private theorem smtx_eval_boolean_term_eq_local
-    (M : SmtModel) (b : native_Bool) :
-    __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by
-  rw [__smtx_model_eval.eq_def]
-
 private theorem native_nat_to_int_int_to_nat_of_nonneg_local
     (n : native_Int) :
     native_zleq 0 n = true ->
@@ -273,9 +244,9 @@ private theorem eval_bv_all_ones_value_local
           (__eo_to_smt (Term.Apply (Term.UOp UserOp._at_bvsize) x)))
         (SmtTerm.Numeral 1)) =
       SmtValue.Numeral (native_int_pow2 n - 1)
-  rw [smtx_eval_neg_term_eq_local, smtx_eval_int_pow2_term_eq_local,
+  rw [model_eval_neg_eq, model_eval_int_pow2_eq,
     eval_bvsize_num_local M x n hNonneg hXSmt,
-    smtx_eval_numeral_term_eq_local]
+    model_eval_numeral_eq]
   simp [__smtx_model_eval_int_pow2, __smtx_model_eval__, native_zplus,
     native_zneg, Int.sub_eq_add_neg]
 
@@ -291,8 +262,8 @@ private theorem eval_bv_all_ones_literal_local
       (SmtTerm.neg (SmtTerm.int_pow2 (SmtTerm.Numeral w))
         (SmtTerm.Numeral 1)) =
     SmtValue.Numeral (native_int_pow2 w - 1)
-  rw [smtx_eval_neg_term_eq_local, smtx_eval_int_pow2_term_eq_local,
-    smtx_eval_numeral_term_eq_local, smtx_eval_numeral_term_eq_local]
+  rw [model_eval_neg_eq, model_eval_int_pow2_eq,
+    model_eval_numeral_eq, model_eval_numeral_eq]
   simp [__smtx_model_eval_int_pow2, __smtx_model_eval__, native_zplus,
     native_zneg, Int.sub_eq_add_neg]
 
@@ -381,7 +352,7 @@ private theorem eval_bv_const_of_int_eval_local
   intro hEval
   change __smtx_model_eval M
       (SmtTerm.int_to_bv (SmtTerm.Numeral W) (__eo_to_smt n)) = _
-  rw [smtx_eval_int_to_bv_term_eq, smtx_eval_numeral_term_eq_local, hEval]
+  rw [smtx_eval_int_to_bv_term_eq, model_eval_numeral_eq, hEval]
   rfl
 
 /-- An `@bv` term constrained by the standard all-ones premise evaluates to
@@ -452,7 +423,7 @@ theorem typed_bv_ule_max_term
         (SmtTerm.bvule (__eo_to_smt x)
           (__eo_to_smt
             (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral W)) n))) = SmtType.Bool
-    rw [__smtx_typeof.eq_57]
+    rw [typeof_bvule_eq]
     simp [__smtx_typeof_bv_op_2_ret, hXSmtTy, hConstTy,
       native_nateq, native_ite]
   unfold bvUleMaxTerm
@@ -495,7 +466,7 @@ theorem typed_bv_ult_ones_term
         (SmtTerm.bvult (__eo_to_smt x)
           (__eo_to_smt
             (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral W)) n))) = SmtType.Bool
-    rw [__smtx_typeof.eq_56]
+    rw [typeof_bvult_eq]
     simp [__smtx_typeof_bv_op_2_ret, hXSmtTy, hConstTy,
       native_nateq, native_ite]
   have hEqBool :
@@ -621,7 +592,7 @@ theorem facts_bv_ule_max_term
           (__eo_to_smt
             (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral W)) n))) =
       SmtValue.Boolean true
-    rw [__smtx_model_eval.eq_58, hEvalX, hConstEval, hK, hMaxMod]
+    rw [model_eval_bvule_eq, hEvalX, hConstEval, hK, hMaxMod]
     by_cases hEq : px = native_int_pow2 W - 1
     · subst px
       simp [__smtx_model_eval_bvule, __smtx_model_eval_bvuge,
@@ -647,7 +618,7 @@ theorem facts_bv_ule_max_term
             (Term.Apply (Term.UOp UserOp.bvule) x)
             (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral W)) n))))
       (__smtx_model_eval M (SmtTerm.Boolean true))
-    rw [hCmpEval, smtx_eval_boolean_term_eq_local]
+    rw [hCmpEval, RuleProofs.model_eval_boolean_eq]
     exact RuleProofs.smt_value_rel_refl _
 
 theorem facts_bv_ult_ones_term
@@ -728,7 +699,7 @@ theorem facts_bv_ult_ones_term
         (SmtTerm.bvult (__eo_to_smt x)
           (__eo_to_smt
             (Term.Apply (Term.UOp1 UserOp1.int_to_bv (Term.Numeral W)) n))) = _
-    rw [__smtx_model_eval.eq_57, hEvalX, hConstEval]
+    rw [model_eval_bvult_eq, hEvalX, hConstEval]
   have hDistinctEval :
       __smtx_model_eval M
           (__eo_to_smt

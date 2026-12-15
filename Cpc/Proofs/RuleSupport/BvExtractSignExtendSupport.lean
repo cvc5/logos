@@ -205,7 +205,12 @@ theorem sign_extend_index_context
           (__eo_mk_apply (Term.UOp UserOp.BitVec)
             (__eo_add (Term.Numeral w) k)) ≠ Term.Stuck := by
     unfold __eo_typeof_zero_extend at hSignNe
-    split at hSignNe <;> simp_all
+    split at hSignNe
+    · exact absurd rfl hSignNe
+    · rename_i hm hk
+      cases hm
+      exact ⟨hk, hSignNe⟩
+    · exact absurd rfl hSignNe
   have hGuard :
       __eo_gt k (Term.Numeral (-1 : native_Int)) = Term.Boolean true :=
     support_eo_requires_cond_eq_of_non_stuck hParts.2
@@ -452,6 +457,20 @@ def bvExtractSignExtend1Program
     (x low high k P : Term) : Term :=
   __eo_prog_bv_extract_sign_extend_1 x low high k (Proof.pf P)
 
+/-- `__eo_prog_bv_extract_sign_extend_1` is stuck when no earlier arm matches. -/
+private theorem prog_bv_extract_sign_extend_1_other_eq
+    (x low high k : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hLow : low ≠ Term.Stuck)
+    (hHigh : high ≠ Term.Stuck) (hK : k ≠ Term.Stuck)
+    (hPf : ∀ (high2 x2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply
+          (Term.Apply (Term.UOp UserOp.eq)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.lt) high2)
+              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
+          (Term.Boolean true))) :
+    __eo_prog_bv_extract_sign_extend_1 x low high k pf = Term.Stuck := by
+  simp only [__eo_prog_bv_extract_sign_extend_1]
+
 private theorem bv_extract_sign_extend_1_premise_shape
     (x low high k P : Term) :
     x ≠ Term.Stuck -> low ≠ Term.Stuck -> high ≠ Term.Stuck ->
@@ -466,7 +485,7 @@ private theorem bv_extract_sign_extend_1_premise_shape
   · exact hShape
   · exfalso
     apply hProg
-    exact __eo_prog_bv_extract_sign_extend_1.eq_6
+    exact prog_bv_extract_sign_extend_1_other_eq
       x low high k (Proof.pf P) hX hLow hHigh hK (by
         intro highRef xRef hP
         cases hP
@@ -481,8 +500,7 @@ private theorem bv_extract_sign_extend_1_program_canonical
       bvExtractSignExtend1Term x low high k := by
   intro hX hLow hHigh hK
   unfold bvExtractSignExtend1Program bvExtractSignExtend1Prem
-  rw [__eo_prog_bv_extract_sign_extend_1.eq_5
-    x low high k high x hX hLow hHigh hK]
+  simp only [__eo_prog_bv_extract_sign_extend_1]
   simp [bvExtractSignExtend1Term, bvExtractSignExtend1Lhs,
     bvExtractSignExtend1Rhs, bvExtractTerm, __eo_requires, __eo_and,
     __eo_eq, native_ite, native_teq, native_not, native_and,
@@ -508,8 +526,7 @@ private theorem bvExtractSignExtend1Program_normalize
   have hReq := hProg
   rw [hP] at hReq
   unfold bvExtractSignExtend1Program bvExtractSignExtend1Prem at hReq
-  rw [__eo_prog_bv_extract_sign_extend_1.eq_5
-    x low high k highRef xRef hX hLow hHigh hK] at hReq
+  simp only [__eo_prog_bv_extract_sign_extend_1] at hReq
   rcases RuleProofs.eqs_of_requires_and_eq_true_not_stuck
       high x highRef xRef
       (bvExtractSignExtend1Term x low high k) (by

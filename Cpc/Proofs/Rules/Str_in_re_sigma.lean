@@ -134,10 +134,8 @@ private theorem str_in_re_sigma_rec_empty_false_eq
         (Term.Apply (Term.UOp UserOp.geq)
         (Term.Apply (Term.UOp UserOp.str_len) s))
         (Term.Numeral (Int.ofNat n)) := by
-  cases hs : s <;>
-    first | exact False.elim (hSNe hs) |
-      simp [__str_mk_str_in_re_sigma_rec, __eo_ite, native_teq,
-        native_ite, native_string_lit]
+  -- No case split on `s`: `simp` discharges the `Stuck` arm's side condition from `hSNe`.
+  simp [__str_mk_str_in_re_sigma_rec, __eo_ite, native_teq, native_ite, native_string_lit]
 
 private theorem str_in_re_sigma_rec_empty_true_eq
     (s : Term) (n : Nat) (hSNe : s ≠ Term.Stuck) :
@@ -148,22 +146,8 @@ private theorem str_in_re_sigma_rec_empty_true_eq
         (Term.Apply (Term.UOp UserOp.eq)
         (Term.Apply (Term.UOp UserOp.str_len) s))
         (Term.Numeral (Int.ofNat n)) := by
-  cases hs : s <;>
-    first | exact False.elim (hSNe hs) |
-      simp [__str_mk_str_in_re_sigma_rec, __eo_ite, native_teq,
-        native_ite, native_string_lit]
-
-private theorem str_in_re_sigma_rec_str_to_re_nonempty_eq_stuck
-    (s : Term) (str : native_String) (n : Nat) (exact : Bool)
-    (hStr : str ≠ native_string_lit "") :
-    __str_mk_str_in_re_sigma_rec s
-        (Term.Apply (Term.UOp UserOp.str_to_re) (Term.String str))
-        (Term.Numeral (Int.ofNat n)) (Term.Boolean exact) =
-      Term.Stuck := by
-  have hStrNil : str ≠ ([] : native_String) := by
-    simpa [native_string_lit_empty] using hStr
-  cases s <;> unfold __str_mk_str_in_re_sigma_rec <;>
-    simp [hStrNil]
+  -- No case split on `s`: `simp` discharges the `Stuck` arm's side condition from `hSNe`.
+  simp [__str_mk_str_in_re_sigma_rec, __eo_ite, native_teq, native_ite, native_string_lit]
 
 private theorem str_in_re_sigma_rec_allchar_eq
     (s r : Term) (n : Nat) (exact : Bool) (hSNe : s ≠ Term.Stuck) :
@@ -234,7 +218,7 @@ private theorem smtx_model_eval_str_in_re_sigma_rec
   · have hRv : rv = SmtRegLan.epsilon := by
       change __smtx_model_eval M (SmtTerm.str_to_re (SmtTerm.String (native_string_lit ""))) =
           SmtValue.RegLan rv at hREval
-      rw [__smtx_model_eval.eq_108, __smtx_model_eval.eq_4] at hREval
+      rw [model_eval_str_to_re_eq, model_eval_string_eq] at hREval
       have hsimpa := hREval.symm
       try simp [__smtx_model_eval_str_to_re, native_str_to_re, native_pack_string] at hsimpa ⊢
       exact hsimpa
@@ -248,8 +232,8 @@ private theorem smtx_model_eval_str_in_re_sigma_rec
           SmtValue.Boolean
             (nativeListInRe (native_unpack_string ss)
               (nativeSigmaState n false SmtRegLan.epsilon))
-      rw [__smtx_model_eval.eq_21, smtx_eval_str_len_term_eq,
-        __smtx_model_eval.eq_2, hSEval]
+      rw [model_eval_geq_eq, smtx_eval_str_len_term_eq,
+        model_eval_numeral_eq, hSEval]
       simp [__smtx_model_eval_geq, __smtx_model_eval_leq,
         __smtx_model_eval_str_len, native_seq_len, native_zleq,
         nativeListInRe_sigmaState_empty_atLeast, hSSValid,
@@ -263,7 +247,7 @@ private theorem smtx_model_eval_str_in_re_sigma_rec
             (nativeListInRe (native_unpack_string ss)
               (nativeSigmaState n true SmtRegLan.epsilon))
       rw [smtx_eval_eq_term_eq, smtx_eval_str_len_term_eq,
-        __smtx_model_eval.eq_2, hSEval]
+        model_eval_numeral_eq, hSEval]
       simp [__smtx_model_eval_eq, __smtx_model_eval_str_len,
         native_veq, native_seq_len,
         nativeListInRe_sigmaState_empty_exact, hSSValid,
@@ -271,7 +255,7 @@ private theorem smtx_model_eval_str_in_re_sigma_rec
   · change __smtx_model_eval M
         (SmtTerm.re_concat SmtTerm.re_allchar (__eo_to_smt x)) =
       SmtValue.RegLan rv at hREval
-    rw [__smtx_model_eval.eq_115, __smtx_model_eval.eq_105] at hREval
+    rw [model_eval_re_concat_eq, model_eval_re_allchar_eq] at hREval
     cases hTailEval : __smtx_model_eval M (__eo_to_smt x) with
     | RegLan rvTail =>
         have hRv : rv = native_re_concat native_re_allchar rvTail := by
@@ -297,8 +281,8 @@ private theorem smtx_model_eval_str_in_re_sigma_rec
           (SmtTerm.re_mult SmtTerm.re_allchar)
           (__eo_to_smt x)) =
       SmtValue.RegLan rv at hREval
-    rw [__smtx_model_eval.eq_115, __smtx_model_eval.eq_109,
-      __smtx_model_eval.eq_105] at hREval
+    rw [model_eval_re_concat_eq, model_eval_re_mult_eq,
+      model_eval_re_allchar_eq] at hREval
     cases hTailEval :
         __smtx_model_eval M (__eo_to_smt x) with
     | RegLan rvTail =>
@@ -329,41 +313,7 @@ private theorem smtx_model_eval_str_in_re_sigma_rec
         simp [__smtx_model_eval_re_concat,
           hTailEval] at hREval
 termination_by r
-
-private theorem eo_requires_eq_of_ne_stuck (x y z : Term) :
-    __eo_requires x y z ≠ Term.Stuck ->
-    x = y := by
-  intro h
-  simp [__eo_requires, native_ite, native_teq] at h
-  exact h.1
-
-private theorem eo_requires_result_eq_of_ne_stuck (x y z : Term) :
-    __eo_requires x y z ≠ Term.Stuck ->
-    __eo_requires x y z = z := by
-  intro h
-  have h' := h
-  simp [__eo_requires, native_ite, native_teq, native_not,
-    SmtEval.native_not] at h'
-  rcases h' with ⟨hxy, hxOk, _hz⟩
-  subst y
-  simp [__eo_requires, native_ite, native_teq, native_not,
-    SmtEval.native_not, hxOk]
-
-private theorem eo_requires_left_ne_stuck_of_ne_stuck (x y z : Term) :
-    __eo_requires x y z ≠ Term.Stuck ->
-    x ≠ Term.Stuck := by
-  intro h
-  have h' := h
-  simp [__eo_requires, native_ite, native_teq, native_not,
-    SmtEval.native_not] at h'
-  rcases h' with ⟨_hxy, hxOk, _hz⟩
-  intro hx
-  subst x
-  have hxNe : y ≠ Term.Stuck := by
-    intro hy
-    subst y
-    simp at hxOk
-  exact hxNe hx
+decreasing_by all_goals (subst_vars; simp +arith)
 
 private theorem eq_operands_same_smt_type_of_eq_has_smt_translation
     (x y : Term) :
@@ -447,7 +397,7 @@ private theorem smtx_model_eval_str_in_re_eq_sigma_side
       SmtValue.Boolean
         (nativeListInRe (native_unpack_string ss)
           (nativeSigmaState 0 true rv))
-  rw [__smtx_model_eval.eq_120]
+  rw [model_eval_str_in_re_eq]
   have hState : nativeSigmaState 0 true rv = rv := by
     cases rv <;>
       simp [nativeSigmaState, nativeSigmaExact, native_re_mk_concat,
@@ -480,11 +430,11 @@ private theorem str_in_re_sigma_valid_properties
   let side := __str_mk_str_in_re_sigma_rec s r (Term.Numeral 0) (Term.Boolean true)
   let body := Term.Apply (Term.Apply (Term.UOp UserOp.eq) strIn) b
   change __eo_requires side b body ≠ Term.Stuck at hProgNe
-  have hReqEq : side = b := eo_requires_eq_of_ne_stuck side b body hProgNe
+  have hReqEq : side = b := eo_requires_args_eq hProgNe
   have hReqResult : __eo_requires side b body = body :=
-    eo_requires_result_eq_of_ne_stuck side b body hProgNe
+    eo_requires_result_eq side b body hProgNe
   have hSideNe : side ≠ Term.Stuck :=
-    eo_requires_left_ne_stuck_of_ne_stuck side b body hProgNe
+    eo_requires_cond_ne_stuck hProgNe
   subst b
   change StepRuleProperties M [] (__eo_requires side side body)
   rw [hReqResult]

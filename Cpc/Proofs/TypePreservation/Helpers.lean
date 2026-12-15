@@ -1,6 +1,7 @@
 module
 
 public import Cpc.Proofs.TypePreservation.Base
+public import Cpc.Proofs.SmtArms
 import all Cpc.Proofs.ModelEval
 import all Cpc.Proofs.TypePreservation.Common
 import all Init.Data.Repr
@@ -1071,6 +1072,47 @@ theorem not_type_inhabited_map
   intro hMap
   exact hB (map_codomain_inhabited hMap)
 
+/-- Only datatype constructors and their applications have a datatype or constructor type. -/
+theorem dt_value_canonical
+    {v : SmtValue}
+    (h : (∃ s d, __smtx_typeof_value v = SmtType.Datatype s d) ∨
+      ∃ A B, __smtx_typeof_value v = SmtType.DtcAppType A B) :
+    (∃ s d i, v = SmtValue.DtCons s d i) ∨ ∃ f x, v = SmtValue.Apply f x := by
+  cases v with
+  | DtCons s d i => exact Or.inl ⟨s, d, i, rfl⟩
+  | Apply f x => exact Or.inr ⟨f, x, rfl⟩
+  | Binary w n =>
+      exfalso
+      rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;>
+        cases hWidth : native_zleq 0 w <;>
+          cases hMod : native_zeq n (native_mod_total n (native_int_pow2 w)) <;>
+            simp [__smtx_typeof_value, native_ite, SmtEval.native_and, hWidth, hMod] at h
+  | Map m =>
+      exfalso
+      rcases typeof_map_value_shape m with ⟨A, B, hMap⟩ | hNone <;>
+        rcases h with ⟨s, d, h⟩ | ⟨A', B', h⟩ <;>
+          simp_all [__smtx_typeof_value]
+  | Set m =>
+      exfalso
+      rcases typeof_map_value_shape m with ⟨A, B, hMap⟩ | hNone
+      · rcases h with ⟨s, d, h⟩ | ⟨A', B', h⟩ <;>
+          cases B <;> simp [__smtx_typeof_value, __smtx_map_to_set_type, hMap] at h
+      · rcases h with ⟨s, d, h⟩ | ⟨A', B', h⟩ <;>
+          simp [__smtx_typeof_value, __smtx_map_to_set_type, hNone] at h
+  | Seq ss =>
+      exfalso
+      rcases typeof_seq_value_shape ss with ⟨T, hSeq⟩ | hNone <;>
+        rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;>
+          simp_all [__smtx_typeof_value]
+  | Char c =>
+      exfalso
+      rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;>
+        cases hValid : native_char_valid c <;>
+          simp [__smtx_typeof_value, SmtEval.native_ite, hValid] at h
+  | _ =>
+      exfalso
+      rcases h with ⟨s, d, h⟩ | ⟨A, B, h⟩ <;> simp [__smtx_typeof_value] at h
+
 /-- Canonical-form lemma for `seq_value`. -/
 theorem seq_value_canonical
     {v : SmtValue}
@@ -1646,9 +1688,9 @@ theorem native_string_valid_toDigitsCore :
       native_string_valid (ds.map Char.toNat) = true ->
         native_string_valid ((Nat.toDigitsCore 10 fuel n ds).map Char.toNat) = true
   | 0, n, ds, hds => by
-      simpa [Nat.toDigitsCore.eq_1] using hds
+      simpa [Nat.toDigitsCore] using hds
   | fuel + 1, n, ds, hds => by
-      rw [Nat.toDigitsCore.eq_2]
+      rw [Nat.toDigitsCore]
       by_cases hDiv : n / 10 = 0
       · rw [ite_eq_left hDiv]
         exact native_string_valid_char_toNat_cons
@@ -1668,7 +1710,7 @@ theorem native_string_valid_nat_toString
     rw [show (toString n) = n.repr by rfl]
     unfold Nat.repr
     rw [String.toList_ofList]]
-  rw [Nat.toDigits.eq_1]
+  rw [Nat.toDigits]
   exact native_string_valid_toDigitsCore (n + 1) n [] (by simp [native_string_valid])
 
 /-- `str.from_code` produces valid native strings. -/
@@ -1779,10 +1821,10 @@ theorem typeof_value_model_eval_string
       __smtx_typeof (SmtTerm.String s) := by
   cases hValid : native_string_valid s
   · have hPack := typeof_pack_string_invalid s hValid
-    rw [__smtx_model_eval.eq_4, __smtx_typeof.eq_4]
+    rw [model_eval_string_eq, typeof_string_eq]
     simp [__smtx_typeof_value, SmtEval.native_ite, hValid, hPack]
   · have hPack := typeof_pack_string s hValid
-    rw [__smtx_model_eval.eq_4, __smtx_typeof.eq_4]
+    rw [model_eval_string_eq, typeof_string_eq]
     simp [__smtx_typeof_value, SmtEval.native_ite, hValid, hPack]
 
 /-- Lemma about `map_lookup_typed`. -/
@@ -2003,9 +2045,7 @@ theorem bool_binop_args_bool_of_non_none
     (ht : term_has_non_none_type (op t1 t2)) :
     __smtx_typeof t1 = SmtType.Bool ∧ __smtx_typeof t2 = SmtType.Bool := by
   unfold term_has_non_none_type at ht
-  cases h1 : __smtx_typeof t1 <;> cases h2 : __smtx_typeof t2 <;>
-    simp [hTy, native_ite, native_Teq, h1, h2] at ht
-  simp
+  simpa [hTy, native_ite, native_Teq] using ht
 
 /-- Derives `arith_binop_args` from `non_none`. -/
 theorem arith_binop_args_of_non_none
@@ -2018,10 +2058,12 @@ theorem arith_binop_args_of_non_none
     (__smtx_typeof t1 = SmtType.Int ∧ __smtx_typeof t2 = SmtType.Int) ∨
       (__smtx_typeof t1 = SmtType.Real ∧ __smtx_typeof t2 = SmtType.Real) := by
   unfold term_has_non_none_type at ht
-  cases h1 : __smtx_typeof t1 <;> cases h2 : __smtx_typeof t2 <;>
-    simp [hTy, __smtx_typeof_arith_overload_op_2, h1, h2] at ht
-  · simp
-  · simp
+  rw [hTy] at ht
+  unfold __smtx_typeof_arith_overload_op_2 at ht
+  split at ht
+  next h1 h2 => exact Or.inl ⟨h1, h2⟩
+  next h1 h2 => exact Or.inr ⟨h1, h2⟩
+  next => exact absurd rfl ht
 
 /-- Derives `arith_binop_ret_bool_args` from `non_none`. -/
 theorem arith_binop_ret_bool_args_of_non_none
@@ -2034,10 +2076,12 @@ theorem arith_binop_ret_bool_args_of_non_none
     (__smtx_typeof t1 = SmtType.Int ∧ __smtx_typeof t2 = SmtType.Int) ∨
       (__smtx_typeof t1 = SmtType.Real ∧ __smtx_typeof t2 = SmtType.Real) := by
   unfold term_has_non_none_type at ht
-  cases h1 : __smtx_typeof t1 <;> cases h2 : __smtx_typeof t2 <;>
-    simp [hTy, __smtx_typeof_arith_overload_op_2_ret, h1, h2] at ht
-  · simp
-  · simp
+  rw [hTy] at ht
+  unfold __smtx_typeof_arith_overload_op_2_ret at ht
+  split at ht
+  next h1 h2 => exact Or.inl ⟨h1, h2⟩
+  next h1 h2 => exact Or.inr ⟨h1, h2⟩
+  next => exact absurd rfl ht
 
 /-- Derives `arith_binop_ret_args` from `non_none`. -/
 theorem arith_binop_ret_args_of_non_none
@@ -2051,10 +2095,12 @@ theorem arith_binop_ret_args_of_non_none
     (__smtx_typeof t1 = SmtType.Int ∧ __smtx_typeof t2 = SmtType.Int) ∨
       (__smtx_typeof t1 = SmtType.Real ∧ __smtx_typeof t2 = SmtType.Real) := by
   unfold term_has_non_none_type at ht
-  cases h1 : __smtx_typeof t1 <;> cases h2 : __smtx_typeof t2 <;>
-    simp [hTy, __smtx_typeof_arith_overload_op_2_ret, h1, h2] at ht
-  · simp
-  · simp
+  rw [hTy] at ht
+  unfold __smtx_typeof_arith_overload_op_2_ret at ht
+  split at ht
+  next h1 h2 => exact Or.inl ⟨h1, h2⟩
+  next h1 h2 => exact Or.inr ⟨h1, h2⟩
+  next => exact absurd rfl ht
 
 /-- Derives `arith_unop_arg` from `non_none`. -/
 theorem arith_unop_arg_of_non_none
@@ -2077,7 +2123,7 @@ theorem to_real_arg_of_non_none
     (ht : term_has_non_none_type (SmtTerm.to_real t)) :
     __smtx_typeof t = SmtType.Int := by
   unfold term_has_non_none_type at ht
-  rw [__smtx_typeof.eq_21] at ht
+  rw [typeof_to_real_eq] at ht
   cases h : __smtx_typeof t <;>
     simp [native_ite, native_Teq, h] at ht
   rfl
@@ -2104,7 +2150,7 @@ theorem abs_arg_of_non_none
     (ht : term_has_non_none_type (SmtTerm.abs t)) :
     __smtx_typeof t = SmtType.Int ∨ __smtx_typeof t = SmtType.Real := by
   unfold term_has_non_none_type at ht
-  rw [__smtx_typeof.eq_24] at ht
+  rw [typeof_abs_eq] at ht
   cases h : __smtx_typeof t <;>
     simp [__smtx_typeof_arith_overload_op_1, h] at ht
   · exact Or.inl rfl
@@ -2115,7 +2161,7 @@ theorem abs_int_arg_of_type_int
     {t : SmtTerm}
     (ht : __smtx_typeof (SmtTerm.abs t) = SmtType.Int) :
     __smtx_typeof t = SmtType.Int := by
-  rw [__smtx_typeof.eq_24] at ht
+  rw [typeof_abs_eq] at ht
   cases h : __smtx_typeof t <;>
     simp [__smtx_typeof_arith_overload_op_1, h] at ht
   rfl
@@ -2124,13 +2170,8 @@ theorem abs_int_arg_of_type_int
 theorem typeof_value_model_eval_eq_value
     (v1 v2 : SmtValue) :
     __smtx_typeof_value (__smtx_model_eval_eq v1 v2) = SmtType.Bool := by
-  cases v1 <;> cases v2
-  case Seq.Seq ss1 ss2 =>
-    cases ss1 <;> cases ss2 <;> simp [__smtx_model_eval_eq, __smtx_typeof_value]
-  case Apply.Apply f1 a1 f2 a2 =>
-    simp [__smtx_model_eval_eq, __smtx_typeof_value]
-  all_goals
-    simp [__smtx_model_eval_eq, __smtx_typeof_value]
+  unfold __smtx_model_eval_eq
+  split <;> simp [__smtx_typeof_value]
 
 /-- Shows that evaluating `xor_value` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_xor_value

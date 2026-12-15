@@ -411,9 +411,16 @@ theorem str_is_compatible_charChain (x y : native_String) :
             simp [charChainTerm, __str_is_compatible, strChar_eq, native_teq,
               SmtEval.native_ite, ih y, native_string_prefix_eq]
           · have hba : b ≠ a := fun h => hab h.symm
+            -- Only the `Seq Char` arm of `__are_distinct_terms_type` is needed: unfolding
+            -- it in `simp` would make all of its equation lemmas.
+            have hdist : __are_distinct_terms_type (Term.String [a]) (Term.String [b])
+                (Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char)) =
+                __eo_and (__eo_is_str (Term.String [a])) (__eo_is_str (Term.String [b])) := by
+              unfold __are_distinct_terms_type
+              rfl
             simp [charChainTerm, __str_is_compatible, strChar_eq, decide_eq_false hab,
               native_teq, SmtEval.native_ite, __eo_l_1___str_is_compatible, __eo_requires,
-              strChar_typeof, __are_distinct_terms_type, __eo_and, strChar_is_str,
+              strChar_typeof, hdist, __eo_and, strChar_is_str,
               native_string_prefix_eq, SmtEval.native_and, SmtEval.native_not, hba]
 
 /-- `overlap_rec` on char-chains computes the overlap drop count. -/
@@ -611,11 +618,6 @@ theorem listOverlapDrop_full_no_compat :
           have hj : j < x.length := by simp only [List.length_cons] at hk; omega
           simpa [List.drop_succ_cons] using listOverlapDrop_full_no_compat x y hx j hj
 
-/-- `__eo_eq` is syntactic term equality (away from `Stuck`). -/
-theorem eo_eq_val (a b : Term) (ha : a ≠ Term.Stuck) (hb : b ≠ Term.Stuck) :
-    __eo_eq a b = Term.Boolean (native_teq b a) := by
-  unfold __eo_eq; split <;> simp_all
-
 /-- The `str.++`-chain of atoms terminated by `e`. -/
 def atomChainTerm (atoms : List Term) (e : Term) : Term :=
   atoms.foldr (fun a acc => Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) a) acc) e
@@ -690,7 +692,7 @@ theorem is_compatible_atomChain (ex ey : Term)
           simp only [__str_is_compatible]
           by_cases hab : a = b
           · subst hab
-            rw [eo_eq_val a a ha ha]
+            rw [eo_eq_boolean_eq ha ha]
             have htt : native_teq a a = true := by simp [native_teq]
             simp only [__eo_ite, native_teq, SmtEval.native_ite]
             rw [ih ys (fun a' h' => hxne a' (by simp [h'])) (fun b' h' => hyne b' (by simp [h']))
@@ -698,7 +700,7 @@ theorem is_compatible_atomChain (ex ey : Term)
             simp [listCompat, listPrefixEq]
           · have hba : b ≠ a := fun h => hab h.symm
             have heqab : __eo_eq a b = Term.Boolean false := by
-              rw [eo_eq_val a b ha hb]; congr 1
+              rw [eo_eq_boolean_eq ha hb]; congr 1
               simp only [native_teq]; exact decide_eq_false hba
             have hdist : __are_distinct_terms_type a b (__eo_typeof a) = Term.Boolean true := by
               rcases hg a (by simp) b (by simp) with h | h
@@ -779,19 +781,13 @@ theorem native_seq_compat_to_listCompat (f : Term → SmtValue) (As Bs : List Te
     simp
 
 /-- `__eo_eq` is syntactic term equality (when it yields `true`). -/
-theorem eq_of_eo_eq (x y : Term) (h : __eo_eq x y = Term.Boolean true) : y = x := by
-  cases x <;> cases y <;> simp_all [__eo_eq, native_teq]
+theorem eq_of_eo_eq (x y : Term) (h : __eo_eq x y = Term.Boolean true) : y = x :=
+  support_eq_of_eo_eq_true x y h
 
 /-- Splitting a true `__eo_and` into its two true conjuncts. -/
 theorem eo_and_true_split (a b : Term) (h : __eo_and a b = Term.Boolean true) :
-    a = Term.Boolean true ∧ b = Term.Boolean true := by
-  cases a <;> cases b <;> simp_all [__eo_and, native_and, SmtEval.native_and]
-  -- every branch of the guard yields a non-`Boolean` constructor, so a full
-  -- `simp at h` derives `False` directly; `split` no longer fires on the
-  -- `decide _ = true` conditions these guards now carry.
-  all_goals (simp [__eo_requires, native_ite, native_teq, native_not,
-    SmtEval.native_not] at h)
-  all_goals (split at h <;> exact Term.noConfusion h)
+    a = Term.Boolean true ∧ b = Term.Boolean true :=
+  eo_and_eq_true_both h
 
 /-- An empty word evaluates to a sequence with empty underlying element list. -/
 theorem str_is_empty_eval_unpack_nil (M : SmtModel) (e : Term) (s : SmtSeq)
@@ -820,11 +816,6 @@ theorem str_is_empty_eval_unpack_nil (M : SmtModel) (e : Term) (s : SmtSeq)
     simp [native_pack_string, native_pack_seq, native_unpack_seq]
   · simp at hemp
 
-/-- `__eo_mk_apply` on non-`Stuck` arguments is plain application. -/
-theorem mk_apply_eq (x y : Term) (hx : x ≠ Term.Stuck) (hy : y ≠ Term.Stuck) :
-    __eo_mk_apply x y = Term.Apply x y := by
-  cases x <;> cases y <;> simp_all [__eo_mk_apply]
-
 /-- `flatten` keeps a non-`String`, non-concat head atom (e.g. a `seq_unit`) in
     place. -/
 theorem flatten_concat_nonstr (a rest : Term) (ha : __eo_is_str a = Term.Boolean false)
@@ -833,54 +824,11 @@ theorem flatten_concat_nonstr (a rest : Term) (ha : __eo_is_str a = Term.Boolean
     (hrest : __str_flatten rest ≠ Term.Stuck) :
     __str_flatten (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) a) rest) =
       Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) a) (__str_flatten rest) := by
-  cases a with
-  | Apply f x =>
-      cases f with
-      | Apply g y =>
-          cases g with
-          | UOp op =>
-              cases op
-              case str_concat => exact False.elim (hconcat y x rfl)
-              all_goals
-                change
-                  __eo_ite (__eo_is_str _) _
-                      (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) _)
-                        (__str_flatten rest)) =
-                    Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) _)
-                      (__str_flatten rest)
-                rw [ha]
-                simp [__eo_ite]
-                exact mk_apply_eq _ _ (by simp) hrest
-          | _ =>
-              change
-                __eo_ite (__eo_is_str _) _
-                    (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) _)
-                      (__str_flatten rest)) =
-                  Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) _)
-                    (__str_flatten rest)
-              rw [ha]
-              simp [__eo_ite]
-              exact mk_apply_eq _ _ (by simp) hrest
-      | _ =>
-          change
-            __eo_ite (__eo_is_str _) _
-                (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) _)
-                  (__str_flatten rest)) =
-              Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) _)
-                (__str_flatten rest)
-          rw [ha]
-          simp [__eo_ite]
-          exact mk_apply_eq _ _ (by simp) hrest
-  | _ =>
-      change
-        __eo_ite (__eo_is_str _) _
-            (__eo_mk_apply (Term.Apply (Term.UOp UserOp.str_concat) _)
-              (__str_flatten rest)) =
-          Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) _)
-            (__str_flatten rest)
-      rw [ha]
-      simp [__eo_ite]
-      exact mk_apply_eq _ _ (by simp) hrest
+  -- The discharger proves the side condition of the one-atom arm (`a` is not a
+  -- concat) from `hconcat`.
+  simp only [__str_flatten, ha]
+  simp [__eo_ite]
+  exact eo_mk_apply_apply_eq (by simp) hrest
 
 /-- The no-overlap `(A)` condition for `String`-literal arguments, from the `gt`
     side-condition (composes the committed String bridge). -/
@@ -918,9 +866,12 @@ theorem contains_args_seq_of_eval_bool (M : SmtModel) (x y : Term) (b : Bool)
   rw [show __smtx_model_eval M (SmtTerm.str_contains (__eo_to_smt x) (__eo_to_smt y)) =
       __smtx_model_eval_str_contains (__smtx_model_eval M (__eo_to_smt x))
         (__smtx_model_eval M (__eo_to_smt y)) from by simp only [__smtx_model_eval]] at h
-  cases hx : __smtx_model_eval M (__eo_to_smt x) <;>
-    cases hy : __smtx_model_eval M (__eo_to_smt y) <;>
-    simp_all [__smtx_model_eval_str_contains]
+  generalize __smtx_model_eval M (__eo_to_smt x) = vx at h ⊢
+  generalize __smtx_model_eval M (__eo_to_smt y) = vy at h ⊢
+  unfold __smtx_model_eval_str_contains at h
+  split at h
+  · exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩
+  · cases h
 
 /-- Model-evaluation of an `or`. -/
 theorem model_eval_eo_or_eq (M : SmtModel) (A B : Term) :
@@ -1273,7 +1224,7 @@ theorem is_compat_false_no_compat
           rw [atomChainTerm_cons, atomChainTerm_cons] at hfalse
           simp only [__str_is_compatible] at hfalse
           by_cases hab : __eo_eq a b = Term.Boolean true
-          · have hba : b = a := eq_of_eo_eq a b hab
+          · have hba : b = a := support_eq_of_eo_eq_true a b hab
             subst hba
             rw [hab, eo_ite_true] at hfalse
             have ihres := ih ys (fun a' ha' b' hb' heq' hd' => hsound a' (List.mem_cons_of_mem _ ha')
@@ -1511,7 +1462,7 @@ theorem char_valid_of_charAtom_seq_type (ch : native_Char) (T : SmtType)
     (hTy : __smtx_typeof (__eo_to_smt (Term.String [ch])) = SmtType.Seq T) :
     native_char_valid ch = true := by
   rw [show __eo_to_smt (Term.String [ch]) = SmtTerm.String [ch] from rfl] at hTy
-  rw [__smtx_typeof.eq_4] at hTy
+  rw [typeof_string_eq] at hTy
   cases hvalid : native_char_valid ch
   · simp [native_string_valid, hvalid, native_ite] at hTy
   · rfl
@@ -1643,7 +1594,7 @@ theorem charAtoms_type (w : native_String) (T : SmtType)
       __smtx_typeof (__eo_to_smt a) = SmtType.Seq T := by
   have hT : T = SmtType.Char := by
     rw [show __eo_to_smt (Term.String w) = SmtTerm.String w from rfl] at hTy
-    rw [__smtx_typeof.eq_4] at hTy
+    rw [typeof_string_eq] at hTy
     cases hvalid : native_string_valid w
     · simp [hvalid, native_ite] at hTy
     · simp [hvalid, native_ite] at hTy
@@ -1652,11 +1603,11 @@ theorem charAtoms_type (w : native_String) (T : SmtType)
   rw [hT]
   rcases List.mem_map.1 ha with ⟨ch, _hch, rfl⟩
   rw [show __eo_to_smt (Term.String [ch]) = SmtTerm.String [ch] from rfl]
-  rw [__smtx_typeof.eq_4]
+  rw [typeof_string_eq]
   have hvalid : native_char_valid ch = true := by
     have hwvalid : native_string_valid w = true := by
       rw [show __eo_to_smt (Term.String w) = SmtTerm.String w from rfl] at hTy
-      rw [__smtx_typeof.eq_4] at hTy
+      rw [typeof_string_eq] at hTy
       cases hv : native_string_valid w
       · simp [hv, native_ite] at hTy
       · rfl
@@ -1810,11 +1761,8 @@ theorem seqEmptyOfSeq_is_empty (U : Term) :
   · simp [__seq_empty, hU, __str_is_empty]
 
 theorem seqEmptyOfSeq_ne_stuck (U : Term) :
-    __seq_empty (Term.Apply (Term.UOp UserOp.Seq) U) ≠ Term.Stuck := by
-  by_cases hU : U = Term.UOp UserOp.Char
-  · subst hU
-    simp [__seq_empty]
-  · simp [__seq_empty, hU]
+    __seq_empty (Term.Apply (Term.UOp UserOp.Seq) U) ≠ Term.Stuck :=
+  seq_empty_seq_type_ne_stuck U
 
 theorem seqEmptyOfSeq_compatL_chain (U V : Term) :
     ∀ ys', __str_is_compatible (__seq_empty (Term.Apply (Term.UOp UserOp.Seq) U))
@@ -1903,8 +1851,8 @@ theorem eo_is_list_nil_str_concat_of_str_is_empty (e : Term)
     (he : __str_is_empty e = Term.Boolean true) :
     __eo_is_list_nil (Term.UOp UserOp.str_concat) e = Term.Boolean true := by
   rcases str_is_empty_cases e he with ⟨U, rfl⟩ | rfl
-  · simp [__eo_is_list_nil, __eo_is_list_nil_str_concat]
-  · simp [__eo_is_list_nil, __eo_is_list_nil_str_concat, __eo_eq, native_teq]
+  · simp [eo_is_list_nil_str_concat_eq, __eo_is_list_nil_str_concat]
+  · simp [eo_is_list_nil_str_concat_eq, __eo_is_list_nil_str_concat, __eo_eq, native_teq]
 
 theorem eo_get_nil_rec_atomChain (xs : List Term) (e : Term)
     (he : __str_is_empty e = Term.Boolean true) :
@@ -1953,7 +1901,8 @@ theorem eo_list_rev_atomChain (xs : List Term) (e : Term)
       atomChainTerm xs.reverse e := by
   have hList := eo_is_list_atomChain xs e he
   have hGet := eo_get_nil_rec_atomChain xs e he
-  rw [__eo_list_rev, hList]
+  simp only [__eo_list_rev]
+  rw [hList]
   rw [eo_requires_self_eq_of_ne_stuck (Term.Boolean true)
     (__eo_list_rev_rec (atomChainTerm xs e)
       (__eo_get_nil_rec (Term.UOp UserOp.str_concat) (atomChainTerm xs e))) (by decide)]
@@ -2099,10 +2048,8 @@ theorem seqUnit_typeof_eq_stuck_of_arg_stuck (e : Term)
   rfl
 
 theorem seq_empty_seq_ne_stuck (T : Term) :
-    __seq_empty (Term.Apply (Term.UOp UserOp.Seq) T) ≠ Term.Stuck := by
-  cases T <;> simp [__seq_empty]
-  case UOp op =>
-    cases op <;> simp
+    __seq_empty (Term.Apply (Term.UOp UserOp.Seq) T) ≠ Term.Stuck :=
+  seq_empty_seq_type_ne_stuck T
 
 theorem str_is_empty_seq_empty_seq (T : Term) :
     __str_is_empty (__seq_empty (Term.Apply (Term.UOp UserOp.Seq) T)) =
@@ -2115,22 +2062,20 @@ theorem strConcat_is_list_seq_empty_seq (T : Term) :
     __eo_is_list (Term.UOp UserOp.str_concat)
       (__seq_empty (Term.Apply (Term.UOp UserOp.Seq) T)) =
     Term.Boolean true := by
-  cases T <;>
-    simp [__seq_empty, __eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
-      __eo_is_list_nil_str_concat, __eo_is_ok, __eo_requires,
-      native_teq, native_ite, SmtEval.native_ite, SmtEval.native_not]
-  case UOp op =>
-    cases op <;>
-      simp [__eo_get_nil_rec, __eo_is_list_nil,
-        __eo_is_list_nil_str_concat, __eo_eq, __eo_requires,
-        native_teq, native_ite, SmtEval.native_ite, SmtEval.native_not]
+  -- Both results of `__seq_empty` past `Stuck`, `String []` and `seq_empty`, are
+  -- `str.++` list nils, which `rfl` computes.
+  unfold __seq_empty
+  split
+  · contradiction
+  · rfl
+  · rfl
 
 theorem strConcat_is_list_explicit_seq_empty_seq (T : Term) :
     __eo_is_list (Term.UOp UserOp.str_concat)
       (Term.UOp1 UserOp1.seq_empty (Term.Apply (Term.UOp UserOp.Seq) T)) =
     Term.Boolean true := by
   cases T <;>
-    simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
+    simp [__eo_is_list, __eo_get_nil_rec, eo_is_list_nil_str_concat_eq,
       __eo_is_list_nil_str_concat, __eo_is_ok, __eo_requires,
       native_teq, native_ite, SmtEval.native_ite, SmtEval.native_not]
 
@@ -2363,7 +2308,7 @@ theorem strConcat_is_list_seqUnit_false (e : Term) :
     __eo_is_list (Term.UOp UserOp.str_concat)
       (Term.Apply (Term.UOp UserOp.seq_unit) e) =
     Term.Boolean false := by
-  simp [__eo_is_list, __eo_get_nil_rec, __eo_is_list_nil,
+  simp [__eo_is_list, __eo_get_nil_rec, eo_is_list_nil_str_concat_eq,
     __eo_is_list_nil_str_concat, __eo_is_ok, __eo_eq, __eo_requires,
     native_teq, native_ite, SmtEval.native_ite, SmtEval.native_not]
 
@@ -2375,8 +2320,8 @@ theorem seqUnit_arg_ne_stuck_of_intro_flatten_ne_stuck (e : Term)
   have hHeadTy := seqUnit_typeof_eq_stuck_of_arg_stuck e heTy
   apply hflatNe
   simp [__str_nary_intro, __eo_list_singleton_intro,
-    hHeadTy, __eo_nil, __eo_is_list,
-    __eo_get_nil_rec, __eo_is_list_nil, __eo_is_list_nil_str_concat,
+    hHeadTy, eo_nil_stuck_eq, __eo_is_list,
+    __eo_get_nil_rec, eo_is_list_nil_str_concat_eq, __eo_is_list_nil_str_concat,
     __eo_is_ok, __eo_eq, __eo_requires, __eo_ite, __str_flatten, native_teq,
     native_ite, SmtEval.native_ite, SmtEval.native_not]
 
@@ -2385,7 +2330,7 @@ theorem str_nary_intro_seqEmpty_eq_self (U : Term) :
         (Term.UOp1 UserOp1.seq_empty (Term.Apply (Term.UOp UserOp.Seq) U)) =
       Term.UOp1 UserOp1.seq_empty (Term.Apply (Term.UOp UserOp.Seq) U) := by
   simp [__str_nary_intro, __eo_list_singleton_intro, __eo_is_list,
-    __eo_get_nil_rec, __eo_is_list_nil, __eo_is_list_nil_str_concat,
+    __eo_get_nil_rec, eo_is_list_nil_str_concat_eq, __eo_is_list_nil_str_concat,
     __eo_is_ok, __eo_requires, __eo_ite, native_teq, native_ite,
     SmtEval.native_ite, SmtEval.native_not]
 
@@ -2393,28 +2338,13 @@ theorem seq_empty_eq_explicit_seq_type (A U : Term)
     (h : __seq_empty A =
       Term.UOp1 UserOp1.seq_empty (Term.Apply (Term.UOp UserOp.Seq) U)) :
     A = Term.Apply (Term.UOp UserOp.Seq) U := by
-  cases A
-  case Apply f a =>
-    cases f
-    case UOp op =>
-      cases op
-      case Seq =>
-        cases a
-        case UOp op =>
-          cases op
-          case Char =>
-            simp [__seq_empty] at h
-          all_goals
-            simp [__seq_empty] at h
-            cases h
-            rfl
-        all_goals
-          simp [__seq_empty] at h
-          cases h
-          rfl
-      all_goals simp [__seq_empty] at h
-    all_goals simp [__seq_empty] at h
-  all_goals simp [__seq_empty] at h
+  -- Only the last arm of `__seq_empty` builds a `seq_empty`, from `A` itself.
+  unfold __seq_empty at h
+  split at h
+  · cases h
+  · cases h
+  · cases h
+    rfl
 
 theorem flatten_concat_seqUnit_tail_ne_stuck (e ss : Term)
     (h : __str_flatten
@@ -2426,25 +2356,30 @@ theorem flatten_concat_seqUnit_tail_ne_stuck (e ss : Term)
   simp [__str_flatten, htail, __eo_is_str, __eo_is_str_internal, native_teq,
     SmtEval.native_and, SmtEval.native_not, __eo_mk_apply, __eo_ite, native_ite]
 
-theorem eo_is_str_false_of_not_string (c : Term)
-    (h : ¬ ∃ w, c = Term.String w) :
-    __eo_is_str c = Term.Boolean false := by
-  cases c <;> simp [__eo_is_str, __eo_is_str_internal, native_teq,
-    SmtEval.native_and, SmtEval.native_not] at h ⊢
-
 theorem eo_is_str_true_cases (t : Term)
     (h : __eo_is_str t = Term.Boolean true) :
-    ∃ w, t = Term.String w := by
-  cases t <;> simp [__eo_is_str, __eo_is_str_internal, native_teq,
-    SmtEval.native_and, SmtEval.native_not] at h
-  · rename_i w
-    exact ⟨w, rfl⟩
+    ∃ w, t = Term.String w :=
+  eo_is_str_eq_true_string t h
 
 theorem eo_is_str_boolean_of_ne_stuck (t : Term) (ht : t ≠ Term.Stuck) :
     ∃ b, __eo_is_str t = Term.Boolean b := by
   unfold __eo_is_str
   exact ⟨native_and (native_not (native_teq t Term.Stuck))
     (native_teq (__eo_is_str_internal t) (Term.Boolean true)), rfl⟩
+
+/-! The arms of `__str_value_len` that this module and its importers rewrite with. Lean makes the
+equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them, and numbers them
+by arm (`eq_N`), so the arms are named here once. -/
+
+/-- The last arm of `__str_value_len`, when no earlier arm matches. -/
+theorem str_value_len_other_eq
+    (s : Term) (hS : s ≠ Term.Stuck)
+    (hSSeqUnit : ∀ (e : Term), s ≠ Term.Apply (Term.UOp UserOp.seq_unit) e) :
+    __str_value_len s =
+      __eo_ite (__eo_is_str s) (__eo_len s)
+        (__eo_requires (__is_seq_const s) (Term.Boolean true)
+          (__eo_list_len (Term.UOp UserOp.str_concat) s)) := by
+  simp only [__str_value_len]
 
 theorem str_value_len_ne_rational (c : Term) (r : native_Rat) :
     __str_value_len c ≠ Term.Rational r := by
@@ -2458,7 +2393,7 @@ theorem str_value_len_ne_rational (c : Term) (r : native_Rat) :
   have hNotUnit : ∀ e, c = Term.Apply (Term.UOp UserOp.seq_unit) e → False := by
     intro e he
     exact hUnit ⟨e, he⟩
-  rw [__str_value_len.eq_3 c hStuck hNotUnit] at h
+  rw [str_value_len_other_eq c hStuck hNotUnit] at h
   obtain ⟨b, hStrBool⟩ := eo_is_str_boolean_of_ne_stuck c hStuck
   cases b
   · rcases eo_list_len_stuck_or_numeral (Term.UOp UserOp.str_concat) c with
@@ -2472,7 +2407,7 @@ theorem str_value_len_ne_rational (c : Term) (r : native_Rat) :
           native_teq, native_ite, SmtEval.native_ite, SmtEval.native_not] at h
       all_goals
         split at h <;> simp at h
-  · obtain ⟨w, rfl⟩ := eo_is_str_true_cases c hStrBool
+  · obtain ⟨w, rfl⟩ := eo_is_str_eq_true_string c hStrBool
     simp [hStrBool, __eo_len, native_teq, native_ite, SmtEval.native_ite] at h
 
 theorem str_value_len_ne_binary (c : Term) (w n : native_Int) :
@@ -2487,7 +2422,7 @@ theorem str_value_len_ne_binary (c : Term) (w n : native_Int) :
   have hNotUnit : ∀ e, c = Term.Apply (Term.UOp UserOp.seq_unit) e → False := by
     intro e he
     exact hUnit ⟨e, he⟩
-  rw [__str_value_len.eq_3 c hStuck hNotUnit] at h
+  rw [str_value_len_other_eq c hStuck hNotUnit] at h
   obtain ⟨b, hStrBool⟩ := eo_is_str_boolean_of_ne_stuck c hStuck
   cases b
   · rcases eo_list_len_stuck_or_numeral (Term.UOp UserOp.str_concat) c with
@@ -2501,8 +2436,19 @@ theorem str_value_len_ne_binary (c : Term) (w n : native_Int) :
           native_teq, native_ite, SmtEval.native_ite, SmtEval.native_not] at h
       all_goals
         split at h <;> simp at h
-  · obtain ⟨str, rfl⟩ := eo_is_str_true_cases c hStrBool
+  · obtain ⟨str, rfl⟩ := eo_is_str_eq_true_string c hStrBool
     simp [hStrBool, __eo_len, native_teq, native_ite, SmtEval.native_ite] at h
+
+/-! The arms of `__is_seq_const` that this module and its importers rewrite with. Lean makes the
+equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them, and numbers them
+by arm (`eq_N`), so the arms are named here once. -/
+
+/-- The last arm of `__is_seq_const`, when no earlier arm matches. -/
+theorem is_seq_const_other_eq
+    (ss : Term) (hSs : ss ≠ Term.Stuck)
+    (hSsSeqUnit : ∀ (e : Term), ss ≠ Term.Apply (Term.UOp UserOp.seq_unit) e) :
+    __is_seq_const ss = __is_seq_const_rec ss := by
+  simp only [__is_seq_const]
 
 /-- `value_len c = Numeral` forces `c` to be one of the four constant-like word forms. -/
 theorem value_len_numeral_cases (c : Term) (n : Int) (h : __str_value_len c = Term.Numeral n) :
@@ -2521,12 +2467,12 @@ theorem value_len_numeral_cases (c : Term) (n : Int) (h : __str_value_len c = Te
     intro e he
     exact hUnit ⟨e, he⟩
   have hIsStrFalse : __eo_is_str c = Term.Boolean false :=
-    eo_is_str_false_of_not_string c hString
+    eo_is_str_eq_false_of_not_string c hString
   have hLenReq :
       __eo_requires (__is_seq_const c) (Term.Boolean true)
           (__eo_list_len (Term.UOp UserOp.str_concat) c) =
         Term.Numeral n := by
-    rw [__str_value_len.eq_3 c hStuck hNotUnit] at h
+    rw [str_value_len_other_eq c hStuck hNotUnit] at h
     simpa [hIsStrFalse, eo_ite_false] using h
   have hReqNe :
       __eo_requires (__is_seq_const c) (Term.Boolean true)
@@ -2537,7 +2483,7 @@ theorem value_len_numeral_cases (c : Term) (n : Int) (h : __str_value_len c = Te
     eo_requires_eq_of_ne_stuck (__is_seq_const c) (Term.Boolean true)
       (__eo_list_len (Term.UOp UserOp.str_concat) c) hReqNe
   have hSeqRec : __is_seq_const_rec c = Term.Boolean true := by
-    rw [__is_seq_const.eq_3 c hStuck hNotUnit] at hSeq
+    rw [is_seq_const_other_eq c hStuck hNotUnit] at hSeq
     exact hSeq
   rcases is_seq_const_rec_true_cases c hSeqRec with
       ⟨e, tail, hEq⟩ | ⟨T, hEq⟩
@@ -2977,6 +2923,7 @@ theorem flatWordView_of_len_nonempty (M : SmtModel) (t : Term) (S : SmtSeq) (T :
   · exfalso
     exact hflatNe (str_flatten_seqUnit_eq_stuck e)
 termination_by t
+decreasing_by all_goals (subst_vars; simp +arith)
 
 noncomputable def flatWordView_of_len (M : SmtModel) (t : Term) (S : SmtSeq) (T : SmtType)
     (hTy : __smtx_typeof (__eo_to_smt t) = SmtType.Seq T)
@@ -3046,7 +2993,7 @@ theorem str_nary_intro_seqUnit_eq (e : Term) (heTy : __eo_typeof e ≠ Term.Stuc
       __seq_empty (__eo_typeof (Term.Apply (Term.UOp UserOp.seq_unit) e)) ≠
         Term.Stuck := by
     rw [hTy]
-    exact seq_empty_seq_ne_stuck (__eo_typeof e)
+    exact seq_empty_seq_type_ne_stuck (__eo_typeof e)
   have hNilEq :
       __eo_nil (Term.UOp UserOp.str_concat)
           (__eo_typeof (Term.Apply (Term.UOp UserOp.seq_unit) e)) =
@@ -3064,7 +3011,7 @@ theorem str_nary_intro_seqUnit_eq (e : Term) (heTy : __eo_typeof e ≠ Term.Stuc
             (Term.Apply (Term.UOp UserOp.seq_unit) e))
           (__seq_empty (__eo_typeof (Term.Apply (Term.UOp UserOp.seq_unit) e))) := by
     rw [hNilEq]
-    exact mk_apply_eq _ _ (by simp) hNilNe
+    exact eo_mk_apply_apply_eq (by simp) hNilNe
   have hMkSeq :
       __eo_mk_apply
           (Term.Apply (Term.UOp UserOp.str_concat)
@@ -3074,7 +3021,7 @@ theorem str_nary_intro_seqUnit_eq (e : Term) (heTy : __eo_typeof e ≠ Term.Stuc
           (Term.Apply (Term.UOp UserOp.str_concat)
             (Term.Apply (Term.UOp UserOp.seq_unit) e))
           (__seq_empty (__eo_typeof (Term.Apply (Term.UOp UserOp.seq_unit) e))) :=
-    mk_apply_eq _ _ (by simp) hNilNe
+    eo_mk_apply_apply_eq (by simp) hNilNe
   simp [__str_nary_intro, __eo_list_singleton_intro, hArgList, hNilEq,
     hNilList, hMkSeq, __eo_ite, __eo_requires, native_teq, native_ite,
     SmtEval.native_ite, SmtEval.native_not]
@@ -3259,7 +3206,10 @@ theorem explicitCharEmpty_distinct_string_false_type (ch : native_Char) :
         (Term.String [ch])
         (Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char)) =
       Term.Boolean false := by
-  simp [__are_distinct_terms_type, __eo_is_str, __eo_is_str_internal,
+  -- `unfold` reaches the `Seq Char` arm without making all the equation lemmas of
+  -- `__are_distinct_terms_type`, as `simp [__are_distinct_terms_type]` would.
+  unfold __are_distinct_terms_type
+  simp [__eo_is_str, __eo_is_str_internal,
     native_teq, SmtEval.native_and, SmtEval.native_not, __eo_and]
 
 theorem explicitCharEmpty_distinct_string_false (ch : native_Char) :
@@ -3281,7 +3231,8 @@ theorem explicitCharEmpty_distinct_seqUnit_false_type (e : Term) :
         (Term.Apply (Term.UOp UserOp.seq_unit) e)
         (Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char)) =
       Term.Boolean false := by
-  simp [__are_distinct_terms_type, __eo_is_str, __eo_is_str_internal,
+  unfold __are_distinct_terms_type
+  simp [__eo_is_str, __eo_is_str_internal,
     native_teq, SmtEval.native_and, SmtEval.native_not, __eo_and]
 
 theorem explicitCharEmpty_distinct_seqUnit_false (e : Term) :

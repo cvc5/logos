@@ -126,8 +126,11 @@ private theorem prog_str_indexof_strip_sym_len_info
       __eo_prog_str_indexof_strip_sym_len s₁ s₂ t n m
           (Proof.pf P₁) (Proof.pf P₂) (Proof.pf P₃) (Proof.pf P₄) =
         stripSymGenConclusion s₁ s₂ t n m := by
-  unfold __eo_prog_str_indexof_strip_sym_len at hProg
-  split at hProg <;> try contradiction
+  -- Unfold the program in the hypothesis and the goal together, so that one split reaches the
+  -- premise arm in both, without the program's equation lemmas.
+  revert hProg
+  unfold __eo_prog_str_indexof_strip_sym_len
+  split <;> intro hProg <;> try contradiction
   next heq₁ heq₂ heq₃ heq₄ =>
     cases heq₁
     cases heq₂
@@ -137,11 +140,7 @@ private theorem prog_str_indexof_strip_sym_len_info
         _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hProg with
       ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀⟩
     subst_vars
-    refine ⟨rfl, rfl, rfl, rfl, ?_⟩
-    simp [__eo_prog_str_indexof_strip_sym_len, __eo_requires, __eo_eq,
-      __eo_and, SmtEval.native_ite, native_teq, native_and,
-      SmtEval.native_not, stripSymGenConclusion, stripSymGenTail,
-      stripSymRhs, stripSymIdx]
+    exact ⟨rfl, rfl, rfl, rfl, eo_requires_eq_result_of_ne_stuck _ _ _ hProg⟩
 
 private theorem eo_typeof_plus_right_ne_stuck (A B : Term)
     (h : __eo_typeof_plus A B ≠ Term.Stuck) : B ≠ Term.Stuck := by
@@ -303,13 +302,6 @@ private theorem smtx_typeof_conclusion_sides
   exact RuleProofs.eo_has_bool_type_eq_of_same_smt_type _ _
     (by rw [hLeftTy, hRightTy]) (by rw [hLeftTy]; simp)
 
-private theorem smtx_eval_neg_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.neg x y) =
-      __smtx_model_eval__
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem facts_strip_sym_len
     (M : SmtModel) (hM : model_wf M)
     (s₁ s₂ t n m T : Term)
@@ -368,7 +360,7 @@ private theorem facts_strip_sym_len
               (SmtTerm.neg (__eo_to_smt n)
                 (SmtTerm.str_len (__eo_to_smt s₁)))) =
           SmtValue.Boolean true at hEval
-        rw [smtx_eval_eq_term_eq, smtx_eval_neg_term_eq,
+        rw [smtx_eval_eq_term_eq, model_eval_neg_eq,
           smtx_eval_str_len_term_eq, hS₁Eval, hNEval, hMEval] at hEval
         have h : mi = ni + -((native_unpack_seq ss₁).length : Int) := by
           simpa [__smtx_model_eval_str_len, __smtx_model_eval__,
@@ -387,9 +379,9 @@ private theorem facts_strip_sym_len
               (SmtTerm.Boolean true)) =
           SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq,
-          StrSubstrContainsSupport.smtx_eval_geq_term_eq, hMEval,
-          StrEqReplSupport.smtx_eval_numeral_term_eq,
-          StrEqReplSupport.smtx_eval_boolean_term_eq] at hEval
+          model_eval_geq_eq, hMEval,
+          model_eval_numeral_eq,
+          RuleProofs.model_eval_boolean_eq] at hEval
         simpa [__smtx_model_eval_geq, __smtx_model_eval_leq,
           __smtx_model_eval_eq, native_veq, native_zleq] using hEval
   have hMLe : mi ≤ native_seq_len (native_unpack_seq ss₂) := by
@@ -403,9 +395,9 @@ private theorem facts_strip_sym_len
               (SmtTerm.Boolean true)) =
           SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq,
-          StrSubstrContainsSupport.smtx_eval_geq_term_eq,
+          model_eval_geq_eq,
           smtx_eval_str_len_term_eq, hS₂Eval, hMEval,
-          StrEqReplSupport.smtx_eval_boolean_term_eq] at hEval
+          RuleProofs.model_eval_boolean_eq] at hEval
         simpa [__smtx_model_eval_geq, __smtx_model_eval_leq,
           __smtx_model_eval_str_len, __smtx_model_eval_eq, native_veq,
           native_zleq] using hEval
@@ -427,9 +419,9 @@ private theorem facts_strip_sym_len
           SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq,
           StrContainsReplCharSupport.smtx_eval_str_contains_term_eq,
-          StrSubstrContainsSupport.smtx_eval_str_substr_term_eq,
+          model_eval_str_substr_eq,
           hS₂Eval, hMEval, smtx_eval_str_len_term_eq, hS₂Eval,
-          hTEval, StrEqReplSupport.smtx_eval_boolean_term_eq] at hEval
+          hTEval, RuleProofs.model_eval_boolean_eq] at hEval
         simpa [__smtx_model_eval_str_substr, __smtx_model_eval_str_len,
           __smtx_model_eval_str_contains, __smtx_model_eval_eq,
           native_veq, Smtm.native_unpack_pack_seq] using hEval
@@ -463,13 +455,13 @@ private theorem facts_strip_sym_len
             (SmtTerm.str_indexof (__eo_to_smt s₂) (__eo_to_smt t)
               (__eo_to_smt m))
             (SmtTerm.Numeral 0)))
-    rw [smtx_eval_str_indexof_term_eq,
-      StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-      StrSubstrContainsSupport.smtx_eval_str_concat_term_eq,
-      StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-      StrSubstrContainsSupport.smtx_eval_plus_term_eq,
-      smtx_eval_str_indexof_term_eq, smtx_eval_str_len_term_eq,
-      StrEqReplSupport.smtx_eval_numeral_term_eq,
+    rw [model_eval_str_indexof_eq,
+      model_eval_str_concat_eq,
+      model_eval_str_concat_eq,
+      model_eval_plus_eq,
+      model_eval_plus_eq,
+      model_eval_str_indexof_eq, smtx_eval_str_len_term_eq,
+      model_eval_numeral_eq,
       hS₁Eval, hS₂Eval, hTEval, hNEval, hMEval, hEmptyEval]
     simp only [__smtx_model_eval_str_indexof, __smtx_model_eval_str_concat,
       __smtx_model_eval_plus, __smtx_model_eval_str_len, native_seq_concat,

@@ -15,22 +15,12 @@ private theorem eo_typeof_str_indexof_re_args_of_ne_stuck
     (T R N : Term)
     (h : __eo_typeof_str_indexof_re T R N ≠ Term.Stuck) :
     T = Term.Apply Term.Seq Term.Char ∧ R = Term.RegLan ∧ N = Term.Int := by
-  cases T <;> simp [__eo_typeof_str_indexof_re] at h ⊢
-  case Apply f x =>
-    cases f <;> simp at h ⊢
-    case UOp op =>
-      cases op <;> simp at h ⊢
-      case Seq =>
-        cases x <;> simp at h ⊢
-        case UOp opx =>
-          cases opx <;> simp at h ⊢
-          cases R <;> simp at h ⊢
-          case UOp opr =>
-            cases opr <;> simp at h ⊢
-            case RegLan =>
-              cases N <;> simp at h ⊢
-              case UOp opn =>
-                cases opn <;> simp at h ⊢
+  -- Only the `Seq Char, RegLan, Int` arm avoids `Stuck`: split on the arms rather than on
+  -- each argument and its operator.
+  unfold __eo_typeof_str_indexof_re at h
+  split at h
+  next => exact ⟨rfl, rfl, rfl⟩
+  next => exact absurd rfl h
 
 private theorem smtx_typeof_of_eo_seq_char
     (a : Term)
@@ -58,16 +48,16 @@ private theorem native_re_prefix_match_len_go_none :
     ∀ (xs : List SmtValue) (n : Nat),
       impl_native_re_prefix_match_len_go native_re_none xs n = none
   | [], n => by
-      rw [impl_native_re_prefix_match_len_go.eq_1]
+      rw [impl_native_re_prefix_match_len_go_nil_eq]
       simp [native_re_none, native_re_nullable]
   | c :: cs, n => by
-      rw [impl_native_re_prefix_match_len_go.eq_2]
+      rw [impl_native_re_prefix_match_len_go_cons_eq]
       simp [native_re_none, native_re_nullable, native_re_deriv]
       exact native_re_prefix_match_len_go_none cs (n + 1)
 
 private theorem native_re_prefix_match_len_none (xs : List SmtValue) :
     native_re_prefix_match_len? native_re_none xs = none := by
-  rw [native_re_prefix_match_len?.eq_1]
+  rw [native_re_prefix_match_len?]
   exact native_re_prefix_match_len_go_none xs 0
 
 private theorem native_re_find_idx_aux_none :
@@ -93,14 +83,6 @@ private theorem native_str_indexof_re_none
   by_cases hNeg : i < 0
   · simp [native_str_indexof_re, hNeg]
   · simp [native_str_indexof_re, hNeg, native_re_find_idx_from_none]
-
-private theorem smtx_eval_str_indexof_re_term_eq
-    (M : SmtModel) (s r n : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_indexof_re s r n) =
-      __smtx_model_eval_str_indexof_re
-        (__smtx_model_eval M s) (__smtx_model_eval M r)
-        (__smtx_model_eval M n) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 private theorem typed___eo_prog_str_indexof_re_none_impl
     (t n : Term)
@@ -149,10 +131,8 @@ private theorem typed___eo_prog_str_indexof_re_none_impl
               (Term.Apply (Term.Apply (Term.Apply Term.str_indexof_re t) Term.re_none)
                 n))
             (Term.Numeral (-1 : native_Int)) := by
-      cases ht : t <;> cases hn : n <;> first
-        | exact False.elim (hTNotStuck ht)
-        | exact False.elim (hNNotStuck hn)
-        | rfl
+      -- The `Stuck` arms are discharged by `hTNotStuck` and `hNNotStuck`.
+      simp only [__eo_prog_str_indexof_re_none]
     simpa [lhs, rhs] using hProgRaw
   rw [hProg]
   exact hBoolEq
@@ -187,10 +167,8 @@ private theorem facts___eo_prog_str_indexof_re_none_impl
               (Term.Apply (Term.Apply (Term.Apply Term.str_indexof_re t) Term.re_none)
                 n))
             (Term.Numeral (-1 : native_Int)) := by
-      cases ht : t <;> cases hn : n <;> first
-        | exact False.elim (hTNotStuck ht)
-        | exact False.elim (hNNotStuck hn)
-        | rfl
+      -- The `Stuck` arms are discharged by `hTNotStuck` and `hNNotStuck`.
+      simp only [__eo_prog_str_indexof_re_none]
     simpa [lhs, rhs] using hProgRaw
   have hBoolEq :
       RuleProofs.eo_has_bool_type (Term.Apply (Term.Apply Term.eq lhs) rhs) := by
@@ -221,7 +199,7 @@ private theorem facts___eo_prog_str_indexof_re_none_impl
     change __smtx_model_eval M
         (SmtTerm.str_indexof_re (__eo_to_smt t) SmtTerm.re_none (__eo_to_smt n)) =
       __smtx_model_eval M (SmtTerm.Numeral (-1 : native_Int))
-    rw [smtx_eval_str_indexof_re_term_eq]
+    rw [model_eval_str_indexof_re_eq]
     have hNoneEval :
         __smtx_model_eval M SmtTerm.re_none = SmtValue.RegLan native_re_none := by
       rw [__smtx_model_eval.eq_def]
@@ -276,7 +254,8 @@ by
                     intro hStuck
                     subst a2
                     apply hProg
-                    cases a1 <;> rfl
+                    change __eo_prog_str_indexof_re_none a1 Term.Stuck = Term.Stuck
+                    simp only [__eo_prog_str_indexof_re_none]
                   let lhs :=
                     Term.Apply
                       (Term.Apply (Term.Apply Term.str_indexof_re a1) Term.re_none) a2
@@ -297,10 +276,9 @@ by
                                   Term.re_none)
                                 a2))
                             (Term.Numeral (-1 : native_Int)) := by
-                      cases hA1 : a1 <;> cases hA2 : a2 <;> first
-                        | exact False.elim (hA1NotStuck hA1)
-                        | exact False.elim (hA2NotStuck hA2)
-                        | rfl
+                      -- The `Stuck` arms are discharged by `hA1NotStuck` and `hA2NotStuck`.
+                      change __eo_prog_str_indexof_re_none a1 a2 = _
+                      simp only [__eo_prog_str_indexof_re_none]
                     simpa [lhs, rhs] using hProgEqRaw
                   rw [hProgEq] at hResultTy
                   change __eo_typeof_eq (__eo_typeof lhs) (__eo_typeof rhs) =

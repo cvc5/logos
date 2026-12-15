@@ -23,7 +23,8 @@ private theorem prog_arith_div_total_int_to_real_eq
     __eo_prog_arith_div_total_int_to_real x y =
       Term.Apply (Term.Apply (Term.UOp UserOp.eq)
         (qdivTerm x y)) (qdivTerm (toRealTerm x) (toRealTerm y)) := by
-  cases x <;> cases y <;> simp [__eo_prog_arith_div_total_int_to_real] at hx hy ⊢
+  -- `simp only` discharges the `Stuck` arms' side conditions from `hx` and `hy`.
+  simp only [__eo_prog_arith_div_total_int_to_real]
 
 private theorem eo_typeof_to_real_int_of_ne_stuck (A : Term)
     (h : __eo_typeof_to_real A ≠ Term.Stuck) : A = Term.Int := by
@@ -119,8 +120,8 @@ private theorem facts___eo_prog_arith_div_total_int_to_real_impl
     change __smtx_model_eval M (SmtTerm.qdiv_total (SmtTerm.to_real (__eo_to_smt x))
         (SmtTerm.to_real (__eo_to_smt y))) =
       __smtx_model_eval M (SmtTerm.qdiv_total (__eo_to_smt x) (__eo_to_smt y))
-    rw [__smtx_model_eval.eq_136, __smtx_model_eval.eq_136,
-      __smtx_model_eval.eq_22, __smtx_model_eval.eq_22, hEvalX, hEvalY]
+    rw [model_eval_qdiv_total_eq, model_eval_qdiv_total_eq,
+      model_eval_to_real_eq, model_eval_to_real_eq, hEvalX, hEvalY]
     rfl
   exact RuleProofs.eo_interprets_eq_of_rel M _ _ hProgBool <| by
     rw [hEval]

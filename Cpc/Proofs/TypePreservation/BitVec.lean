@@ -35,7 +35,8 @@ theorem typeof_value_model_eval_sbv_to_int
     __smtx_typeof_value (__smtx_model_eval M (SmtTerm.sbv_to_int t)) =
       __smtx_typeof (SmtTerm.sbv_to_int t) := by
   exact typeof_value_model_eval_bv_unop_ret M SmtTerm.sbv_to_int __smtx_model_eval_sbv_to_int
-    SmtType.Int t (by rw [__smtx_typeof.eq_def] <;> simp only) (by rw [__smtx_model_eval.eq_def] <;> simp only) ht hpres (fun w n hWidth _hMod => by
+    SmtType.Int t (typeof_sbv_to_int_eq t) (by rw [__smtx_model_eval.eq_def] <;> simp only) ht
+    hpres (fun w n hWidth _hMod => by
       simp [__smtx_model_eval_sbv_to_int, __smtx_typeof_value])
 
 /-- Shows that evaluating `bvshl` terms produces values of the expected type. -/
@@ -455,7 +456,7 @@ theorem model_eval_repeat_rec_binary :
       refine ⟨native_mod_total
         (native_binary_concat w x (native_zmult (native_nat_to_int n) w) m)
         (native_int_pow2 (native_zmult (native_nat_to_int (native_nat_succ n)) w)), ?_, ?_⟩
-      rw [__smtx_repeat_rec, hm, __smtx_model_eval_concat]
+      simp only [__smtx_repeat_rec, hm, __smtx_model_eval_concat]
       have hWidthEq : w + ↑n * w = (↑n + 1) * w := by
         calc
           w + ↑n * w = 1 * w + ↑n * w := by simp
@@ -493,7 +494,7 @@ theorem typeof_value_model_eval_repeat
   rw [h1]
   rw [__smtx_model_eval.eq_def] <;> simp only
   rcases bitvec_value_canonical (by simpa [h2] using hpres2) with ⟨n, hv⟩
-  rw [hv, __smtx_model_eval_repeat]
+  simp only [hv, __smtx_model_eval_repeat]
   have hi : 0 <= i := by
     have hi' : 1 <= i := by
       simpa [SmtEval.native_zleq] using hi1
@@ -571,7 +572,7 @@ theorem model_eval_rotate_left_rec_binary :
       rcases model_eval_rotate_left_step_binary w x with ⟨y, hy, hCanonY⟩
       rcases model_eval_rotate_left_rec_binary n w y hCanonY with ⟨m, hm, hCanon⟩
       refine ⟨m, ?_, hCanon⟩
-      rw [__smtx_rotate_left_rec, hy, hm]
+      simp only [__smtx_rotate_left_rec, hy, hm]
 
 /-- Shows that evaluating `rotate_left` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_rotate_left
@@ -590,7 +591,7 @@ theorem typeof_value_model_eval_rotate_left
   rw [h1]
   rw [__smtx_model_eval.eq_def] <;> simp only
   rcases bitvec_value_canonical (by simpa [h2] using hpres2) with ⟨n, hv⟩
-  rw [hv, __smtx_model_eval_rotate_left]
+  simp only [hv, __smtx_model_eval_rotate_left]
   have hCanonIn :
       native_zeq n (native_mod_total n (native_int_pow2 (native_nat_to_int w))) = true := by
     exact bitvec_payload_canonical (by simpa [h2, hv] using hpres2)
@@ -650,7 +651,7 @@ theorem model_eval_rotate_right_rec_binary :
       rcases model_eval_rotate_right_step_binary w x with ⟨y, hy, hCanonY⟩
       rcases model_eval_rotate_right_rec_binary n w y hCanonY with ⟨m, hm, hCanon⟩
       refine ⟨m, ?_, hCanon⟩
-      rw [__smtx_rotate_right_rec, hy, hm]
+      simp only [__smtx_rotate_right_rec, hy, hm]
 
 /-- Shows that evaluating `rotate_right` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_rotate_right
@@ -669,7 +670,7 @@ theorem typeof_value_model_eval_rotate_right
   rw [h1]
   rw [__smtx_model_eval.eq_def] <;> simp only
   rcases bitvec_value_canonical (by simpa [h2] using hpres2) with ⟨n, hv⟩
-  rw [hv, __smtx_model_eval_rotate_right]
+  simp only [hv, __smtx_model_eval_rotate_right]
   have hCanonIn :
       native_zeq n (native_mod_total n (native_int_pow2 (native_nat_to_int w))) = true := by
     exact bitvec_payload_canonical (by simpa [h2, hv] using hpres2)

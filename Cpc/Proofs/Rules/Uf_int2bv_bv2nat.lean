@@ -40,28 +40,13 @@ private theorem typeof_ufInt2bvBv2natConclusion_eq (w t : Term) :
       ufInt2bvBv2natType w t := by
   rfl
 
-private theorem smtx_eval_int_pow2_term_eq
-    (M : SmtModel) (x : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.int_pow2 x) =
-      __smtx_model_eval_int_pow2 (__smtx_model_eval M x) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_mod_total_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.mod_total x y) =
-      __smtx_model_eval_mod_total
-        (__smtx_model_eval M x) (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem prog_uf_int2bv_bv2nat_eq_of_ne_stuck (w t : Term) :
     w ≠ Term.Stuck ->
     t ≠ Term.Stuck ->
     __eo_prog_uf_int2bv_bv2nat w t =
       ufInt2bvBv2natConclusion w t := by
   intro hW hT
-  cases w <;> cases t <;>
-    simp [__eo_prog_uf_int2bv_bv2nat, ufInt2bvBv2natConclusion,
-      ubvToIntTerm, intToBvTerm, modTotalTerm, intPow2Term] at hW hT ⊢
+  simp only [__eo_prog_uf_int2bv_bv2nat]
 
 private theorem typeof_prog_uf_int2bv_bv2nat_eq_of_ne_stuck (w t : Term) :
     w ≠ Term.Stuck ->
@@ -69,10 +54,8 @@ private theorem typeof_prog_uf_int2bv_bv2nat_eq_of_ne_stuck (w t : Term) :
     __eo_typeof (__eo_prog_uf_int2bv_bv2nat w t) =
       ufInt2bvBv2natType w t := by
   intro hW hT
-  cases w <;> cases t <;>
-    simp [__eo_prog_uf_int2bv_bv2nat, ufInt2bvBv2natConclusion,
-      ubvToIntTerm, intToBvTerm, modTotalTerm, intPow2Term,
-      typeof_ufInt2bvBv2natConclusion_eq] at hW hT ⊢
+  rw [prog_uf_int2bv_bv2nat_eq_of_ne_stuck w t hW hT]
+  exact typeof_ufInt2bvBv2natConclusion_eq w t
 
 private theorem nonneg_of_width_guard (n : native_Int) :
     native_zlt (-1 : native_Int) n = true ->
@@ -203,7 +186,7 @@ private theorem smt_typeof_mod_pow2_term_eq
       (SmtTerm.mod_total (__eo_to_smt t) (SmtTerm.int_pow2 (SmtTerm.Numeral n))) =
     SmtType.Int
   rw [typeof_mod_total_eq, typeof_int_pow2_eq]
-  rw [__smtx_typeof.eq_2]
+  rw [typeof_numeral_eq]
   simp [native_ite, native_Teq, hTSmtTy]
 
 private theorem typed___eo_prog_uf_int2bv_bv2nat_impl
@@ -253,13 +236,13 @@ private theorem eval_ubv_int_to_bv_matches_mod_pow2
   rcases int_value_canonical hEvalTTy with ⟨ti, hEvalT⟩
   have hEvalN :
       __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   change __smtx_model_eval M
       (SmtTerm.ubv_to_int (SmtTerm.int_to_bv (SmtTerm.Numeral n) (__eo_to_smt t))) =
     __smtx_model_eval M
       (SmtTerm.mod_total (__eo_to_smt t) (SmtTerm.int_pow2 (SmtTerm.Numeral n)))
   rw [smtx_eval_ubv_to_int_term_eq, smtx_eval_int_to_bv_term_eq,
-    smtx_eval_mod_total_term_eq, smtx_eval_int_pow2_term_eq, hEvalT, hEvalN]
+    model_eval_mod_total_eq, model_eval_int_pow2_eq, hEvalT, hEvalN]
   simp [__smtx_model_eval_int_to_bv, __smtx_model_eval_ubv_to_int,
     __smtx_model_eval_mod_total, __smtx_model_eval_int_pow2]
 

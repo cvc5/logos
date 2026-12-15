@@ -211,12 +211,6 @@ theorem smtx_typeof_guard_of_non_none
     (SmtType.FunType T U) ≠ SmtType.BitVec w := by
   simp
 
-/-- The finite/infinite EO function-type lowering never produces a regular-language type. -/
-@[simp] private theorem smt_fun_choice_ne_reglan
-    (T U : SmtType) :
-    (SmtType.FunType T U) ≠ SmtType.RegLan := by
-  simp
-
 @[simp] private theorem smt_fun_choice_if_ne_none
     (T U : SmtType) :
     SmtType.FunType T U ≠ SmtType.None := by
@@ -272,11 +266,6 @@ theorem smtx_typeof_guard_of_non_none
     SmtType.FunType T U ≠ SmtType.BitVec w := by
   simp
 
-@[simp] private theorem smt_fun_choice_if_ne_reglan
-    (T U : SmtType) :
-    SmtType.FunType T U ≠ SmtType.RegLan := by
-  simp
-
 /-- A translated sequence type is never an SMT type reference. -/
 theorem smtx_typeof_guard_seq_ne_typeref
     (T : SmtType) (s : native_String) :
@@ -295,7 +284,8 @@ theorem smtx_typeof_guard_fun_ne_typeref
     __smtx_typeof_guard T
         (__smtx_typeof_guard U
           ((SmtType.FunType T U))) ≠ SmtType.TypeRef s := by
-  cases T <;> cases U <;> simp [__smtx_typeof_guard, native_ite, native_Teq]
+  -- `ite_eq_iff` gives each guard's two results, `None` and the inner type: no split on `T`, `U`.
+  simp [__smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
 
 /-- A translated function type is never an SMT datatype. -/
 theorem smtx_typeof_guard_fun_ne_datatype
@@ -303,28 +293,28 @@ theorem smtx_typeof_guard_fun_ne_datatype
     __smtx_typeof_guard T
         (__smtx_typeof_guard U
           ((SmtType.FunType T U))) ≠ SmtType.Datatype s d := by
-  cases T <;> cases U <;> simp [__smtx_typeof_guard, native_ite, native_Teq]
+  simp [__smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
 
 /-- A translated datatype-constructor application type is never an SMT type reference. -/
 theorem smtx_typeof_guard_dtc_app_ne_typeref
     (T U : SmtType) (s : native_String) :
     __smtx_typeof_guard T (__smtx_typeof_guard U (SmtType.DtcAppType T U)) ≠
       SmtType.TypeRef s := by
-  cases T <;> cases U <;> simp [__smtx_typeof_guard, native_ite, native_Teq]
+  simp [__smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
 
 /-- A translated datatype-constructor application type is never an SMT datatype. -/
 theorem smtx_typeof_guard_dtc_app_ne_datatype
     (T U : SmtType) (s : native_String) (d : SmtDatatypeDecl) :
     __smtx_typeof_guard T (__smtx_typeof_guard U (SmtType.DtcAppType T U)) ≠
       SmtType.Datatype s d := by
-  cases T <;> cases U <;> simp [__smtx_typeof_guard, native_ite, native_Teq]
+  simp [__smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
 
 /-- A translated datatype-constructor application type is never an SMT function type. -/
 theorem smtx_typeof_guard_dtc_app_ne_fun
     (T U A B : SmtType) :
     __smtx_typeof_guard T (__smtx_typeof_guard U (SmtType.DtcAppType T U)) ≠
       SmtType.FunType A B := by
-  cases T <;> cases U <;> simp [__smtx_typeof_guard, native_ite, native_Teq]
+  simp [__smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
 
 /-- A translated function type is never an SMT constructor-application type. -/
 theorem smtx_typeof_guard_fun_ne_dtc_app
@@ -332,7 +322,7 @@ theorem smtx_typeof_guard_fun_ne_dtc_app
     __smtx_typeof_guard T
         (__smtx_typeof_guard U
           ((SmtType.FunType T U))) ≠ SmtType.DtcAppType A B := by
-  cases T <;> cases U <;> simp [__smtx_typeof_guard, native_ite, native_Teq]
+  simp [__smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
 
 /-- A translated sequence type is never an SMT constructor-application type. -/
 theorem smtx_typeof_guard_seq_ne_dtc_app
@@ -618,13 +608,13 @@ private theorem smtx_typeof_guard_fun_ne_seq
     __smtx_typeof_guard T
         (__smtx_typeof_guard U
           ((SmtType.FunType T U))) ≠ SmtType.Seq V := by
-  cases T <;> cases U <;> simp [__smtx_typeof_guard, native_ite, native_Teq]
+  simp [__smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
 
 /-- A translated datatype-constructor application type is never an SMT sequence type. -/
 private theorem smtx_typeof_guard_dtc_app_ne_seq
     (T U V : SmtType) :
     __smtx_typeof_guard T (__smtx_typeof_guard U (SmtType.DtcAppType T U)) ≠ SmtType.Seq V := by
-  cases T <;> cases U <;> simp [__smtx_typeof_guard, native_ite, native_Teq]
+  simp [__smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
 
 /-- Characterizes translated EO types equal to an SMT sequence type. -/
 theorem eo_to_smt_type_eq_seq_iff
@@ -705,15 +695,13 @@ theorem eo_to_smt_type_eq_bool
       | Apply g y =>
           cases g with
           | FunType =>
-              cases hY : __eo_to_smt_type y <;> cases hX : __eo_to_smt_type x <;>
-                simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hY, hX]
+              simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
           | _ =>
               simp [__eo_to_smt_type]
       | _ =>
           simp [__eo_to_smt_type]
   | DtcAppType T U =>
-      cases hT : __eo_to_smt_type T <;> cases hU : __eo_to_smt_type U <;>
-        simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hT, hU]
+      simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
   | _ =>
       simp [__eo_to_smt_type]
 
@@ -744,15 +732,13 @@ theorem eo_to_smt_type_eq_int
       | Apply g y =>
           cases g with
           | FunType =>
-              cases hY : __eo_to_smt_type y <;> cases hX : __eo_to_smt_type x <;>
-                simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hY, hX]
+              simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
           | _ =>
               simp [__eo_to_smt_type]
       | _ =>
           simp [__eo_to_smt_type]
   | DtcAppType T U =>
-      cases hT : __eo_to_smt_type T <;> cases hU : __eo_to_smt_type U <;>
-        simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hT, hU]
+      simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
   | _ =>
       simp [__eo_to_smt_type]
 
@@ -783,15 +769,13 @@ theorem eo_to_smt_type_eq_real
       | Apply g y =>
           cases g with
           | FunType =>
-              cases hY : __eo_to_smt_type y <;> cases hX : __eo_to_smt_type x <;>
-                simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hY, hX]
+              simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
           | _ =>
               simp [__eo_to_smt_type]
       | _ =>
           simp [__eo_to_smt_type]
   | DtcAppType T U =>
-      cases hT : __eo_to_smt_type T <;> cases hU : __eo_to_smt_type U <;>
-        simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hT, hU]
+      simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
   | _ =>
       simp [__eo_to_smt_type]
 
@@ -822,15 +806,13 @@ theorem eo_to_smt_type_eq_char
       | Apply g y =>
           cases g with
           | FunType =>
-              cases hY : __eo_to_smt_type y <;> cases hX : __eo_to_smt_type x <;>
-                simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hY, hX]
+              simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
           | _ =>
               simp [__eo_to_smt_type]
       | _ =>
           simp [__eo_to_smt_type]
   | DtcAppType T U =>
-      cases hT : __eo_to_smt_type T <;> cases hU : __eo_to_smt_type U <;>
-        simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hT, hU]
+      simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
   | _ =>
       simp [__eo_to_smt_type]
 
@@ -861,15 +843,13 @@ theorem eo_to_smt_type_eq_usort
       | Apply g y =>
           cases g with
           | FunType =>
-              cases hY : __eo_to_smt_type y <;> cases hX : __eo_to_smt_type x <;>
-                simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hY, hX]
+              simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
           | _ =>
               simp [__eo_to_smt_type]
       | _ =>
           simp [__eo_to_smt_type]
   | DtcAppType T U =>
-      cases hT : __eo_to_smt_type T <;> cases hU : __eo_to_smt_type U <;>
-        simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hT, hU]
+      simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff]
   | _ =>
       simp [__eo_to_smt_type]
 
@@ -905,17 +885,14 @@ theorem eo_to_smt_type_eq_bitvec_iff
         | Apply g y =>
             cases g with
             | FunType =>
-                exact False.elim
-                  (by
-                    cases hY : __eo_to_smt_type y <;> cases hX : __eo_to_smt_type x <;>
-                      simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hY, hX] at h)
+                simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq,
+                  ite_eq_iff] at h
             | _ =>
                 simp [__eo_to_smt_type] at h
         | _ =>
             simp [__eo_to_smt_type] at h
     | DtcAppType T1 T2 =>
-        cases hT : __eo_to_smt_type T1 <;> cases hU : __eo_to_smt_type T2 <;>
-          simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, hT, hU] at h
+        simp [__eo_to_smt_type, __smtx_typeof_guard, native_ite, native_Teq, ite_eq_iff] at h
     | UOp op =>
         cases op <;> simp [__eo_to_smt_type] at h
     | _ =>
@@ -1111,7 +1088,9 @@ private theorem native_int_to_nat_injective_of_nonneg
   rw [← Int.toNat_of_nonneg hm, ← Int.toNat_of_nonneg hn]
   exact congrArg Int.ofNat h
 
-/- On valid EO types, `__eo_to_smt_type` is injective. -/
+/- On valid EO types, `__eo_to_smt_type` is injective. The recursion is structural over the
+mutual EO syntax; without the `termination_by structural` annotations, Lean falls back to
+well-founded recursion, whose termination proofs are slow. -/
 mutual
 
 private theorem eo_to_smt_type_unique_of_valid_rec
@@ -1314,6 +1293,7 @@ private theorem eo_to_smt_type_unique_of_valid_rec
       simp [eo_type_valid_rec] at hValid
   | Term.UConst i T, U, hValid, hEq => by
       simp [eo_type_valid_rec] at hValid
+termination_by structural T => T
 
 private theorem eo_to_smt_datatype_cons_unique_of_valid_rec
     (refs : List native_String) :
@@ -1337,6 +1317,7 @@ private theorem eo_to_smt_datatype_cons_unique_of_valid_rec
           cases hT'
           cases hC'
           rfl
+termination_by structural c => c
 
 private theorem eo_to_smt_datatype_unique_of_valid_rec
     (refs : List native_String) :
@@ -1360,6 +1341,7 @@ private theorem eo_to_smt_datatype_unique_of_valid_rec
           cases hC'
           cases hD'
           rfl
+termination_by structural d => d
 
 private theorem eo_to_smt_datatype_decl_unique_of_valid_rec
     (refs : List native_String) :
@@ -1386,6 +1368,7 @@ private theorem eo_to_smt_datatype_decl_unique_of_valid_rec
           cases hd
           cases hdd
           rfl
+termination_by structural d => d
 
 end
 
@@ -2741,6 +2724,7 @@ theorem eo_to_smt_datatype_decl_has
       simp [__smtx_dd_has_dt, __eo_to_smt_datatype_decl, eo_datatype_decl_names,
         native_or, eo_to_smt_datatype_decl_has s dd, native_streq]
 termination_by _ dd => sizeOf dd
+decreasing_by simp +arith
 
 /-- The ordinary (non-reference) constructor-field branch exposes recursive
 well-formedness of the field and tail. -/
@@ -2820,10 +2804,9 @@ private theorem eo_type_valid_of_smt_wf_rec_aux
       | Apply g y =>
           cases g with
           | FunType =>
-              cases hY : __eo_to_smt_type y <;>
-                cases hX : __eo_to_smt_type x <;>
-                simp [__eo_to_smt_type, __smtx_typeof_guard,
-                  __smtx_type_wf_rec, native_ite, native_Teq, hY, hX] at h
+              -- Each guard gives `None` or a function type, and neither is well formed.
+              simp [__eo_to_smt_type, __smtx_typeof_guard,
+                apply_ite __smtx_type_wf_rec, __smtx_type_wf_rec] at h
           | _ =>
               simp [__eo_to_smt_type, __smtx_type_wf_rec] at h
       | _ =>
@@ -2853,9 +2836,9 @@ private theorem eo_type_valid_of_smt_wf_rec_aux
   | Term.Var name ty, h => by
       simp [__eo_to_smt_type, __smtx_type_wf_rec] at h
   | Term.DtcAppType T U, h => by
-      cases hT : __eo_to_smt_type T <;> cases hU : __eo_to_smt_type U <;>
-        simp [__eo_to_smt_type, __smtx_type_wf_rec,
-          __smtx_typeof_guard, native_ite, native_Teq, hT, hU] at h
+      -- Each guard gives `None` or a constructor-application type, and neither is well formed.
+      simp [__eo_to_smt_type, __smtx_typeof_guard,
+        apply_ite __smtx_type_wf_rec, __smtx_type_wf_rec] at h
   | Term.DtCons s dd i, h => by
       simp [__eo_to_smt_type, __smtx_type_wf_rec] at h
   | Term.DtSel s dd i j, h => by
@@ -2933,51 +2916,6 @@ theorem eo_type_valid_of_smt_wf_rec
     eo_type_valid_rec refs T :=
   eo_type_valid_of_smt_wf_rec_aux refs T h
 
-private theorem smtx_typeof_guard_ne_reglan_new
-    (T U : SmtType) (hU : U ≠ SmtType.RegLan) :
-    __smtx_typeof_guard T U ≠ SmtType.RegLan := by
-  cases T <;> simp [__smtx_typeof_guard, native_Teq, hU]
-
-/-- EO type translation never produces the SMT regular-language type. -/
-theorem eo_to_smt_type_ne_reglan (T : Term) :
-    __eo_to_smt_type T ≠ SmtType.RegLan := by
-  cases T with
-  | UOp op => cases op <;> simp [__eo_to_smt_type]
-  | Apply f x =>
-      cases f with
-      | UOp op =>
-          cases op with
-          | BitVec =>
-              cases x <;> try simp [__eo_to_smt_type]
-              rename_i n
-              cases h : native_zleq 0 n <;> simp
-          | Seq =>
-              simpa [__eo_to_smt_type] using
-                smtx_typeof_guard_ne_reglan_new (__eo_to_smt_type x)
-                  (SmtType.Seq (__eo_to_smt_type x)) (by simp)
-          | _ => simp [__eo_to_smt_type]
-      | Apply g y =>
-          cases g <;> try simp [__eo_to_smt_type]
-          simpa [__eo_to_smt_type] using
-            smtx_typeof_guard_ne_reglan_new (__eo_to_smt_type y)
-              (__smtx_typeof_guard (__eo_to_smt_type x)
-                (SmtType.FunType (__eo_to_smt_type y) (__eo_to_smt_type x)))
-              (smtx_typeof_guard_ne_reglan_new (__eo_to_smt_type x)
-                (SmtType.FunType (__eo_to_smt_type y) (__eo_to_smt_type x)) (by simp))
-      | _ => simp [__eo_to_smt_type]
-  | DtcAppType T U =>
-      simpa [__eo_to_smt_type] using
-        smtx_typeof_guard_ne_reglan_new (__eo_to_smt_type T)
-          (__smtx_typeof_guard (__eo_to_smt_type U)
-            (SmtType.DtcAppType (__eo_to_smt_type T) (__eo_to_smt_type U)))
-          (smtx_typeof_guard_ne_reglan_new (__eo_to_smt_type U)
-            (SmtType.DtcAppType (__eo_to_smt_type T) (__eo_to_smt_type U)) (by simp))
-  | DatatypeType s dd =>
-      cases h : __eo_to_smt_reserved_datatype_name s <;> simp [__eo_to_smt_type, h]
-  | DatatypeTypeRef s =>
-      cases h : __eo_to_smt_reserved_datatype_name s <;> simp [__eo_to_smt_type, h]
-  | _ => simp [__eo_to_smt_type]
-
 /-- Public SMT well-formedness of a translated EO type implies proof-side validity. -/
 theorem eo_type_valid_of_smt_wf
     (refs : List native_String) (T : Term)
@@ -2998,8 +2936,6 @@ theorem eo_type_valid_of_smt_wf
       exact ⟨
         eo_type_valid_of_smt_wf_rec_aux [] T1 (by simpa [hT1] using hA.2),
         eo_type_valid_of_smt_wf [] T2 (by simpa [hT2] using hComponents.2)⟩
-  case RegLan =>
-      exact False.elim (eo_to_smt_type_ne_reglan T hTy)
   all_goals
       have hRec : __smtx_type_wf_rec (__eo_to_smt_type T) = true := by
         have hComponent :
@@ -3012,6 +2948,7 @@ theorem eo_type_valid_of_smt_wf
         exact hParts.2
       exact eo_type_valid_of_smt_wf_rec_aux refs T hRec
 termination_by T
+decreasing_by subst_vars; simp +arith
 
 /-- A non-`None` well-formedness guard validates its translated EO input type. -/
 theorem eo_type_valid_of_guard_wf_non_none
@@ -3058,6 +2995,7 @@ theorem eo_to_smt_datatype_cons_resolve
         simp [__eo_to_smt_datatype_cons, hResolve,
           eo_to_smt_datatype_cons_resolve c dd]
 termination_by c _ => sizeOf c
+decreasing_by all_goals simp +arith
 
 /-- Datatype-body resolution commutes with translation. -/
 theorem eo_to_smt_datatype_resolve
@@ -3071,6 +3009,7 @@ theorem eo_to_smt_datatype_resolve
         eo_to_smt_datatype_cons_resolve,
         eo_to_smt_datatype_resolve d dd]
 termination_by d _ => sizeOf d
+decreasing_by simp +arith
 
 /-- Fully resolved declaration lookup commutes with translation. -/
 theorem eo_to_smt_datatype_decl_resolve

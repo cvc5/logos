@@ -64,18 +64,6 @@ private theorem smtx_eval_str_is_digit_term_eq
       __smtx_model_eval_str_is_digit (__smtx_model_eval M x) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
-private theorem smtx_eval_leq_term_eq
-    (M : SmtModel) (x y : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.leq x y) =
-      __smtx_model_eval_leq (__smtx_model_eval M x)
-        (__smtx_model_eval M y) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_boolean_term_eq
-    (M : SmtModel) (b : Bool) :
-    __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by
-  rw [__smtx_model_eval.eq_def]
-
 private theorem prog_str_is_digit_elim_eq_of_ne_stuck
     (s : Term) (hs : s ≠ Term.Stuck) :
     __eo_prog_str_is_digit_elim s = isDigitConclusion s := by
@@ -107,13 +95,13 @@ private theorem typed___eo_prog_str_is_digit_elim_impl
       (SmtTerm.leq (SmtTerm.Numeral 48)
         (SmtTerm.str_to_code (__eo_to_smt s))) = SmtType.Bool
     rw [typeof_leq_eq]
-    simp [hRawCodeTy, __smtx_typeof.eq_2, __smtx_typeof_arith_overload_op_2_ret]
+    simp [hRawCodeTy, typeof_numeral_eq, __smtx_typeof_arith_overload_op_2_ret]
   have hUpperTy : __smtx_typeof (__eo_to_smt (isDigitUpper s)) = SmtType.Bool := by
     change __smtx_typeof
       (SmtTerm.leq (SmtTerm.str_to_code (__eo_to_smt s))
         (SmtTerm.Numeral 57)) = SmtType.Bool
     rw [typeof_leq_eq]
-    simp [hRawCodeTy, __smtx_typeof.eq_2, __smtx_typeof_arith_overload_op_2_ret]
+    simp [hRawCodeTy, typeof_numeral_eq, __smtx_typeof_arith_overload_op_2_ret]
   have hRawUpperTy :
       __smtx_typeof
         (SmtTerm.leq (SmtTerm.str_to_code (__eo_to_smt s))
@@ -207,8 +195,8 @@ private theorem facts___eo_prog_str_is_digit_elim_impl
               (SmtTerm.Numeral 57))
             (SmtTerm.Boolean true)))
     rw [smtx_eval_str_is_digit_term_eq, smtx_eval_and_term_eq,
-      smtx_eval_leq_term_eq, smtx_eval_and_term_eq, smtx_eval_leq_term_eq,
-      smtx_eval_boolean_term_eq, smtx_eval_str_to_code_term_eq, hSEval]
+      model_eval_leq_eq, smtx_eval_and_term_eq, model_eval_leq_eq,
+      RuleProofs.model_eval_boolean_eq, smtx_eval_str_to_code_term_eq, hSEval]
     rw [show __smtx_model_eval M (SmtTerm.Numeral 48) = SmtValue.Numeral 48 by
       rw [__smtx_model_eval.eq_def]]
     rw [show __smtx_model_eval M (SmtTerm.Numeral 57) = SmtValue.Numeral 57 by

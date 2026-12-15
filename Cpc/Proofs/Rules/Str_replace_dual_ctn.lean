@@ -6,6 +6,7 @@ public import Cpc.Proofs.RuleSupport.NativeSeqSupport
 import all Cpc.Proofs.RuleSupport.NativeSeqSupport
 public import Cpc.Proofs.RuleSupport.StrEqReplSupport
 import all Cpc.Proofs.RuleSupport.StrEqReplSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -35,68 +36,6 @@ private abbrev replaceDualCtnConclusion (s t r u : Term) : Term :=
   Term.Apply (Term.Apply Term.eq (replaceDualCtnLhs s t r u))
     (Term.Boolean true)
 
-private theorem eo_typeof_str_replace_args_of_ne_stuck
-    (A B C : Term)
-    (h : __eo_typeof_str_replace A B C ≠ Term.Stuck) :
-    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U ∧
-      C = Term.Apply Term.Seq U := by
-  cases A <;> simp [__eo_typeof_str_replace] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_replace] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_replace] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_replace] at h ⊢
-        case Apply g y =>
-          cases g <;> simp [__eo_typeof_str_replace] at h ⊢
-          case UOp opg =>
-            cases opg <;> simp [__eo_typeof_str_replace] at h ⊢
-            case Seq =>
-              cases C <;> simp [__eo_typeof_str_replace] at h ⊢
-              case Apply k z =>
-                cases k <;> simp [__eo_typeof_str_replace] at h ⊢
-                case UOp opk =>
-                  cases opk <;> simp [__eo_typeof_str_replace] at h ⊢
-                  case Seq =>
-                    have hEq :=
-                      RuleProofs.eqs_of_requires_and_eq_true_not_stuck
-                        x x y z (Term.Apply Term.Seq x) h
-                    rcases hEq with ⟨hy, hz⟩
-                    subst y
-                    subst z
-                    simp
-
-private theorem eo_typeof_str_contains_args_of_ne_stuck
-    (A B : Term)
-    (h : __eo_typeof_str_contains A B ≠ Term.Stuck) :
-    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U := by
-  cases A <;> simp [__eo_typeof_str_contains] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_contains] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_contains] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_contains] at h ⊢
-        case Apply g y =>
-          cases g <;> simp [__eo_typeof_str_contains] at h ⊢
-          case UOp opg =>
-            cases opg <;> simp [__eo_typeof_str_contains] at h ⊢
-            case Seq =>
-              have hyx : y = x :=
-                RuleProofs.eq_of_requires_eq_true_not_stuck x y Term.Bool h
-              exact hyx
-
-private theorem eo_typeof_str_replace_seq_same_of_ne_stuck
-    (U : Term)
-    (h : __eo_typeof_str_replace (Term.Apply Term.Seq U)
-        (Term.Apply Term.Seq U) (Term.Apply Term.Seq U) ≠ Term.Stuck) :
-    __eo_typeof_str_replace (Term.Apply Term.Seq U)
-        (Term.Apply Term.Seq U) (Term.Apply Term.Seq U) =
-      Term.Apply Term.Seq U := by
-  cases U <;> simp [__eo_typeof_str_replace, __eo_requires, __eo_eq,
-    __eo_and, native_ite, native_teq, native_and, SmtEval.native_and,
-    SmtEval.native_not] at h ⊢
-
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
     (hTrans : RuleProofs.eo_has_smt_translation a)
@@ -118,24 +57,12 @@ private theorem smtx_typeof_of_eo_seq
     (TranslationProofs.smtx_typeof_guard_of_non_none
       (__eo_to_smt_type T) (SmtType.Seq (__eo_to_smt_type T)) hComponentNN)
 
-private theorem smtx_eval_str_replace_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_replace x y z) =
-      __smtx_model_eval_str_replace
-        (__smtx_model_eval M x) (__smtx_model_eval M y)
-        (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem smtx_eval_str_contains_term_eq
     (M : SmtModel) (x y : SmtTerm) :
     __smtx_model_eval M (SmtTerm.str_contains x y) =
       __smtx_model_eval_str_contains
         (__smtx_model_eval M x) (__smtx_model_eval M y) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_boolean_term_eq (M : SmtModel) (b : native_Bool) :
-    __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by
-  rw [__smtx_model_eval.eq_def]
 
 private theorem native_seq_prefix_eq_append (pat rest : List SmtValue) :
     native_seq_prefix_eq pat (pat ++ rest) = true := by
@@ -306,73 +233,6 @@ private theorem native_seq_replace_dual_ctn
     rw [native_seq_replace_eq_self_of_contains_false s t r hTFalse]
     exact hS
 
-private theorem eo_and_eq_true_left {x y : Term}
-    (h : __eo_and x y = Term.Boolean true) :
-    x = Term.Boolean true := by
-  cases x <;> cases y <;> simp [__eo_and, native_and] at h ⊢
-  case Boolean.Boolean b c =>
-    cases b <;> cases c <;> simp [__eo_and, native_and] at h ⊢
-  case Binary.Binary w1 n1 w2 n2 =>
-    unfold __eo_requires at h
-    cases hEq : native_teq (Term.Numeral w1) (Term.Numeral w2) <;>
-      simp [native_ite, hEq] at h
-    cases hOk : native_not (native_teq (Term.Numeral w1) Term.Stuck) <;>
-      simp [native_ite, hOk] at h
-
-private theorem eo_and_eq_true_right {x y : Term}
-    (h : __eo_and x y = Term.Boolean true) :
-    y = Term.Boolean true := by
-  cases x <;> cases y <;> simp [__eo_and, native_and] at h ⊢
-  case Boolean.Boolean b c =>
-    cases b <;> cases c <;> simp [__eo_and, native_and] at h ⊢
-  case Binary.Binary w1 n1 w2 n2 =>
-    unfold __eo_requires at h
-    cases hEq : native_teq (Term.Numeral w1) (Term.Numeral w2) <;>
-      simp [native_ite, hEq] at h
-    cases hOk : native_not (native_teq (Term.Numeral w1) Term.Stuck) <;>
-      simp [native_ite, hOk] at h
-
-private theorem eqs_of_requires4_and_eq_true_not_stuck
-    (x1 y1 x2 y2 x3 y3 x4 y4 B : Term) :
-    __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and (__eo_eq x1 y1) (__eo_eq x2 y2))
-            (__eo_eq x3 y3))
-          (__eo_eq x4 y4))
-        (Term.Boolean true) B ≠ Term.Stuck ->
-    y1 = x1 ∧ y2 = x2 ∧ y3 = x3 ∧ y4 = x4 := by
-  intro hProg
-  have hGuard :
-      __eo_and
-          (__eo_and
-            (__eo_and (__eo_eq x1 y1) (__eo_eq x2 y2))
-            (__eo_eq x3 y3))
-          (__eo_eq x4 y4) =
-        Term.Boolean true :=
-    support_eo_requires_cond_eq_of_non_stuck hProg
-  have h123 :
-      __eo_and
-          (__eo_and (__eo_eq x1 y1) (__eo_eq x2 y2))
-          (__eo_eq x3 y3) =
-        Term.Boolean true :=
-    eo_and_eq_true_left hGuard
-  have h4 : __eo_eq x4 y4 = Term.Boolean true :=
-    eo_and_eq_true_right hGuard
-  have h12 : __eo_and (__eo_eq x1 y1) (__eo_eq x2 y2) =
-      Term.Boolean true :=
-    eo_and_eq_true_left h123
-  have h3 : __eo_eq x3 y3 = Term.Boolean true :=
-    eo_and_eq_true_right h123
-  have h1 : __eo_eq x1 y1 = Term.Boolean true :=
-    eo_and_eq_true_left h12
-  have h2 : __eo_eq x2 y2 = Term.Boolean true :=
-    eo_and_eq_true_right h12
-  exact ⟨RuleProofs.eq_of_eo_eq_true x1 y1 h1,
-    RuleProofs.eq_of_eo_eq_true x2 y2 h2,
-    RuleProofs.eq_of_eo_eq_true x3 y3 h3,
-    RuleProofs.eq_of_eo_eq_true x4 y4 h4⟩
-
 private theorem prog_str_replace_dual_ctn_info
     (s t r u P Q : Term)
     (hProg : __eo_prog_str_replace_dual_ctn s t r u (Proof.pf P) (Proof.pf Q) ≠
@@ -386,17 +246,20 @@ private theorem prog_str_replace_dual_ctn_info
       u1 = u ∧
       __eo_prog_str_replace_dual_ctn s t r u (Proof.pf P) (Proof.pf Q) =
         replaceDualCtnConclusion s t r u := by
-  unfold __eo_prog_str_replace_dual_ctn at hProg
-  split at hProg <;> try contradiction
+  -- Split the program in `hProg` and in the goal at once, so that the main arm's
+  -- result needs none of the program's equation lemmas.
+  revert hProg
+  unfold __eo_prog_str_replace_dual_ctn
+  split <;> intro hProg <;> try contradiction
   next heqP heqQ =>
     cases heqP
     cases heqQ
     have hEq :=
-      eqs_of_requires4_and_eq_true_not_stuck _ _ _ _ _ _ _ _ _ hProg
+      eqs_of_eo_requires_and4_eq_ne_stuck _ _ _ _ _ _ _ _ _ hProg
     rcases hEq with ⟨hs, hu0, hr, hu1⟩
     subst_vars
     refine ⟨_, _, _, _, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
-    simp [__eo_prog_str_replace_dual_ctn, __eo_requires, __eo_eq,
+    simp [__eo_requires, __eo_eq,
       __eo_and, SmtEval.native_ite, native_teq, native_and,
       SmtEval.native_not, replaceDualCtnConclusion, replaceDualCtnLhs,
       replaceDualCtnRepl]
@@ -530,7 +393,7 @@ private theorem facts___eo_prog_str_replace_dual_ctn_impl
               (SmtTerm.Boolean true)) =
           SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq, smtx_eval_str_contains_term_eq,
-          hSEval, hUEval, smtx_eval_boolean_term_eq] at hEval
+          hSEval, hUEval, RuleProofs.model_eval_boolean_eq] at hEval
         simpa [__smtx_model_eval_str_contains, __smtx_model_eval_eq,
           native_veq] using hEval
   have hContainsR :
@@ -544,7 +407,7 @@ private theorem facts___eo_prog_str_replace_dual_ctn_impl
               (SmtTerm.Boolean true)) =
           SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq, smtx_eval_str_contains_term_eq,
-          hREval, hUEval, smtx_eval_boolean_term_eq] at hEval
+          hREval, hUEval, RuleProofs.model_eval_boolean_eq] at hEval
         simpa [__smtx_model_eval_str_contains, __smtx_model_eval_eq,
           native_veq] using hEval
   have hEvalEq :
@@ -556,7 +419,7 @@ private theorem facts___eo_prog_str_replace_dual_ctn_impl
             (__eo_to_smt r))
           (__eo_to_smt u)) =
       __smtx_model_eval M (SmtTerm.Boolean true)
-    rw [smtx_eval_str_contains_term_eq, smtx_eval_str_replace_term_eq]
+    rw [smtx_eval_str_contains_term_eq, model_eval_str_replace_eq]
     rw [hSEval, hTEval, hREval, hUEval]
     rw [show __smtx_model_eval M (SmtTerm.Boolean true) =
         SmtValue.Boolean true by
@@ -663,7 +526,7 @@ by
                                     change __eo_typeof_str_contains
                                         (__eo_typeof (replaceDualCtnRepl a1 a2 a3))
                                         (__eo_typeof a4) ≠ Term.Stuck at hLhsNotStuck
-                                    rcases eo_typeof_str_contains_args_of_ne_stuck
+                                    rcases RuleProofs.eo_typeof_str_contains_args_seq_of_ne_stuck
                                         (__eo_typeof (replaceDualCtnRepl a1 a2 a3))
                                         (__eo_typeof a4) hLhsNotStuck with
                                       ⟨T, hReplTy, hA4Ty⟩
@@ -675,7 +538,7 @@ by
                                     change __eo_typeof_str_replace (__eo_typeof a1)
                                         (__eo_typeof a2) (__eo_typeof a3) ≠
                                       Term.Stuck at hReplNotStuck
-                                    rcases eo_typeof_str_replace_args_of_ne_stuck
+                                    rcases RuleProofs.eo_typeof_str_replace_args_seq_of_ne_stuck
                                         (__eo_typeof a1) (__eo_typeof a2)
                                         (__eo_typeof a3) hReplNotStuck with
                                       ⟨U, hA1Ty, hA2Ty, hA3Ty⟩
@@ -694,8 +557,9 @@ by
                                         simpa [hA1Ty, hA2Ty, hA3Ty] using
                                           hReplNotStuck
                                       rw [hA1Ty, hA2Ty, hA3Ty]
-                                      exact eo_typeof_str_replace_seq_same_of_ne_stuck U
-                                        hSeqReplNotStuck
+                                      exact
+                                        StrEqReplSupport.eo_typeof_str_replace_result_of_seq_args U
+                                          hSeqReplNotStuck
                                     rw [hReplTy] at hReplTyCalc
                                     cases hReplTyCalc
                                     exact ⟨T, hA1Ty, hA2Ty, hA3Ty, hA4Ty⟩

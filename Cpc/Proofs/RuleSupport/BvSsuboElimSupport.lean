@@ -39,22 +39,19 @@ def bvSsuboTerm (x y nm : Term) : Term :=
   Term.Apply (Term.Apply (Term.UOp UserOp.eq) (bvSsuboLhs x y))
     (bvSsuboRhs x y nm)
 
-private theorem typeof_or_bool_args_ssubo (A B : Term) :
-    __eo_typeof_or A B = Term.Bool -> A = Term.Bool ∧ B = Term.Bool := by
-  intro h
-  exact RuleProofs.eo_typeof_or_bool_args A B h
-
 private theorem typeof_bvSaddoAnd_inv_ssubo {a b : Term} :
     __eo_typeof (bvSaddoAnd a b) = Term.Bool ->
     __eo_typeof a = Term.Bool ∧ __eo_typeof b = Term.Bool := by
   intro h
-  exact typeof_or_bool_args_ssubo _ _ (by have hsimpa := h; (try simp [bvSaddoAnd] at hsimpa ⊢); exact hsimpa)
+  exact RuleProofs.eo_typeof_or_bool_args _ _
+    (by have hsimpa := h; (try simp [bvSaddoAnd] at hsimpa ⊢); exact hsimpa)
 
 private theorem typeof_bvSaddoOr_inv_ssubo {a b : Term} :
     __eo_typeof (bvSaddoOr a b) = Term.Bool ->
     __eo_typeof a = Term.Bool ∧ __eo_typeof b = Term.Bool := by
   intro h
-  exact typeof_or_bool_args_ssubo _ _ (by have hsimpa := h; (try simp [bvSaddoOr] at hsimpa ⊢); exact hsimpa)
+  exact RuleProofs.eo_typeof_or_bool_args _ _
+    (by have hsimpa := h; (try simp [bvSaddoOr] at hsimpa ⊢); exact hsimpa)
 
 private theorem bv_ssubo_rhs_x_sign_bool {x y nm : Term} :
     __eo_typeof (bvSsuboRhs x y nm) = Term.Bool ->
@@ -573,8 +570,8 @@ theorem eval_bvSsuboRhs
 
 private theorem bvSsuboFormula_eq_sign_circuit (sx sy sd : Bool) :
     bvSsuboFormula sx sy sd =
-      ((!sx && sy && sd) || (sx && !sy && !sd)) := by
-  cases sx <;> cases sy <;> cases sd <;> decide +kernel
+      ((!sx && sy && sd) || (sx && !sy && !sd)) :=
+  Bool.or_comm _ _
 
 theorem bvSsuboFormula_eq_ssubOverflow
     (W A B : Nat) (hA : A < 2 ^ W) (hB : B < 2 ^ W) :
@@ -686,14 +683,46 @@ private theorem facts_bv_ssubo_term
 def bvSsuboProgram (x y nm : Term) : Term :=
   __eo_prog_bv_ssubo_eliminate x y nm (Proof.pf (bvSdivPrem x nm))
 
+/-! The arms of `__eo_prog_bv_ssubo_eliminate` that this module and its importers rewrite with. Lean
+makes the equation lemmas of a `Cpc/Logos.lean` function again in each module that uses them, and
+numbers them by arm (`eq_N`), so the arms are named here once. -/
+
+/-- `__eo_prog_bv_ssubo_eliminate` is stuck when `x` is stuck. -/
+theorem prog_bv_ssubo_eliminate_x_stuck_eq (y nm : Term) (pf : Proof) :
+    __eo_prog_bv_ssubo_eliminate Term.Stuck y nm pf = Term.Stuck := by
+  simp only [__eo_prog_bv_ssubo_eliminate]
+
+/-- `__eo_prog_bv_ssubo_eliminate` is stuck when `y` is stuck. -/
+theorem prog_bv_ssubo_eliminate_y_stuck_eq (x nm : Term) (pf : Proof) (hX : x ≠ Term.Stuck) :
+    __eo_prog_bv_ssubo_eliminate x Term.Stuck nm pf = Term.Stuck := by
+  simp only [__eo_prog_bv_ssubo_eliminate]
+
+/-- `__eo_prog_bv_ssubo_eliminate` is stuck when `nm` is stuck. -/
+theorem prog_bv_ssubo_eliminate_nm_stuck_eq
+    (x y : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck) :
+    __eo_prog_bv_ssubo_eliminate x y Term.Stuck pf = Term.Stuck := by
+  simp only [__eo_prog_bv_ssubo_eliminate]
+
+/-- `__eo_prog_bv_ssubo_eliminate` is stuck when no earlier arm matches. -/
+theorem prog_bv_ssubo_eliminate_other_eq
+    (x y nm : Term) (pf : Proof) (hX : x ≠ Term.Stuck) (hY : y ≠ Term.Stuck)
+    (hNm : nm ≠ Term.Stuck)
+    (hPf : ∀ (nm2 x2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm2)
+          (Term.Apply
+            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x2))
+            (Term.Numeral 1)))) :
+    __eo_prog_bv_ssubo_eliminate x y nm pf = Term.Stuck := by
+  simp only [__eo_prog_bv_ssubo_eliminate]
+
 private theorem bv_ssubo_program_eq_term_of_ne_stuck
     (x y nm : Term) :
     x ≠ Term.Stuck -> y ≠ Term.Stuck -> nm ≠ Term.Stuck ->
     bvSsuboProgram x y nm = bvSsuboTerm x y nm := by
   intro hXNe hYNe hNmNe
   unfold bvSsuboProgram bvSdivPrem
-  rw [__eo_prog_bv_ssubo_eliminate.eq_4 x y nm nm x
-    hXNe hYNe hNmNe]
+  simp only [__eo_prog_bv_ssubo_eliminate]
   simp [bvSsuboTerm, bvSsuboLhs, bvSsuboRhs, bvSsuboDiff,
     bvSaddoBranch, bvSaddoAnd, bvSaddoOr, bvSaddoBitEq,
     bvSaddoZeroBit, bvSdivSign, bvSdivExtract, bvSdivBitOne,
@@ -721,22 +750,22 @@ theorem bv_ssubo_eliminate_shape_of_ne_stuck (x y nm P : Term) :
   have hXNe : x ≠ Term.Stuck := by
     intro hX
     subst x
-    exact hProg (__eo_prog_bv_ssubo_eliminate.eq_1 y nm (Proof.pf P))
+    exact hProg (prog_bv_ssubo_eliminate_x_stuck_eq y nm (Proof.pf P))
   have hYNe : y ≠ Term.Stuck := by
     intro hY
     subst y
     exact hProg
-      (__eo_prog_bv_ssubo_eliminate.eq_2 x nm (Proof.pf P) hXNe)
+      (prog_bv_ssubo_eliminate_y_stuck_eq x nm (Proof.pf P) hXNe)
   have hNmNe : nm ≠ Term.Stuck := by
     intro hNm
     subst nm
     exact hProg
-      (__eo_prog_bv_ssubo_eliminate.eq_3 x y (Proof.pf P) hXNe hYNe)
+      (prog_bv_ssubo_eliminate_nm_stuck_eq x y (Proof.pf P) hXNe hYNe)
   refine ⟨hXNe, hYNe, hNmNe, ?_⟩
   by_cases hShape : ∃ pnm px, P = bvSdivPrem px pnm
   · exact hShape
   · exact False.elim (hProg
-      (__eo_prog_bv_ssubo_eliminate.eq_5 x y nm (Proof.pf P)
+      (prog_bv_ssubo_eliminate_other_eq x y nm (Proof.pf P)
         hXNe hYNe hNmNe (by
           intro pnm px hP
           cases hP

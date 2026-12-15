@@ -83,17 +83,15 @@ private theorem args_ne_stuck_of_prog_not_stuck
     (h : __eo_prog_uf_bv2nat_int2bv_extract w t wm
       (Proof.pf p1) (Proof.pf p2) ≠ Term.Stuck) :
     w ≠ Term.Stuck ∧ t ≠ Term.Stuck ∧ wm ≠ Term.Stuck := by
-  constructor
-  · intro hW
-    subst w
-    simp [__eo_prog_uf_bv2nat_int2bv_extract] at h
-  constructor
-  · intro hT
-    subst t
-    cases w <;> simp [__eo_prog_uf_bv2nat_int2bv_extract] at h
-  · intro hWm
-    subst wm
-    cases w <;> cases t <;> simp [__eo_prog_uf_bv2nat_int2bv_extract] at h
+  -- Splitting reuses the program's splitter (made above) instead of making its equation
+  -- lemmas. The one arm that is not stuck has the three not-stuck guards as hypotheses.
+  unfold __eo_prog_uf_bv2nat_int2bv_extract at h
+  split at h
+  · exact absurd rfl h
+  · exact absurd rfl h
+  · exact absurd rfl h
+  · exact ⟨‹_›, ‹_›, ‹_›⟩
+  · exact absurd rfl h
 
 private theorem shape_of_prog_uf_bv2nat_int2bv_extract_not_stuck
     (w t wm p1 p2 : Term)
@@ -123,62 +121,6 @@ private theorem shape_of_prog_uf_bv2nat_int2bv_extract_not_stuck
     exact ⟨lw2, lt2, lwm2, lw3, heq1, heq2⟩
   · exact absurd rfl h
 
-private theorem eq_of_eo_eq_true (x y : Term)
-    (h : __eo_eq x y = Term.Boolean true) :
-    y = x := by
-  exact support_eq_of_eo_eq_true x y h
-
-private theorem eo_eq_self_true_of_ne_stuck (x : Term)
-    (hx : x ≠ Term.Stuck) :
-    __eo_eq x x = Term.Boolean true := by
-  cases x <;> simp [__eo_eq, native_teq] at hx ⊢
-
-private theorem eo_and_eq_true_left {x y : Term}
-    (h : __eo_and x y = Term.Boolean true) :
-    x = Term.Boolean true := by
-  exact (RuleProofs.eo_and_eq_true_args x y h).1
-
-private theorem eo_and_eq_true_right {x y : Term}
-    (h : __eo_and x y = Term.Boolean true) :
-    y = Term.Boolean true := by
-  exact (RuleProofs.eo_and_eq_true_args x y h).2
-
-private theorem eqs_of_requires4_and_eq_true_not_stuck
-    (x1 y1 x2 y2 x3 y3 x4 y4 B : Term) :
-    __eo_requires
-        (__eo_and
-          (__eo_and
-            (__eo_and (__eo_eq x1 y1) (__eo_eq x2 y2))
-            (__eo_eq x3 y3))
-          (__eo_eq x4 y4))
-        (Term.Boolean true) B ≠ Term.Stuck ->
-    y1 = x1 ∧ y2 = x2 ∧ y3 = x3 ∧ y4 = x4 := by
-  intro hProg
-  have hGuard :
-      __eo_and
-          (__eo_and
-            (__eo_and (__eo_eq x1 y1) (__eo_eq x2 y2))
-            (__eo_eq x3 y3))
-          (__eo_eq x4 y4) =
-        Term.Boolean true :=
-    support_eo_requires_cond_eq_of_non_stuck hProg
-  have h123 : __eo_and
-          (__eo_and (__eo_eq x1 y1) (__eo_eq x2 y2))
-          (__eo_eq x3 y3) = Term.Boolean true :=
-    eo_and_eq_true_left hGuard
-  have h4 : __eo_eq x4 y4 = Term.Boolean true :=
-    eo_and_eq_true_right hGuard
-  have h12 : __eo_and (__eo_eq x1 y1) (__eo_eq x2 y2) = Term.Boolean true :=
-    eo_and_eq_true_left h123
-  have h3 : __eo_eq x3 y3 = Term.Boolean true :=
-    eo_and_eq_true_right h123
-  have h1 : __eo_eq x1 y1 = Term.Boolean true :=
-    eo_and_eq_true_left h12
-  have h2 : __eo_eq x2 y2 = Term.Boolean true :=
-    eo_and_eq_true_right h12
-  exact ⟨eq_of_eo_eq_true x1 y1 h1, eq_of_eo_eq_true x2 y2 h2,
-    eq_of_eo_eq_true x3 y3 h3, eq_of_eo_eq_true x4 y4 h4⟩
-
 private theorem requires4_and_eq_self_true_body
     (w t wm body : Term)
     (hW : w ≠ Term.Stuck) (hT : t ≠ Term.Stuck) (hWm : wm ≠ Term.Stuck) :
@@ -190,11 +132,11 @@ private theorem requires4_and_eq_self_true_body
           (__eo_eq w w))
         (Term.Boolean true) body = body := by
   have hEqW : __eo_eq w w = Term.Boolean true :=
-    eo_eq_self_true_of_ne_stuck w hW
+    TranslationProofs.eo_eq_self_of_non_stuck w hW
   have hEqT : __eo_eq t t = Term.Boolean true :=
-    eo_eq_self_true_of_ne_stuck t hT
+    TranslationProofs.eo_eq_self_of_non_stuck t hT
   have hEqWm : __eo_eq wm wm = Term.Boolean true :=
-    eo_eq_self_true_of_ne_stuck wm hWm
+    TranslationProofs.eo_eq_self_of_non_stuck wm hWm
   have hGuard :
       __eo_and
           (__eo_and
@@ -206,36 +148,23 @@ private theorem requires4_and_eq_self_true_body
   rw [hGuard]
   simp [__eo_requires, native_ite, native_teq, native_not, SmtEval.native_not]
 
-private theorem typeof_eq_bool_inv (A B : Term)
-    (h : __eo_typeof_eq A B = Term.Bool) :
-    B = A := by
-  have hNeStuck : __eo_typeof_eq A B ≠ Term.Stuck := by
-    rw [h]; intro hc; cases hc
-  by_cases hAStuck : A = Term.Stuck
-  · subst A; simp [__eo_typeof_eq] at hNeStuck
-  · by_cases hBStuck : B = Term.Stuck
-    · subst B
-      cases A <;> simp [__eo_typeof_eq] at hNeStuck
-    · have hReqEq : __eo_typeof_eq A B =
-          __eo_requires (__eo_eq A B) (Term.Boolean true) Term.Bool := by
-        cases A <;> cases B <;> simp_all [__eo_typeof_eq]
-      rw [hReqEq] at hNeStuck
-      have hReq' := hNeStuck
-      simp [__eo_requires, native_ite, native_teq, native_not,
-        SmtEval.native_not] at hReq'
-      exact eq_of_eo_eq_true A B hReq'.1
-
 private theorem typeof_int_to_bv_stuck_of_width_ty_ne_int (A w B : Term)
     (hA : A ≠ Term.UOp UserOp.Int) :
     __eo_typeof_int_to_bv A w B = Term.Stuck := by
   unfold __eo_typeof_int_to_bv
-  split <;> simp_all
+  split
+  · rfl
+  · exact absurd rfl hA
+  · rfl
 
 private theorem typeof_int_to_bv_stuck_of_arg_ty_ne_int (A w B : Term)
     (hB : B ≠ Term.UOp UserOp.Int) :
     __eo_typeof_int_to_bv A w B = Term.Stuck := by
   unfold __eo_typeof_int_to_bv
-  split <;> simp_all
+  split
+  · rfl
+  · exact absurd rfl hB
+  · rfl
 
 private theorem int_to_bv_type_nonstuck_inv (A w B : Term)
     (h : __eo_typeof_int_to_bv A w B ≠ Term.Stuck) :
@@ -280,6 +209,20 @@ private theorem bvsize_int_inv (T : Term)
       | _ => simp [__eo_typeof__at_bvsize] at h
   | _ => simp [__eo_typeof__at_bvsize] at h
 
+/-- The arm of `__eo_typeof_extract` for `int`, `int` and `bit_vec n`. -/
+private theorem eo_typeof_extract_int_bit_vec_eq
+    (h l n : Term) (hH : h ≠ Term.Stuck) (hL : l ≠ Term.Stuck) :
+    __eo_typeof_extract (Term.UOp UserOp.Int) h (Term.UOp UserOp.Int) l
+      (Term.Apply (Term.UOp UserOp.BitVec) n) =
+      __eo_mk_apply (Term.UOp UserOp.BitVec)
+        (__eo_requires (__eo_gt l (Term.Numeral (-1))) (Term.Boolean true)
+          (__eo_requires (__eo_gt n h) (Term.Boolean true)
+            (__eo_requires
+              (__eo_gt (__eo_add (__eo_add h (__eo_neg l)) (Term.Numeral 1)) (Term.Numeral 0))
+              (Term.Boolean true)
+              (__eo_add (__eo_add h (__eo_neg l)) (Term.Numeral 1))))) := by
+  simp only [__eo_typeof_extract]
+
 private theorem typeof_extract_zero_numeral (wmv tw : native_Int) :
     __eo_typeof_extract (Term.UOp UserOp.Int) (Term.Numeral wmv)
         (Term.UOp UserOp.Int) (Term.Numeral 0)
@@ -291,7 +234,7 @@ private theorem typeof_extract_zero_numeral (wmv tw : native_Int) :
               (Term.Numeral (native_zplus wmv 1)))
             Term.Stuck)
           Term.Stuck := by
-  rw [__eo_typeof_extract.eq_3]
+  rw [eo_typeof_extract_int_bit_vec_eq]
   have hLo : native_zlt (-1 : native_Int) (0 : native_Int) = true := by
     simp [native_zlt, SmtEval.native_zlt]
   simp [__eo_mk_apply, __eo_requires, __eo_gt, __eo_add, __eo_neg,
@@ -433,7 +376,8 @@ private theorem typeof_args_of_conclusion_bool (w t wm : Term) :
       (__eo_typeof__at_bvsize (__eo_typeof t))
   let rhsTy := __eo_typeof_extract (__eo_typeof wm) wm
       (Term.UOp UserOp.Int) (Term.Numeral 0) (__eo_typeof t)
-  have hEqTy : rhsTy = lhsTy := typeof_eq_bool_inv lhsTy rhsTy hTy
+  have hEqTy : rhsTy = lhsTy :=
+    (support_eo_typeof_eq_bool_operands_eq lhsTy rhsTy hTy).symm
   have hLhsNonStuck : lhsTy ≠ Term.Stuck := by
     intro hStuck
     have hRhsStuck : rhsTy = Term.Stuck := hEqTy.trans hStuck
@@ -578,13 +522,13 @@ private theorem eval_extract_low_zero_matches_int_to_bv
       (SmtTerm.extract (SmtTerm.Numeral wmv) (SmtTerm.Numeral 0) (__eo_to_smt t))
   have hEvalWi :
       __smtx_model_eval M (SmtTerm.Numeral wi) = SmtValue.Numeral wi := by
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   have hEvalWm :
       __smtx_model_eval M (SmtTerm.Numeral wmv) = SmtValue.Numeral wmv := by
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   have hEvalZero :
       __smtx_model_eval M (SmtTerm.Numeral 0) = SmtValue.Numeral 0 := by
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   rw [smtx_eval_int_to_bv_term_eq, smtx_eval_ubv_to_int_term_eq,
     smtx_eval_extract_term_eq, hEvalT, hEvalWi, hEvalWm, hEvalZero]
   simp [__smtx_model_eval_ubv_to_int, __smtx_model_eval_int_to_bv,
@@ -714,7 +658,7 @@ by
                               rw [hProgEq] at hProgArg hResultTy
                               have hAlign :
                                   lw2 = a1 ∧ lt2 = a2 ∧ lwm2 = a3 ∧ lw3 = a1 :=
-                                eqs_of_requires4_and_eq_true_not_stuck
+                                eqs_of_eo_requires_and4_eq_ne_stuck
                                   a1 lw2 a2 lt2 a3 lwm2 a1 lw3
                                   (ufBv2natInt2bvExtractConclusion a1 a2 a3)
                                   hProgArg

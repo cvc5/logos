@@ -6,6 +6,7 @@ public import Cpc.Proofs.RuleSupport.NativeSeqSupport
 import all Cpc.Proofs.RuleSupport.NativeSeqSupport
 public import Cpc.Proofs.RuleSupport.StrEqReplSupport
 import all Cpc.Proofs.RuleSupport.StrEqReplSupport
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 /-!
 Shared lemmas for `str-replace-substr-idx` and `str-replace-substr-idx-single`.
@@ -129,47 +130,19 @@ theorem eo_typeof_str_replace_args_of_ne_stuck
     (A B C : Term)
     (h : __eo_typeof_str_replace A B C ≠ Term.Stuck) :
     ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U ∧
-      C = Term.Apply Term.Seq U := by
-  cases A <;> simp [__eo_typeof_str_replace] at h ⊢
-  case Apply f x =>
-    cases f <;> simp at h ⊢
-    case UOp op =>
-      cases op <;> simp at h ⊢
-      case Seq =>
-        cases B <;> simp at h ⊢
-        case Apply g y =>
-          cases g <;> simp at h ⊢
-          case UOp opg =>
-            cases opg <;> simp at h ⊢
-            case Seq =>
-              cases C <;> simp at h ⊢
-              case Apply k z =>
-                cases k <;> simp at h ⊢
-                case UOp opk =>
-                  cases opk <;> simp at h ⊢
-                  case Seq =>
-                    have hEq := RuleProofs.eqs_of_requires_and_eq_true_not_stuck
-                      x x y z (Term.Apply Term.Seq x) h
-                    exact hEq
+      C = Term.Apply Term.Seq U :=
+  RuleProofs.eo_typeof_str_replace_args_seq_of_ne_stuck A B C h
 
 theorem eo_typeof_str_substr_args_of_seq
     (A B C U : Term)
     (h : __eo_typeof_str_substr A B C = Term.Apply Term.Seq U) :
     A = Term.Apply Term.Seq U ∧ B = Term.Int ∧ C = Term.Int := by
-  cases A <;> simp [__eo_typeof_str_substr] at h ⊢
-  case Apply f x =>
-    cases f <;> simp at h ⊢
-    case UOp op =>
-      cases op <;> simp at h ⊢
-      case Seq =>
-        cases B <;> simp at h ⊢
-        case UOp opB =>
-          cases opB <;> simp at h ⊢
-          case Int =>
-            cases C <;> simp at h ⊢
-            case UOp opC =>
-              cases opC <;> simp at h ⊢
-              case Int => exact h
+  -- Only the `Seq T, Int, Int` arm avoids the catch-all `Stuck` arm, and it returns `Seq T`.
+  unfold __eo_typeof_str_substr at h
+  split at h
+  · cases h
+    exact ⟨rfl, rfl, rfl⟩
+  · cases h
 
 theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -221,10 +194,6 @@ theorem smt_typeof_uneg_int (a : SmtTerm)
   rw [typeof_uneg_eq, ha]
   rfl
 
-theorem smt_typeof_numeral (n : native_Int) :
-    __smtx_typeof (SmtTerm.Numeral n) = SmtType.Int := by
-  rw [__smtx_typeof.eq_def]
-
 theorem smt_typeof_substr (a b c : SmtTerm) (T : SmtType)
     (ha : __smtx_typeof a = SmtType.Seq T)
     (hb : __smtx_typeof b = SmtType.Int) (hc : __smtx_typeof c = SmtType.Int) :
@@ -248,46 +217,10 @@ theorem smt_typeof_concat (a b : SmtTerm) (T : SmtType)
 
 /-! Evaluation helpers. -/
 
-theorem eval_replace (M : SmtModel) (a b c : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_replace a b c) =
-      __smtx_model_eval_str_replace (__smtx_model_eval M a)
-        (__smtx_model_eval M b) (__smtx_model_eval M c) := by
-  rw [__smtx_model_eval.eq_def]
-
-theorem eval_substr (M : SmtModel) (a b c : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_substr a b c) =
-      __smtx_model_eval_str_substr (__smtx_model_eval M a)
-        (__smtx_model_eval M b) (__smtx_model_eval M c) := by
-  rw [__smtx_model_eval.eq_def]
-
-theorem eval_concat (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_concat a b) =
-      __smtx_model_eval_str_concat (__smtx_model_eval M a) (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def]
-
 theorem eval_len (M : SmtModel) (a : SmtTerm) :
     __smtx_model_eval M (SmtTerm.str_len a) =
       __smtx_model_eval_str_len (__smtx_model_eval M a) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem eval_plus (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.plus a b) =
-      __smtx_model_eval_plus (__smtx_model_eval M a) (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem eval_uneg (M : SmtModel) (a : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.uneg a) =
-      __smtx_model_eval_uneg (__smtx_model_eval M a) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem eval_gt (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.gt a b) =
-      __smtx_model_eval_gt (__smtx_model_eval M a) (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-theorem eval_numeral (M : SmtModel) (n : native_Int) :
-    __smtx_model_eval M (SmtTerm.Numeral n) = SmtValue.Numeral n := by
-  rw [__smtx_model_eval.eq_def]
 
 theorem eval_boolean (M : SmtModel) (b : native_Bool) :
     __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by

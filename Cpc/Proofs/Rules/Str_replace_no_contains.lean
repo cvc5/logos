@@ -26,37 +26,6 @@ private abbrev replaceNoContainsLhs (t s r : Term) : Term :=
 private abbrev replaceNoContainsConclusion (t s r : Term) : Term :=
   Term.Apply (Term.Apply Term.eq (replaceNoContainsLhs t s r)) t
 
-private theorem eo_typeof_str_replace_args_of_ne_stuck
-    (A B C : Term)
-    (h : __eo_typeof_str_replace A B C ≠ Term.Stuck) :
-    ∃ U, A = Term.Apply Term.Seq U ∧ B = Term.Apply Term.Seq U ∧
-      C = Term.Apply Term.Seq U := by
-  cases A <;> simp [__eo_typeof_str_replace] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_replace] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_replace] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_replace] at h ⊢
-        case Apply g y =>
-          cases g <;> simp [__eo_typeof_str_replace] at h ⊢
-          case UOp opg =>
-            cases opg <;> simp [__eo_typeof_str_replace] at h ⊢
-            case Seq =>
-              cases C <;> simp [__eo_typeof_str_replace] at h ⊢
-              case Apply k z =>
-                cases k <;> simp [__eo_typeof_str_replace] at h ⊢
-                case UOp opk =>
-                  cases opk <;> simp [__eo_typeof_str_replace] at h ⊢
-                  case Seq =>
-                    have hEq :=
-                      RuleProofs.eqs_of_requires_and_eq_true_not_stuck
-                        x x y z (Term.Apply Term.Seq x) h
-                    rcases hEq with ⟨hy, hz⟩
-                    subst y
-                    subst z
-                    simp
-
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
     (hTrans : RuleProofs.eo_has_smt_translation a)
@@ -78,24 +47,12 @@ private theorem smtx_typeof_of_eo_seq
     (TranslationProofs.smtx_typeof_guard_of_non_none
       (__eo_to_smt_type T) (SmtType.Seq (__eo_to_smt_type T)) hComponentNN)
 
-private theorem smtx_eval_str_replace_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_replace x y z) =
-      __smtx_model_eval_str_replace
-        (__smtx_model_eval M x) (__smtx_model_eval M y)
-        (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem smtx_eval_str_contains_term_eq
     (M : SmtModel) (x y : SmtTerm) :
     __smtx_model_eval M (SmtTerm.str_contains x y) =
       __smtx_model_eval_str_contains
         (__smtx_model_eval M x) (__smtx_model_eval M y) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem smtx_eval_boolean_term_eq (M : SmtModel) (b : native_Bool) :
-    __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by
-  rw [__smtx_model_eval.eq_def]
 
 private theorem native_seq_prefix_eq_nil_left (xs : List SmtValue) :
     native_seq_prefix_eq [] xs = true := by
@@ -146,7 +103,9 @@ private theorem prog_str_replace_no_contains_info
       s0 = s ∧
       __eo_prog_str_replace_no_contains t s r (Proof.pf P) =
         replaceNoContainsConclusion t s r := by
-  unfold __eo_prog_str_replace_no_contains at hProg
+  -- Unfolded in the goal too, `split at hProg` leaves the arm's body there as well, so the
+  -- program's equation lemmas are not needed.
+  unfold __eo_prog_str_replace_no_contains at hProg ⊢
   split at hProg <;> try contradiction
   next heq =>
     cases heq
@@ -155,7 +114,7 @@ private theorem prog_str_replace_no_contains_info
     rcases hEq with ⟨ht, hs⟩
     subst_vars
     refine ⟨_, _, rfl, rfl, rfl, ?_⟩
-    simp [__eo_prog_str_replace_no_contains, __eo_requires, __eo_eq,
+    simp [__eo_requires, __eo_eq,
       __eo_and, SmtEval.native_ite, native_teq, native_and,
       SmtEval.native_not, replaceNoContainsConclusion,
       replaceNoContainsLhs]
@@ -259,7 +218,7 @@ private theorem facts___eo_prog_str_replace_no_contains_impl
               (SmtTerm.Boolean false)) =
           SmtValue.Boolean true at hEval
         rw [smtx_eval_eq_term_eq, smtx_eval_str_contains_term_eq,
-          hTEval, hSEval, smtx_eval_boolean_term_eq] at hEval
+          hTEval, hSEval, RuleProofs.model_eval_boolean_eq] at hEval
         simpa [__smtx_model_eval_str_contains, __smtx_model_eval_eq,
           native_veq] using hEval
   have hPack :
@@ -281,7 +240,7 @@ private theorem facts___eo_prog_str_replace_no_contains_impl
         (SmtTerm.str_replace (__eo_to_smt t) (__eo_to_smt s)
           (__eo_to_smt r)) =
       __smtx_model_eval M (__eo_to_smt t)
-    rw [smtx_eval_str_replace_term_eq, hTEval, hSEval, hREval]
+    rw [model_eval_str_replace_eq, hTEval, hSEval, hREval]
     simp [__smtx_model_eval_str_replace, hReplaceSelf, hPack]
   rw [hProgEq]
   exact RuleProofs.eo_interprets_eq_of_rel M lhs rhs hBoolEq <| by
@@ -362,7 +321,7 @@ by
                             change __eo_typeof_str_replace (__eo_typeof a1)
                                 (__eo_typeof a2) (__eo_typeof a3) ≠
                               Term.Stuck at hLhsNotStuck
-                            exact eo_typeof_str_replace_args_of_ne_stuck
+                            exact StrEqReplSupport.eo_typeof_str_replace_args_of_ne_stuck
                               (__eo_typeof a1) (__eo_typeof a2)
                               (__eo_typeof a3) hLhsNotStuck
                           refine ⟨?_, ?_⟩

@@ -264,7 +264,7 @@ theorem congTrueSpine_or_eq_true
     __smtx_model_eval_or
     (by intro a b; rfl)
     smt_typeof_or_args_bool_of_non_none
-    (by intro a b; rw [__smtx_model_eval.eq_8])
+    (by intro a b; rw [RuleProofs.model_eval_or_eq])
     x₁ x₂ rhs
 
 theorem congTypeSpine_or_eq_has_bool_type
@@ -296,7 +296,7 @@ theorem congTrueSpine_imp_eq_true
     __smtx_model_eval_imp
     (by intro a b; rfl)
     smt_typeof_imp_args_bool_of_non_none
-    (by intro a b; rw [__smtx_model_eval.eq_10])
+    (by intro a b; rw [RuleProofs.model_eval_imp_eq])
     x₁ x₂ rhs
 
 theorem congTypeSpine_imp_eq_has_bool_type
@@ -328,7 +328,7 @@ theorem congTrueSpine_xor_eq_true
     __smtx_model_eval_xor
     (by intro a b; rfl)
     smt_typeof_xor_args_bool_of_non_none
-    (by intro a b; rw [__smtx_model_eval.eq_11])
+    (by intro a b; rw [RuleProofs.model_eval_xor_eq])
     x₁ x₂ rhs
 
 theorem congTypeSpine_xor_eq_has_bool_type
@@ -770,14 +770,6 @@ theorem dt_sel_arg_non_reg_of_non_none
     apply hNN
     simp [hSel, __smtx_typeof, __smtx_typeof_apply]
 
-private theorem smt_apply_same_head_type_congr
-    (f x y : SmtTerm) :
-    __smtx_typeof x = __smtx_typeof y ->
-      __smtx_typeof (SmtTerm.Apply f x) =
-        __smtx_typeof (SmtTerm.Apply f y) := by
-  intro h
-  cases f <;> simp [__smtx_typeof, __smtx_typeof_apply, h]
-
 private theorem eo_to_smt_updater_rec_type_congr
     (sel : SmtTerm) (n : native_Nat)
     (t u acc t' u' : SmtTerm) :
@@ -805,7 +797,7 @@ private theorem eo_to_smt_updater_rec_type_congr
         cases k with
         | zero =>
             simpa [__eo_to_smt_updater_rec] using
-              smt_apply_same_head_type_congr acc
+              smtx_typeof_apply_congr_arg acc
                 (native_ite (native_nateq j 0) u
                   (SmtTerm.Apply (SmtTerm.DtSel s d i 0) t))
                 (native_ite (native_nateq j 0) u'
@@ -890,6 +882,24 @@ theorem eo_to_smt_updater_type_congr
       rw [hCond, hThen, ht]
   all_goals simp [__eo_to_smt_updater]
 
+/-- `__eo_to_smt_tuple_update` reads its index only for a datatype type with one constructor, and
+is `SmtTerm.None` everywhere else. -/
+private theorem eo_to_smt_tuple_update_shape (T : SmtType) (idx : SmtTerm) :
+    (∃ s s2 d n,
+        T = SmtType.Datatype s (SmtDatatypeDecl.cons s2 d SmtDatatypeDecl.nil) ∧
+          idx = SmtTerm.Numeral n) ∨
+      ∀ t u, __eo_to_smt_tuple_update T idx t u = SmtTerm.None := by
+  by_cases hShape :
+      ∃ s s2 d n,
+        T = SmtType.Datatype s (SmtDatatypeDecl.cons s2 d SmtDatatypeDecl.nil) ∧
+          idx = SmtTerm.Numeral n
+  · exact Or.inl hShape
+  · refine Or.inr fun t u => ?_
+    unfold __eo_to_smt_tuple_update
+    split
+    · exact absurd ⟨_, _, _, _, rfl, rfl⟩ hShape
+    · rfl
+
 private theorem eo_to_smt_tuple_update_type_congr
     (T T' : SmtType) (idx t u t' u' : SmtTerm) :
     T = T' ->
@@ -899,28 +909,20 @@ private theorem eo_to_smt_tuple_update_type_congr
         __smtx_typeof (__eo_to_smt_tuple_update T' idx t' u') := by
   intro hT ht hu
   subst T'
-  cases T <;> cases idx <;>
-    try simp [__eo_to_smt_tuple_update]
-  case Datatype.Numeral s dd n =>
-    cases dd with
-    | nil =>
-        simp
-    | cons s2 body rest =>
-        cases rest with
-        | nil =>
-            by_cases hCond :
-                (s = native_string_lit "@Tuple" ∧
-                  s2 = native_string_lit "@Tuple") ∧
-                    native_zleq 0 n = true
-            · simp [hCond]
-              exact eo_to_smt_updater_type_congr
-                (SmtTerm.DtSel (native_string_lit "@Tuple")
-                  (__eo_to_smt_tuple_decl body) native_nat_zero
-                  (native_int_to_nat n))
-                t u t' u' ht hu
-            · simp [hCond]
-        | cons s3 body3 rest3 =>
-            simp
+  rcases eo_to_smt_tuple_update_shape T idx with
+    ⟨s, s2, body, n, rfl, rfl⟩ | hNone
+  · by_cases hCond :
+        (s = native_string_lit "@Tuple" ∧
+          s2 = native_string_lit "@Tuple") ∧
+            native_zleq 0 n = true
+    · simp [__eo_to_smt_tuple_update, hCond]
+      exact eo_to_smt_updater_type_congr
+        (SmtTerm.DtSel (native_string_lit "@Tuple")
+          (__eo_to_smt_tuple_decl body) native_nat_zero
+          (native_int_to_nat n))
+        t u t' u' ht hu
+    · simp [__eo_to_smt_tuple_update, hCond]
+  · rw [hNone, hNone]
 
 theorem congTypeSpine_tuple_update_eq_has_bool_type
     (idx x₁ x₂ rhs : Term) :
@@ -988,13 +990,9 @@ private theorem smtx_apply_arg_non_reg_of_non_none
   have hApply :
       __smtx_typeof_apply (__smtx_typeof f) (__smtx_typeof x) ≠
         SmtType.None := by
-    cases f
-    case DtSel s d i j =>
-      exact False.elim (hSel s d i j rfl)
-    case DtTester s d i =>
-      exact False.elim (hTester s d i rfl)
-    all_goals
-      simpa [__smtx_typeof] using hNN
+    -- The generic `Apply` arm: the simp discharger proves its side conditions from `hSel` and
+    -- `hTester`.
+    simpa only [__smtx_typeof] using hNN
   rcases typeof_apply_non_none_cases hApply with
     ⟨A, B, hHead, hArg, hA, _hB⟩
   have hFNN : term_has_non_none_type f := by
@@ -1121,52 +1119,48 @@ theorem updater_args_non_reg_of_non_none
           A ≠ SmtType.None ∧ B ≠ SmtType.None ∧
           A ≠ SmtType.RegLan ∧ B ≠ SmtType.RegLan := by
   intro hNN
-  cases sel
-  case DtSel s d i j =>
-    have hIdx :
-        native_zlt (native_nat_to_int j)
-            (native_nat_to_int (smtx_decl_num_sels s d i)) =
-          true :=
-      TranslationProofs.eo_to_smt_updater_dt_sel_guard_of_non_none
-        s d i j t u hNN
-    have hIteNN :
-        term_has_non_none_type
-          (SmtTerm.ite
-            (SmtTerm.Apply (SmtTerm.DtTester s d i) t)
-            (__eo_to_smt_updater_rec (SmtTerm.DtSel s d i j)
-              (smtx_decl_num_sels s d i) t u (SmtTerm.DtCons s d i))
-            t) := by
-      unfold term_has_non_none_type
-      simpa [__eo_to_smt_updater, native_ite, hIdx] using hNN
-    rcases ite_args_of_non_none hIteNN with
-      ⟨T, hCond, hThen, _hElse, hTNN⟩
-    have hCondNN :
-        term_has_non_none_type
-          (SmtTerm.Apply (SmtTerm.DtTester s d i) t) := by
-      unfold term_has_non_none_type
-      rw [hCond]
-      simp
-    have htTy : __smtx_typeof t = SmtType.Datatype s d :=
-      dt_tester_arg_datatype_of_non_none hCondNN
-    have hRecNN :
-        __smtx_typeof
-            (__eo_to_smt_updater_rec (SmtTerm.DtSel s d i j)
-              (smtx_decl_num_sels s d i) t u (SmtTerm.DtCons s d i)) ≠
-          SmtType.None := by
-      rw [hThen]
-      exact hTNN
-    rcases eo_to_smt_updater_rec_update_arg_non_reg_of_non_none
-        s d i j (smtx_decl_num_sels s d i) t u (SmtTerm.DtCons s d i)
-        (by intro s d i j h; cases h)
-        (by intro s d i h; cases h)
-        hIdx hRecNN with
-      ⟨B, huB, hBNN, hBReg⟩
-    exact ⟨SmtType.Datatype s d, B, htTy, huB, by simp, hBNN,
-      by simp, hBReg⟩
-  all_goals
-    exfalso
-    apply hNN
-    simp [__eo_to_smt_updater]
+  -- Only a selector has a translated update; any other head translates to `None`.
+  obtain ⟨s, d, i, j, rfl⟩ := TranslationProofs.eo_to_smt_updater_dt_sel_of_non_none hNN
+  have hIdx :
+      native_zlt (native_nat_to_int j)
+          (native_nat_to_int (smtx_decl_num_sels s d i)) =
+        true :=
+    TranslationProofs.eo_to_smt_updater_dt_sel_guard_of_non_none
+      s d i j t u hNN
+  have hIteNN :
+      term_has_non_none_type
+        (SmtTerm.ite
+          (SmtTerm.Apply (SmtTerm.DtTester s d i) t)
+          (__eo_to_smt_updater_rec (SmtTerm.DtSel s d i j)
+            (smtx_decl_num_sels s d i) t u (SmtTerm.DtCons s d i))
+          t) := by
+    unfold term_has_non_none_type
+    simpa [__eo_to_smt_updater, native_ite, hIdx] using hNN
+  rcases ite_args_of_non_none hIteNN with
+    ⟨T, hCond, hThen, _hElse, hTNN⟩
+  have hCondNN :
+      term_has_non_none_type
+        (SmtTerm.Apply (SmtTerm.DtTester s d i) t) := by
+    unfold term_has_non_none_type
+    rw [hCond]
+    simp
+  have htTy : __smtx_typeof t = SmtType.Datatype s d :=
+    dt_tester_arg_datatype_of_non_none hCondNN
+  have hRecNN :
+      __smtx_typeof
+          (__eo_to_smt_updater_rec (SmtTerm.DtSel s d i j)
+            (smtx_decl_num_sels s d i) t u (SmtTerm.DtCons s d i)) ≠
+        SmtType.None := by
+    rw [hThen]
+    exact hTNN
+  rcases eo_to_smt_updater_rec_update_arg_non_reg_of_non_none
+      s d i j (smtx_decl_num_sels s d i) t u (SmtTerm.DtCons s d i)
+      (by intro s d i j h; cases h)
+      (by intro s d i h; cases h)
+      hIdx hRecNN with
+    ⟨B, huB, hBNN, hBReg⟩
+  exact ⟨SmtType.Datatype s d, B, htTy, huB, by simp, hBNN,
+    by simp, hBReg⟩
 
 private theorem smt_apply_same_head_eval_congr
     (M : SmtModel) (f x y : SmtTerm) :
@@ -1174,7 +1168,16 @@ private theorem smt_apply_same_head_eval_congr
       __smtx_model_eval M (SmtTerm.Apply f x) =
         __smtx_model_eval M (SmtTerm.Apply f y) := by
   intro h
-  cases f <;> simp [__smtx_model_eval, h]
+  -- As in `smtx_typeof_apply_congr_arg`: only selector and tester heads have their own
+  -- `Apply` arms, and the generic arm's side conditions come from `hSel` and `hTester`.
+  by_cases hSel : ∃ s d i j, f = SmtTerm.DtSel s d i j
+  · rcases hSel with ⟨s, d, i, j, rfl⟩
+    simp only [__smtx_model_eval, h]
+  by_cases hTester : ∃ s d i, f = SmtTerm.DtTester s d i
+  · rcases hTester with ⟨s, d, i, rfl⟩
+    simp only [__smtx_model_eval, h]
+  simp only [not_exists] at hSel hTester
+  simp only [__smtx_model_eval, h]
 
 private theorem eo_to_smt_updater_rec_eval_congr
     (M : SmtModel) (sel : SmtTerm) (n : native_Nat)
@@ -1360,28 +1363,20 @@ private theorem eo_to_smt_tuple_update_eval_congr
         __smtx_model_eval M (__eo_to_smt_tuple_update T' idx t' u') := by
   intro hT ht hu
   subst T'
-  cases T <;> cases idx <;>
-    try simp [__eo_to_smt_tuple_update]
-  case Datatype.Numeral s dd n =>
-    cases dd with
-    | nil =>
-        simp
-    | cons s2 body rest =>
-        cases rest with
-        | nil =>
-            by_cases hCond :
-                (s = native_string_lit "@Tuple" ∧
-                  s2 = native_string_lit "@Tuple") ∧
-                    native_zleq 0 n = true
-            · simp [hCond]
-              exact eo_to_smt_updater_eval_congr M
-                (SmtTerm.DtSel (native_string_lit "@Tuple")
-                  (__eo_to_smt_tuple_decl body) native_nat_zero
-                  (native_int_to_nat n))
-                t u t' u' ht hu
-            · simp [hCond]
-        | cons s3 body3 rest3 =>
-            simp
+  rcases eo_to_smt_tuple_update_shape T idx with
+    ⟨s, s2, body, n, rfl, rfl⟩ | hNone
+  · by_cases hCond :
+        (s = native_string_lit "@Tuple" ∧
+          s2 = native_string_lit "@Tuple") ∧
+            native_zleq 0 n = true
+    · simp [__eo_to_smt_tuple_update, hCond]
+      exact eo_to_smt_updater_eval_congr M
+        (SmtTerm.DtSel (native_string_lit "@Tuple")
+          (__eo_to_smt_tuple_decl body) native_nat_zero
+          (native_int_to_nat n))
+        t u t' u' ht hu
+    · simp [__eo_to_smt_tuple_update, hCond]
+  · rw [hNone, hNone]
 
 theorem tuple_update_args_non_reg_of_non_none
     (T : SmtType) (idx t u : SmtTerm) :
@@ -1391,44 +1386,31 @@ theorem tuple_update_args_non_reg_of_non_none
           A ≠ SmtType.None ∧ B ≠ SmtType.None ∧
           A ≠ SmtType.RegLan ∧ B ≠ SmtType.RegLan := by
   intro hNN
-  cases T <;> cases idx
-  case Datatype.Numeral s dd n =>
-    cases dd with
-    | nil =>
-        exfalso
-        apply hNN
-        simp [__eo_to_smt_tuple_update]
-    | cons s2 body rest =>
-        cases rest with
-        | nil =>
-            by_cases hCond :
-                (s = native_string_lit "@Tuple" ∧
-                  s2 = native_string_lit "@Tuple") ∧
-                    native_zleq 0 n = true
-            · have hUpdaterNN :
-                  __smtx_typeof
-                      (__eo_to_smt_updater
-                        (SmtTerm.DtSel (native_string_lit "@Tuple")
-                          (__eo_to_smt_tuple_decl body) native_nat_zero
-                          (native_int_to_nat n)) t u) ≠
-                    SmtType.None := by
-                simpa [__eo_to_smt_tuple_update, hCond] using hNN
-              exact updater_args_non_reg_of_non_none
+  rcases eo_to_smt_tuple_update_shape T idx with
+    ⟨s, s2, body, n, rfl, rfl⟩ | hNone
+  · by_cases hCond :
+        (s = native_string_lit "@Tuple" ∧
+          s2 = native_string_lit "@Tuple") ∧
+            native_zleq 0 n = true
+    · have hUpdaterNN :
+          __smtx_typeof
+              (__eo_to_smt_updater
                 (SmtTerm.DtSel (native_string_lit "@Tuple")
                   (__eo_to_smt_tuple_decl body) native_nat_zero
-                  (native_int_to_nat n))
-                t u hUpdaterNN
-            · exfalso
-              apply hNN
-              simp [__eo_to_smt_tuple_update, hCond]
-        | cons s3 body3 rest3 =>
-            exfalso
-            apply hNN
-            simp [__eo_to_smt_tuple_update]
-  all_goals
-    exfalso
+                  (native_int_to_nat n)) t u) ≠
+            SmtType.None := by
+        simpa [__eo_to_smt_tuple_update, hCond] using hNN
+      exact updater_args_non_reg_of_non_none
+        (SmtTerm.DtSel (native_string_lit "@Tuple")
+          (__eo_to_smt_tuple_decl body) native_nat_zero
+          (native_int_to_nat n))
+        t u hUpdaterNN
+    · exfalso
+      apply hNN
+      simp [__eo_to_smt_tuple_update, hCond]
+  · exfalso
     apply hNN
-    simp [__eo_to_smt_tuple_update]
+    simp [hNone]
 
 theorem congTrueSpine_tuple_update_eq_true
     (M : SmtModel) (hM : model_wf M)
@@ -1607,6 +1589,26 @@ private theorem eo_to_smt_tuple_prepend_rec_type_congr
           __smtx_typeof (SmtTerm.Apply recTerm' argTerm')
       rw [hGen, hGen', hRecTy, hArgTy]
 
+/-- `__eo_to_smt_tuple_prepend_of_type` builds a term only for a datatype tail type with one
+constructor, and is `SmtTerm.None` everywhere else. -/
+private theorem eo_to_smt_tuple_prepend_of_type_shape (T : SmtType) :
+    (∃ s s2 c,
+        T = SmtType.Datatype s
+          (SmtDatatypeDecl.cons s2 (SmtDatatype.sum c SmtDatatype.null)
+            SmtDatatypeDecl.nil)) ∨
+      ∀ h hT tail, __eo_to_smt_tuple_prepend_of_type T h hT tail = SmtTerm.None := by
+  by_cases hShape :
+      ∃ s s2 c,
+        T = SmtType.Datatype s
+          (SmtDatatypeDecl.cons s2 (SmtDatatype.sum c SmtDatatype.null)
+            SmtDatatypeDecl.nil)
+  · exact Or.inl hShape
+  · refine Or.inr fun h hT tail => ?_
+    unfold __eo_to_smt_tuple_prepend_of_type
+    split
+    · exact absurd ⟨_, _, _, rfl⟩ hShape
+    · rfl
+
 private theorem eo_to_smt_tuple_prepend_type_congr
     (head head' tail tail' : SmtTerm) (headTy headTy' : SmtType) :
     __smtx_typeof head = __smtx_typeof head' ->
@@ -1618,69 +1620,53 @@ private theorem eo_to_smt_tuple_prepend_type_congr
   subst headTy'
   unfold __eo_to_smt_tuple_prepend
   rw [← hTail]
-  cases hTailTy : __smtx_typeof tail with
-  | Datatype s dd =>
-      cases dd with
-      | nil =>
-          simp [__eo_to_smt_tuple_prepend_of_type]
-      | cons s2 body rest =>
-          cases rest with
-          | cons s3 body3 rest3 =>
-              simp [__eo_to_smt_tuple_prepend_of_type]
-          | nil =>
-              cases body with
-              | null =>
-                  simp [__eo_to_smt_tuple_prepend_of_type]
-              | sum c bodyRest =>
-                  cases bodyRest with
-                  | sum c' bodyRest' =>
-                      simp [__eo_to_smt_tuple_prepend_of_type]
-                  | null =>
-                      by_cases hs : s = native_string_lit "@Tuple"
-                      · subst s
-                        by_cases hs2 : s2 = native_string_lit "@Tuple"
-                        · subst s2
-                          let tailD := SmtDatatype.sum c SmtDatatype.null
-                          let fullD :=
-                            SmtDatatype.sum (SmtDatatypeCons.cons headTy c)
-                              SmtDatatype.null
-                          let seed :=
-                            SmtTerm.Apply
-                              (SmtTerm.DtCons (native_string_lit "@Tuple")
-                                (__eo_to_smt_tuple_decl fullD)
-                                native_nat_zero) head
-                          let seed' :=
-                            SmtTerm.Apply
-                              (SmtTerm.DtCons (native_string_lit "@Tuple")
-                                (__eo_to_smt_tuple_decl fullD)
-                                native_nat_zero) head'
-                          cases hWf :
-                              __smtx_type_wf (SmtType.Datatype
-                                (native_string_lit "@Tuple")
-                                (__eo_to_smt_tuple_decl fullD))
-                          · dsimp [fullD, __eo_to_smt_tuple_decl] at hWf
-                            simp [__eo_to_smt_tuple_prepend_of_type,
-                              __eo_to_smt_tuple_decl, native_streq,
-                              native_and, native_ite,
-                              hWf]
-                          · dsimp [fullD, __eo_to_smt_tuple_decl] at hWf
-                            simp [__eo_to_smt_tuple_prepend_of_type,
-                              __eo_to_smt_tuple_decl, native_streq,
-                              native_and, native_ite,
-                              hWf]
-                            exact
-                              eo_to_smt_tuple_prepend_rec_type_congr tailD
-                                tail tail' seed seed' hTail
-                                (by intro s d i j h; simp [seed] at h)
-                                (by intro s d i h; simp [seed] at h)
-                                (by intro s d i j h; simp [seed'] at h)
-                                (by intro s d i h; simp [seed'] at h)
-                                (by simp [seed, seed', __smtx_typeof, hHead])
-                                (__smtx_dt_num_sels tailD native_nat_zero)
-                        · simp [__eo_to_smt_tuple_prepend_of_type, hs2]
-                      · simp [__eo_to_smt_tuple_prepend_of_type, hs]
-  | _ =>
-      simp [__eo_to_smt_tuple_prepend_of_type]
+  rcases eo_to_smt_tuple_prepend_of_type_shape (__smtx_typeof tail) with
+    ⟨s, s2, c, hTailTy⟩ | hNone
+  · rw [hTailTy]
+    by_cases hs : s = native_string_lit "@Tuple"
+    · subst s
+      by_cases hs2 : s2 = native_string_lit "@Tuple"
+      · subst s2
+        let tailD := SmtDatatype.sum c SmtDatatype.null
+        let fullD :=
+          SmtDatatype.sum (SmtDatatypeCons.cons headTy c)
+            SmtDatatype.null
+        let seed :=
+          SmtTerm.Apply
+            (SmtTerm.DtCons (native_string_lit "@Tuple")
+              (__eo_to_smt_tuple_decl fullD)
+              native_nat_zero) head
+        let seed' :=
+          SmtTerm.Apply
+            (SmtTerm.DtCons (native_string_lit "@Tuple")
+              (__eo_to_smt_tuple_decl fullD)
+              native_nat_zero) head'
+        cases hWf :
+            __smtx_type_wf (SmtType.Datatype
+              (native_string_lit "@Tuple")
+              (__eo_to_smt_tuple_decl fullD))
+        · dsimp [fullD, __eo_to_smt_tuple_decl] at hWf
+          simp [__eo_to_smt_tuple_prepend_of_type,
+            __eo_to_smt_tuple_decl, native_streq,
+            native_and, native_ite,
+            hWf]
+        · dsimp [fullD, __eo_to_smt_tuple_decl] at hWf
+          simp [__eo_to_smt_tuple_prepend_of_type,
+            __eo_to_smt_tuple_decl, native_streq,
+            native_and, native_ite,
+            hWf]
+          exact
+            eo_to_smt_tuple_prepend_rec_type_congr tailD
+              tail tail' seed seed' hTail
+              (by intro s d i j h; simp [seed] at h)
+              (by intro s d i h; simp [seed] at h)
+              (by intro s d i j h; simp [seed'] at h)
+              (by intro s d i h; simp [seed'] at h)
+              (by simp [seed, seed', __smtx_typeof, hHead])
+              (__smtx_dt_num_sels tailD native_nat_zero)
+      · simp [__eo_to_smt_tuple_prepend_of_type, hs2]
+    · simp [__eo_to_smt_tuple_prepend_of_type, hs]
+  · rw [hNone, hNone]
 
 theorem congTypeSpine_tuple_eq_has_bool_type
     (x₁ x₂ rhs : Term) :
@@ -1787,51 +1773,17 @@ theorem tuple_prepend_tail_type_of_non_none
             (SmtDatatype.sum c SmtDatatype.null)) := by
   intro hNN
   unfold __eo_to_smt_tuple_prepend at hNN
-  cases hTail : __smtx_typeof tail with
-  | Datatype s dd =>
-      by_cases hs : s = (native_string_lit "@Tuple")
-      · subst s
-        cases dd with
-        | nil =>
-            exact False.elim (hNN (by
-              simp [hTail, __eo_to_smt_tuple_prepend_of_type]))
-        | cons s2 body rest =>
-            cases body with
-            | null =>
-                exact False.elim (hNN (by
-                  simp [hTail, __eo_to_smt_tuple_prepend_of_type]))
-            | sum c bodyRest =>
-                cases bodyRest with
-                | sum c' bodyRest' =>
-                    exact False.elim (hNN (by
-                      simp [hTail, __eo_to_smt_tuple_prepend_of_type]))
-                | null =>
-                    cases rest with
-                    | cons s3 body3 rest3 =>
-                        exact False.elim (hNN (by
-                          simp [hTail, __eo_to_smt_tuple_prepend_of_type]))
-                    | nil =>
-                        by_cases hs2 : s2 = native_string_lit "@Tuple"
-                        · subst s2
-                          exact ⟨c, by
-                            simp [__eo_to_smt_tuple_decl]⟩
-                        · exact False.elim (hNN (by
-                            simp [hTail, __eo_to_smt_tuple_prepend_of_type,
-                              hs2]))
+  rcases eo_to_smt_tuple_prepend_of_type_shape (__smtx_typeof tail) with
+    ⟨s, s2, c, hTail⟩ | hNone
+  · by_cases hs : s = native_string_lit "@Tuple"
+    · by_cases hs2 : s2 = native_string_lit "@Tuple"
+      · subst hs hs2
+        exact ⟨c, by simp [hTail, __eo_to_smt_tuple_decl]⟩
       · exact False.elim (hNN (by
-          cases dd with
-          | nil =>
-              simp [hTail, __eo_to_smt_tuple_prepend_of_type]
-          | cons s2 body rest =>
-              cases body with
-              | null =>
-                  simp [hTail, __eo_to_smt_tuple_prepend_of_type]
-              | sum c bodyRest =>
-                  cases bodyRest <;> cases rest <;>
-                    simp [hTail, __eo_to_smt_tuple_prepend_of_type, hs]))
-  | _ =>
-      exact False.elim (hNN (by
-        simp [hTail, __eo_to_smt_tuple_prepend_of_type]))
+          simp [hTail, __eo_to_smt_tuple_prepend_of_type, hs2]))
+    · exact False.elim (hNN (by
+        simp [hTail, __eo_to_smt_tuple_prepend_of_type, hs]))
+  · exact False.elim (hNN (by simp [hNone]))
 
 theorem tuple_prepend_head_non_reg_of_non_none
     (head : SmtTerm) (headTy : SmtType) (tail : SmtTerm)
@@ -1981,71 +1933,55 @@ theorem eo_to_smt_tuple_prepend_eval_congr
   subst headTy'
   unfold __eo_to_smt_tuple_prepend
   rw [← hTailTy]
-  cases hTailTy0 : __smtx_typeof tail with
-  | Datatype s dd =>
-      cases dd with
-      | nil =>
-          simp [__eo_to_smt_tuple_prepend_of_type]
-      | cons s2 body rest =>
-          cases rest with
-          | cons s3 body3 rest3 =>
-              simp [__eo_to_smt_tuple_prepend_of_type]
-          | nil =>
-              cases body with
-              | null =>
-                  simp [__eo_to_smt_tuple_prepend_of_type]
-              | sum c bodyRest =>
-                  cases bodyRest with
-                  | sum c' bodyRest' =>
-                      simp [__eo_to_smt_tuple_prepend_of_type]
-                  | null =>
-                      by_cases hs : s = native_string_lit "@Tuple"
-                      · subst s
-                        by_cases hs2 : s2 = native_string_lit "@Tuple"
-                        · subst s2
-                          let tailD := SmtDatatype.sum c SmtDatatype.null
-                          let fullD :=
-                            SmtDatatype.sum (SmtDatatypeCons.cons headTy c)
-                              SmtDatatype.null
-                          let seed :=
-                            SmtTerm.Apply
-                              (SmtTerm.DtCons (native_string_lit "@Tuple")
-                                (__eo_to_smt_tuple_decl fullD)
-                                native_nat_zero) head
-                          let seed' :=
-                            SmtTerm.Apply
-                              (SmtTerm.DtCons (native_string_lit "@Tuple")
-                                (__eo_to_smt_tuple_decl fullD)
-                                native_nat_zero) head'
-                          cases hWf :
-                              __smtx_type_wf (SmtType.Datatype
-                                (native_string_lit "@Tuple")
-                                (__eo_to_smt_tuple_decl fullD))
-                          · dsimp [fullD, __eo_to_smt_tuple_decl] at hWf
-                            simp [__eo_to_smt_tuple_prepend_of_type,
-                              __eo_to_smt_tuple_decl, native_streq,
-                              native_and, native_ite,
-                              hWf]
-                          · dsimp [fullD, __eo_to_smt_tuple_decl] at hWf
-                            simp [__eo_to_smt_tuple_prepend_of_type,
-                              __eo_to_smt_tuple_decl, native_streq,
-                              native_and, native_ite,
-                              hWf]
-                            exact
-                              eo_to_smt_tuple_prepend_rec_eval_congr M tailD
-                                tail tail' seed seed' hTail
-                                (by intro s d i j h; simp [seed] at h)
-                                (by intro s d i h; simp [seed] at h)
-                                (by intro s d i j h; simp [seed'] at h)
-                                (by intro s d i h; simp [seed'] at h)
-                                (by
-                                  simp [seed, seed', __smtx_model_eval,
-                                    hHead])
-                                (__smtx_dt_num_sels tailD native_nat_zero)
-                        · simp [__eo_to_smt_tuple_prepend_of_type, hs2]
-                      · simp [__eo_to_smt_tuple_prepend_of_type, hs]
-  | _ =>
-      simp [__eo_to_smt_tuple_prepend_of_type]
+  rcases eo_to_smt_tuple_prepend_of_type_shape (__smtx_typeof tail) with
+    ⟨s, s2, c, hTailTy0⟩ | hNone
+  · rw [hTailTy0]
+    by_cases hs : s = native_string_lit "@Tuple"
+    · subst s
+      by_cases hs2 : s2 = native_string_lit "@Tuple"
+      · subst s2
+        let tailD := SmtDatatype.sum c SmtDatatype.null
+        let fullD :=
+          SmtDatatype.sum (SmtDatatypeCons.cons headTy c)
+            SmtDatatype.null
+        let seed :=
+          SmtTerm.Apply
+            (SmtTerm.DtCons (native_string_lit "@Tuple")
+              (__eo_to_smt_tuple_decl fullD)
+              native_nat_zero) head
+        let seed' :=
+          SmtTerm.Apply
+            (SmtTerm.DtCons (native_string_lit "@Tuple")
+              (__eo_to_smt_tuple_decl fullD)
+              native_nat_zero) head'
+        cases hWf :
+            __smtx_type_wf (SmtType.Datatype
+              (native_string_lit "@Tuple")
+              (__eo_to_smt_tuple_decl fullD))
+        · dsimp [fullD, __eo_to_smt_tuple_decl] at hWf
+          simp [__eo_to_smt_tuple_prepend_of_type,
+            __eo_to_smt_tuple_decl, native_streq,
+            native_and, native_ite,
+            hWf]
+        · dsimp [fullD, __eo_to_smt_tuple_decl] at hWf
+          simp [__eo_to_smt_tuple_prepend_of_type,
+            __eo_to_smt_tuple_decl, native_streq,
+            native_and, native_ite,
+            hWf]
+          exact
+            eo_to_smt_tuple_prepend_rec_eval_congr M tailD
+              tail tail' seed seed' hTail
+              (by intro s d i j h; simp [seed] at h)
+              (by intro s d i h; simp [seed] at h)
+              (by intro s d i j h; simp [seed'] at h)
+              (by intro s d i h; simp [seed'] at h)
+              (by
+                simp [seed, seed', __smtx_model_eval,
+                  hHead])
+              (__smtx_dt_num_sels tailD native_nat_zero)
+      · simp [__eo_to_smt_tuple_prepend_of_type, hs2]
+    · simp [__eo_to_smt_tuple_prepend_of_type, hs]
+  · rw [hNone, hNone]
 
 theorem congTrueSpine_tuple_eq_true
     (M : SmtModel) (hM : model_wf M)

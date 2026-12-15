@@ -4,6 +4,7 @@ public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
 public import Cpc.Proofs.TypePreservation.BitVec
 import all Cpc.Proofs.TypePreservation.BitVec
+import Cpc.Proofs.RuleSupport.TypeInversionSupport
 
 open Eo
 open SmtEval
@@ -14,35 +15,6 @@ set_option linter.unusedSimpArgs false
 set_option linter.unnecessarySimpa false
 set_option maxHeartbeats 10000000
 
-private theorem eo_requires_arg_eq_of_ne_stuck
-    {x y z : Term} :
-    __eo_requires x y z ≠ Term.Stuck ->
-    x = y := by
-  intro hReq
-  by_cases hxy : x = y
-  · exact hxy
-  · have hStuck : __eo_requires x y z = Term.Stuck := by
-      simp [__eo_requires, native_teq, native_ite, hxy]
-    exact False.elim (hReq hStuck)
-
-private theorem eo_eq_true_eq {x y : Term} :
-    __eo_eq x y = Term.Boolean true ->
-    y = x := by
-  intro h
-  exact RuleProofs.eq_of_eo_eq_true x y h
-
-private theorem eo_and_eq_true_left {x y : Term} :
-    __eo_and x y = Term.Boolean true ->
-    x = Term.Boolean true := by
-  intro h
-  exact (RuleProofs.eo_and_eq_true_args x y h).1
-
-private theorem eo_and_eq_true_right {x y : Term} :
-    __eo_and x y = Term.Boolean true ->
-    y = Term.Boolean true := by
-  intro h
-  exact (RuleProofs.eo_and_eq_true_args x y h).2
-
 private theorem requires_eq_true_stuck_of_ne (x y B : Term) :
     x ≠ y ->
     __eo_requires (__eo_eq x y) (Term.Boolean true) B = Term.Stuck := by
@@ -50,9 +22,35 @@ private theorem requires_eq_true_stuck_of_ne (x y B : Term) :
   by_cases hReq : __eo_requires (__eo_eq x y) (Term.Boolean true) B = Term.Stuck
   · exact hReq
   · have hEqTrue : __eo_eq x y = Term.Boolean true :=
-      eo_requires_arg_eq_of_ne_stuck hReq
-    have hYX : y = x := eo_eq_true_eq hEqTrue
+      eo_requires_args_eq hReq
+    have hYX : y = x := support_eq_of_eo_eq_true _ _ hEqTrue
     exact False.elim (hNe hYX.symm)
+
+/-- `__eo_prog_bv_ugt_urem` is stuck when `y` is stuck. -/
+private theorem prog_bv_ugt_urem_y_stuck_eq (x w : Term) (pf : Proof) :
+    __eo_prog_bv_ugt_urem Term.Stuck x w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_ugt_urem]
+
+/-- `__eo_prog_bv_ugt_urem` is stuck when `x` is stuck. -/
+private theorem prog_bv_ugt_urem_x_stuck_eq (y w : Term) (pf : Proof) (hY : y ≠ Term.Stuck) :
+    __eo_prog_bv_ugt_urem y Term.Stuck w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_ugt_urem]
+
+/-- `__eo_prog_bv_ugt_urem` is stuck when `w` is stuck. -/
+private theorem prog_bv_ugt_urem_w_stuck_eq
+    (y a : Term) (pf : Proof) (hY : y ≠ Term.Stuck) (hA : a ≠ Term.Stuck) :
+    __eo_prog_bv_ugt_urem y a Term.Stuck pf = Term.Stuck := by
+  simp only [__eo_prog_bv_ugt_urem]
+
+/-- `__eo_prog_bv_ugt_urem` is stuck when no earlier arm matches. -/
+private theorem prog_bv_ugt_urem_other_eq
+    (y a w : Term) (pf : Proof) (hY : y ≠ Term.Stuck) (hA : a ≠ Term.Stuck) (hW : w ≠ Term.Stuck)
+    (hPf : ∀ (w2 x2 : Term),
+      pf ≠ Proof.pf
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) w2)
+          (Term.Apply (Term.UOp UserOp._at_bvsize) x2))) :
+    __eo_prog_bv_ugt_urem y a w pf = Term.Stuck := by
+  simp only [__eo_prog_bv_ugt_urem]
 
 private theorem bv_ugt_urem_shape_of_ne_stuck (y x w P : Term) :
     __eo_prog_bv_ugt_urem y x w (Proof.pf P) ≠ Term.Stuck ->
@@ -64,37 +62,25 @@ private theorem bv_ugt_urem_shape_of_ne_stuck (y x w P : Term) :
   have hy : y ≠ Term.Stuck := by
     intro hy
     subst y
-    exact hProg (__eo_prog_bv_ugt_urem.eq_1 x w (Proof.pf P))
+    exact hProg (prog_bv_ugt_urem_y_stuck_eq x w (Proof.pf P))
   have hx : x ≠ Term.Stuck := by
     intro hx
     subst x
-    exact hProg (__eo_prog_bv_ugt_urem.eq_2 y w (Proof.pf P) hy)
+    exact hProg (prog_bv_ugt_urem_x_stuck_eq y w (Proof.pf P) hy)
   have hw : w ≠ Term.Stuck := by
     intro hw
     subst w
-    exact hProg (__eo_prog_bv_ugt_urem.eq_3 y x (Proof.pf P) hy hx)
+    exact hProg (prog_bv_ugt_urem_w_stuck_eq y x (Proof.pf P) hy hx)
   refine ⟨hy, hx, hw, ?_⟩
   by_cases hShape : ∃ pw px,
       P = Term.Apply (Term.Apply (Term.UOp UserOp.eq) pw)
             (Term.Apply (Term.UOp UserOp._at_bvsize) px)
   · exact hShape
   · exact False.elim (hProg
-      (__eo_prog_bv_ugt_urem.eq_5 y x w (Proof.pf P) hy hx hw (by
+      (prog_bv_ugt_urem_other_eq y x w (Proof.pf P) hy hx hw (by
         intro pw px hP
         cases hP
         exact hShape ⟨pw, px, rfl⟩)))
-
-private theorem bv_ugt_urem_guard_eqs_of_ne_stuck
-    {y w pw px body : Term} :
-    __eo_requires (__eo_and (__eo_eq w pw) (__eo_eq y px))
-        (Term.Boolean true) body ≠ Term.Stuck ->
-    pw = w ∧ px = y := by
-  intro hReq
-  have hGuard :
-      __eo_and (__eo_eq w pw) (__eo_eq y px) = Term.Boolean true :=
-    eo_requires_arg_eq_of_ne_stuck hReq
-  exact ⟨eo_eq_true_eq (eo_and_eq_true_left hGuard),
-    eo_eq_true_eq (eo_and_eq_true_right hGuard)⟩
 
 private theorem prog_bv_ugt_urem_canonical_eq_of_ne_stuck (y x w : Term) :
     y ≠ Term.Stuck ->
@@ -114,9 +100,9 @@ private theorem prog_bv_ugt_urem_canonical_eq_of_ne_stuck (y x w : Term) :
               (Term.Apply (Term.UOp1 UserOp1.int_to_bv w) (Term.Numeral 0))))
             (Term.Boolean true))) := by
   intro hy hx hw
-  rw [__eo_prog_bv_ugt_urem.eq_4 y x w w y hy hx hw]
-  rw [RuleProofs.eo_eq_self_of_ne_stuck w hw,
-    RuleProofs.eo_eq_self_of_ne_stuck y hy]
+  simp only [__eo_prog_bv_ugt_urem]
+  rw [TranslationProofs.eo_eq_self_of_non_stuck w hw,
+    TranslationProofs.eo_eq_self_of_non_stuck y hy]
   simp [__eo_and, __eo_requires, native_ite, native_teq, native_and,
     native_not, SmtEval.native_not]
 
@@ -172,15 +158,6 @@ private theorem typeof_bvult_ne_stuck_inv :
                     apply hNe
                     simpa [__eo_typeof_bvult] using
                       requires_eq_true_stuck_of_ne a b Term.Bool hEq
-
-private theorem typeof_or_bool_inv {A B : Term} :
-    __eo_typeof_or A B = Term.Bool ->
-    A = Term.Bool ∧ B = Term.Bool := by
-  intro h
-  unfold __eo_typeof_or at h
-  split at h
-  · exact ⟨rfl, rfl⟩
-  · cases h
 
 private theorem width_eq_of_typeof_eq_bitvec_at_bv (u w : Term) :
     w ≠ Term.Stuck ->
@@ -295,12 +272,12 @@ private theorem typeof_args_of_ugt_urem_body_bool (y x w : Term) :
           (__eo_typeof_bvand (__eo_typeof y) (__eo_typeof x))
           (__eo_typeof x) = Term.Bool := by
     rw [hBvand, hXTy]
-    simp [__eo_typeof_bvult, RuleProofs.eo_eq_self_of_ne_stuck bw hMNe,
+    simp [__eo_typeof_bvult, TranslationProofs.eo_eq_self_of_non_stuck bw hMNe,
       __eo_requires,
       native_ite, native_teq, native_not, SmtEval.native_not]
   rw [hABool] at hTy
   have hOpEq := support_eo_typeof_eq_bool_operands_eq _ _ hTy
-  rcases typeof_or_bool_inv hOpEq.symm with ⟨hC, _hD⟩
+  rcases RuleProofs.eo_typeof_or_bool_args _ _ hOpEq.symm with ⟨hC, _hD⟩
   rw [hXTy] at hC
   have hWM := width_eq_of_typeof_eq_bitvec_at_bv bw w hW hC
   exact ⟨bw, hYTy, hXTy, hWM⟩
@@ -481,18 +458,6 @@ private theorem eval_smt_and (M : SmtModel) (a b : SmtTerm) :
       __smtx_model_eval_and (__smtx_model_eval M a) (__smtx_model_eval M b) := by
   rw [__smtx_model_eval.eq_def] <;> simp only
 
-private theorem eval_smt_bvurem (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvurem a b) =
-      __smtx_model_eval_bvurem (__smtx_model_eval M a)
-        (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
-private theorem eval_smt_bvugt (M : SmtModel) (a b : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.bvugt a b) =
-      __smtx_model_eval_bvugt (__smtx_model_eval M a)
-        (__smtx_model_eval M b) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
-
 private theorem eval_smt_boolean (M : SmtModel) (b : Bool) :
     __smtx_model_eval M (SmtTerm.Boolean b) = SmtValue.Boolean b := by
   rw [__smtx_model_eval.eq_def] <;> simp only
@@ -567,8 +532,8 @@ private theorem eval_ugt_urem_sides_eq
   rw [eo_to_smt_bvugt_term, eo_to_smt_bvurem_term, eo_to_smt_and_term,
     eo_to_smt_eq_term, eo_to_smt_and_term, eo_to_smt_bvugt_term,
     eo_to_smt_boolean]
-  rw [eval_smt_bvugt, eval_smt_bvurem, eval_smt_and, eval_smt_eq,
-    eval_smt_and, eval_smt_bvugt, eval_smt_boolean]
+  rw [model_eval_bvugt_eq, model_eval_bvurem_eq, eval_smt_and, eval_smt_eq,
+    eval_smt_and, model_eval_bvugt_eq, eval_smt_boolean]
   rw [hEvalY, hEvalX, hZeroEval]
   by_cases hpx : px = 0
   · subst hpx
@@ -804,10 +769,9 @@ by
                           have hReqNe := by
                             have h := hProgLocal
                             rw [hP1] at h
-                            rw [__eo_prog_bv_ugt_urem.eq_4 a1 a2 a3 pw px
-                              ha1 ha2 ha3] at h
+                            simp only [__eo_prog_bv_ugt_urem] at h
                             exact h
-                          rcases bv_ugt_urem_guard_eqs_of_ne_stuck hReqNe with
+                          rcases eqs_of_eo_requires_and_eq_ne_stuck _ _ _ _ _ hReqNe with
                             ⟨hpw, hpx⟩
                           subst pw
                           subst px

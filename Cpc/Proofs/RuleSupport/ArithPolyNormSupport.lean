@@ -21,6 +21,15 @@ open Smtm
 set_option linter.unusedVariables false
 set_option maxHeartbeats 10000000
 
+/-- `__eo_prog_arith_poly_norm` is `Stuck` unless its argument is an equation. -/
+private theorem eq_args_of_prog_arith_poly_norm_ne_stuck {a1 : Term}
+    (hProg : __eo_prog_arith_poly_norm a1 ≠ Term.Stuck) :
+    ∃ a b, a1 = Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b := by
+  unfold __eo_prog_arith_poly_norm at hProg
+  split at hProg
+  · exact ⟨_, _, rfl⟩
+  · exact absurd rfl hProg
+
 /-
 TODO: the typing bridge is now local to this file, but the semantic bridge still
 needs an arithmetic polynomial-normalization soundness lemma outside the main
@@ -35,63 +44,45 @@ private theorem prog_arith_poly_norm_eq_arg_of_typeof_bool
   intro hTy
   have hProg : __eo_prog_arith_poly_norm a1 ≠ Term.Stuck :=
     term_ne_stuck_of_typeof_bool hTy
-  cases a1 with
-  | Apply f b =>
-      cases f with
-      | Apply g a =>
-          cases g with
-          | UOp op =>
-              cases op with
-              | eq =>
-                  let nA := __get_arith_poly_norm a
-                  let nB := __get_arith_poly_norm b
-                  have hReq :
-                      __eo_requires nA nB
-                        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b) ≠
-                        Term.Stuck := by
-                    simpa [__eo_prog_arith_poly_norm, nA, nB] using hProg
-                  by_cases hEq : native_teq nA nB = true
-                  · by_cases hSt : native_teq nA Term.Stuck = true
-                    · exfalso
-                      simp [__eo_requires, hEq, hSt, native_ite, native_not,
-                        SmtEval.native_not] at hReq
-                    · have hNormEq : nA = nB := by
-                        simpa [native_teq] using hEq
-                      have hNormNotStuck : nA ≠ Term.Stuck := by
-                        intro hNA
-                        have hDec : native_teq nA Term.Stuck = true := by
-                          simp [hNA, native_teq]
-                        exact hSt hDec
-                      have hNormEq' :
-                          __get_arith_poly_norm a = __get_arith_poly_norm b := by
-                        simpa [nA, nB] using hNormEq
-                      have hNormNotStuck' :
-                          __get_arith_poly_norm a ≠ Term.Stuck := by
-                        simpa [nA] using hNormNotStuck
-                      have hNormNotStuckB' :
-                          __get_arith_poly_norm b ≠ Term.Stuck := by
-                        intro hNB
-                        apply hNormNotStuck'
-                        rw [hNormEq']
-                        exact hNB
-                      simp [__eo_prog_arith_poly_norm, __eo_requires, hNormEq',
-                        hNormNotStuckB', native_ite, native_teq, native_not,
-                        SmtEval.native_not]
-                  · exfalso
-                    simp [__eo_requires, hEq, native_ite
-                      ] at hReq
-              | _ =>
-                  change Term.Stuck ≠ Term.Stuck at hProg
-                  exact False.elim (hProg rfl)
-          | _ =>
-              change Term.Stuck ≠ Term.Stuck at hProg
-              exact False.elim (hProg rfl)
-      | _ =>
-          change Term.Stuck ≠ Term.Stuck at hProg
-          exact False.elim (hProg rfl)
-  | _ =>
-      change Term.Stuck ≠ Term.Stuck at hProg
-      exact False.elim (hProg rfl)
+  -- Only an equation avoids the `Stuck` arm.
+  obtain ⟨a, b, rfl⟩ := eq_args_of_prog_arith_poly_norm_ne_stuck hProg
+  let nA := __get_arith_poly_norm a
+  let nB := __get_arith_poly_norm b
+  have hReq :
+      __eo_requires nA nB
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b) ≠
+        Term.Stuck := by
+    simpa [__eo_prog_arith_poly_norm, nA, nB] using hProg
+  by_cases hEq : native_teq nA nB = true
+  · by_cases hSt : native_teq nA Term.Stuck = true
+    · exfalso
+      simp [__eo_requires, hEq, hSt, native_ite, native_not,
+        SmtEval.native_not] at hReq
+    · have hNormEq : nA = nB := by
+        simpa [native_teq] using hEq
+      have hNormNotStuck : nA ≠ Term.Stuck := by
+        intro hNA
+        have hDec : native_teq nA Term.Stuck = true := by
+          simp [hNA, native_teq]
+        exact hSt hDec
+      have hNormEq' :
+          __get_arith_poly_norm a = __get_arith_poly_norm b := by
+        simpa [nA, nB] using hNormEq
+      have hNormNotStuck' :
+          __get_arith_poly_norm a ≠ Term.Stuck := by
+        simpa [nA] using hNormNotStuck
+      have hNormNotStuckB' :
+          __get_arith_poly_norm b ≠ Term.Stuck := by
+        intro hNB
+        apply hNormNotStuck'
+        rw [hNormEq']
+        exact hNB
+      simp [__eo_prog_arith_poly_norm, __eo_requires, hNormEq',
+        hNormNotStuckB', native_ite, native_teq, native_not,
+        SmtEval.native_not]
+  · exfalso
+    simp [__eo_requires, hEq, native_ite
+      ] at hReq
 
 private theorem eq_args_of_prog_arith_poly_norm_typeof_bool
     (a1 : Term) :
@@ -103,51 +94,33 @@ private theorem eq_args_of_prog_arith_poly_norm_typeof_bool
   intro hTy
   have hProg : __eo_prog_arith_poly_norm a1 ≠ Term.Stuck :=
     term_ne_stuck_of_typeof_bool hTy
-  cases a1 with
-  | Apply f b =>
-      cases f with
-      | Apply g a =>
-          cases g with
-          | UOp op =>
-              cases op with
-              | eq =>
-                  let nA := __get_arith_poly_norm a
-                  let nB := __get_arith_poly_norm b
-                  have hReq :
-                      __eo_requires nA nB
-                        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b) ≠
-                        Term.Stuck := by
-                    simpa [__eo_prog_arith_poly_norm, nA, nB] using hProg
-                  by_cases hEq : native_teq nA nB = true
-                  · have hNormEq : nA = nB := by
-                      simpa [native_teq] using hEq
-                    by_cases hSt : native_teq nA Term.Stuck = true
-                    · exfalso
-                      simp [__eo_requires, hEq, hSt, native_ite, native_not,
-                        SmtEval.native_not] at hReq
-                    · have hNormNotStuck : nA ≠ Term.Stuck := by
-                        intro hNA
-                        have hDec : native_teq nA Term.Stuck = true := by
-                          simp [hNA, native_teq]
-                        exact hSt hDec
-                      refine ⟨a, b, rfl, ?_, ?_⟩
-                      · simpa [nA, nB] using hNormEq
-                      · simpa [nA] using hNormNotStuck
-                  · exfalso
-                    simp [__eo_requires, hEq, native_ite
-                      ] at hReq
-              | _ =>
-                  change Term.Stuck ≠ Term.Stuck at hProg
-                  exact False.elim (hProg rfl)
-          | _ =>
-              change Term.Stuck ≠ Term.Stuck at hProg
-              exact False.elim (hProg rfl)
-      | _ =>
-          change Term.Stuck ≠ Term.Stuck at hProg
-          exact False.elim (hProg rfl)
-  | _ =>
-      change Term.Stuck ≠ Term.Stuck at hProg
-      exact False.elim (hProg rfl)
+  -- Only an equation avoids the `Stuck` arm.
+  obtain ⟨a, b, rfl⟩ := eq_args_of_prog_arith_poly_norm_ne_stuck hProg
+  let nA := __get_arith_poly_norm a
+  let nB := __get_arith_poly_norm b
+  have hReq :
+      __eo_requires nA nB
+        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b) ≠
+        Term.Stuck := by
+    simpa [__eo_prog_arith_poly_norm, nA, nB] using hProg
+  by_cases hEq : native_teq nA nB = true
+  · have hNormEq : nA = nB := by
+      simpa [native_teq] using hEq
+    by_cases hSt : native_teq nA Term.Stuck = true
+    · exfalso
+      simp [__eo_requires, hEq, hSt, native_ite, native_not,
+        SmtEval.native_not] at hReq
+    · have hNormNotStuck : nA ≠ Term.Stuck := by
+        intro hNA
+        have hDec : native_teq nA Term.Stuck = true := by
+          simp [hNA, native_teq]
+        exact hSt hDec
+      refine ⟨a, b, rfl, ?_, ?_⟩
+      · simpa [nA, nB] using hNormEq
+      · simpa [nA] using hNormNotStuck
+  · exfalso
+    simp [__eo_requires, hEq, native_ite
+      ] at hReq
 
 theorem typed___eo_prog_arith_poly_norm_impl
     (a1 : Term) :
@@ -319,22 +292,25 @@ private theorem arith_mvar_rational_ne_stuck
     {M : SmtModel} {vars : Term}
     (hvars : arith_mvar_rational M vars) :
   vars ≠ Term.Stuck := by
-  intro hSt
-  cases hvars <;> cases hSt
+  -- No constructor builds `Stuck`.
+  rintro rfl
+  cases hvars
 
 private theorem arith_mon_rational_ne_stuck
     {M : SmtModel} {m : Term}
     (hm : arith_mon_rational M m) :
   m ≠ Term.Stuck := by
-  intro hSt
-  cases hm <;> cases hSt
+  -- No constructor builds `Stuck`.
+  rintro rfl
+  cases hm
 
 private theorem arith_poly_rational_ne_stuck
     {M : SmtModel} {p : Term}
     (hp : arith_poly_rational M p) :
   p ≠ Term.Stuck := by
-  intro hSt
-  cases hp <;> cases hSt
+  -- No constructor builds `Stuck`.
+  rintro rfl
+  cases hp
 
 private theorem arith_mvar_wf_of_rational
     {M : SmtModel} {vars : Term}
@@ -746,109 +722,70 @@ private theorem arith_mvar_denote_real_rational_or_notValue
     (M : SmtModel) (vars : Term) :
   (∃ q, arith_mvar_denote_real M vars = SmtValue.Real q) ∨
     arith_mvar_denote_real M vars = SmtValue.NotValue := by
-  cases vars with
-  | __eo_List_nil =>
-      exact Or.inl ⟨native_mk_real 1 1, rfl⟩
-  | Apply f rest =>
-      cases f with
-      | Apply g a =>
-          cases g with
-          | __eo_List_cons =>
-              rcases arith_poly_norm_atom_denote_real_rational_or_notValue M a with hA | hA
-              · rcases hA with ⟨qa, hA⟩
-                rcases arith_mvar_denote_real_rational_or_notValue M rest with hRest | hRest
-                · rcases hRest with ⟨qr, hRest⟩
-                  refine Or.inl ?_
-                  refine ⟨native_rmult qa qr, ?_⟩
-                  simp [arith_mvar_denote_real, hA, hRest, __smtx_model_eval_mult]
-                · exact Or.inr (by
-                    simp [arith_mvar_denote_real, hA, hRest, __smtx_model_eval_mult])
-              · exact Or.inr (by
-                  simp [arith_mvar_denote_real, hA, __smtx_model_eval_mult])
-          | _ =>
-              exact Or.inr rfl
-      | _ =>
-          exact Or.inr rfl
-  | _ =>
-      exact Or.inr rfl
+  -- Split on the arms of `arith_mvar_denote_real`, not on the term's constructors.
+  unfold arith_mvar_denote_real
+  split
+  · exact Or.inl ⟨native_mk_real 1 1, rfl⟩
+  next a rest =>
+    rcases arith_poly_norm_atom_denote_real_rational_or_notValue M a with hA | hA
+    · rcases hA with ⟨qa, hA⟩
+      rcases arith_mvar_denote_real_rational_or_notValue M rest with hRest | hRest
+      · rcases hRest with ⟨qr, hRest⟩
+        refine Or.inl ?_
+        refine ⟨native_rmult qa qr, ?_⟩
+        simp [hA, hRest, __smtx_model_eval_mult]
+      · exact Or.inr (by
+          simp [hA, hRest, __smtx_model_eval_mult])
+    · exact Or.inr (by
+        simp [hA, __smtx_model_eval_mult])
+  · exact Or.inr rfl
 termination_by sizeOf vars
 decreasing_by
-  simp_wf
-  all_goals omega
+  -- `split` leaves the arm's shape of `vars` as an equation.
+  all_goals (subst_vars; simp_wf)
 
 private theorem arith_mon_denote_real_rational_or_notValue
     (M : SmtModel) (m : Term) :
   (∃ q, arith_mon_denote_real M m = SmtValue.Real q) ∨
     arith_mon_denote_real M m = SmtValue.NotValue := by
-  cases m with
-  | Apply f c =>
-      cases f with
-      | Apply g vars =>
-          cases g with
-          | UOp op =>
-              cases op with
-              | _at__at_mon =>
-                  cases c with
-                  | Rational q =>
-                      rcases arith_mvar_denote_real_rational_or_notValue M vars with hVars | hVars
-                      · rcases hVars with ⟨qv, hVars⟩
-                        refine Or.inl ?_
-                        refine ⟨native_rmult (native_rat_to_real q) qv, ?_⟩
-                        simp [arith_mon_denote_real, hVars, __smtx_model_eval_mult]
-                      · exact Or.inr (by
-                          simp [arith_mon_denote_real, hVars, __smtx_model_eval_mult])
-                  | _ =>
-                      exact Or.inr rfl
-              | _ =>
-                  exact Or.inr rfl
-          | _ =>
-              exact Or.inr rfl
-      | _ =>
-          exact Or.inr rfl
-  | _ =>
-      exact Or.inr rfl
+  -- Split on the arms of `arith_mon_denote_real`, not on the term's constructors.
+  unfold arith_mon_denote_real
+  split
+  next vars q =>
+    rcases arith_mvar_denote_real_rational_or_notValue M vars with hVars | hVars
+    · rcases hVars with ⟨qv, hVars⟩
+      refine Or.inl ?_
+      refine ⟨native_rmult (native_rat_to_real q) qv, ?_⟩
+      simp [hVars, __smtx_model_eval_mult]
+    · exact Or.inr (by
+        simp [hVars, __smtx_model_eval_mult])
+  · exact Or.inr rfl
 
 private theorem arith_poly_denote_real_rational_or_notValue
     (M : SmtModel) (p : Term) :
   (∃ q, arith_poly_denote_real M p = SmtValue.Real q) ∨
     arith_poly_denote_real M p = SmtValue.NotValue := by
-  cases p with
-  | UOp op =>
-      cases op with
-      | _at__at_poly_zero =>
-          exact Or.inl ⟨native_mk_real 0 1, rfl⟩
-      | _ =>
-          exact Or.inr rfl
-  | Apply f tail =>
-      cases f with
-      | Apply g m =>
-          cases g with
-          | UOp op =>
-              cases op with
-              | _at__at_poly =>
-                  rcases arith_mon_denote_real_rational_or_notValue M m with hMon | hMon
-                  · rcases hMon with ⟨qm, hMon⟩
-                    rcases arith_poly_denote_real_rational_or_notValue M tail with hPoly | hPoly
-                    · rcases hPoly with ⟨qp, hPoly⟩
-                      refine Or.inl ?_
-                      refine ⟨native_rplus qm qp, ?_⟩
-                      simp [arith_poly_denote_real, hMon, hPoly, __smtx_model_eval_plus]
-                    · exact Or.inr (by
-                        simp [arith_poly_denote_real, hMon, hPoly, __smtx_model_eval_plus])
-                  · exact Or.inr (by
-                      simp [arith_poly_denote_real, hMon, __smtx_model_eval_plus])
-              | _ =>
-                  exact Or.inr rfl
-          | _ =>
-              exact Or.inr rfl
-      | _ =>
-          exact Or.inr rfl
-  | _ =>
-      exact Or.inr rfl
+  -- Split on the arms of `arith_poly_denote_real`, not on the term's constructors.
+  unfold arith_poly_denote_real
+  split
+  · exact Or.inl ⟨native_mk_real 0 1, rfl⟩
+  next m tail =>
+    rcases arith_mon_denote_real_rational_or_notValue M m with hMon | hMon
+    · rcases hMon with ⟨qm, hMon⟩
+      rcases arith_poly_denote_real_rational_or_notValue M tail with hPoly | hPoly
+      · rcases hPoly with ⟨qp, hPoly⟩
+        refine Or.inl ?_
+        refine ⟨native_rplus qm qp, ?_⟩
+        simp [hMon, hPoly, __smtx_model_eval_plus]
+      · exact Or.inr (by
+          simp [hMon, hPoly, __smtx_model_eval_plus])
+    · exact Or.inr (by
+        simp [hMon, __smtx_model_eval_plus])
+  · exact Or.inr rfl
 termination_by sizeOf p
 decreasing_by
-  simp_wf
-  all_goals omega
+  -- `split` leaves the arm's shape of `p` as an equation.
+  all_goals (subst_vars; simp_wf)
 
 private theorem smtx_model_eval_plus_zero_left_of_rational_or_notValue
     {v : SmtValue}
@@ -1186,15 +1123,17 @@ private theorem arith_mvar_wf_ne_stuck
     {vars : Term}
     (hvars : arith_mvar_wf vars) :
   vars ≠ Term.Stuck := by
-  intro hSt
-  cases hvars <;> cases hSt
+  -- No constructor builds `Stuck`.
+  rintro rfl
+  cases hvars
 
 private theorem arith_poly_wf_ne_stuck
     {p : Term}
     (hp : arith_poly_wf p) :
   p ≠ Term.Stuck := by
-  intro hSt
-  cases hp <;> cases hSt
+  -- No constructor builds `Stuck`.
+  rintro rfl
+  cases hp
 
 private theorem arith_poly_wf_of_poly_neg
     {p : Term}
@@ -2084,7 +2023,7 @@ private theorem arith_poly_norm_atom_denote_real_of_to_real
   unfold arith_poly_norm_atom_denote_real
   rw [show __eo_to_smt (Term.Apply (Term.UOp UserOp.to_real) t) =
     SmtTerm.to_real (__eo_to_smt t) by rfl]
-  rw [__smtx_model_eval.eq_22, hEval]
+  rw [model_eval_to_real_eq, hEval]
   simp [__smtx_model_eval_to_real, __smtx_to_real_coerce]
 
 private theorem native_to_real_neg
@@ -2097,8 +2036,7 @@ private theorem native_to_real_add
     (n1 n2 : native_Int) :
   native_to_real (native_zplus n1 n2) =
     native_qplus (native_to_real n1) (native_to_real n2) := by
-  rw [native_to_real, native_to_real, native_to_real, native_qplus, native_zplus,
-    native_mk_rational, native_mk_rational, native_mk_rational]
+  simp only [native_to_real, native_qplus, native_zplus, native_mk_rational]
   rw [← Rat.divInt_eq_div, ← Rat.divInt_eq_div, ← Rat.divInt_eq_div]
   simp
 
@@ -2168,7 +2106,7 @@ private theorem arith_poly_norm_atom_denote_real_of_plus
     unfold arith_poly_norm_atom_denote_real
     rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.plus) t1) t2) =
       SmtTerm.plus (__eo_to_smt t1) (__eo_to_smt t2) by rfl]
-    rw [__smtx_model_eval.eq_15, hEval1, hEval2]
+    rw [model_eval_plus_eq, hEval1, hEval2]
     simp [__smtx_to_real_coerce, __smtx_model_eval_plus]
   · have hEval1Ty :
         __smtx_typeof_value (__smtx_model_eval M (__eo_to_smt t1)) =
@@ -2185,7 +2123,7 @@ private theorem arith_poly_norm_atom_denote_real_of_plus
     unfold arith_poly_norm_atom_denote_real
     rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.plus) t1) t2) =
       SmtTerm.plus (__eo_to_smt t1) (__eo_to_smt t2) by rfl]
-    rw [__smtx_model_eval.eq_15, hEval1, hEval2]
+    rw [model_eval_plus_eq, hEval1, hEval2]
     simp [__smtx_to_real_coerce, __smtx_model_eval_plus]
 
 private theorem arith_poly_norm_atom_denote_real_of_neg
@@ -2226,7 +2164,7 @@ private theorem arith_poly_norm_atom_denote_real_of_neg
     unfold arith_poly_norm_atom_denote_real
     rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.neg) t1) t2) =
       SmtTerm.neg (__eo_to_smt t1) (__eo_to_smt t2) by rfl]
-    rw [__smtx_model_eval.eq_16, hEval1, hEval2]
+    rw [model_eval_neg_eq, hEval1, hEval2]
     simp [__smtx_to_real_coerce, __smtx_model_eval_plus, __smtx_model_eval_uneg,
       __smtx_model_eval__]
   · have hEval1Ty :
@@ -2244,7 +2182,7 @@ private theorem arith_poly_norm_atom_denote_real_of_neg
     unfold arith_poly_norm_atom_denote_real
     rw [show __eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.neg) t1) t2) =
       SmtTerm.neg (__eo_to_smt t1) (__eo_to_smt t2) by rfl]
-    rw [__smtx_model_eval.eq_16, hEval1, hEval2]
+    rw [model_eval_neg_eq, hEval1, hEval2]
     simp [__smtx_to_real_coerce, __smtx_model_eval_plus, __smtx_model_eval_uneg,
       __smtx_model_eval__]
 
@@ -2469,153 +2407,132 @@ private theorem get_arith_poly_norm_of_non_arith_smt_type
     (hNotReal : __smtx_typeof (__eo_to_smt t) ≠ SmtType.Real)
     (hNonNone : __smtx_typeof (__eo_to_smt t) ≠ SmtType.None) :
   __get_arith_poly_norm t = arith_atomic_poly t := by
-  cases t with
-  | Numeral n =>
+  -- Every arm of `__get_arith_poly_norm` but the catch-all takes `Stuck` or a
+  -- term of type `Int` or `Real`: split on its arms, not on every operator.
+  unfold __get_arith_poly_norm
+  split
+  next =>
+    exfalso
+    exact hNonNone (by
+      rw [show __eo_to_smt Term.Stuck = SmtTerm.None by rfl]
+      exact TranslationProofs.smtx_typeof_none)
+  next x =>
+    exfalso
+    have ht : term_has_non_none_type ((__eo_to_smt x).uneg) := by
+      unfold term_has_non_none_type
+      rw [← eo_to_smt_uneg_eq x]
+      exact hNonNone
+    rcases arith_unop_arg_of_non_none
+        (op := SmtTerm.uneg) (t := __eo_to_smt x)
+        (typeof_uneg_eq (__eo_to_smt x)) ht with hArg | hArg
+    · exact hNotInt <| by
+        rw [eo_to_smt_uneg_eq, typeof_uneg_eq]
+        simp [__smtx_typeof_arith_overload_op_1, hArg]
+    · exact hNotReal <| by
+        rw [eo_to_smt_uneg_eq, typeof_uneg_eq]
+        simp [__smtx_typeof_arith_overload_op_1, hArg]
+  next y x =>
+    exfalso
+    have ht : term_has_non_none_type
+        (SmtTerm.plus (__eo_to_smt y) (__eo_to_smt x)) := by
+      unfold term_has_non_none_type
+      rw [← eo_to_smt_plus_eq y x]
+      exact hNonNone
+    rcases arith_binop_args_of_non_none (op := SmtTerm.plus)
+        (typeof_plus_eq (__eo_to_smt y) (__eo_to_smt x)) ht with hArgs | hArgs
+    · exact hNotInt <| by
+        rw [eo_to_smt_plus_eq, typeof_plus_eq]
+        simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
+    · exact hNotReal <| by
+        rw [eo_to_smt_plus_eq, typeof_plus_eq]
+        simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
+  next y x =>
+    exfalso
+    have ht : term_has_non_none_type
+        (SmtTerm.neg (__eo_to_smt y) (__eo_to_smt x)) := by
+      unfold term_has_non_none_type
+      rw [← eo_to_smt_neg_eq y x]
+      exact hNonNone
+    rcases arith_binop_args_of_non_none (op := SmtTerm.neg)
+        (typeof_neg_eq (__eo_to_smt y) (__eo_to_smt x)) ht with hArgs | hArgs
+    · exact hNotInt <| by
+        rw [eo_to_smt_neg_eq, typeof_neg_eq]
+        simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
+    · exact hNotReal <| by
+        rw [eo_to_smt_neg_eq, typeof_neg_eq]
+        simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
+  next y x =>
+    exfalso
+    have ht : term_has_non_none_type
+        (SmtTerm.mult (__eo_to_smt y) (__eo_to_smt x)) := by
+      unfold term_has_non_none_type
+      rw [← eo_to_smt_mult_eq y x]
+      exact hNonNone
+    rcases arith_binop_args_of_non_none (op := SmtTerm.mult)
+        (typeof_mult_eq (__eo_to_smt y) (__eo_to_smt x)) ht with hArgs | hArgs
+    · exact hNotInt <| by
+        rw [eo_to_smt_mult_eq, typeof_mult_eq]
+        simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
+    · exact hNotReal <| by
+        rw [eo_to_smt_mult_eq, typeof_mult_eq]
+        simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
+  next y x =>
+    exfalso
+    have ht : term_has_non_none_type
+        (SmtTerm.qdiv (__eo_to_smt y) (__eo_to_smt x)) := by
+      unfold term_has_non_none_type
+      rw [← eo_to_smt_qdiv_eq y x]
+      exact hNonNone
+    rcases arith_binop_ret_args_of_non_none (op := SmtTerm.qdiv)
+        (R := SmtType.Real)
+        (typeof_qdiv_eq (__eo_to_smt y) (__eo_to_smt x)) ht with hArgs | hArgs
+    · exact hNotReal <| by
+        rw [eo_to_smt_qdiv_eq, typeof_qdiv_eq]
+        simp [__smtx_typeof_arith_overload_op_2_ret, hArgs.1, hArgs.2]
+    · exact hNotReal <| by
+        rw [eo_to_smt_qdiv_eq, typeof_qdiv_eq]
+        simp [__smtx_typeof_arith_overload_op_2_ret, hArgs.1, hArgs.2]
+  next y x =>
+    exfalso
+    have ht : term_has_non_none_type
+        ((__eo_to_smt y).qdiv_total (__eo_to_smt x)) := by
+      unfold term_has_non_none_type
+      rw [← eo_to_smt_qdiv_total_eq y x]
+      exact hNonNone
+    rcases arith_binop_ret_args_of_non_none (op := SmtTerm.qdiv_total)
+        (R := SmtType.Real)
+        (typeof_qdiv_total_eq (__eo_to_smt y) (__eo_to_smt x)) ht with
+        hArgs | hArgs
+    · exact hNotReal <| by
+        rw [eo_to_smt_qdiv_total_eq, typeof_qdiv_total_eq]
+        simp [__smtx_typeof_arith_overload_op_2_ret, hArgs.1, hArgs.2]
+    · exact hNotReal <| by
+        rw [eo_to_smt_qdiv_total_eq, typeof_qdiv_total_eq]
+        simp [__smtx_typeof_arith_overload_op_2_ret, hArgs.1, hArgs.2]
+  next x =>
+    exfalso
+    have ht : term_has_non_none_type ((__eo_to_smt x).to_real) := by
+      unfold term_has_non_none_type
+      rw [← eo_to_smt_to_real_eq x]
+      exact hNonNone
+    have hArg := to_real_arg_of_non_none (t := __eo_to_smt x) ht
+    exact hNotReal <| by
+      rw [eo_to_smt_to_real_eq, typeof_to_real_eq]
+      simp [native_ite, native_Teq, hArg]
+  next =>
+    -- The catch-all: a numeric constant has an arithmetic type, and any other
+    -- term is its own atomic polynomial.
+    unfold __eo_to_q
+    split
+    next =>
       exfalso
-      exact hNotInt (by
-        rw [show __eo_to_smt (Term.Numeral n) = SmtTerm.Numeral n by rfl]
-        rw [__smtx_typeof.eq_2])
-  | Rational q =>
+      exact hNotInt (typeof_numeral_eq _)
+    next =>
       exfalso
-      exact hNotReal (by
-        rw [show __eo_to_smt (Term.Rational q) = SmtTerm.Rational q by rfl]
-        rw [__smtx_typeof.eq_3])
-  | Stuck =>
-      exfalso
-      exact hNonNone (by
-        rw [show __eo_to_smt Term.Stuck = SmtTerm.None by rfl]
-        exact TranslationProofs.smtx_typeof_none)
-  | Apply f x =>
-      cases f with
-      | UOp op =>
-          cases op <;>
-            try
-              simp [__get_arith_poly_norm, arith_atomic_poly, __eo_to_q, __eo_is_q,
-                __eo_is_q_internal, __eo_ite, native_ite, native_teq,
-                SmtEval.native_and, SmtEval.native_not]
-          case __eoo_neg_2 =>
-            exfalso
-            have ht : term_has_non_none_type ((__eo_to_smt x).uneg) := by
-              unfold term_has_non_none_type
-              rw [← eo_to_smt_uneg_eq x]
-              exact hNonNone
-            rcases arith_unop_arg_of_non_none
-                (op := SmtTerm.uneg) (t := __eo_to_smt x)
-                (typeof_uneg_eq (__eo_to_smt x)) ht with hArg | hArg
-            · exact hNotInt <| by
-                rw [eo_to_smt_uneg_eq, typeof_uneg_eq]
-                simp [__smtx_typeof_arith_overload_op_1, hArg]
-            · exact hNotReal <| by
-                rw [eo_to_smt_uneg_eq, typeof_uneg_eq]
-                simp [__smtx_typeof_arith_overload_op_1, hArg]
-          case to_real =>
-            exfalso
-            have ht : term_has_non_none_type ((__eo_to_smt x).to_real) := by
-              unfold term_has_non_none_type
-              rw [← eo_to_smt_to_real_eq x]
-              exact hNonNone
-            have hArg := to_real_arg_of_non_none (t := __eo_to_smt x) ht
-            exact hNotReal <| by
-              rw [eo_to_smt_to_real_eq, typeof_to_real_eq]
-              simp [native_ite, native_Teq, hArg]
-      | Apply g y =>
-          cases g with
-          | UOp op =>
-              cases op <;>
-                try
-                  simp [__get_arith_poly_norm, arith_atomic_poly, __eo_to_q, __eo_is_q,
-                    __eo_is_q_internal, __eo_ite, native_ite, native_teq,
-                    SmtEval.native_and, SmtEval.native_not]
-              case plus =>
-                exfalso
-                have ht : term_has_non_none_type
-                    (SmtTerm.plus (__eo_to_smt y) (__eo_to_smt x)) := by
-                  unfold term_has_non_none_type
-                  rw [← eo_to_smt_plus_eq y x]
-                  exact hNonNone
-                rcases arith_binop_args_of_non_none (op := SmtTerm.plus)
-                    (typeof_plus_eq (__eo_to_smt y) (__eo_to_smt x)) ht with hArgs | hArgs
-                · exact hNotInt <| by
-                    rw [eo_to_smt_plus_eq, typeof_plus_eq]
-                    simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
-                · exact hNotReal <| by
-                    rw [eo_to_smt_plus_eq, typeof_plus_eq]
-                    simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
-              case neg =>
-                exfalso
-                have ht : term_has_non_none_type
-                    (SmtTerm.neg (__eo_to_smt y) (__eo_to_smt x)) := by
-                  unfold term_has_non_none_type
-                  rw [← eo_to_smt_neg_eq y x]
-                  exact hNonNone
-                rcases arith_binop_args_of_non_none (op := SmtTerm.neg)
-                    (typeof_neg_eq (__eo_to_smt y) (__eo_to_smt x)) ht with hArgs | hArgs
-                · exact hNotInt <| by
-                    rw [eo_to_smt_neg_eq, typeof_neg_eq]
-                    simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
-                · exact hNotReal <| by
-                    rw [eo_to_smt_neg_eq, typeof_neg_eq]
-                    simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
-              case mult =>
-                exfalso
-                have ht : term_has_non_none_type
-                    (SmtTerm.mult (__eo_to_smt y) (__eo_to_smt x)) := by
-                  unfold term_has_non_none_type
-                  rw [← eo_to_smt_mult_eq y x]
-                  exact hNonNone
-                rcases arith_binop_args_of_non_none (op := SmtTerm.mult)
-                    (typeof_mult_eq (__eo_to_smt y) (__eo_to_smt x)) ht with hArgs | hArgs
-                · exact hNotInt <| by
-                    rw [eo_to_smt_mult_eq, typeof_mult_eq]
-                    simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
-                · exact hNotReal <| by
-                    rw [eo_to_smt_mult_eq, typeof_mult_eq]
-                    simp [__smtx_typeof_arith_overload_op_2, hArgs.1, hArgs.2]
-              case qdiv =>
-                exfalso
-                have ht : term_has_non_none_type
-                    (SmtTerm.qdiv (__eo_to_smt y) (__eo_to_smt x)) := by
-                  unfold term_has_non_none_type
-                  rw [← eo_to_smt_qdiv_eq y x]
-                  exact hNonNone
-                rcases arith_binop_ret_args_of_non_none (op := SmtTerm.qdiv)
-                    (R := SmtType.Real)
-                    (typeof_qdiv_eq (__eo_to_smt y) (__eo_to_smt x)) ht with hArgs | hArgs
-                · exact hNotReal <| by
-                    rw [eo_to_smt_qdiv_eq, typeof_qdiv_eq]
-                    simp [__smtx_typeof_arith_overload_op_2_ret, hArgs.1, hArgs.2]
-                · exact hNotReal <| by
-                    rw [eo_to_smt_qdiv_eq, typeof_qdiv_eq]
-                    simp [__smtx_typeof_arith_overload_op_2_ret, hArgs.1, hArgs.2]
-              case qdiv_total =>
-                exfalso
-                have ht : term_has_non_none_type
-                    ((__eo_to_smt y).qdiv_total (__eo_to_smt x)) := by
-                  unfold term_has_non_none_type
-                  rw [← eo_to_smt_qdiv_total_eq y x]
-                  exact hNonNone
-                rcases arith_binop_ret_args_of_non_none (op := SmtTerm.qdiv_total)
-                    (R := SmtType.Real)
-                    (typeof_qdiv_total_eq (__eo_to_smt y) (__eo_to_smt x)) ht with
-                    hArgs | hArgs
-                · exact hNotReal <| by
-                    rw [eo_to_smt_qdiv_total_eq, typeof_qdiv_total_eq]
-                    simp [__smtx_typeof_arith_overload_op_2_ret, hArgs.1, hArgs.2]
-                · exact hNotReal <| by
-                    rw [eo_to_smt_qdiv_total_eq, typeof_qdiv_total_eq]
-                    simp [__smtx_typeof_arith_overload_op_2_ret, hArgs.1, hArgs.2]
-          | _ =>
-              simp [__get_arith_poly_norm, arith_atomic_poly, __eo_to_q, __eo_is_q,
-                __eo_is_q_internal, __eo_ite, native_ite, native_teq,
-                SmtEval.native_and, SmtEval.native_not]
-      | _ =>
-          simp [__get_arith_poly_norm, arith_atomic_poly, __eo_to_q, __eo_is_q,
-            __eo_is_q_internal, __eo_ite, native_ite, native_teq,
-            SmtEval.native_and, SmtEval.native_not]
-  | _ =>
-      simp [__get_arith_poly_norm, arith_atomic_poly, __eo_to_q, __eo_is_q,
-        __eo_is_q_internal, __eo_ite, native_ite, native_teq,
-        SmtEval.native_and, SmtEval.native_not]
+      exact hNotReal (typeof_rational_eq _)
+    next =>
+      simp [__eo_ite, __eo_is_q, __eo_is_q_internal, native_ite, native_teq,
+        SmtEval.native_and, SmtEval.native_not, arith_atomic_poly]
 
 private theorem non_none_of_smt_arith_type
     {t : SmtTerm}
@@ -2792,13 +2709,13 @@ private theorem arith_poly_norm_plus_spec
   have hNorm : __get_arith_poly_norm (Term.Apply (Term.Apply (Term.UOp UserOp.plus) y) x) =
       __poly_sum (Term.Apply (Term.Apply Term.__eo_List_cons (__get_arith_poly_norm y))
         (__get_arith_poly_norm_summands x)) := by
-    rw [__get_arith_poly_norm]
+    simp only [__get_arith_poly_norm]
     simp [__eo_mk_apply]
   have hSum : __get_arith_poly_norm_summands
         (Term.Apply (Term.Apply (Term.UOp UserOp.plus) y) x) =
       Term.Apply (Term.Apply Term.__eo_List_cons (__get_arith_poly_norm y))
         (__get_arith_poly_norm_summands x) := by
-    rw [__get_arith_poly_norm_summands]
+    simp only [__get_arith_poly_norm_summands]
     simp [__eo_mk_apply]
   have hD' : (arithPolyAlg M).D
       (__get_arith_poly_norm (Term.Apply (Term.Apply (Term.UOp UserOp.plus) y) x)) =
@@ -2844,8 +2761,8 @@ private theorem arith_poly_denote_real_of_get_arith_poly_norm_uneg
     (hRec : arith_poly_denote_real M (__get_arith_poly_norm t) = arith_poly_norm_atom_denote_real M t) :
   arith_poly_denote_real M (__get_arith_poly_norm (Term.Apply (Term.UOp UserOp.__eoo_neg_2) t)) =
     arith_poly_norm_atom_denote_real M (Term.Apply (Term.UOp UserOp.__eoo_neg_2) t) := by
-  rw [__get_arith_poly_norm, arith_poly_denote_real_of_poly_neg_wf M hWf,
-    arith_poly_norm_atom_denote_real_of_uneg]
+  simp only [__get_arith_poly_norm]
+  rw [arith_poly_denote_real_of_poly_neg_wf M hWf, arith_poly_norm_atom_denote_real_of_uneg]
   simp [hRec]
 
 private theorem arith_poly_denote_real_of_get_arith_poly_norm_plus
@@ -2883,8 +2800,8 @@ private theorem arith_poly_denote_real_of_get_arith_poly_norm_neg
       arith_poly_denote_real M (__poly_neg (__get_arith_poly_norm t2)) =
         __smtx_model_eval_uneg (arith_poly_norm_atom_denote_real M t2) := by
     rw [arith_poly_denote_real_of_poly_neg_wf M hWf2, hRec2]
-  rw [__get_arith_poly_norm,
-    arith_poly_denote_real_of_poly_add_rational M hRat1
+  simp only [__get_arith_poly_norm]
+  rw [arith_poly_denote_real_of_poly_add_rational M hRat1
       (arith_poly_rational_of_poly_neg M hRat2),
     hRec1, hNegRec]
   exact (arith_poly_norm_atom_denote_real_of_neg M hM t1 t2 hTy).symm
@@ -2902,8 +2819,8 @@ private theorem arith_poly_denote_real_of_get_arith_poly_norm_mult
   arith_poly_denote_real M
       (__get_arith_poly_norm (Term.Apply (Term.Apply (Term.UOp UserOp.mult) t1) t2)) =
     arith_poly_norm_atom_denote_real M (Term.Apply (Term.Apply (Term.UOp UserOp.mult) t1) t2) := by
-  rw [__get_arith_poly_norm, arith_poly_denote_real_of_poly_mul_rational M hRat1 hRat2, hRec1,
-    hRec2]
+  simp only [__get_arith_poly_norm]
+  rw [arith_poly_denote_real_of_poly_mul_rational M hRat1 hRat2, hRec1, hRec2]
   exact (arith_poly_norm_atom_denote_real_of_mult M hM t1 t2 hTy).symm
 
 private theorem get_arith_poly_norm_qdiv_of_rational
@@ -3018,7 +2935,7 @@ private theorem smt_typeof_qdiv_left_of_rational_right
       (typeof_qdiv_eq (__eo_to_smt t1) (__eo_to_smt (Term.Rational q))) ht with hArgs | hArgs
   · have hQTy : __smtx_typeof (__eo_to_smt (Term.Rational q)) = SmtType.Real := by
       rw [show __eo_to_smt (Term.Rational q) = SmtTerm.Rational q by rfl]
-      rw [__smtx_typeof.eq_3]
+      rw [typeof_rational_eq]
     cases hQTy.symm.trans hArgs.2
   · exact hArgs.1
 
@@ -3046,7 +2963,7 @@ private theorem arith_poly_norm_atom_denote_real_of_qdiv_rational
     simp [__smtx_model_eval]
   rw [hAtom1]
   unfold arith_poly_norm_atom_denote_real
-  rw [eo_to_smt_qdiv_eq, smtx_eval_qdiv_term_eq, hEvalQ, hEval1]
+  rw [eo_to_smt_qdiv_eq, model_eval_qdiv_eq, hEvalQ, hEval1]
   have hQ0 : q ≠ 0 := by simpa [native_mk_rational_zero] using hZero
   simp [__smtx_to_real_coerce, __smtx_model_eval_qdiv_total, __smtx_model_eval_ite,
     __smtx_model_eval_eq, native_veq, hQ0]
@@ -3070,7 +2987,7 @@ private theorem smt_typeof_qdiv_left_of_numeral_right
   · exact hArgs.1
   · have hNTy : __smtx_typeof (__eo_to_smt (Term.Numeral n)) = SmtType.Int := by
       rw [show __eo_to_smt (Term.Numeral n) = SmtTerm.Numeral n by rfl]
-      rw [__smtx_typeof.eq_2]
+      rw [typeof_numeral_eq]
     cases hNTy.symm.trans hArgs.2
 
 private theorem arith_poly_norm_atom_denote_real_of_qdiv_numeral

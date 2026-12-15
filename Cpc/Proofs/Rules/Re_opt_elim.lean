@@ -16,15 +16,6 @@ attribute [-instance] List.instMonad List.instAlternativeMonad_mathlib
 set_option linter.unusedVariables false
 set_option maxHeartbeats 10000000
 
-private theorem eo_typeof_re_mult_eq_reglan_of_ne_stuck (T : Term)
-    (h : __eo_typeof_re_mult T ≠ Term.Stuck) :
-    T = Term.RegLan := by
-  cases T with
-  | UOp op =>
-      cases op <;> simp [__eo_typeof_re_mult] at h ⊢
-  | _ =>
-      simp [__eo_typeof_re_mult] at h
-
 private theorem native_str_in_re_re_union_local
     (str : native_String) (r s : SmtRegLan) :
     native_str_in_re str (native_re_union r s) =
@@ -73,7 +64,7 @@ private theorem smt_value_rel_re_opt_elim (r : SmtRegLan) :
     intro str _hValid
     rw [native_str_in_re_re_union_local, native_str_in_re_re_union_local,
       native_str_in_re_re_union_local, native_str_in_re_re_none_local]
-    cases native_str_in_re str r <;> cases native_str_in_re str eps <;> rfl
+    rw [Bool.or_false, Bool.or_comm]
   simpa [eps, hExt]
 
 private theorem typed___eo_prog_re_opt_elim_impl
@@ -93,7 +84,7 @@ private theorem typed___eo_prog_re_opt_elim_impl
     exact hTyRaw
   have hEpsTy : __smtx_typeof (__eo_to_smt eps) = SmtType.RegLan := by
     change __smtx_typeof (SmtTerm.str_to_re (SmtTerm.String [])) = SmtType.RegLan
-    rw [typeof_str_to_re_eq, __smtx_typeof.eq_4]
+    rw [typeof_str_to_re_eq, typeof_string_eq]
     decide +kernel
   have hInnerTy :
       __smtx_typeof (__eo_to_smt (Term.Apply (Term.Apply Term.re_union a1) Term.re_none)) =
@@ -101,7 +92,7 @@ private theorem typed___eo_prog_re_opt_elim_impl
     change __smtx_typeof (SmtTerm.re_union (__eo_to_smt a1) SmtTerm.re_none) =
       SmtType.RegLan
     rw [typeof_re_union_eq]
-    simp [hA1SmtTy, __smtx_typeof.eq_105, native_ite, native_Teq]
+    simp [hA1SmtTy, typeof_re_none_eq, native_ite, native_Teq]
   have hRhsTy : __smtx_typeof (__eo_to_smt rhs) = SmtType.RegLan := by
     change __smtx_typeof
         (SmtTerm.re_union (__eo_to_smt eps)
@@ -234,7 +225,8 @@ by
                   (__eo_typeof lhs) (__eo_typeof rhs) hResultTy).1
               have hA1Ty : __eo_typeof a1 = Term.RegLan := by
                 change __eo_typeof_re_mult (__eo_typeof a1) ≠ Term.Stuck at hLhsNotStuck
-                exact eo_typeof_re_mult_eq_reglan_of_ne_stuck (__eo_typeof a1) hLhsNotStuck
+                exact RuleProofs.eo_typeof_re_mult_arg_eq_reglan_of_ne_stuck (__eo_typeof a1)
+                    hLhsNotStuck
               have hProps :
                   StepRuleProperties M (premiseTermList s CIndexList.nil)
                     (__eo_prog_re_opt_elim a1) := by

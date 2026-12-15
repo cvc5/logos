@@ -87,7 +87,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_and_core
               (Term.Apply (Term.Apply (Term.UOp UserOp.and) a) b))
             (__eo_and (__run_evaluate a) (__run_evaluate b))) =
         Term.Bool at hEvalTy
-    rw [EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hMkNe] at hEvalTy
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hMkNe] at hEvalTy
     exact hEvalTy
   have hRunAndEoBool :
       __eo_typeof (__eo_and (__run_evaluate a) (__run_evaluate b)) =
@@ -137,7 +137,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_and_core
       simpa [RuleProofs.eo_has_bool_type] using hABool
     have hBTy : __smtx_typeof (__eo_to_smt b) = SmtType.Bool := by
       simpa [RuleProofs.eo_has_bool_type] using hBBool
-    rw [typeof_and_eq, hATy, hBTy, __smtx_typeof.eq_1]
+    rw [typeof_and_eq, hATy, hBTy, RuleProofs.typeof_boolean_eq]
     simp [native_ite, native_Teq]
   · have hARelBool :
         RuleProofs.smt_value_rel
@@ -232,7 +232,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_or_core
               (Term.Apply (Term.Apply (Term.UOp UserOp.or) a) b))
             (__eo_or (__run_evaluate a) (__run_evaluate b))) =
         Term.Bool at hEvalTy
-    rw [EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hMkNe] at hEvalTy
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hMkNe] at hEvalTy
     exact hEvalTy
   have hRunOrEoBool :
       __eo_typeof (__eo_or (__run_evaluate a) (__run_evaluate b)) =
@@ -282,7 +282,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_or_core
       simpa [RuleProofs.eo_has_bool_type] using hABool
     have hBTy : __smtx_typeof (__eo_to_smt b) = SmtType.Bool := by
       simpa [RuleProofs.eo_has_bool_type] using hBBool
-    rw [typeof_or_eq, hATy, hBTy, __smtx_typeof.eq_1]
+    rw [typeof_or_eq, hATy, hBTy, RuleProofs.typeof_boolean_eq]
     simp [native_ite, native_Teq]
   · have hARelBool :
         RuleProofs.smt_value_rel
@@ -377,7 +377,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_xor_core
               (Term.Apply (Term.Apply (Term.UOp UserOp.xor) a) b))
             (__eo_xor (__run_evaluate a) (__run_evaluate b))) =
         Term.Bool at hEvalTy
-    rw [EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hMkNe] at hEvalTy
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hMkNe] at hEvalTy
     exact hEvalTy
   have hRunXorEoBool :
       __eo_typeof (__eo_xor (__run_evaluate a) (__run_evaluate b)) =
@@ -427,7 +427,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_xor_core
       simpa [RuleProofs.eo_has_bool_type] using hABool
     have hBTy : __smtx_typeof (__eo_to_smt b) = SmtType.Bool := by
       simpa [RuleProofs.eo_has_bool_type] using hBBool
-    rw [typeof_xor_eq, hATy, hBTy, __smtx_typeof.eq_1]
+    rw [typeof_xor_eq, hATy, hBTy, RuleProofs.typeof_boolean_eq]
     simp [native_ite, native_Teq]
   · have hARelBool :
         RuleProofs.smt_value_rel
@@ -556,7 +556,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_imp_core
               (Term.Apply (Term.Apply (Term.UOp UserOp.imp) a) b))
             (__eo_or (__eo_not (__run_evaluate a)) (__run_evaluate b))) =
         Term.Bool at hEvalTy
-    rw [EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hMkNe] at hEvalTy
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hMkNe] at hEvalTy
     exact hEvalTy
   have hRunImpEoBool :
       __eo_typeof
@@ -617,7 +617,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_imp_core
       simpa [RuleProofs.eo_has_bool_type] using hABool
     have hBTy : __smtx_typeof (__eo_to_smt b) = SmtType.Bool := by
       simpa [RuleProofs.eo_has_bool_type] using hBBool
-    rw [typeof_imp_eq, hATy, hBTy, __smtx_typeof.eq_1]
+    rw [typeof_imp_eq, hATy, hBTy, RuleProofs.typeof_boolean_eq]
     simp [native_ite, native_Teq]
   · have hARelBool :
         RuleProofs.smt_value_rel
@@ -741,7 +741,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_concat_core
               (Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) a) b))
             (__eo_concat (__run_evaluate a) (__run_evaluate b))) =
         Term.Bool at hEvalTy
-    rw [EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hMkNe] at hEvalTy
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hMkNe] at hEvalTy
     exact hEvalTy
   have hRunConcatEoSeq :
       __eo_typeof (__eo_concat (__run_evaluate a) (__run_evaluate b)) =
@@ -857,12 +857,12 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_concat_core
         __smtx_model_eval M (__eo_to_smt (Term.String sx)) =
           SmtValue.Seq (native_pack_string sx) := by
       rw [show __eo_to_smt (Term.String sx) = SmtTerm.String sx by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hSyEval :
         __smtx_model_eval M (__eo_to_smt (Term.String sy)) =
           SmtValue.Seq (native_pack_string sy) := by
       rw [show __eo_to_smt (Term.String sy) = SmtTerm.String sy by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hARelString :
         RuleProofs.smt_value_rel
           (__smtx_model_eval M (__eo_to_smt a))
@@ -900,13 +900,13 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_concat_core
           __smtx_model_eval_str_concat
             (__smtx_model_eval M (__eo_to_smt a))
             (__smtx_model_eval M (__eo_to_smt b)) by
-      rw [__smtx_model_eval.eq_82]]
+      rw [model_eval_str_concat_eq]]
     rw [hAEval, hBEval, hASeqEq, hBSeqEq]
     rw [show __eo_to_smt
           (__eo_concat (Term.String sx) (Term.String sy)) =
         SmtTerm.String (native_str_concat sx sy) by
       rfl]
-    rw [__smtx_model_eval.eq_4]
+    rw [model_eval_string_eq]
     simp [__smtx_model_eval_str_concat, native_seq_concat,
       native_pack_string, native_str_concat, EvaluateProofInternal.native_unpack_pack_seq_local,
       EvaluateProofInternal.elem_typeof_pack_seq_local, List.map_append,
@@ -1010,12 +1010,12 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_at_core
         __smtx_model_eval M (__eo_to_smt (Term.String str)) =
           SmtValue.Seq (native_pack_string str) := by
       rw [show __eo_to_smt (Term.String str) = SmtTerm.String str by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hIdxEval :
         __smtx_model_eval M (__eo_to_smt (Term.Numeral i)) =
           SmtValue.Numeral i := by
       rw [show __eo_to_smt (Term.Numeral i) = SmtTerm.Numeral i by rfl]
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
     have hARelRun :
         RuleProofs.smt_value_rel
           (__smtx_model_eval M (__eo_to_smt a))
@@ -1062,7 +1062,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_at_core
           __eo_to_smt (Term.String (native_str_substr str i 1)) =
             SmtTerm.String (native_str_substr str i 1) by
         rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     unfold RuleProofs.smt_value_rel
     rw [show
         __smtx_model_eval M
@@ -1077,7 +1077,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_at_core
         __smtx_elem_typeof_seq_value (native_pack_string str) =
           SmtType.Char by
       simp [native_pack_string, EvaluateProofInternal.elem_typeof_pack_seq_local]]
-    rw [EvaluateProofInternal.native_seq_extract_pack_string_one]
+    rw [RuleProofs.native_unpack_seq_pack_string, RuleProofs.native_pack_seq_extract_string_values]
     exact RuleProofs.smtx_model_eval_eq_refl _
 
 theorem EvaluateProofInternal.run_evaluate_sound_apply_str_prefixof_core
@@ -1219,12 +1219,12 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_prefixof_core
         __smtx_model_eval M (__eo_to_smt (Term.String sx)) =
           SmtValue.Seq (native_pack_string sx) := by
       rw [show __eo_to_smt (Term.String sx) = SmtTerm.String sx by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hSyEval :
         __smtx_model_eval M (__eo_to_smt (Term.String sy)) =
           SmtValue.Seq (native_pack_string sy) := by
       rw [show __eo_to_smt (Term.String sy) = SmtTerm.String sy by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hARelRun :
         RuleProofs.smt_value_rel
           (__smtx_model_eval M (__eo_to_smt a))
@@ -1296,7 +1296,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_prefixof_core
                 (Term.String (native_str_substr sy 0 (native_str_len sx)))
                 (Term.String sx)) by
         rfl]
-      rw [__smtx_model_eval.eq_1]]
+      rw [RuleProofs.model_eval_boolean_eq]]
     simp only [__smtx_model_eval_str_prefixof, __smtx_model_eval_str_len,
       __smtx_model_eval_str_substr]
     rw [show
@@ -1308,7 +1308,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_prefixof_core
         __smtx_elem_typeof_seq_value (native_pack_string sy) =
           SmtType.Char by
       simp [native_pack_string, EvaluateProofInternal.elem_typeof_pack_seq_local]]
-    rw [EvaluateProofInternal.native_seq_extract_pack_string]
+    rw [RuleProofs.native_unpack_seq_pack_string, RuleProofs.native_pack_seq_extract_string_values]
     by_cases hSubEq :
         native_str_substr sy 0 (native_str_len sx) = sx
     · rw [hSubEq]
@@ -1476,12 +1476,12 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_suffixof_core
         __smtx_model_eval M (__eo_to_smt (Term.String sx)) =
           SmtValue.Seq (native_pack_string sx) := by
       rw [show __eo_to_smt (Term.String sx) = SmtTerm.String sx by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hSyEval :
         __smtx_model_eval M (__eo_to_smt (Term.String sy)) =
           SmtValue.Seq (native_pack_string sy) := by
       rw [show __eo_to_smt (Term.String sy) = SmtTerm.String sy by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hARelRun :
         RuleProofs.smt_value_rel
           (__smtx_model_eval M (__eo_to_smt a))
@@ -1565,7 +1565,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_suffixof_core
                     (native_str_len sx)))
                 (Term.String sx)) by
         rfl]
-      rw [__smtx_model_eval.eq_1]]
+      rw [RuleProofs.model_eval_boolean_eq]]
     simp only [__smtx_model_eval_str_suffixof, __smtx_model_eval_str_len,
       __smtx_model_eval_str_substr, __smtx_model_eval__]
     rw [show
@@ -1582,7 +1582,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_suffixof_core
         __smtx_elem_typeof_seq_value (native_pack_string sy) =
           SmtType.Char by
       simp [native_pack_string, EvaluateProofInternal.elem_typeof_pack_seq_local]]
-    rw [EvaluateProofInternal.native_seq_extract_pack_string]
+    rw [RuleProofs.native_unpack_seq_pack_string, RuleProofs.native_pack_seq_extract_string_values]
     simp only [native_zplus, native_zneg]
     by_cases hSubEq :
         native_str_substr sy
@@ -1717,12 +1717,12 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_contains_core
         __smtx_model_eval M (__eo_to_smt (Term.String sx)) =
           SmtValue.Seq (native_pack_string sx) := by
       rw [show __eo_to_smt (Term.String sx) = SmtTerm.String sx by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hSyEval :
         __smtx_model_eval M (__eo_to_smt (Term.String sy)) =
           SmtValue.Seq (native_pack_string sy) := by
       rw [show __eo_to_smt (Term.String sy) = SmtTerm.String sy by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hARelRun :
         RuleProofs.smt_value_rel
           (__smtx_model_eval M (__eo_to_smt a))
@@ -1786,7 +1786,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_contains_core
             SmtTerm.Boolean
               (native_not (native_zlt (native_str_indexof sx sy 0) 0)) by
         rfl]
-      rw [__smtx_model_eval.eq_1]]
+      rw [RuleProofs.model_eval_boolean_eq]]
     simp only [__smtx_model_eval_str_contains]
     rw [EvaluateProofInternal.native_seq_contains_pack_string]
     exact RuleProofs.smtx_model_eval_eq_refl _
@@ -1797,7 +1797,7 @@ theorem EvaluateProofInternal.smt_model_eval_eo_to_smt_numeral_term
       SmtValue.Numeral i := by
   change __smtx_model_eval M (SmtTerm.Numeral i) =
     SmtValue.Numeral i
-  rw [__smtx_model_eval.eq_2]
+  rw [model_eval_numeral_eq]
 
 theorem EvaluateProofInternal.smt_typeof_str_indexof_eq_typeof_numeral_of_arg_types
     (s pat n : Term) (T : SmtType) (i : native_Int)
@@ -1954,7 +1954,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_indexof_core
     rw [hRunN]
     change __smtx_model_eval M (SmtTerm.Numeral i) =
       SmtValue.Numeral i
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   have hNRelRun :
       RuleProofs.smt_value_rel
         (__smtx_model_eval M (__eo_to_smt n))
@@ -2089,7 +2089,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_indexof_core
           rw [hRunS]
           change __smtx_model_eval M (SmtTerm.String str) =
             SmtValue.Seq (native_pack_string str)
-          rw [__smtx_model_eval.eq_4]
+          rw [model_eval_string_eq]
         rcases EvaluateProofInternal.smt_model_eval_seq_of_type_local M hM (__eo_to_smt pat)
             SmtType.Char (by simpa using hPatTySeq) with
           ⟨patSeq, hPatEval⟩
@@ -2250,14 +2250,14 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_indexof_core
           rw [hRunS]
           change __smtx_model_eval M (SmtTerm.String str) =
             SmtValue.Seq (native_pack_string str)
-          rw [__smtx_model_eval.eq_4]
+          rw [model_eval_string_eq]
         have hRunPatEval :
             __smtx_model_eval M (__eo_to_smt runPat) =
               SmtValue.Seq (native_pack_string patStr) := by
           rw [hRunPat]
           change __smtx_model_eval M (SmtTerm.String patStr) =
             SmtValue.Seq (native_pack_string patStr)
-          rw [__smtx_model_eval.eq_4]
+          rw [model_eval_string_eq]
         have hEvalRunIndex :
             __smtx_model_eval_str_indexof
                 (__smtx_model_eval M (__eo_to_smt runS))
@@ -2395,7 +2395,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_update_core
   rcases EvaluateProofInternal.eo_gt_int_args_numeral_of_nonstuck (Term.Numeral 0) runN
       (by
         change __smtx_typeof (SmtTerm.Numeral 0) = SmtType.Int
-        rw [__smtx_typeof.eq_2])
+        rw [typeof_numeral_eq])
       hRunNTy hNegGtNe with
     ⟨zero, i, hZero, hRunN⟩
   cases hZero
@@ -2404,7 +2404,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_update_core
     rw [hRunN]
     change __smtx_model_eval M (SmtTerm.Numeral i) =
       SmtValue.Numeral i
-    rw [__smtx_model_eval.eq_2]
+    rw [model_eval_numeral_eq]
   have hGtLenNe : __eo_gt runN runLen ≠ Term.Stuck := by
     intro hStuck
     rw [hStuck] at hGtLenBool
@@ -2429,7 +2429,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_update_core
     rw [hRunS]
     change __smtx_model_eval M (SmtTerm.String str) =
       SmtValue.Seq (native_pack_string str)
-    rw [__smtx_model_eval.eq_4]
+    rw [model_eval_string_eq]
   have hSRelRun :
       RuleProofs.smt_value_rel
         (__smtx_model_eval M (__eo_to_smt s))
@@ -2491,7 +2491,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_update_core
             SmtValue.Seq (native_pack_string str) by
         change __smtx_model_eval M (SmtTerm.String str) =
           SmtValue.Seq (native_pack_string str)
-        rw [__smtx_model_eval.eq_4]]
+        rw [model_eval_string_eq]]
       exact
         EvaluateProofInternal.smt_value_rel_model_eval_str_update_to_string_of_runs
           M s n repl runS runN repl str
@@ -2520,7 +2520,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_update_core
             (__eo_to_smt repl) SmtType.Char (by simpa using hReplTySeq) with
           ⟨replSeq, hReplEval⟩
         have hLenLe : Int.ofNat str.length ≤ i := by
-          rw [native_str_len] at hLenLt
+          simp only [native_str_len] at hLenLt
           exact Int.le_of_lt hLenLt
         have hEvalRunUpdate :
             __smtx_model_eval_str_update
@@ -2550,7 +2550,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_update_core
               SmtValue.Seq (native_pack_string str) by
           change __smtx_model_eval M (SmtTerm.String str) =
             SmtValue.Seq (native_pack_string str)
-          rw [__smtx_model_eval.eq_4]]
+          rw [model_eval_string_eq]]
         exact
           EvaluateProofInternal.smt_value_rel_model_eval_str_update_to_string_of_runs
             M s n repl runS runN repl str
@@ -2629,7 +2629,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_update_core
         rw [hRunRepl]
         change __smtx_model_eval M (SmtTerm.String replStr) =
           SmtValue.Seq (native_pack_string replStr)
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hRunUpdateEq :
           runUpdate =
             Term.String (EvaluateProofInternal.native_seq_update_string_result str i replStr) := by
@@ -2674,7 +2674,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_update_core
               SmtValue.Seq
                 (native_pack_string
                   (EvaluateProofInternal.native_seq_update_string_result str i replStr))
-          rw [__smtx_model_eval.eq_4]]
+          rw [model_eval_string_eq]]
         exact
           EvaluateProofInternal.smt_value_rel_model_eval_str_update_to_string_of_runs
             M s n repl runS runN runRepl
@@ -2828,12 +2828,12 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_leq_core
           __smtx_model_eval M (__eo_to_smt (Term.String sx)) =
             SmtValue.Seq (native_pack_string sx) := by
         rw [show __eo_to_smt (Term.String sx) = SmtTerm.String sx by rfl]
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hSyEval :
           __smtx_model_eval M (__eo_to_smt (Term.String sy)) =
             SmtValue.Seq (native_pack_string sy) := by
         rw [show __eo_to_smt (Term.String sy) = SmtTerm.String sy by rfl]
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hARelString :
           RuleProofs.smt_value_rel
             (__smtx_model_eval M (__eo_to_smt a))
@@ -2879,7 +2879,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_leq_core
         rw [show __eo_to_smt (Term.Boolean leqBool) =
           SmtTerm.Boolean leqBool by
           rfl]
-        rw [__smtx_model_eval.eq_1]]
+        rw [RuleProofs.model_eval_boolean_eq]]
       dsimp [leqBool]
       rw [EvaluateProofInternal.smtx_model_eval_str_leq_pack_string sx sy]
       exact RuleProofs.smtx_model_eval_eq_refl _
@@ -2949,30 +2949,8 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_core
     Term.Apply
       (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace) s) pat)
       repl
-  have hReplaceNN :
-      term_has_non_none_type
-        (SmtTerm.str_replace (__eo_to_smt s) (__eo_to_smt pat)
-          (__eo_to_smt repl)) := by
-    unfold term_has_non_none_type
-    have hsimpa := hATrans
-    try simp [RuleProofs.eo_has_smt_translation, whole] at hsimpa ⊢
-    exact hsimpa
-  rcases seq_triop_args_of_non_none (op := SmtTerm.str_replace)
-      (typeof_str_replace_eq (__eo_to_smt s) (__eo_to_smt pat)
-        (__eo_to_smt repl)) hReplaceNN with
-    ⟨T, hSTySeq, hPatTySeq, hReplTySeq⟩
-  have hSTrans : RuleProofs.eo_has_smt_translation s := by
-    unfold RuleProofs.eo_has_smt_translation
-    rw [hSTySeq]
-    simp
-  have hPatTrans : RuleProofs.eo_has_smt_translation pat := by
-    unfold RuleProofs.eo_has_smt_translation
-    rw [hPatTySeq]
-    simp
-  have hReplTrans : RuleProofs.eo_has_smt_translation repl := by
-    unfold RuleProofs.eo_has_smt_translation
-    rw [hReplTySeq]
-    simp
+  rcases EvaluateProofInternal.str_replace_args_seq_of_has_smt_translation hATrans with
+    ⟨T, hSTySeq, hPatTySeq, hReplTySeq, hSTrans, hPatTrans, hReplTrans⟩
   let runS := __run_evaluate s
   let runPat := __run_evaluate pat
   let runRepl := __run_evaluate repl
@@ -3093,14 +3071,14 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_core
         rw [hRunS]
         change __smtx_model_eval M (SmtTerm.String str) =
           SmtValue.Seq (native_pack_string str)
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hRunPatEval :
           __smtx_model_eval M (__eo_to_smt runPat) =
             SmtValue.Seq (native_pack_string patStr) := by
         rw [hRunPat]
         change __smtx_model_eval M (SmtTerm.String patStr) =
           SmtValue.Seq (native_pack_string patStr)
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       rcases EvaluateProofInternal.smt_model_eval_seq_of_type_local M hM (__eo_to_smt repl)
           SmtType.Char (by simpa using hReplTySeq) with
         ⟨replSeq, hReplEval⟩
@@ -3117,7 +3095,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_core
               (SmtValue.Seq (native_pack_string patStr))
               (SmtValue.Seq replSeq) =
             __smtx_model_eval M (SmtTerm.String str)
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
         cases patStr with
         | nil =>
             simp [native_str_indexof, impl_native_str_indexof_rec,
@@ -3275,21 +3253,21 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_core
         rw [hRunS]
         change __smtx_model_eval M (SmtTerm.String str) =
           SmtValue.Seq (native_pack_string str)
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hRunPatEval :
           __smtx_model_eval M (__eo_to_smt runPat) =
             SmtValue.Seq (native_pack_string patStr) := by
         rw [hRunPat]
         change __smtx_model_eval M (SmtTerm.String patStr) =
           SmtValue.Seq (native_pack_string patStr)
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hRunReplEval :
           __smtx_model_eval M (__eo_to_smt runRepl) =
             SmtValue.Seq (native_pack_string replStr) := by
         rw [hRunRepl]
         change __smtx_model_eval M (SmtTerm.String replStr) =
           SmtValue.Seq (native_pack_string replStr)
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hEvalRunReplace :
           __smtx_model_eval_str_replace
               (__smtx_model_eval M (__eo_to_smt runS))
@@ -3308,7 +3286,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_core
             __smtx_model_eval M
               (SmtTerm.String
                 (EvaluateProofInternal.native_str_replace_eval_result str patStr replStr))
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
         simp only [__smtx_model_eval_str_replace]
         rw [show
             __smtx_elem_typeof_seq_value (native_pack_string str) =
@@ -3328,66 +3306,44 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_core
       rw [hEvalRunReplace] at hRelReplace
       exact hRelReplace
 
-theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_all_core
-    (M : SmtModel) (_hM : model_wf M)
-    (s pat repl : Term)
-    (_rec :
-      ∀ A : Term,
-        sizeOf A <
-            sizeOf
-              (Term.Apply
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.str_replace_all) s) pat)
-                repl) ->
-          EvaluateProofInternal.RunEvaluateSoundGoal M A) :
-  __run_evaluate
-      (Term.Apply
-        (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) s) pat)
-        repl) ≠
-    Term.Apply
-      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) s) pat)
-      repl ->
-  EvaluateProofInternal.RunEvaluateSoundGoal M
-    (Term.Apply
-      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) s) pat)
-      repl) := by
-  intro hActive hATrans _hEvalTy
+/-- `str.replace_all` over three string literals, which is the only case
+where `__run_evaluate` does any string computation for it. -/
+theorem EvaluateProofInternal.run_evaluate_sound_str_replace_all_strings
+    (M : SmtModel) (str patStr replStr : native_String)
+    (hATrans :
+      RuleProofs.eo_has_smt_translation
+        (Term.Apply
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) (Term.String str)) (Term.String patStr))
+      (Term.String replStr)))
+    (hRunWholeNe :
+      __run_evaluate
+          (Term.Apply
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) (Term.String str)) (Term.String patStr))
+      (Term.String replStr)) ≠
+        Term.Stuck) :
+  __smtx_typeof (__eo_to_smt (Term.Apply
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) (Term.String str)) (Term.String patStr))
+      (Term.String replStr))) =
+      __smtx_typeof (__eo_to_smt (__run_evaluate (Term.Apply
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) (Term.String str)) (Term.String patStr))
+      (Term.String replStr)))) ∧
+    RuleProofs.smt_value_rel
+      (__smtx_model_eval M (__eo_to_smt (Term.Apply
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) (Term.String str)) (Term.String patStr))
+      (Term.String replStr))))
+      (__smtx_model_eval M (__eo_to_smt (__run_evaluate (Term.Apply
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) (Term.String str)) (Term.String patStr))
+      (Term.String replStr))))) := by
   let whole :=
     Term.Apply
-      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) s) pat)
-      repl
-  change __run_evaluate whole ≠ whole at hActive
-  have hRunWholeNe : __run_evaluate whole ≠ Term.Stuck := by
-    intro hStuck
-    change
-      __eo_typeof
-          (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) whole)
-            (__run_evaluate whole)) =
-        Term.Bool at _hEvalTy
-    rw [hStuck] at _hEvalTy
-    change Term.Stuck = Term.Bool at _hEvalTy
-    cases _hEvalTy
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) (Term.String str)) (Term.String patStr))
+      (Term.String replStr)
   change
     __smtx_typeof (__eo_to_smt whole) =
         __smtx_typeof (__eo_to_smt (__run_evaluate whole)) ∧
       RuleProofs.smt_value_rel
         (__smtx_model_eval M (__eo_to_smt whole))
         (__smtx_model_eval M (__eo_to_smt (__run_evaluate whole)))
-  cases s <;>
-    simp [__run_evaluate, whole, __eo_is_str, __eo_is_str_internal,
-      __eo_and, __eo_ite, native_and, native_ite, native_teq, native_not]
-        at hActive
-  rename_i str
-  cases pat <;>
-    simp [__run_evaluate, whole, __eo_is_str, __eo_is_str_internal,
-      __eo_and, __eo_ite, native_and, native_ite, native_teq, native_not]
-        at hActive
-  rename_i patStr
-  cases repl <;>
-    simp [__run_evaluate, whole, __eo_is_str, __eo_is_str_internal,
-      __eo_and, __eo_ite, native_and, native_ite, native_teq, native_not]
-        at hActive
-  rename_i replStr
   have hReplaceNN :
       term_has_non_none_type
         (SmtTerm.str_replace_all (SmtTerm.String str)
@@ -3446,7 +3402,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_all_core
               SmtValue.Seq (native_pack_string str) by
           change __smtx_model_eval M (SmtTerm.String str) =
             SmtValue.Seq (native_pack_string str)
-          rw [__smtx_model_eval.eq_4]]
+          rw [model_eval_string_eq]]
         rw [EvaluateProofInternal.smtx_model_eval_str_replace_all_pack_string_nil]
         exact RuleProofs.smt_value_rel_refl _
   | cons p ps =>
@@ -3507,10 +3463,187 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_all_core
               SmtValue.Seq
                 (native_pack_string
                   (EvaluateProofInternal.native_str_replace_all_chain (p :: ps) replStr 0 str))
-          rw [__smtx_model_eval.eq_4]]
+          rw [model_eval_string_eq]]
         rw [EvaluateProofInternal.smtx_model_eval_str_replace_all_pack_string]
         rw [EvaluateProofInternal.native_str_replace_all_eval_result_cons_eq_chain]
         exact RuleProofs.smt_value_rel_refl _
+
+theorem EvaluateProofInternal.run_evaluate_sound_apply_str_replace_all_core
+    (M : SmtModel) (hM : model_wf M)
+    (s pat repl : Term)
+    (rec :
+      ∀ A : Term,
+        sizeOf A <
+            sizeOf
+              (Term.Apply
+                (Term.Apply
+                  (Term.Apply (Term.UOp UserOp.str_replace_all) s) pat)
+                repl) ->
+          EvaluateProofInternal.RunEvaluateSoundGoal M A) :
+  EvaluateProofInternal.RunEvaluateSoundGoal M
+    (Term.Apply
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) s) pat)
+      repl) := by
+  intro hATrans hEvalTy
+  let whole :=
+    Term.Apply
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) s) pat)
+      repl
+  rcases EvaluateProofInternal.str_replace_all_args_seq_of_has_smt_translation hATrans with
+    ⟨T, hSTySeq, hPatTySeq, hReplTySeq, hSTrans, hPatTrans, hReplTrans⟩
+  -- The case evaluates its arguments first, and works on what they
+  -- evaluate to.
+  let runS := __run_evaluate s
+  let runPat := __run_evaluate pat
+  let runRepl := __run_evaluate repl
+  let runAll :=
+    __eo_ite
+        (__eo_and (__eo_and (__eo_is_str runS) (__eo_is_str runPat))
+          (__eo_is_str runRepl))
+        (__eo_ite (__eo_eq runPat (Term.String []))
+          runS
+          (__str_eval_replace_all_rec
+            (__str_flatten (__str_nary_intro runS))
+            (__str_flatten (__str_nary_intro runPat))
+            runRepl (Term.Numeral 0) (__eo_len runPat)))
+        (__eo_mk_apply
+          (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.str_replace_all) runS) runPat)
+          runRepl)
+  have hRunAllEq : __run_evaluate whole = runAll := rfl
+  have hRunAllNe : runAll ≠ Term.Stuck := by
+    intro hStuck
+    change
+      __eo_typeof
+          (__eo_mk_apply (Term.Apply (Term.UOp UserOp.eq) whole)
+            (__run_evaluate whole)) =
+        Term.Bool at hEvalTy
+    rw [hRunAllEq, hStuck] at hEvalTy
+    change Term.Stuck = Term.Bool at hEvalTy
+    cases hEvalTy
+  rcases EvaluateProofInternal.str_replace_all_body_args_ne_stuck hRunAllNe with
+    ⟨hRunSNe, hRunPatNe, hRunReplNe⟩
+  have hSProgTy : __eo_typeof (__eo_prog_evaluate s) = Term.Bool :=
+    EvaluateProofInternal.eo_prog_evaluate_typeof_bool_of_smt_type_seq s T hSTrans hSTySeq
+      hRunSNe
+  have hPatProgTy : __eo_typeof (__eo_prog_evaluate pat) = Term.Bool :=
+    EvaluateProofInternal.eo_prog_evaluate_typeof_bool_of_smt_type_seq pat T hPatTrans
+      hPatTySeq hRunPatNe
+  have hReplProgTy : __eo_typeof (__eo_prog_evaluate repl) = Term.Bool :=
+    EvaluateProofInternal.eo_prog_evaluate_typeof_bool_of_smt_type_seq repl T hReplTrans
+      hReplTySeq hRunReplNe
+  rcases (EvaluateProofInternal.run_evaluate_rec_apply_apply_apply_arg1 M
+      (Term.UOp UserOp.str_replace_all) s pat repl rec) hSTrans hSProgTy with
+    ⟨hSSameTy, hSRel⟩
+  rcases (EvaluateProofInternal.run_evaluate_rec_apply_apply_apply_arg2 M
+      (Term.UOp UserOp.str_replace_all) s pat repl rec) hPatTrans hPatProgTy with
+    ⟨hPatSameTy, hPatRel⟩
+  rcases EvaluateProofInternal.run_evaluate_rec_apply_arg M
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) s) pat) repl rec
+      hReplTrans hReplProgTy with
+    ⟨hReplSameTy, hReplRel⟩
+  have hRunSTy : __smtx_typeof (__eo_to_smt runS) = SmtType.Seq T :=
+    hSSameTy.symm.trans hSTySeq
+  have hRunPatTy : __smtx_typeof (__eo_to_smt runPat) = SmtType.Seq T :=
+    hPatSameTy.symm.trans hPatTySeq
+  have hRunReplTy : __smtx_typeof (__eo_to_smt runRepl) = SmtType.Seq T :=
+    hReplSameTy.symm.trans hReplTySeq
+  have hRelArgs :
+      ∀ a b c : Term,
+        __smtx_model_eval M (__eo_to_smt
+            (Term.Apply
+              (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) a) b)
+              c)) =
+          __smtx_model_eval_str_replace_all
+            (__smtx_model_eval M (__eo_to_smt a))
+            (__smtx_model_eval M (__eo_to_smt b))
+            (__smtx_model_eval M (__eo_to_smt c)) := by
+    intro a b c
+    change
+      __smtx_model_eval M
+          (SmtTerm.str_replace_all (__eo_to_smt a) (__eo_to_smt b)
+            (__eo_to_smt c)) = _
+    simp [__smtx_model_eval]
+  have hRelToRuns :
+      RuleProofs.smt_value_rel
+        (__smtx_model_eval M (__eo_to_smt whole))
+        (__smtx_model_eval M (__eo_to_smt
+          (Term.Apply
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.str_replace_all) runS) runPat)
+            runRepl))) := by
+    rw [show __smtx_model_eval M (__eo_to_smt whole) = _ from hRelArgs s pat repl,
+      hRelArgs]
+    exact EvaluateProofInternal.smt_value_rel_model_eval_str_replace_all_of_rel
+      _ _ _ _ _ _ hSRel hPatRel hReplRel
+  have hTyToRuns :
+      __smtx_typeof (__eo_to_smt whole) =
+        __smtx_typeof (__eo_to_smt
+          (Term.Apply
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.str_replace_all) runS) runPat)
+            runRepl)) := by
+    change
+      __smtx_typeof
+          (SmtTerm.str_replace_all (__eo_to_smt s) (__eo_to_smt pat)
+            (__eo_to_smt repl)) =
+        __smtx_typeof
+          (SmtTerm.str_replace_all (__eo_to_smt runS) (__eo_to_smt runPat)
+            (__eo_to_smt runRepl))
+    rw [typeof_str_replace_all_eq, typeof_str_replace_all_eq, hSTySeq,
+      hPatTySeq, hReplTySeq, hRunSTy, hRunPatTy, hRunReplTy]
+  change
+    __smtx_typeof (__eo_to_smt whole) =
+        __smtx_typeof (__eo_to_smt (__run_evaluate whole)) ∧
+      RuleProofs.smt_value_rel
+        (__smtx_model_eval M (__eo_to_smt whole))
+        (__smtx_model_eval M (__eo_to_smt (__run_evaluate whole)))
+  rw [hRunAllEq]
+  by_cases hStrings :
+      ∃ sb sy sx : native_String,
+        runS = Term.String sb ∧ runPat = Term.String sy ∧
+          runRepl = Term.String sx
+  · rcases hStrings with ⟨str, patStr, replStr, hRunS, hRunPat, hRunRepl⟩
+    -- Over literals, this is the case the strings lemma covers.
+    have hRunAllStrings :
+        runAll =
+          __run_evaluate
+            (Term.Apply
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) (Term.String str)) (Term.String patStr))
+      (Term.String replStr)) := by
+      dsimp only [runAll]
+      rw [hRunS, hRunPat, hRunRepl]
+      rfl
+    have hStringsTrans :
+        RuleProofs.eo_has_smt_translation
+          (Term.Apply
+      (Term.Apply (Term.Apply (Term.UOp UserOp.str_replace_all) (Term.String str)) (Term.String patStr))
+      (Term.String replStr)) := by
+      unfold RuleProofs.eo_has_smt_translation
+      have hTy := hTyToRuns
+      rw [hRunS, hRunPat, hRunRepl] at hTy
+      rw [← hTy]
+      exact hATrans
+    rcases EvaluateProofInternal.run_evaluate_sound_str_replace_all_strings M
+        str patStr replStr hStringsTrans
+        (by rw [← hRunAllStrings]; exact hRunAllNe) with
+      ⟨hStrTy, hStrRel⟩
+    rw [hRunAllStrings]
+    rw [hRunS, hRunPat, hRunRepl] at hTyToRuns hRelToRuns
+    exact ⟨hTyToRuns.trans hStrTy,
+      RuleProofs.smt_value_rel_trans _ _ _ hRelToRuns hStrRel⟩
+  · have hRunAllApply :
+        runAll =
+          Term.Apply
+            (Term.Apply
+              (Term.Apply (Term.UOp UserOp.str_replace_all) runS) runPat)
+            runRepl := by
+      dsimp only [runAll]
+      rw [EvaluateProofInternal.str_replace_all_body_non_strings hStrings]
+      rw [eo_mk_apply_apply_eq (by intro h; cases h) hRunSNe,
+        eo_mk_apply_apply_eq (by intro h; cases h) hRunPatNe,
+        eo_mk_apply_apply_eq (by intro h; cases h) hRunReplNe]
+    rw [hRunAllApply]
+    exact ⟨hTyToRuns, hRelToRuns⟩
 
 theorem EvaluateProofInternal.run_evaluate_sound_apply_str_substr_core
     (M : SmtModel) (hM : model_wf M)
@@ -3652,19 +3785,19 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_substr_core
         __smtx_model_eval M (__eo_to_smt (Term.String str)) =
           SmtValue.Seq (native_pack_string str) := by
       rw [show __eo_to_smt (Term.String str) = SmtTerm.String str by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hStartEvalTerm :
         __smtx_model_eval M (__eo_to_smt (Term.Numeral start)) =
           SmtValue.Numeral start := by
       rw [show __eo_to_smt (Term.Numeral start) =
           SmtTerm.Numeral start by rfl]
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
     have hLenEvalTerm :
         __smtx_model_eval M (__eo_to_smt (Term.Numeral len)) =
           SmtValue.Numeral len := by
       rw [show __eo_to_smt (Term.Numeral len) =
           SmtTerm.Numeral len by rfl]
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
     have hSRelRun :
         RuleProofs.smt_value_rel
           (__smtx_model_eval M (__eo_to_smt s))
@@ -3731,7 +3864,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_substr_core
           __eo_to_smt (Term.String (native_str_substr str start len)) =
             SmtTerm.String (native_str_substr str start len) by
         rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     unfold RuleProofs.smt_value_rel
     rw [show
         __smtx_model_eval M
@@ -3747,7 +3880,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_substr_core
         __smtx_elem_typeof_seq_value (native_pack_string str) =
           SmtType.Char by
       simp [native_pack_string, EvaluateProofInternal.elem_typeof_pack_seq_local]]
-    rw [EvaluateProofInternal.native_seq_extract_pack_string]
+    rw [RuleProofs.native_unpack_seq_pack_string, RuleProofs.native_pack_seq_extract_string_values]
     exact RuleProofs.smtx_model_eval_eq_refl _
 
 theorem EvaluateProofInternal.run_evaluate_sound_apply_str_len_core
@@ -3822,7 +3955,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_len_core
       __smtx_typeof (SmtTerm.str_len (__eo_to_smt b)) =
         __smtx_typeof (SmtTerm.Numeral (native_str_len str))
     rw [typeof_str_len_eq]
-    rw [__smtx_typeof.eq_2]
+    rw [typeof_numeral_eq]
     simp [__smtx_typeof_seq_op_1_ret, hBTySeq]
   · have hRelRun :
         RuleProofs.smt_value_rel
@@ -3849,7 +3982,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_len_core
         __smtx_model_eval M (__eo_to_smt (Term.String str)) =
           SmtValue.Seq (native_pack_string str) := by
       rw [show __eo_to_smt (Term.String str) = SmtTerm.String str by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hEvalLenString :
         __smtx_model_eval M
             (__eo_to_smt (Term.Numeral (native_str_len str))) =
@@ -3859,7 +3992,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_len_core
       change
         __smtx_model_eval M (SmtTerm.Numeral (native_str_len str)) =
           __smtx_model_eval_str_len (SmtValue.Seq (native_pack_string str))
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
       simp [__smtx_model_eval_str_len, native_pack_string,
         EvaluateProofInternal.native_unpack_pack_seq_local, native_seq_len, native_str_len]
     rw [hEvalLenB, hEvalLenString]
@@ -3956,7 +4089,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_code_core
       __smtx_typeof (SmtTerm.str_to_code (__eo_to_smt b)) =
         __smtx_typeof (SmtTerm.Numeral (native_str_to_code str))
     rw [typeof_str_to_code_eq]
-    rw [__smtx_typeof.eq_2]
+    rw [typeof_numeral_eq]
     simp [hBTyChar, native_Teq, native_ite]
   · have hRelRun :
         RuleProofs.smt_value_rel
@@ -3983,7 +4116,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_code_core
         __smtx_model_eval M (__eo_to_smt (Term.String str)) =
           SmtValue.Seq (native_pack_string str) := by
       rw [show __eo_to_smt (Term.String str) = SmtTerm.String str by rfl]
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
     have hEvalCodeString :
         __smtx_model_eval M
             (__eo_to_smt (Term.Numeral (native_str_to_code str))) =
@@ -3993,7 +4126,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_code_core
       change
         __smtx_model_eval M (SmtTerm.Numeral (native_str_to_code str)) =
           __smtx_model_eval_str_to_code (SmtValue.Seq (native_pack_string str))
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
       simp [__smtx_model_eval_str_to_code,
         RuleProofs.native_unpack_string_pack_string]
     rw [hEvalCodeB, hEvalCodeString]
@@ -4105,7 +4238,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_int_core
         __smtx_typeof (SmtTerm.str_to_int (__eo_to_smt b)) =
           __smtx_typeof (SmtTerm.Numeral (native_str_to_int s))
       rw [typeof_str_to_int_eq]
-      rw [__smtx_typeof.eq_2]
+      rw [typeof_numeral_eq]
       simp [hBTyChar, native_Teq, native_ite]
     · have hRelString :
           RuleProofs.smt_value_rel
@@ -4122,12 +4255,12 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_int_core
           __smtx_model_eval M (SmtTerm.str_to_int (__eo_to_smt b)) =
             __smtx_model_eval_str_to_int
               (__smtx_model_eval M (__eo_to_smt b)) := by
-        rw [__smtx_model_eval.eq_97]
+        rw [model_eval_str_to_int_eq]
       have hEvalString :
           __smtx_model_eval M (__eo_to_smt (Term.String s)) =
             SmtValue.Seq (native_pack_string s) := by
         rw [show __eo_to_smt (Term.String s) = SmtTerm.String s by rfl]
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hEvalIntString :
           __smtx_model_eval M
               (__eo_to_smt (Term.Numeral (native_str_to_int s))) =
@@ -4138,7 +4271,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_int_core
           __smtx_model_eval M (SmtTerm.Numeral (native_str_to_int s)) =
             __smtx_model_eval_str_to_int
               (SmtValue.Seq (native_pack_string s))
-        rw [__smtx_model_eval.eq_2]
+        rw [model_eval_numeral_eq]
         simp [__smtx_model_eval_str_to_int,
           RuleProofs.native_unpack_string_pack_string]
       rw [hEvalIntB, hEvalIntString]
@@ -4166,7 +4299,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_int_core
           __smtx_model_eval M (SmtTerm.str_to_int (__eo_to_smt b)) =
             __smtx_model_eval_str_to_int
               (__smtx_model_eval M (__eo_to_smt b)) := by
-        rw [__smtx_model_eval.eq_97]
+        rw [model_eval_str_to_int_eq]
       have hEvalIntRun :
           __smtx_model_eval M
               (__eo_to_smt
@@ -4177,7 +4310,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_int_core
           __smtx_model_eval M (SmtTerm.str_to_int (__eo_to_smt runArg)) =
             __smtx_model_eval_str_to_int
               (__smtx_model_eval M (__eo_to_smt runArg))
-        rw [__smtx_model_eval.eq_97]
+        rw [model_eval_str_to_int_eq]
       rw [hEvalIntB, hEvalIntRun]
       exact hRelInt
 
@@ -4256,7 +4389,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_lower_core
               (Term.Apply (Term.UOp UserOp.str_to_lower) b))
             runLower) =
         Term.Bool at hEvalTy
-    rw [EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hMkNe] at hEvalTy
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hMkNe] at hEvalTy
     exact hEvalTy
   have hRunLowerEoSeqChar :
       __eo_typeof runLower =
@@ -4337,12 +4470,12 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_lower_core
           __smtx_model_eval M (SmtTerm.str_to_lower (__eo_to_smt b)) =
             __smtx_model_eval_str_to_lower
               (__smtx_model_eval M (__eo_to_smt b)) := by
-        rw [__smtx_model_eval.eq_92]
+        rw [model_eval_str_to_lower_eq]
       have hEvalString :
           __smtx_model_eval M (__eo_to_smt (Term.String s)) =
             SmtValue.Seq (native_pack_string s) := by
         rw [show __eo_to_smt (Term.String s) = SmtTerm.String s by rfl]
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hEvalLowerString :
           __smtx_model_eval M
               (__eo_to_smt (Term.String (native_str_to_lower s))) =
@@ -4351,7 +4484,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_lower_core
         rw [hEvalString]
         rw [show __eo_to_smt (Term.String (native_str_to_lower s)) =
           SmtTerm.String (native_str_to_lower s) by rfl]
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
         simp [__smtx_model_eval_str_to_lower,
           RuleProofs.native_unpack_string_pack_string]
       rw [hEvalLowerB, hEvalLowerString]
@@ -4389,7 +4522,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_lower_core
           __smtx_model_eval M (SmtTerm.str_to_lower (__eo_to_smt b)) =
             __smtx_model_eval_str_to_lower
               (__smtx_model_eval M (__eo_to_smt b)) := by
-        rw [__smtx_model_eval.eq_92]
+        rw [model_eval_str_to_lower_eq]
       have hEvalLowerRun :
           __smtx_model_eval M
               (__eo_to_smt
@@ -4400,7 +4533,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_lower_core
           __smtx_model_eval M (SmtTerm.str_to_lower (__eo_to_smt runArg)) =
             __smtx_model_eval_str_to_lower
               (__smtx_model_eval M (__eo_to_smt runArg))
-        rw [__smtx_model_eval.eq_92]
+        rw [model_eval_str_to_lower_eq]
       rw [hEvalLowerB, hEvalLowerRun]
       exact hRelLower
 
@@ -4479,7 +4612,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_upper_core
               (Term.Apply (Term.UOp UserOp.str_to_upper) b))
             runUpper) =
         Term.Bool at hEvalTy
-    rw [EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hMkNe] at hEvalTy
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hMkNe] at hEvalTy
     exact hEvalTy
   have hRunUpperEoSeqChar :
       __eo_typeof runUpper =
@@ -4560,12 +4693,12 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_upper_core
           __smtx_model_eval M (SmtTerm.str_to_upper (__eo_to_smt b)) =
             __smtx_model_eval_str_to_upper
               (__smtx_model_eval M (__eo_to_smt b)) := by
-        rw [__smtx_model_eval.eq_93]
+        rw [model_eval_str_to_upper_eq]
       have hEvalString :
           __smtx_model_eval M (__eo_to_smt (Term.String s)) =
             SmtValue.Seq (native_pack_string s) := by
         rw [show __eo_to_smt (Term.String s) = SmtTerm.String s by rfl]
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hEvalUpperString :
           __smtx_model_eval M
               (__eo_to_smt (Term.String (native_str_to_upper s))) =
@@ -4574,7 +4707,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_upper_core
         rw [hEvalString]
         rw [show __eo_to_smt (Term.String (native_str_to_upper s)) =
           SmtTerm.String (native_str_to_upper s) by rfl]
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
         simp [__smtx_model_eval_str_to_upper,
           RuleProofs.native_unpack_string_pack_string]
       rw [hEvalUpperB, hEvalUpperString]
@@ -4612,7 +4745,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_upper_core
           __smtx_model_eval M (SmtTerm.str_to_upper (__eo_to_smt b)) =
             __smtx_model_eval_str_to_upper
               (__smtx_model_eval M (__eo_to_smt b)) := by
-        rw [__smtx_model_eval.eq_93]
+        rw [model_eval_str_to_upper_eq]
       have hEvalUpperRun :
           __smtx_model_eval M
               (__eo_to_smt
@@ -4623,7 +4756,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_to_upper_core
           __smtx_model_eval M (SmtTerm.str_to_upper (__eo_to_smt runArg)) =
             __smtx_model_eval_str_to_upper
               (__smtx_model_eval M (__eo_to_smt runArg))
-        rw [__smtx_model_eval.eq_93]
+        rw [model_eval_str_to_upper_eq]
       rw [hEvalUpperB, hEvalUpperRun]
       exact hRelUpper
 
@@ -4701,7 +4834,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_rev_core
               (Term.Apply (Term.UOp UserOp.str_rev) b))
             runRev) =
         Term.Bool at hEvalTy
-    rw [EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hMkNe] at hEvalTy
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hMkNe] at hEvalTy
     exact hEvalTy
   have hRunRevEoSeq :
       __eo_typeof runRev =
@@ -4780,12 +4913,12 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_rev_core
           __smtx_model_eval M (SmtTerm.str_rev (__eo_to_smt b)) =
             __smtx_model_eval_str_rev
               (__smtx_model_eval M (__eo_to_smt b)) := by
-        rw [__smtx_model_eval.eq_90]
+        rw [model_eval_str_rev_eq]
       have hEvalString :
           __smtx_model_eval M (__eo_to_smt (Term.String s)) =
             SmtValue.Seq (native_pack_string s) := by
         rw [show __eo_to_smt (Term.String s) = SmtTerm.String s by rfl]
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
       have hEvalRevString :
           __smtx_model_eval M (__eo_to_smt (Term.String s.reverse)) =
             __smtx_model_eval_str_rev
@@ -4793,7 +4926,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_rev_core
         rw [hEvalString]
         rw [show __eo_to_smt (Term.String s.reverse) =
           SmtTerm.String s.reverse by rfl]
-        rw [__smtx_model_eval.eq_4]
+        rw [model_eval_string_eq]
         simp [__smtx_model_eval_str_rev, native_pack_string,
           EvaluateProofInternal.native_unpack_pack_seq_local, EvaluateProofInternal.elem_typeof_pack_seq_local,
           native_seq_rev]
@@ -4830,7 +4963,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_rev_core
           __smtx_model_eval M (SmtTerm.str_rev (__eo_to_smt b)) =
             __smtx_model_eval_str_rev
               (__smtx_model_eval M (__eo_to_smt b)) := by
-        rw [__smtx_model_eval.eq_90]
+        rw [model_eval_str_rev_eq]
       have hEvalRevRun :
           __smtx_model_eval M
               (__eo_to_smt
@@ -4841,7 +4974,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_rev_core
           __smtx_model_eval M (SmtTerm.str_rev (__eo_to_smt runArg)) =
             __smtx_model_eval_str_rev
               (__smtx_model_eval M (__eo_to_smt runArg))
-        rw [__smtx_model_eval.eq_90]
+        rw [model_eval_str_rev_eq]
       rw [hEvalRevB, hEvalRevRun]
       exact hRelRev
 
@@ -4940,7 +5073,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_code_core
         rw [show __eo_to_smt (Term.Numeral runN) =
             SmtTerm.Numeral runN by
           rfl] at hXRel
-        rw [__smtx_model_eval.eq_2] at hXRel
+        rw [model_eval_numeral_eq] at hXRel
         exact hXRel
       have hXEval :
           __smtx_model_eval M (__eo_to_smt x) =
@@ -4952,7 +5085,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_code_core
               (SmtTerm.str_from_code (__eo_to_smt x)) =
             __smtx_model_eval_str_from_code
               (__smtx_model_eval M (__eo_to_smt x)) by
-        rw [__smtx_model_eval.eq_95]]
+        rw [model_eval_str_from_code_eq]]
       rw [show
           __eo_to_smt (Term.String (native_str_from_code runN)) =
             SmtTerm.String (native_str_from_code runN) by
@@ -4963,7 +5096,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_code_core
           (SmtValue.Seq (native_pack_string (native_str_from_code runN)))
           (__smtx_model_eval M
             (SmtTerm.String (native_str_from_code runN)))
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
       exact RuleProofs.smt_value_rel_refl _
   all_goals
     exfalso
@@ -5054,7 +5187,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_int_core
         rw [show __eo_to_smt (Term.Numeral runN) =
             SmtTerm.Numeral runN by
           rfl] at hXRel
-        rw [__smtx_model_eval.eq_2] at hXRel
+        rw [model_eval_numeral_eq] at hXRel
         exact hXRel
       have hXEval :
           __smtx_model_eval M (__eo_to_smt x) =
@@ -5066,7 +5199,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_int_core
               (SmtTerm.str_from_int (__eo_to_smt x)) =
             __smtx_model_eval_str_from_int
               (__smtx_model_eval M (__eo_to_smt x)) by
-        rw [__smtx_model_eval.eq_98]]
+        rw [model_eval_str_from_int_eq]]
       rw [show
           __eo_to_smt (Term.String (native_str_from_int runN)) =
             SmtTerm.String (native_str_from_int runN) by
@@ -5077,7 +5210,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_int_core
           (SmtValue.Seq (native_pack_string (native_str_from_int runN)))
           (__smtx_model_eval M
             (SmtTerm.String (native_str_from_int runN)))
-      rw [__smtx_model_eval.eq_4]
+      rw [model_eval_string_eq]
       exact RuleProofs.smt_value_rel_refl _
   all_goals
     have hRunXNe : __run_evaluate x ≠ Term.Stuck := by
@@ -5114,7 +5247,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_int_core
               (SmtTerm.str_from_int (__eo_to_smt x)) =
             __smtx_model_eval_str_from_int
               (__smtx_model_eval M (__eo_to_smt x)) by
-        rw [__smtx_model_eval.eq_98]]
+        rw [model_eval_str_from_int_eq]]
       rw [show
           __smtx_model_eval M
               (__eo_to_smt
@@ -5127,7 +5260,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_int_core
               (SmtTerm.str_from_int (__eo_to_smt (__run_evaluate x))) =
             __smtx_model_eval_str_from_int
               (__smtx_model_eval M (__eo_to_smt (__run_evaluate x)))
-        rw [__smtx_model_eval.eq_98]]
+        rw [model_eval_str_from_int_eq]]
       exact hRelFrom
 
 theorem EvaluateProofInternal.run_evaluate_sound_apply_ubv_to_int_core
@@ -5206,7 +5339,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_ubv_to_int_core
               (Term.Apply (Term.UOp UserOp.ubv_to_int) x))
             runToInt) =
         Term.Bool at hEvalTy
-    rw [EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hMkNe] at hEvalTy
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hMkNe] at hEvalTy
     exact hEvalTy
   have hRunToIntEoInt :
       __eo_typeof runToInt = Term.UOp UserOp.Int := by
@@ -5249,7 +5382,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_ubv_to_int_core
               (__smtx_typeof (__eo_to_smt x)) SmtType.Int by
         rw [smtx_typeof_ubv_to_int_term_eq]]
       rw [hxSmtTy]
-      rw [__smtx_typeof.eq_2]
+      rw [typeof_numeral_eq]
       simp [__smtx_typeof_bv_op_1_ret]
     · have hXRelValue :
           RuleProofs.smt_value_rel
@@ -5259,7 +5392,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_ubv_to_int_core
         rw [show __eo_to_smt (Term.Binary runW runN) =
             SmtTerm.Binary runW runN by
           rfl] at hXRel
-        rw [__smtx_model_eval.eq_5] at hXRel
+        rw [model_eval_binary_eq] at hXRel
         exact hXRel
       have hXEval :
           __smtx_model_eval M (__eo_to_smt x) =
@@ -5277,25 +5410,25 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_ubv_to_int_core
         RuleProofs.smt_value_rel
           (SmtValue.Numeral runN)
           (__smtx_model_eval M (SmtTerm.Numeral runN))
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
       exact RuleProofs.smt_value_rel_refl _
   case Numeral runN =>
     rw [hRunX] at hRunXSmtTy
     change __smtx_typeof (SmtTerm.Numeral runN) =
       SmtType.BitVec w at hRunXSmtTy
-    rw [__smtx_typeof.eq_2] at hRunXSmtTy
+    rw [typeof_numeral_eq] at hRunXSmtTy
     cases hRunXSmtTy
   case Rational runQ =>
     rw [hRunX] at hRunXSmtTy
     change __smtx_typeof (SmtTerm.Rational runQ) =
       SmtType.BitVec w at hRunXSmtTy
-    rw [__smtx_typeof.eq_3] at hRunXSmtTy
+    rw [typeof_rational_eq] at hRunXSmtTy
     cases hRunXSmtTy
   case String runS =>
     rw [hRunX] at hRunXSmtTy
     change __smtx_typeof (SmtTerm.String runS) =
       SmtType.BitVec w at hRunXSmtTy
-    rw [__smtx_typeof.eq_4] at hRunXSmtTy
+    rw [typeof_string_eq] at hRunXSmtTy
     cases hValid : native_string_valid runS <;>
       simp [native_ite, hValid] at hRunXSmtTy
   all_goals
@@ -5323,7 +5456,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_sbv_to_int_core
     exact hsimpa
   rcases bv_unop_ret_arg_of_non_none
       (op := SmtTerm.sbv_to_int) (ret := SmtType.Int)
-      (by rw [__smtx_typeof.eq_def] <;> simp only) hSbvToIntNN with
+      (typeof_sbv_to_int_eq _) hSbvToIntNN with
     ⟨w, hxSmtTy⟩
   have hXTrans : RuleProofs.eo_has_smt_translation x := by
     unfold RuleProofs.eo_has_smt_translation
@@ -5390,7 +5523,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_sbv_to_int_core
               (Term.Apply (Term.UOp UserOp.sbv_to_int) x))
             runToInt) =
         Term.Bool at hEvalTy
-    rw [EvaluateProofInternal.evaluate_eo_mk_apply_eq_apply_of_ne_stuck _ _ hMkNe] at hEvalTy
+    rw [eo_mk_apply_apply_eq_of_ne_stuck _ _ hMkNe] at hEvalTy
     exact hEvalTy
   have hRunToIntEoInt :
       __eo_typeof runToInt = Term.UOp UserOp.Int := by
@@ -5468,13 +5601,9 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_sbv_to_int_core
             (SmtTerm.sbv_to_int (__eo_to_smt x)))
           (__smtx_model_eval M (SmtTerm.Numeral 0))
     constructor
-    · rw [show
-          __smtx_typeof (SmtTerm.sbv_to_int (__eo_to_smt x)) =
-            __smtx_typeof_bv_op_1_ret
-              (__smtx_typeof (__eo_to_smt x)) SmtType.Int by
-        rw [__smtx_typeof.eq_def] <;> simp only]
+    · rw [typeof_sbv_to_int_eq]
       rw [hxSmtTy]
-      rw [__smtx_typeof.eq_2]
+      rw [typeof_numeral_eq]
       simp [__smtx_typeof_bv_op_1_ret]
     · rw [show
           __smtx_model_eval M
@@ -5486,7 +5615,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_sbv_to_int_core
       change
         RuleProofs.smt_value_rel (SmtValue.Numeral 0)
           (__smtx_model_eval M (SmtTerm.Numeral 0))
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
       exact RuleProofs.smt_value_rel_refl _
   · have hwNatPos : 0 < w := Nat.pos_of_ne_zero hwZero
     have hwIntPos : 0 < native_nat_to_int w := by
@@ -5527,14 +5656,9 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_sbv_to_int_core
           (__smtx_model_eval M
             (SmtTerm.Numeral (native_binary_uts runW runN)))
     constructor
-    · rw [show
-          __smtx_typeof
-              (SmtTerm.sbv_to_int (SmtTerm.Binary runW runN)) =
-            __smtx_typeof_bv_op_1_ret
-              (__smtx_typeof (SmtTerm.Binary runW runN)) SmtType.Int by
-        rw [__smtx_typeof.eq_def] <;> simp only]
+    · rw [typeof_sbv_to_int_eq]
       rw [hxSmtTy]
-      rw [__smtx_typeof.eq_2]
+      rw [typeof_numeral_eq]
       simp [__smtx_typeof_bv_op_1_ret]
     · rw [show
           __smtx_model_eval M
@@ -5542,11 +5666,11 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_sbv_to_int_core
             __smtx_model_eval_sbv_to_int
               (__smtx_model_eval M (SmtTerm.Binary runW runN)) by
         rw [__smtx_model_eval.eq_def] <;> simp only]
-      rw [__smtx_model_eval.eq_5]
+      rw [model_eval_binary_eq]
       change
         RuleProofs.smt_value_rel
           (SmtValue.Numeral (native_binary_uts runW runN))
           (__smtx_model_eval M
             (SmtTerm.Numeral (native_binary_uts runW runN)))
-      rw [__smtx_model_eval.eq_2]
+      rw [model_eval_numeral_eq]
       exact RuleProofs.smt_value_rel_refl _

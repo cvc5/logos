@@ -17,33 +17,21 @@ private theorem eo_typeof_str_len_str_update_args_of_ne_stuck
     (A B C : Term)
     (h : __eo_typeof_str_len (__eo_typeof_str_update A B C) ≠ Term.Stuck) :
     ∃ T, A = Term.Apply Term.Seq T ∧ B = Term.Int ∧ C = Term.Apply Term.Seq T := by
-  cases A <;> simp [__eo_typeof_str_update, __eo_typeof_str_len] at h ⊢
-  case Apply f x =>
-    cases f <;> simp [__eo_typeof_str_update, __eo_typeof_str_len] at h ⊢
-    case UOp op =>
-      cases op <;> simp [__eo_typeof_str_update, __eo_typeof_str_len] at h ⊢
-      case Seq =>
-        cases B <;> simp [__eo_typeof_str_update, __eo_typeof_str_len] at h ⊢
-        case UOp opB =>
-          cases opB <;> simp [__eo_typeof_str_update, __eo_typeof_str_len] at h ⊢
-          case Int =>
-            cases C <;>
-              simp [__eo_typeof_str_update, __eo_typeof_str_len] at h ⊢
-            case Apply g y =>
-              cases g <;>
-                simp [__eo_typeof_str_update, __eo_typeof_str_len] at h ⊢
-              case UOp opC =>
-                cases opC <;>
-                  simp [__eo_typeof_str_update, __eo_typeof_str_len] at h ⊢
-                case Seq =>
-                  have hReqNe :
-                      __eo_requires (__eo_eq x y) (Term.Boolean true)
-                          (Term.Apply Term.Seq x) ≠ Term.Stuck := by
-                    intro hReq
-                    apply h
-                    rw [hReq]
-                  exact RuleProofs.eq_of_requires_eq_true_not_stuck x y
-                    (Term.Apply Term.Seq x) hReqNe
+  -- Only the `Seq, Int, Seq` arm of `__eo_typeof_str_update` avoids `Stuck`: split on
+  -- its arms rather than on each argument and its operator.
+  unfold __eo_typeof_str_update at h
+  split at h
+  next T U =>
+    have hReqNe :
+        __eo_requires (__eo_eq T U) (Term.Boolean true) (Term.Apply Term.Seq T) ≠
+          Term.Stuck := by
+      intro hReq
+      apply h
+      rw [hReq]
+      rfl
+    exact ⟨T, rfl, rfl, by
+      rw [RuleProofs.eq_of_requires_eq_true_not_stuck T U (Term.Apply Term.Seq T) hReqNe]⟩
+  next => exact absurd rfl h
 
 private theorem smtx_typeof_of_eo_seq
     (a T : Term)
@@ -76,14 +64,6 @@ private theorem smtx_typeof_of_eo_int
     TranslationProofs.eo_to_smt_typeof_matches_translation a hTrans
   rw [hTy] at hTyRaw
   simpa [TranslationProofs.eo_to_smt_type_int] using hTyRaw
-
-private theorem smtx_eval_str_update_term_eq
-    (M : SmtModel) (x y z : SmtTerm) :
-    __smtx_model_eval M (SmtTerm.str_update x y z) =
-      __smtx_model_eval_str_update
-        (__smtx_model_eval M x) (__smtx_model_eval M y)
-        (__smtx_model_eval M z) := by
-  rw [__smtx_model_eval.eq_def] <;> simp only
 
 private theorem native_seq_update_slice_length
     (xs ys : List SmtValue) (idx : Nat) (hIdxLe : idx ≤ xs.length) :
@@ -283,7 +263,7 @@ private theorem facts___eo_prog_str_len_update_inv_impl
         (SmtTerm.str_len
           (SmtTerm.str_update (__eo_to_smt t) (__eo_to_smt n) (__eo_to_smt r))) =
       __smtx_model_eval M (SmtTerm.str_len (__eo_to_smt t))
-    rw [smtx_eval_str_len_term_eq, smtx_eval_str_update_term_eq,
+    rw [smtx_eval_str_len_term_eq, model_eval_str_update_eq,
       smtx_eval_str_len_term_eq]
     rw [hTEval, hNEval, hREval]
     simp [__smtx_model_eval_str_update, __smtx_model_eval_str_len,
