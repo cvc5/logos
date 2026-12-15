@@ -124,9 +124,6 @@ It is generated, by `install/install-cpc.sh`, from the Eunoia definitions in
 `install/defs/smt.eos`, and `Cpc/Spec.lean` and `Cpc/SmtTranslate.lean` are generated
 in the same run from the CPC signature and `install/defs/Cpc.eos`; CI checks that
 the committed files are what that run produces.
-It includes several non-standard extensions of SMT-LIB (e.g. the theory of sets and the theory of sequences).
-It additionally contains operators that are helpful in defining the semantics of existing operators.
-This includes total versions of partial arithmetic operators.
 
 The correctness proof for the checker lives in `Cpc/Proofs/Checker.lean`,
 whose final theorem `correct___eo_is_refutation` states that
@@ -176,15 +173,10 @@ ignored).
   `Cpc/Spec.lean`. These are what the theorem is stated against, and they are
   what has to be read to know what `correct` means.
 
-**Where the semantics differs from SMT-LIB.** The model semantics admits a
-smaller class of models than SMT-LIB does in one way that matters: arrays are
-almost-constant maps. That takes quantifiers to reach — on quantifier-free input
-the two agree. The semantics also extends SMT-LIB with sorts and operators the
-standard does not define, such as sets and sequences. Higher-order input other
-than `lambda` is accepted, but function equality is intensional, so on such
-input `correct` is relative to this semantics rather than to SMT-LIB 2.7; and
-some input, `lambda` among it, is refused.
-[docs/smt-lib-conformance.md](docs/smt-lib-conformance.md) has the details.
+**Where the semantics differs from SMT-LIB.** The model semantics differs from
+SMT-LIB 2.7 in a few places, and some input is refused. Where they differ,
+`correct` is relative to Logos's semantics rather than to the standard.
+[docs/smt-lib-conformance.md](docs/smt-lib-conformance.md) says where.
 
 ## Checking the correctness proof
 
