@@ -1,9 +1,9 @@
 # Logos Checker
 
-## A Verified Proof Checker for SMT Solvers
+## A Verified Proof Checker and Reference Semantics for SMT
 
-Logos is a verified proof checker for SMT written in Lean.
-It is an executable checker whose soundness is proven in Lean against a correctness
+Logos is a verified proof checker and reference semantics for SMT, written in Lean.
+The checker is executable, and its soundness is proven in Lean against a correctness
 specification, which depends on a complete definition of SMT-LIB semantics in Lean.
 That definition, `Cpc/SmtModel.lean`, is a model semantics for SMT-LIB: a Lean
 formalization of the meaning of SMT-LIB terms that does not depend on the checker and
