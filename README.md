@@ -34,18 +34,18 @@ The definition of Logos evolves and remains in sync with the definition of CPC
 as further reasoning capabilities are added to cvc5.
 See [Regenerating the calculus](#regenerating-the-calculus) for how to rerun that compilation.
 
-### Logos is kept simple, not fast
+### Logos is not meant for checking proofs at scale
 
-Logos is not meant for checking proofs at scale. It is the checker that faster
-CPC checkers are measured against: its definitions are kept simple so that its
-soundness theorem is easy to state and to trust, not so that it runs fast, and
-it is significantly slower than performant proof checkers for SMT.
+Logos is intended to be a proof checker that faster checkers can be based
+upon. Its definitions are kept simple so that its soundness theorem is easy
+to state and to trust, not so that it runs fast, and it is significantly slower
+than performant proof checkers for SMT.
 
 To check proofs quickly with a verified checker, use one of these, which check
 the same CPC proofs, are verified to answer `correct` only when Logos's
 soundness theorem applies, and are tested to agree with Logos's verdicts:
 
-- [Kairos](https://github.com/ajreynol/kairos), a fast CPC checker in Lean,
+- [Kairos](https://github.com/cvc5/kairos), a fast CPC checker in Lean,
   generated from CPC and proven in Lean to accept only proofs that Logos
   accepts, so Logos's soundness theorem carries over to it.
 - [Pathos](https://github.com/daniel-larraz/pathos), a fast CPC checker in
