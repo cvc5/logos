@@ -4,6 +4,7 @@ public import Cpc.Proofs.RuleSupport.ConcatSplitSupport
 import all Cpc.Proofs.RuleSupport.ConcatSplitSupport
 public import Cpc.Proofs.RuleSupport.StrInReEvalSupport
 import all Cpc.Proofs.RuleSupport.StrInReEvalSupport
+import all Cpc.Proofs.RuleSupport.StrOverlapSupport
 
 open Eo
 open SmtEval
@@ -26,25 +27,14 @@ private abbrev concatCPropFlatSecond (rev x : Term) : Term :=
   __str_flatten (__str_nary_intro (concatCPropSecond rev x))
 
 private abbrev concatCPropSHeadTailWord (rev s : Term) : Term :=
-  let sHead := concatCPropHead rev s
-  let sHeadLen := __eo_len sHead
-  __str_flatten
-    (__str_nary_intro
-      (__eo_ite rev
-        (__eo_extract sHead (Term.Numeral 0)
-          (__eo_add sHeadLen (Term.Numeral (-2 : native_Int))))
-        (__eo_extract sHead (Term.Numeral 1) sHeadLen)))
+  let w := __str_flatten (__str_nary_intro (concatCPropHead rev s))
+  __str_tail (__eo_ite rev (__eo_list_rev (Term.UOp UserOp.str_concat) w) w)
 
 private abbrev concatCPropOverlapLen (rev t s : Term) : Term :=
   __eo_add (Term.Numeral 1)
-    (__str_overlap_rec
+    (__str_overlap_rec (concatCPropSHeadTailWord rev s)
       (__eo_ite rev
-        (__eo_list_rev (Term.UOp UserOp.str_concat)
-          (concatCPropSHeadTailWord rev s))
-        (concatCPropSHeadTailWord rev s))
-      (__eo_ite rev
-        (__eo_list_rev (Term.UOp UserOp.str_concat)
-          (concatCPropFlatSecond rev t))
+        (__eo_list_rev (Term.UOp UserOp.str_concat) (concatCPropFlatSecond rev t))
         (concatCPropFlatSecond rev t)))
 
 private abbrev concatCPropPrefix (rev t s : Term) : Term :=
@@ -115,6 +105,12 @@ private abbrev concatCPropFormula (rev t s tc : Term) : Term :=
             (concatCPropSuffix rev t s tc))
           (__eo_nil (Term.UOp UserOp.str_concat)
             (__eo_typeof (concatCPropPrefix rev t s))))))
+
+-- A nested empty sequence in the second component is not a single
+-- element. For a nontrivial sequence overlap, require a word of units.
+private abbrev cpropSafe (c d : Term) : Term :=
+  __eo_or (__eo_is_str c)
+    (__eo_or (__eo_is_eq (__str_value_len c) (.Numeral 1)) (__eo_is_z (__str_value_len d)))
 
 private abbrev concatCPropBody (rev t s tc : Term) : Term :=
   __eo_requires (concatCPropHead rev t) tc (concatCPropFormula rev t s tc)
@@ -229,10 +225,6 @@ private def strConcatDrop : Term → Nat → Term
   | Term.Apply (Term.Apply (Term.UOp UserOp.str_concat) _) tail, n + 1 =>
       strConcatDrop tail n
   | a, _ + 1 => a
-
-private theorem strConcatDrop_stuck_local (n : Nat) :
-    strConcatDrop Term.Stuck n = Term.Stuck := by
-  cases n <;> rfl
 
 private theorem nat_zero_of_term_numeral_zero_eq (m : Nat)
     (h : Term.Numeral (0 : native_Int) = Term.Numeral (Int.ofNat m)) :
@@ -457,182 +449,6 @@ private theorem str_overlap_rec_right_ne_stuck_of_ne_stuck
   subst b
   cases a <;> simp [__str_overlap_rec] at h
 
-private theorem cprop_str_flatten_arg_ne_stuck_of_ne_stuck (x : Term)
-    (h : __str_flatten x ≠ Term.Stuck) :
-    x ≠ Term.Stuck := by
-  intro hx
-  subst x
-  simp [__str_flatten] at h
-
-private theorem cprop_false_head_string_of_tailword_ne
-    (s sc : Term) (T : SmtType)
-    (hScEq : sc = concatCPropHead (Term.Boolean false) s)
-    (hscTy : __smtx_typeof (__eo_to_smt sc) = SmtType.Seq T)
-    (hTailWordNe :
-      concatCPropSHeadTailWord (Term.Boolean false) s ≠ Term.Stuck) :
-    ∃ cs : native_String, sc = Term.String cs := by
-  subst sc
-  generalize hHead : concatCPropHead (Term.Boolean false) s = h
-  have hhTy : __smtx_typeof (__eo_to_smt h) = SmtType.Seq T := by
-    rw [← hHead]
-    exact hscTy
-  have hTail :
-      __str_flatten
-          (__str_nary_intro
-            (__eo_extract h (Term.Numeral 1) (__eo_len h))) ≠
-        Term.Stuck := by
-    rw [← hHead]
-    simpa [concatCPropSHeadTailWord, eo_ite_false] using hTailWordNe
-  have hExtractNe :
-      __eo_extract h (Term.Numeral 1) (__eo_len h) ≠ Term.Stuck :=
-    str_nary_intro_arg_ne_stuck_of_ne_stuck
-      (__eo_extract h (Term.Numeral 1) (__eo_len h))
-      (cprop_str_flatten_arg_ne_stuck_of_ne_stuck
-        (__str_nary_intro
-          (__eo_extract h (Term.Numeral 1) (__eo_len h))) hTail)
-  cases h with
-  | String cs =>
-      exact ⟨cs, rfl⟩
-  | Binary w n =>
-      change __smtx_typeof (SmtTerm.Binary w n) = SmtType.Seq T at hhTy
-      rw [typeof_binary_eq] at hhTy
-      cases hCond :
-          native_and (native_zleq 0 w)
-            (native_zeq n (native_mod_total n (native_int_pow2 w))) <;>
-        simp [native_ite, hCond] at hhTy
-  | Stuck =>
-      simp [__eo_extract] at hExtractNe
-  | _ =>
-      simp [__eo_extract] at hExtractNe
-
-private theorem cprop_true_head_string_of_tailword_ne
-    (s sc : Term) (T : SmtType)
-    (hScEq : sc = concatCPropHead (Term.Boolean true) s)
-    (hscTy : __smtx_typeof (__eo_to_smt sc) = SmtType.Seq T)
-    (hTailWordNe :
-      concatCPropSHeadTailWord (Term.Boolean true) s ≠ Term.Stuck) :
-    ∃ cs : native_String, sc = Term.String cs := by
-  subst sc
-  generalize hHead : concatCPropHead (Term.Boolean true) s = h
-  have hhTy : __smtx_typeof (__eo_to_smt h) = SmtType.Seq T := by
-    rw [← hHead]
-    exact hscTy
-  have hTail :
-      __str_flatten
-          (__str_nary_intro
-            (__eo_extract h (Term.Numeral 0)
-              (__eo_add (__eo_len h) (Term.Numeral (-2 : native_Int))))) ≠
-        Term.Stuck := by
-    rw [← hHead]
-    simpa [concatCPropSHeadTailWord, eo_ite_true] using hTailWordNe
-  have hExtractNe :
-      __eo_extract h (Term.Numeral 0)
-          (__eo_add (__eo_len h) (Term.Numeral (-2 : native_Int))) ≠
-        Term.Stuck :=
-    str_nary_intro_arg_ne_stuck_of_ne_stuck
-      (__eo_extract h (Term.Numeral 0)
-        (__eo_add (__eo_len h) (Term.Numeral (-2 : native_Int))))
-      (cprop_str_flatten_arg_ne_stuck_of_ne_stuck
-        (__str_nary_intro
-          (__eo_extract h (Term.Numeral 0)
-            (__eo_add (__eo_len h) (Term.Numeral (-2 : native_Int))))) hTail)
-  cases h with
-  | String cs =>
-      exact ⟨cs, rfl⟩
-  | Binary w n =>
-      change __smtx_typeof (SmtTerm.Binary w n) = SmtType.Seq T at hhTy
-      rw [typeof_binary_eq] at hhTy
-      cases hCond :
-          native_and (native_zleq 0 w)
-            (native_zeq n (native_mod_total n (native_int_pow2 w))) <;>
-        simp [native_ite, hCond] at hhTy
-  | Stuck =>
-      simp [__eo_extract] at hExtractNe
-  | _ =>
-      simp [__eo_extract] at hExtractNe
-
-private theorem strConcatDrop_substrWord
-    (s : native_String) :
-    ∀ (n d : Nat) (start : native_Int),
-      d <= n ->
-      strConcatDrop (RuleProofs.substrWord s start n) d =
-        RuleProofs.substrWord s (start + Int.ofNat d) (n - d)
-  | _n, 0, _start, _h => by
-      simp [strConcatDrop]
-  | 0, d + 1, _start, h => by
-      omega
-  | n + 1, d + 1, start, h => by
-      simp [RuleProofs.substrWord, strConcatDrop]
-      have hdn : d <= n := Nat.succ_le_succ_iff.mp h
-      have hDrop :=
-        strConcatDrop_substrWord s n d (start + 1) hdn
-      rw [hDrop]
-      have hStart :
-          start + 1 + Int.ofNat d = start + (Int.ofNat d + 1) := by
-        ac_rfl
-      rw [hStart]
-      simp
-
-private theorem strConcatDrop_string_empty (n : Nat) :
-    strConcatDrop (Term.String []) n = Term.String [] := by
-  cases n <;> rfl
-
-private theorem take_length_sub_one_eq_dropLast {α : Type} :
-    ∀ xs : List α, xs.take (xs.length - 1) = xs.dropLast
-  | [] => rfl
-  | [_] => rfl
-  | x :: y :: xs => by
-      simpa using take_length_sub_one_eq_dropLast (y :: xs)
-
-private theorem take_dropLast_eq_take_of_le {α : Type}
-    (xs : List α) (n : Nat) (hn : n <= xs.length - 1) :
-    xs.dropLast.take n = xs.take n := by
-  rw [← take_length_sub_one_eq_dropLast xs]
-  rw [List.take_take]
-  rw [Nat.min_eq_left hn]
-
-private theorem native_str_substr_prefix_dropLast (s : native_String) :
-    native_str_substr s 0 ((s.length : Int) - 1) = s.dropLast := by
-  cases s with
-  | nil =>
-      simp [native_str_substr, native_str_len]
-  | cons c cs =>
-      cases cs with
-      | nil =>
-          simp [native_str_substr, native_str_len]
-      | cons d ds =>
-          have hIf :
-              ¬ ((↑(List.length ds) : Int) + 1 <= 0 ∨
-                  (↑(List.length ds) : Int) + 1 + 1 <= 0) := by
-            omega
-          have hMin :
-              (min (↑(List.length ds) : Int)
-                    ((↑(List.length ds) : Int) + 1) + 1).toNat =
-                ds.length + 1 := by
-            have h :
-                min (↑(List.length ds) : Int)
-                    ((↑(List.length ds) : Int) + 1) =
-                  (↑(List.length ds) : Int) := by
-              exact Int.min_eq_left (by omega)
-            rw [h]
-            simp
-          simp [native_str_substr, native_str_len, hIf]
-          simpa using take_length_sub_one_eq_dropLast (c :: d :: ds)
-
-private theorem eo_extract_prefix_dropLast (s : native_String) :
-    __eo_extract (Term.String s) (Term.Numeral 0)
-        (__eo_add (__eo_len (Term.String s)) (Term.Numeral (-2))) =
-      Term.String s.dropLast := by
-  simp only [__eo_extract, __eo_add, __eo_len, native_str_len]
-  rw [show
-      native_zplus (native_zplus (native_zplus (Int.ofNat s.length) (-2))
-          (native_zneg 0)) 1 =
-        (s.length : Int) - 1 by
-    change ((Int.ofNat s.length + (-2 : Int)) + -0 + 1) =
-      (Int.ofNat s.length : Int) - 1
-    omega]
-  exact congrArg Term.String (native_str_substr_prefix_dropLast s)
-
 private theorem eo_or_true_ne_false (b : Term) :
     __eo_or (Term.Boolean true) b ≠ Term.Boolean false := by
   cases b <;> simp [__eo_or, SmtEval.native_or]
@@ -770,72 +586,6 @@ private theorem substrWord_compatible_ne_false_of_append_eq :
         RuleProofs.substrWord_cons_tail c ds]
       simpa [__str_is_compatible, __eo_eq, native_teq, native_ite] using
         substrWord_compatible_ne_false_of_append_eq cs ds xTail suffixTail hTail
-
-private theorem native_str_substr_tail_len_cons
-    (c : native_Char) (cs : native_String) :
-    native_str_substr (c :: cs) 1 (Int.ofNat (cs.length + 1)) = cs := by
-  cases cs with
-  | nil => simp [native_str_substr, native_str_len]
-  | cons d ds =>
-      have hPos : (0 : Int) < (ds.length : Int) + 1 + 1 := by omega
-      simp [native_str_substr, native_str_len, hPos]
-private theorem eo_extract_tail_len_cons
-    (c : native_Char) (cs : native_String) :
-    __eo_extract (Term.String (c :: cs)) (Term.Numeral 1)
-        (__eo_len (Term.String (c :: cs))) = Term.String cs := by
-  simp only [__eo_extract, __eo_len, native_str_len]
-  rw [show native_zplus
-        (native_zplus (Int.ofNat ((c :: cs).length)) (native_zneg 1)) 1 =
-      Int.ofNat (cs.length + 1) by
-        change ((Int.ofNat (List.length (c :: cs)) : Int) + -1 + 1) =
-          Int.ofNat (cs.length + 1)
-        simp]
-  exact congrArg Term.String (native_str_substr_tail_len_cons c cs)
-private theorem extractString_cons_succ_nat_local
-    (c : native_Char) (cs : native_String) (i : Nat) :
-    RuleProofs.extractString (c :: cs) ((i : Int) + 1) =
-      RuleProofs.extractString cs (i : Int) := by
-  have hi : ¬ (i : Int) < 0 := by omega
-  have hi1 : ¬ (i : Int) + 1 < 0 := by omega
-  simp [RuleProofs.extractString, native_str_substr, native_str_len, hi, hi1,
-    native_zplus, native_zneg, List.drop_succ_cons]
-
-private theorem substrWord_cons_succ_nat_local
-    (c : native_Char) (cs : native_String) :
-    ∀ (n i : Nat),
-      RuleProofs.substrWord (c :: cs) (Int.ofNat (i + 1)) n =
-        RuleProofs.substrWord cs (Int.ofNat i) n
-  | 0, _i => by rfl
-  | n + 1, i => by
-      simp only [RuleProofs.substrWord]
-      have hHeadStart :
-          Int.ofNat (i + 1) = (i : Int) + 1 := by
-        simp
-      rw [hHeadStart, extractString_cons_succ_nat_local c cs i]
-      have hRightStart :
-          Int.ofNat i + 1 = Int.ofNat (i + 1) := by
-        simp
-      have hLeftStart :
-          (i : Int) + 1 + 1 = Int.ofNat (i + 1 + 1) := by
-        simp
-      rw [hRightStart, hLeftStart,
-        substrWord_cons_succ_nat_local c cs n (i + 1)]
-      rfl
-
-private theorem substrWord_drop_suffix :
-    ∀ (s : native_String) (i : Nat), i <= s.length ->
-      RuleProofs.substrWord s (Int.ofNat i) (s.length - i) =
-        RuleProofs.substrWord (s.drop i) 0 (s.drop i).length
-  | _s, 0, _h => by simp
-  | [], i + 1, h => by simp at h
-  | c :: cs, i + 1, h => by
-      have hi : i <= cs.length := by
-        simpa using Nat.succ_le_succ_iff.mp h
-      have hLen : (c :: cs).length - (i + 1) = cs.length - i := by
-        simp
-      rw [hLen]
-      rw [substrWord_cons_succ_nat_local c cs (cs.length - i) i]
-      simpa using substrWord_drop_suffix cs i hi
 
 private theorem substrWord_is_list_local
     (s : native_String) :
@@ -1841,31 +1591,6 @@ private theorem eo_list_rev_substrWord_local
       rw [ih]
       simpa [List.reverse_cons, nil] using
         substrWord_append_singleton_local cs.reverse c
-
-private theorem strConcatDrop_rev_substrWord_eq_rev_take
-    (s : native_String) (d : Nat) (hd : d <= s.length) :
-    strConcatDrop
-        (__eo_list_rev (Term.UOp UserOp.str_concat)
-          (RuleProofs.substrWord s 0 s.length)) d =
-      __eo_list_rev (Term.UOp UserOp.str_concat)
-        (RuleProofs.substrWord (s.take (s.length - d)) 0
-          (s.take (s.length - d)).length) := by
-  rw [eo_list_rev_substrWord_local s]
-  have hdRev : d <= s.reverse.length := by
-    simpa using hd
-  rw [strConcatDrop_substrWord s.reverse s.reverse.length d 0 hdRev]
-  have hDrop :
-      RuleProofs.substrWord s.reverse (0 + Int.ofNat d)
-          (s.reverse.length - d) =
-        RuleProofs.substrWord (s.reverse.drop d) 0
-          (s.reverse.drop d).length := by
-    simpa using substrWord_drop_suffix s.reverse d hdRev
-  rw [hDrop]
-  have hDropEq :
-      s.reverse.drop d = (s.take (s.length - d)).reverse := by
-    simpa using (List.drop_reverse (xs := s) (i := d))
-  rw [hDropEq]
-  rw [← eo_list_rev_substrWord_local (s.take (s.length - d))]
 
 private theorem string_eval_unpack_eq
     (M : SmtModel) (s : native_String) (ss : SmtSeq)
@@ -3821,8 +3546,7 @@ private theorem cprop_flat_second_false_tail_head_of_ne_stuck
     ∃ x xTail,
       tTail = mkConcat x xTail ∧
         __eo_is_list (Term.UOp UserOp.str_concat) xTail = Term.Boolean true ∧
-        concatCPropFlatSecond (Term.Boolean false) t =
-          __str_flatten (__str_nary_intro x) := by
+        concatCPropSecond (Term.Boolean false) t = x := by
   have hSecondEq :
       concatCPropSecond (Term.Boolean false) t =
         __eo_list_nth (Term.UOp UserOp.str_concat) tTail
@@ -3849,8 +3573,7 @@ private theorem cprop_flat_second_false_tail_head_of_ne_stuck
   rcases list_nth_zero_eq_cons_of_ne_stuck
       (Term.UOp UserOp.str_concat) tTail x rfl (by simpa [x] using hNthNe)
     with ⟨xTail, hTailEq, hXTailList⟩
-  refine ⟨x, xTail, hTailEq, hXTailList, ?_⟩
-  simp [concatCPropFlatSecond, hSecondEq, x]
+  exact ⟨x, xTail, hTailEq, hXTailList, hSecondEq⟩
 
 private theorem cprop_flat_second_true_tail_head_of_rev_ne_stuck
     (t tc tTail : Term)
@@ -3865,8 +3588,7 @@ private theorem cprop_flat_second_true_tail_head_of_rev_ne_stuck
     ∃ x xTail,
       tTail = mkConcat x xTail ∧
         __eo_is_list (Term.UOp UserOp.str_concat) xTail = Term.Boolean true ∧
-        concatCPropFlatSecond (Term.Boolean true) t =
-          __str_flatten (__str_nary_intro x) := by
+        concatCPropSecond (Term.Boolean true) t = x := by
   have hFlatNe : concatCPropFlatSecond (Term.Boolean true) t ≠ Term.Stuck :=
     eo_list_rev_arg_ne_stuck_of_ne_stuck (Term.UOp UserOp.str_concat)
       (concatCPropFlatSecond (Term.Boolean true) t) hRevFlatNe
@@ -3896,8 +3618,32 @@ private theorem cprop_flat_second_true_tail_head_of_rev_ne_stuck
   rcases list_nth_zero_eq_cons_of_ne_stuck
       (Term.UOp UserOp.str_concat) tTail x rfl (by simpa [x] using hNthNe)
     with ⟨xTail, hTailEq, hXTailList⟩
-  refine ⟨x, xTail, hTailEq, hXTailList, ?_⟩
-  simp [concatCPropFlatSecond, hSecondEq, x]
+  exact ⟨x, xTail, hTailEq, hXTailList, hSecondEq⟩
+
+private theorem cprop_guards (rev t s tc : Term)
+    (hProg :
+      __eo_prog_concat_cprop rev (Proof.pf (mkEq t s))
+          (Proof.pf (mkNot (mkEq (mkStrLen tc) (Term.Numeral 0)))) ≠ Term.Stuck) :
+    __eo_gt (__str_value_len (concatCPropHead rev s)) (.Numeral 0) = .Boolean true ∧
+    cpropSafe (concatCPropHead rev s) (concatCPropSecond rev t) = .Boolean true ∧
+    __eo_prog_concat_cprop rev (Proof.pf (mkEq t s))
+        (Proof.pf (mkNot (mkEq (mkStrLen tc) (Term.Numeral 0)))) =
+      concatCPropBody rev t s tc := by
+  have hEq :
+      __eo_prog_concat_cprop rev (Proof.pf (mkEq t s))
+          (Proof.pf (mkNot (mkEq (mkStrLen tc) (Term.Numeral 0)))) =
+        __eo_requires (__eo_gt (__str_value_len (concatCPropHead rev s)) (.Numeral 0))
+          (.Boolean true) (__eo_requires
+            (cpropSafe (concatCPropHead rev s) (concatCPropSecond rev t))
+            (.Boolean true) (concatCPropBody rev t s tc)) := by
+    cases rev
+    case Stuck => exact absurd rfl hProg
+    all_goals rfl
+  rw [hEq] at hProg ⊢
+  have hInner := eo_requires_result_ne_stuck_of_ne_stuck _ _ _ hProg
+  exact ⟨eo_requires_eq_of_ne_stuck _ _ _ hProg, eo_requires_eq_of_ne_stuck _ _ _ hInner,
+    (eo_requires_eq_result_of_ne_stuck _ _ _ hProg).trans
+      (eo_requires_eq_result_of_ne_stuck _ _ _ hInner)⟩
 
 private theorem eo_prog_concat_cprop_eq_of_ne_stuck
     (rev t s tc : Term)
@@ -3909,14 +3655,7 @@ private theorem eo_prog_concat_cprop_eq_of_ne_stuck
         (Proof.pf (mkNot (mkEq (mkStrLen tc) (Term.Numeral 0)))) =
       concatCPropFormula rev t s tc ∧
       concatCPropHead rev t = tc := by
-  have hProgBody :
-      __eo_prog_concat_cprop rev (Proof.pf (mkEq t s))
-          (Proof.pf (mkNot (mkEq (mkStrLen tc) (Term.Numeral 0)))) =
-        concatCPropBody rev t s tc := by
-    cases rev
-    case Stuck =>
-      exact False.elim (hProg rfl)
-    all_goals rfl
+  have hProgBody := (cprop_guards rev t s tc hProg).2.2
   have hBodyNe : concatCPropBody rev t s tc ≠ Term.Stuck := by
     simpa [hProgBody] using hProg
   have hHeadT : concatCPropHead rev t = tc :=
@@ -6121,6 +5860,160 @@ private theorem cprop_true_formula_of_overlap_bounds
     simpa [concatCPropFormula, eo_ite_true, rSfx, rEnd, nil] using hEqGenEq
   simpa [hFormulaEq] using hEqTrue
 
+private def orient {α : Type} (rev : Bool) (xs : List α) :=
+  if rev then xs.reverse else xs
+
+private abbrev flatWord (rev : Bool) (x : Term) :=
+  let w := __str_flatten (__str_nary_intro x)
+  __eo_ite (.Boolean rev) (__eo_list_rev (.UOp .str_concat) w) w
+
+private theorem flatWord_ne (rev : Bool) (x : Term)
+    (h : flatWord rev x ≠ Term.Stuck) :
+    __str_flatten (__str_nary_intro x) ≠ Term.Stuck := by
+  cases rev
+  · simpa only [flatWord, eo_ite_false] using h
+  · exact eo_list_rev_arg_ne_stuck_of_ne_stuck _ _
+      (by simpa only [flatWord, eo_ite_true] using h :
+        __eo_list_rev (.UOp .str_concat) (__str_flatten (__str_nary_intro x)) ≠ Term.Stuck)
+
+open RuleProofs in
+private theorem wordView (M : SmtModel) (x : Term) (sx : SmtSeq) (T : SmtType)
+    (hxTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T)
+    (hxEval : __smtx_model_eval M (__eo_to_smt x) = SmtValue.Seq sx)
+    (hFlat : __str_flatten (__str_nary_intro x) ≠ Term.Stuck)
+    (hLen : ∃ n, __str_value_len x = Term.Numeral n) :
+    Nonempty (IntroWordView M x sx T) := by
+  obtain ⟨n, hn⟩ := hLen
+  rcases value_len_numeral_cases x n hn with
+      ⟨w, rfl⟩ | ⟨e, tail, rfl⟩ | ⟨U, rfl⟩ | ⟨e, rfl⟩
+  · exact ⟨introWordView_string M w sx T hxTy hxEval hFlat⟩
+  · exact ⟨introWordView_concatSeqUnit M e tail sx T
+      (concatSeqUnit_tail_list_of_value_len_numeral e tail n hn)
+      hxTy hxEval hFlat ⟨n, hn⟩⟩
+  · by_cases hU : U = Term.UOp UserOp.Char
+    · subst U
+      exact absurd str_flatten_nary_intro_explicitCharEmpty_stuck hFlat
+    exact ⟨introWordView_seqEmpty_self M U sx T hxEval
+      (str_nary_intro_seqEmpty_eq_self_of_nonChar U hFlat hU) hFlat⟩
+  · exact ⟨introWordView_seqUnit M e sx T hxTy hxEval hFlat⟩
+
+open RuleProofs in
+private theorem flatWord_atoms {M : SmtModel} {x : Term} {sx : SmtSeq} {T : SmtType}
+    (rev : Bool) (v : IntroWordView M x sx T) :
+    flatWord rev x = atomChainTerm (orient rev v.atoms) v.ex := by
+  cases rev
+  · rw [flatWord, eo_ite_false, v.hflat]; rfl
+  · rw [flatWord, eo_ite_true, v.hflat]
+    exact eo_list_rev_atomChain _ _ v.hexEmpty
+
+open RuleProofs in
+private theorem drop_tail_atoms (xs : List Term) (e : Term) (n : Nat)
+    (hne : __str_tail (atomChainTerm xs e) ≠ Term.Stuck)
+    (he : __str_is_empty e = Term.Boolean true) (hn : 0 < n) :
+    strConcatDrop (__str_tail (atomChainTerm xs e)) (n - 1) =
+      atomChainTerm (xs.drop n) e := by
+  have hnil : __str_tail e = Term.Stuck := by
+    unfold __str_tail
+    split
+    · cases he
+    · rfl
+  cases xs with
+  | nil => exact absurd hnil hne
+  | cons x xs =>
+    cases n with
+    | zero => omega
+    | succ n =>
+      rw [atomChainTerm_cons]
+      change strConcatDrop (atomChainTerm xs e) n = atomChainTerm (xs.drop n) e
+      clear hne hn
+      induction n generalizing xs with
+      | zero => rw [strConcatDrop, List.drop_zero]
+      | succ n ih =>
+        cases xs with
+        | nil =>
+          change strConcatDrop e (n + 1) = e
+          rw [strConcatDrop]
+          rintro a tail rfl
+          cases he
+        | cons a xs =>
+          rw [atomChainTerm_cons, strConcatDrop, List.drop_succ_cons]
+          exact ih xs
+
+private theorem orient_mem {α : Type} {a : α} {xs : List α} {rev : Bool}
+    (h : a ∈ orient rev xs) : a ∈ xs := by
+  cases rev <;> simpa [orient] using h
+
+/- At a boundary inside the first word the remaining atoms and the next
+component agree up to the end of one side. Reversing both sides gives the
+same argument for a suffix. -/
+open RuleProofs in
+private theorem cprop_compatible
+    (M : SmtModel) (hM : model_wf M) (rev : Bool) (c d : Term) (T : SmtType)
+    (sc sd : SmtSeq) (n : Nat) (restC restD : List SmtValue)
+    (hcTy : __smtx_typeof (__eo_to_smt c) = SmtType.Seq T)
+    (hdTy : __smtx_typeof (__eo_to_smt d) = SmtType.Seq T)
+    (hc : __smtx_model_eval M (__eo_to_smt c) = SmtValue.Seq sc)
+    (hd : __smtx_model_eval M (__eo_to_smt d) = SmtValue.Seq sd)
+    (hg : __eo_gt (__str_value_len c) (.Numeral 0) = .Boolean true)
+    (hsafe : cpropSafe c d = .Boolean true)
+    (hcNe : __str_tail (flatWord rev c) ≠ Term.Stuck)
+    (hdNe : flatWord rev d ≠ Term.Stuck)
+    (hn : 0 < n) (hlt : n < (native_unpack_seq sc).length)
+    (hAlign : (orient rev (native_unpack_seq sc)).drop n ++ restC =
+      orient rev (native_unpack_seq sd) ++ restD) :
+    __str_is_compatible (strConcatDrop (__str_tail (flatWord rev c)) (n - 1))
+      (flatWord rev d) ≠ Term.Boolean false := by
+  have hFlat := flatWord_ne rev c (by intro h; rw [h] at hcNe; exact hcNe rfl)
+  rcases eo_or_eq_true_either hsafe with hString | hOther
+  · obtain ⟨w, rfl⟩ := eo_is_str_true_cases c hString
+    have hUnpack := string_eval_unpack_eq M w sc hc
+    have hw : flatWord rev (.String w) =
+        atomChainTerm ((orient rev w).map (fun a => Term.String [a])) (.String []) := by
+      rw [flatWord, flatten_nary_intro_string w (str_flatten_nary_intro_string_len_lt w hFlat),
+        ← atomChainTerm_charAtoms]
+      cases rev
+      · rw [eo_ite_false]; rfl
+      · rw [eo_ite_true, eo_list_rev_atomChain _ _ (by rfl)]
+        simp [orient]
+    rw [hw] at hcNe ⊢
+    rw [drop_tail_atoms _ _ _ hcNe (by rfl) hn, ← List.map_drop, atomChainTerm_charAtoms,
+      ← substrWord_eq_charChainTerm]
+    rw [hUnpack] at hAlign
+    cases rev
+    · apply str_is_compatible_full_word_flatten_intro_ne_false_of_append_eval
+        M hM d T sd (w.drop n) restD restC hdTy hd
+      simpa [orient, List.map_drop] using hAlign.symm
+    · simp only [orient, ↓reduceIte, List.drop_reverse, flatWord, eo_ite_true]
+      rw [← eo_list_rev_substrWord_local]
+      apply str_is_compatible_rev_word_flatten_intro_ne_false_of_append_eval
+        M hM d T sd (w.take (w.length - n)) restD.reverse restC.reverse hdTy hd
+      simpa [orient, List.drop_reverse, List.map_reverse, List.map_take] using
+        congrArg List.reverse hAlign.symm
+  rcases eo_or_eq_true_either hOther with hOne | hDLen
+  · have hLen := str_value_len_one_eval_length M c T sc hcTy hc
+      (eq_of_eo_is_eq_eq_true _ _ hOne)
+    omega
+  have hCLen : ∃ i, __str_value_len c = .Numeral i := by
+    unfold __eo_gt at hg
+    split at hg <;> first | exact ⟨_, by assumption⟩ | contradiction
+  obtain ⟨vc⟩ := wordView M c sc T hcTy hc hFlat hCLen
+  obtain ⟨vd⟩ := wordView M d sd T hdTy hd (flatWord_ne rev d hdNe)
+    (value_len_numeral_of_is_z d hDLen)
+  rw [flatWord_atoms rev vc] at hcNe ⊢
+  rw [drop_tail_atoms _ _ _ hcNe vc.hexEmpty hn, flatWord_atoms rev vd]
+  intro hFalse
+  have hDistinct := shaped_atoms_sound M hM T vc.atoms vd.atoms vc.hAtomTy vd.hAtomTy
+    vc.hAtomShape vd.hAtomShape
+  apply is_compat_false_no_compat (seqElemVal M) vc.ex vd.ex
+    (str_is_empty_ne_stuck vd.hexEmpty)
+    (str_is_empty_compatL_chain _ _ vc.hexEmpty (str_is_empty_ne_stuck vd.hexEmpty))
+    (fun a W => str_is_empty_compatR _ a W vd.hexEmpty) _ _
+    (fun a ha b hb => hDistinct a (orient_mem (List.mem_of_mem_drop ha)) b (orient_mem hb))
+    hFalse
+  apply native_seq_compat_of_append_eq _ restC _ restD
+  rw [vc.hunp, vd.hunp] at hAlign
+  cases rev <;> simpa [orient, List.map_drop, List.map_reverse] using hAlign
+
 private theorem facts_concat_cprop_false_formula
     (M : SmtModel) (hM : model_wf M)
     (t s tc sc tTail sTail : Term) (T : SmtType)
@@ -6164,12 +6057,6 @@ private theorem facts_concat_cprop_false_formula
     str_overlap_rec_left_ne_stuck_of_ne_stuck recS recT hRecNe
   have hRecTNe : recT ≠ Term.Stuck :=
     str_overlap_rec_right_ne_stuck_of_ne_stuck recS recT hRecNe
-  rcases cprop_false_head_string_of_tailword_ne s sc T hScEq hscTy
-      (by simpa [recS] using hRecSNe) with
-    ⟨scWord, hScString⟩
-  have hSsWord :
-      native_unpack_seq ss = scWord.map SmtValue.Char := by
-    exact string_eval_unpack_eq M scWord ss (by simpa [hScString] using hscEval)
   rcases cprop_flat_second_false_tail_head_of_ne_stuck t tc tTail
       hIntroT hTTailList (by simpa [recT] using hRecTNe) with
     ⟨tSecond, tSecondTail, hTTailHead, hTSecondTailList, hRecTEq⟩
@@ -6227,11 +6114,6 @@ private theorem facts_concat_cprop_false_formula
           (native_unpack_seq st) (native_unpack_seq stail)
           (native_unpack_seq ss) (native_unpack_seq sstail)
           hAppend hstLeSs
-      have hStailBoundaryWord :
-          native_unpack_seq stail =
-            (scWord.map SmtValue.Char).drop (native_unpack_seq st).length ++
-              native_unpack_seq sstail := by
-        simpa [hSsWord] using hStailBoundary
       have hDropLt : (native_unpack_seq st).length - 1 < m := by
         have hTakeLen :
             ((native_unpack_seq ss).take (m + 1)).length =
@@ -6246,78 +6128,20 @@ private theorem facts_concat_cprop_false_formula
             Term.Boolean false :=
         str_overlap_rec_compatible_drop_false_of_lt recS recT m
           ((native_unpack_seq st).length - 1) hRec hDropLt
-      have hCompatNotFalse :
-          __str_is_compatible
-              (strConcatDrop recS ((native_unpack_seq st).length - 1))
-              recT ≠
-            Term.Boolean false := by
-        intro hBad
-        dsimp [recS, recT] at hBad
-        simp only [concatCPropSHeadTailWord, concatCPropFlatSecond] at hBad
-        rw [show concatCPropHead (Term.Boolean false) s = Term.String scWord by
-          rw [← hScEq, hScString]] at hBad
-        simp [eo_ite_false, hRecTEq] at hBad
-        cases scWord with
-        | nil =>
-            have hSsLen : (native_unpack_seq ss).length = 0 := by
-              simp [hSsWord]
-            omega
-        | cons c cs =>
-            rw [eo_extract_tail_len_cons c cs] at hBad
-            cases cs with
-            | nil =>
-                exact str_is_compatible_empty_left_ne_false
-                  (__str_flatten (__str_nary_intro tSecond))
-                  (by simpa [RuleProofs.str_flatten_nary_intro_empty,
-                    strConcatDrop_string_empty] using hBad)
-            | cons d ds =>
-                by_cases hDLen : (d :: ds).length < 4294967296
-                swap
-                · rw [RuleProofs.str_flatten_nary_intro_string_stuck (d :: ds) hDLen,
-                    strConcatDrop_stuck_local] at hBad
-                  simp [__str_is_compatible] at hBad
-                rw [RuleProofs.str_flatten_nary_intro_cons d ds hDLen] at hBad
-                have hDropLeTail :
-                    (native_unpack_seq st).length - 1 <=
-                      (d :: ds).length := by
-                  have hSsLen :
-                      (native_unpack_seq ss).length =
-                        (d :: ds).length + 1 := by
-                    simp [hSsWord]
-                  omega
-                rw [strConcatDrop_substrWord (d :: ds) (d :: ds).length
-                  ((native_unpack_seq st).length - 1) 0 hDropLeTail] at hBad
-                let kDrop := (native_unpack_seq st).length - 1
-                let suf := (d :: ds).drop kDrop
-                have hSubDrop :
-                    RuleProofs.substrWord (d :: ds) (0 + Int.ofNat kDrop)
-                        ((d :: ds).length - kDrop) =
-                      RuleProofs.substrWord suf 0 suf.length := by
-                  simpa [kDrop, suf] using
-                    substrWord_drop_suffix (d :: ds) kDrop hDropLeTail
-                rw [hSubDrop] at hBad
-                have hDropMap :
-                    (List.map SmtValue.Char (c :: d :: ds)).drop
-                        (native_unpack_seq st).length =
-                      suf.map SmtValue.Char := by
-                  dsimp [suf, kDrop]
-                  cases hLen : (native_unpack_seq st).length with
-                  | zero =>
-                      omega
-                  | succ k =>
-                      simp
-                have hAlign :
-                    native_unpack_seq stSecond ++
-                        native_unpack_seq stSecondTail =
-                      suf.map SmtValue.Char ++ native_unpack_seq sstail := by
-                  rw [← hStailSplit, hStailBoundaryWord, hDropMap]
-                exact
-                  str_is_compatible_full_word_flatten_intro_ne_false_of_append_eval
-                    M hM tSecond T stSecond suf
-                    (native_unpack_seq stSecondTail)
-                    (native_unpack_seq sstail) htSecondTy htSecondEval
-                    hAlign hBad
-      exact False.elim (hCompatNotFalse hCompatFalse)
+      have hG := cprop_guards (.Boolean false) t s tc hProg
+      rw [← hScEq, hRecTEq] at hG
+      have hAlign := hStailBoundary.symm.trans hStailSplit
+      have hS : recS = __str_tail (flatWord false sc) := by rw [hScEq]
+      have hT : recT = flatWord false tSecond := by
+        rw [← hRecTEq, flatWord, eo_ite_false]
+      rw [hS, hT] at hCompatFalse
+      rw [hS] at hRecSNe
+      rw [hT] at hRecTNe
+      exact False.elim (cprop_compatible M hM false sc tSecond T ss stSecond
+        (native_unpack_seq st).length (native_unpack_seq sstail)
+        (native_unpack_seq stSecondTail) hscTy htSecondTy hscEval htSecondEval
+        hG.1 hG.2.1 hRecSNe hRecTNe
+        hstPos (by omega) hAlign hCompatFalse)
   exact cprop_false_formula_of_overlap_bounds M hM t s tc sc tTail sTail T
     st stail ss sstail (m + 1) hScEq htcTy hscTy htTailTy hsTailTy hProg
     htcEval htTailEval hscEval hsTailEval hAppend hOverlap hnPfx
@@ -6366,9 +6190,7 @@ private theorem facts_concat_cprop_true_formula
       hAppend⟩
   have htcLenNe : (native_unpack_seq st).length ≠ 0 :=
     cprop_length_ne_zero_of_not_len_eq_eval M tc st htcEval hNonzero
-  let recS :=
-    __eo_list_rev (Term.UOp UserOp.str_concat)
-      (concatCPropSHeadTailWord (Term.Boolean true) s)
+  let recS := concatCPropSHeadTailWord (Term.Boolean true) s
   let recT :=
     __eo_list_rev (Term.UOp UserOp.str_concat)
       (concatCPropFlatSecond (Term.Boolean true) t)
@@ -6384,17 +6206,6 @@ private theorem facts_concat_cprop_true_formula
     str_overlap_rec_left_ne_stuck_of_ne_stuck recS recT hRecNe
   have hRecTNe : recT ≠ Term.Stuck :=
     str_overlap_rec_right_ne_stuck_of_ne_stuck recS recT hRecNe
-  have hTailWordNe :
-      concatCPropSHeadTailWord (Term.Boolean true) s ≠ Term.Stuck :=
-    eo_list_rev_arg_ne_stuck_of_ne_stuck (Term.UOp UserOp.str_concat)
-      (concatCPropSHeadTailWord (Term.Boolean true) s)
-      (by simpa [recS] using hRecSNe)
-  rcases cprop_true_head_string_of_tailword_ne s sc T hScEq hscTy
-      hTailWordNe with
-    ⟨scWord, hScString⟩
-  have hSsWord :
-      native_unpack_seq ss = scWord.map SmtValue.Char := by
-    exact string_eval_unpack_eq M scWord ss (by simpa [hScString] using hscEval)
   rcases cprop_flat_second_true_tail_head_of_rev_ne_stuck t tc tTail
       hRevIntroT hTTailList (by simpa [recT] using hRecTNe) with
     ⟨tSecond, tSecondTail, hTTailHead, hTSecondTailList, hFlatSecondEq⟩
@@ -6555,214 +6366,21 @@ private theorem facts_concat_cprop_true_formula
             Term.Boolean false :=
         str_overlap_rec_compatible_drop_false_of_lt recS recT m
           ((native_unpack_seq st).length - 1) hRec hDropLt
-      have hCompatNotFalse :
-          __str_is_compatible
-              (strConcatDrop recS ((native_unpack_seq st).length - 1))
-              recT ≠
-            Term.Boolean false := by
-        intro hBad
-        dsimp [recS, recT] at hBad
-        simp only [concatCPropSHeadTailWord, concatCPropFlatSecond] at hBad
-        rw [show concatCPropHead (Term.Boolean true) s = Term.String scWord by
-          rw [← hScEq, hScString]] at hBad
-        simp [eo_ite_true, hFlatSecondEq] at hBad
-        rw [eo_extract_prefix_dropLast scWord] at hBad
-        cases scWord with
-        | nil =>
-            have hSsLen : (native_unpack_seq ss).length = 0 := by
-              simp [hSsWord]
-            omega
-        | cons c cs =>
-            cases cs with
-            | nil =>
-                have hSsLen : (native_unpack_seq ss).length = 1 := by
-                  simp [hSsWord]
-                omega
-            | cons d ds =>
-                rw [show (c :: d :: ds).dropLast =
-                    c :: (d :: ds).dropLast by rfl] at hBad
-                by_cases hDLen : (c :: (d :: ds).dropLast).length < 4294967296
-                swap
-                · rw [RuleProofs.str_flatten_nary_intro_string_stuck
-                    (c :: (d :: ds).dropLast) hDLen,
-                    show __eo_list_rev (Term.UOp UserOp.str_concat) Term.Stuck =
-                      Term.Stuck by
-                      simp [__eo_list_rev, __eo_is_list, __eo_requires,
-                        native_ite, native_teq],
-                    strConcatDrop_stuck_local] at hBad
-                  simp [__str_is_compatible] at hBad
-                rw [RuleProofs.str_flatten_nary_intro_cons c
-                  ((d :: ds).dropLast) hDLen] at hBad
-                let pLen :=
-                  (native_unpack_seq ss).length -
-                    (native_unpack_seq st).length
-                let pWord := (c :: d :: ds).take pLen
-                have hpLenPos : 0 < pLen := by
-                  dsimp [pLen]
-                  have hSsLen :
-                      (native_unpack_seq ss).length =
-                        (c :: d :: ds).length := by
-                    simp [hSsWord]
-                  omega
-                have hpLenLe : pLen <= (c :: d :: ds).length := by
-                  dsimp [pLen]
-                  exact Nat.le_trans (Nat.sub_le _ _)
-                    (by simp [hSsWord])
-                have hPrefixTakeMap :
-                    (native_unpack_seq ss).take pLen =
-                      pWord.map SmtValue.Char := by
-                  dsimp [pWord, pLen]
-                  rw [hSsWord]
-                  simp
-                have hSecondBoundaryWord :
-                    native_unpack_seq stSecondPrefix ++
-                        native_unpack_seq stSecond =
-                      native_unpack_seq ssp ++
-                        pWord.map SmtValue.Char := by
-                  dsimp [pLen] at hPrefixTakeMap
-                  simpa [pLen, hPrefixTakeMap] using hSecondBoundary
-                cases hpWord : (c :: d :: ds).take pLen with
-                | nil =>
-                    have hLenP : pLen = 0 := by
-                      have hLenTake :
-                          ((c :: d :: ds).take pLen).length = pLen := by
-                        rw [List.length_take]
-                        exact Nat.min_eq_left hpLenLe
-                      rw [hpWord] at hLenTake
-                      simpa using hLenTake.symm
-                    omega
-                | cons pHead pTail =>
-                  have hSecondBoundaryWordCons :
-                    native_unpack_seq stSecondPrefix ++
-                        native_unpack_seq stSecond =
-                      native_unpack_seq ssp ++
-                        (pHead :: pTail).map SmtValue.Char := by
-                    simpa [pWord, hpWord] using hSecondBoundaryWord
-                  have hSsLenWord :
-                      (native_unpack_seq ss).length =
-                        (c :: d :: ds).length := by
-                    simp [hSsWord]
-                  have hStLenLeWord :
-                      (native_unpack_seq st).length <=
-                        (c :: d :: ds).length := by
-                    rw [← hSsLenWord]
-                    exact hstLeSs
-                  have hDropLenWord :
-                      (c :: (d :: ds).dropLast).length =
-                        (c :: d :: ds).length - 1 := by
-                    simp
-                  have hDropRevLe :
-                      (native_unpack_seq st).length - 1 <=
-                        (c :: (d :: ds).dropLast).length := by
-                    omega
-                  have hKeepLen :
-                      (c :: (d :: ds).dropLast).length -
-                          ((native_unpack_seq st).length - 1) =
-                        pLen := by
-                    cases hStLen :
-                        (native_unpack_seq st).length with
-                    | zero =>
-                        omega
-                    | succ stPred =>
-                        rw [hDropLenWord]
-                        dsimp [pLen]
-                        rw [hSsLenWord, hStLen]
-                        simp
-                  have hpLenLeDrop :
-                      pLen <= (c :: d :: ds).length - 1 := by
-                    cases hStLen :
-                        (native_unpack_seq st).length with
-                    | zero =>
-                        omega
-                    | succ stPred =>
-                        dsimp [pLen]
-                        rw [hSsLenWord, hStLen]
-                        simp
-                  have hPWordLen :
-                      (pHead :: pTail).length = pLen := by
-                    have hLenTake :
-                        ((c :: d :: ds).take pLen).length = pLen := by
-                      rw [List.length_take]
-                      exact Nat.min_eq_left hpLenLe
-                    rw [hpWord] at hLenTake
-                    simpa using hLenTake
-                  have hTakePrefix :
-                      (c :: (d :: ds).dropLast).take
-                          ((c :: (d :: ds).dropLast).length -
-                            ((native_unpack_seq st).length - 1)) =
-                        pHead :: pTail := by
-                    calc
-                      (c :: (d :: ds).dropLast).take
-                          ((c :: (d :: ds).dropLast).length -
-                            ((native_unpack_seq st).length - 1)) =
-                        (c :: (d :: ds).dropLast).take pLen := by
-                          rw [hKeepLen]
-                      _ = (c :: d :: ds).take pLen := by
-                          simpa using
-                            take_dropLast_eq_take_of_le
-                              (c :: d :: ds) pLen hpLenLeDrop
-                      _ = pHead :: pTail := hpWord
-                  have hTakePrefixLen :
-                      (c :: (d :: ds).dropLast).length -
-                          ((native_unpack_seq st).length - 1) =
-                        (pHead :: pTail).length := by
-                    rw [hKeepLen, hPWordLen]
-                  have hTakePrefix' :
-                      List.take
-                          ((d :: ds).dropLast.length + 1 -
-                            ((native_unpack_seq st).length - 1))
-                          (c :: (d :: ds).dropLast) =
-                        pHead :: pTail := by
-                    simpa using hTakePrefix
-                  have hTakePrefixLen' :
-                      (d :: ds).dropLast.length + 1 -
-                          ((native_unpack_seq st).length - 1) =
-                        (pHead :: pTail).length := by
-                    simpa using hTakePrefixLen
-                  have hTakePrefix'' :
-                      List.take
-                          (ds.length + 1 -
-                            ((native_unpack_seq st).length - 1))
-                          (c :: (d :: ds).dropLast) =
-                        pHead :: pTail := by
-                    simpa using hTakePrefix'
-                  have hTakePrefixLen'' :
-                      ds.length + 1 -
-                          ((native_unpack_seq st).length - 1) =
-                        (pHead :: pTail).length := by
-                    simpa using hTakePrefixLen'
-                  have hTakePrefixCore :
-                      c :: List.take pTail.length (d :: ds).dropLast =
-                        pHead :: pTail := by
-                    have h := hTakePrefix''
-                    rw [hTakePrefixLen''] at h
-                    simpa using h
-                  have hTailLenMin :
-                      min pTail.length ds.length = pTail.length := by
-                    have hLen := congrArg List.length hTakePrefixCore
-                    simp [List.length_take] at hLen
-                    omega
-                  have hBadPrefix :
-                      __str_is_compatible
-                          (__eo_list_rev (Term.UOp UserOp.str_concat)
-                            (RuleProofs.substrWord (pHead :: pTail) 0
-                              (pHead :: pTail).length))
-                          (__eo_list_rev (Term.UOp UserOp.str_concat)
-                            (__str_flatten (__str_nary_intro tSecond))) =
-                        Term.Boolean false := by
-                    rw [strConcatDrop_rev_substrWord_eq_rev_take
-                      (c :: (d :: ds).dropLast)
-                      ((native_unpack_seq st).length - 1) hDropRevLe] at hBad
-                    simpa [hTakePrefix, hTakePrefixLen, hTakePrefix',
-                      hTakePrefixLen', hTakePrefix'', hTakePrefixLen'',
-                      hTakePrefixCore, hTailLenMin] using hBad
-                  exact
-                    (str_is_compatible_rev_word_flatten_intro_ne_false_of_append_eval
-                      M hM tSecond T stSecond (pHead :: pTail)
-                      (native_unpack_seq stSecondPrefix)
-                      (native_unpack_seq ssp) htSecondTy htSecondEval
-                      hSecondBoundaryWordCons) hBadPrefix
-      exact False.elim (hCompatNotFalse hCompatFalse)
+      have hG := cprop_guards (.Boolean true) t s tc hProg
+      rw [← hScEq, hFlatSecondEq] at hG
+      have hS : recS = __str_tail (flatWord true sc) := by rw [hScEq]
+      have hT : recT = flatWord true tSecond := by
+        rw [← hFlatSecondEq, flatWord, eo_ite_true]
+      rw [hS, hT] at hCompatFalse
+      rw [hS] at hRecSNe
+      rw [hT] at hRecTNe
+      exact False.elim (cprop_compatible M hM true sc tSecond T ss stSecond
+        (native_unpack_seq st).length (native_unpack_seq ssp).reverse
+        (native_unpack_seq stSecondPrefix).reverse hscTy htSecondTy hscEval htSecondEval
+        hG.1 hG.2.1 hRecSNe hRecTNe
+        hstPos (by omega) (by
+          simpa [orient, List.drop_reverse] using congrArg List.reverse hSecondBoundary.symm)
+        hCompatFalse)
   exact cprop_true_formula_of_overlap_bounds M hM t s tc sc tPrefix
     sPrefix T stp st ssp ss (m + 1) hScEq htcTy hscTy htPrefixTy
     hsPrefixTy hProg htPrefixEval htcEval hsPrefixEval hscEval hAppend
