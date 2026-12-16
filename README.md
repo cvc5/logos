@@ -1,6 +1,6 @@
 # Logos Checker
 
-## A Verified Proof Checker and Reference Semantics for SMT
+## A Reference Semantics and Verified Proof Checker for SMT
 
 Logos is a verified proof checker and reference semantics for SMT, written in Lean.
 The checker is executable, and its soundness is proven in Lean against a correctness
