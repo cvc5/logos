@@ -757,4 +757,30 @@ private def contra (step : String) : String :=
   | .error e => (e.splitOn "missing rule name after :rule").length > 1
   | .ok _ => false
 
+/-!
+SMT-LIB text (`Logos.Parser.readInputs`): sorts have a namespace of their own,
+so that a bound variable does not hide a sort, a datatype's included.
+-/
+
+private def readTerms (inputs : List String) : Option (List (Option Term)) :=
+  let inputs := inputs.map fun s =>
+    let e := (Logos.Sexp.Parser.manySexps!.run s).toOption.get!.head!
+    match e with
+    | .expr (.atom c :: _) => if c.startsWith "declare-" then .command e else .term e
+    | e => .term e
+  match (Logos.Parser.readInputs parserConfig inputs).run with
+  | .ok rs => some (rs.map fun r => r.bind fun r => r.toOption.map (·.value))
+  | .error _ => none
+
+#guard match readTerms [
+    "(declare-datatypes ((Lst 0)) (((nil) (cons (head Int) (tail Lst)))))",
+    "(forall ((Lst Int)) (forall ((x Lst)) (= x nil)))"] with
+  | some [none, some _] => true
+  | _ => false
+#guard match readTerms [
+    "(declare-sort U 0)", "(declare-const U Int)", "(declare-fun f (U) Bool)",
+    "(forall ((U Int) (x U)) (f x))"] with
+  | some [none, some _, some _, some _] => true
+  | _ => false
+
 end Cpc.Parser.Tests

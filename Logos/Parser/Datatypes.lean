@@ -587,7 +587,7 @@ private def elaborationBuilder (repr : DatatypeTerms m T) (b : Builder m H T) :
   var := b.var.map fun mk name ty => do return ⟨← mk name (resolved repr ty), []⟩
   annotate := b.annotate.map fun annotate t attrs => do
     let attrs := attrs.map fun (k, a) => (k, a.map (resolved repr))
-    return ⟨← annotate t.value attrs, t.generics⟩
+    return (fun v => ⟨v, t.generics⟩) <$> (← annotate t.value attrs)
 
 /-- Internal configuration for terms carrying datatype templates. -/
 private def elaborationConfig (repr : DatatypeTerms m T) (cfg : Config m H T R C CL) :
@@ -671,7 +671,7 @@ inductive Input where
 private def readInputsWith {T' : Type} (cfg : Config m H T' R C CL) (res : T' → T)
     (onInput : Nat → m Unit) (inputs : List Input) :
     ParserM m H T' (List (Option (Except String T))) := do
-  modify fun s => { s with lexLet := true }
+  modify fun s => { s with lexLet := true, sortsApart := true }
   let mut out := #[]
   for (input, k) in inputs.zipIdx do
     onInput k
@@ -703,7 +703,8 @@ private def readInputsWith {T' : Type} (cfg : Config m H T' R C CL) (res : T' �
 
 /--
 Read SMT-LIB text: declarations and definitions, and terms, in order, with
-`let` read as in SMT-LIB (`State.lexLet`).  A client reading a script translates
+`let` read as in SMT-LIB (`State.lexLet`) and sorts in a namespace of their own
+(`State.sortsApart`).  A client reading a script translates
 its commands to Eunoia's (`define-fun` to `define`, say), and reads the terms it
 asserts or queries.  Returns, for each input, the term of a term input or why it
 could not be read, which does not stop the reading; the constant a command

@@ -367,10 +367,11 @@ structure Builder (m : Type → Type) (H T : Type) where
   var : Option (String → T → m T) := none
   /--
   The term `(! t attrs)` denotes, for a client reading SMT-LIB text, which
-  annotates terms; `none` refuses annotations, as Ethos does in a proof, where
-  `!` is not a symbol.
+  annotates terms, or why it does not read these attributes (an error of the
+  term); `none` refuses annotations, as Ethos does in a proof, where `!` is not
+  a symbol.
   -/
-  annotate : Option (T → List (String × Annotation T) → m T) := none
+  annotate : Option (T → List (String × Annotation T) → m (Except String T)) := none
 
 /--
 The builder `b`, in the monad `n`: each of its actions is lifted along `lift`,
@@ -726,6 +727,21 @@ structure State (H T : Type) where
   SMT-LIB text (`readInputs`).
   -/
   lexLet : Bool := false
+  /--
+  Whether sorts have a namespace of their own, as in SMT-LIB: a name where a
+  sort is expected (`parseSort`) means a sort, which a term of the same name,
+  such as a bound variable, does not hide.  Set by a client reading SMT-LIB text
+  (`readInputs`); Ethos has one namespace, in a reference file too.
+  -/
+  sortsApart : Bool := false
+  /-- Whether a sort is being read (`parseSort`). -/
+  inSort : Bool := false
+  /--
+  Where sorts have their own namespace, the meanings a name had before a binder,
+  a `let` or a macro parameter hid them (`bindLocal`), among them the sort it
+  may name.
+  -/
+  hidden : Std.HashMap String (List T) := {}
 
 /--
 The parser's monad: its state and its errors, over the client's monad `m`, in
@@ -882,8 +898,8 @@ names for its extent only.
 -/
 def withScope {A : Type} (action : ParserM m H T A) : ParserM m H T A := do
   let s ← get
-  let (terms, macros, locals) := (s.terms, s.macros, s.locals)
-  let restore : ParserM m H T Unit := modify fun s => { s with terms, macros, locals }
+  let (terms, macros, locals, hidden) := (s.terms, s.macros, s.locals, s.hidden)
+  let restore : ParserM m H T Unit := modify fun s => { s with terms, macros, locals, hidden }
   try
     let a ← action
     restore
@@ -900,6 +916,8 @@ denotes `t` only, and an operator or a macro of that name is hidden.
 def bindLocal (name : String) (t : T) : ParserM m H T Unit :=
   modify fun s =>
     { s with
+      hidden := if !s.sortsApart || s.locals.contains name then s.hidden
+        else s.hidden.insert name (s.terms.getD name []),
       terms := s.terms.insert name [t],
       macros := s.macros.erase name,
       locals := s.locals.insert name }
@@ -1017,6 +1035,18 @@ the parser builds goes through here.
 
 mutual
 
+/--
+Parse a sort: where sorts have their own namespace (`State.sortsApart`), its
+names are read as sorts.
+-/
+partial def parseSort (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T := do
+  let st ← get
+  if !st.sortsApart || st.inSort then return ← parseTerm cfg s
+  set { st with inSort := true }
+  let t ← parseTerm cfg s
+  modify fun st => { st with inSort := false }
+  return t
+
 /-- Parse a term, reporting the failing subterm on error. -/
 partial def parseTerm (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T := do
   try
@@ -1026,9 +1056,20 @@ partial def parseTerm (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T :
 
 partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
   | .atom a => do
-    -- A name bound by a binder, a `let` or a macro parameter hides the rest.
-    if (← get).locals.contains a then
-      if let t :: _ := (← get).terms.getD a [] then return t
+    -- Where a sort is read and sorts have their own namespace, a name means
+    -- one of the sorts it names.
+    let inSort := (← get).inSort
+    let sortsOnly (ts : List T) : ParserM m H T (List T) :=
+      if inSort then ts.filterM fun t => match cfg.builder.isSort with
+        | some isSort => (isSort t : m Bool)
+        | none => pure true
+      else pure ts
+    -- A name bound by a binder, a `let` or a macro parameter hides the rest,
+    -- but for the sort it hides where a sort is read.
+    let isLocal := (← get).locals.contains a
+    if isLocal then
+      let innermost := ((← get).terms.getD a []).take 1
+      if let t :: _ ← sortsOnly innermost then return t
     -- A bare operator name denotes the (possibly partially applied) head term.
     let decls := ((← get).ops.getD a []).filter (·.indexArity == 0)
     let isNullary (d : OpDecl H) : Bool := match d.arity with
@@ -1037,7 +1078,8 @@ partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
     let opCand : Option T ← match decls.find? isNullary <|> decls.head? with
       | some d => cfg.builder.head d.head []
       | none => pure none
-    let bound := (← get).terms.getD a []
+    let st ← get
+    let bound ← sortsOnly <| if inSort && isLocal then st.hidden.getD a [] else st.terms.getD a []
     if opCand.isNone && !decls.isEmpty && bound.isEmpty then
       throw s!"Error: could not build operator {a}"
     if let some t ← resolve cfg (bound ++ opCand.toList) then
@@ -1104,10 +1146,13 @@ calculus that reads them (`Builder.annotate`).  The value of `:pattern` and
 kept as written; an attribute need not have a value.
 -/
 partial def parseAnnotated (cfg : Config m H T R C CL)
-    (annotate : T → List (String × Annotation T) → m T) (args : List Sexp) : ParserM m H T T := do
+    (annotate : T → List (String × Annotation T) → m (Except String T)) (args : List Sexp) :
+    ParserM m H T T := do
   let t :: attrs := args | throw "Error: expected a term after !"
   let t ← parseTerm cfg t
-  annotate t (← parseAttributes cfg attrs)
+  match ← annotate t (← parseAttributes cfg attrs) with
+  | .ok t => return t
+  | .error e => throw e
 
 /-- Parse the attributes `:k₁ v₁ … :kₙ vₙ` of an annotation (`parseAnnotated`). -/
 partial def parseAttributes (cfg : Config m H T R C CL) :
@@ -1139,7 +1184,7 @@ partial def parseAs (cfg : Config m H T R C CL) (name : String) (ty : Sexp) : Pa
   let bound := (← get).terms.getD name []
   if let some d := cfg.datatypes then
     if !bound.isEmpty then
-      let sort ← parseTerm cfg ty
+      let sort ← parseSort cfg ty
       if let some ascribe := d.ascribe then
         let candidates ← bound.mapM (fun t => runElaboration (ascribe t sort))
         if let some t ← resolve cfg (candidates.filterMap id) then
@@ -1182,7 +1227,7 @@ partial def parseBinderApp (cfg : Config m H T R C CL) (name : String) (spec : B
         let v ← parseSymbol v
         let vName := if v.length ≥ 2 && v.startsWith "|" && v.endsWith "|" then
           String.ofList (v.toList.drop 1).dropLast else v
-        let x ← mkVar vName (← parseTerm cfg ty)
+        let x ← mkVar vName (← parseSort cfg ty)
         bindLocal v x
         return x
       | s => throw s!"Error: expected a variable and its type, got {s}"
@@ -1500,6 +1545,7 @@ def parseConsSpec (cfg : Config m H T R C CL) : Sexp → ParserM m H T (ConsSpec
   | .expr (name :: sels) => do
     let name ← parseSymbol name
     let selectors ← sels.mapM fun
+      -- (read as a term: the block's datatypes and parameters are not sorts yet)
       | .expr [sel, ty] => do return (← parseSymbol sel, ← parseTerm cfg ty)
       | s => throw s!"Error: expected a selector and its type, got {s}"
     return { name, selectors }
@@ -1643,8 +1689,8 @@ zero arguments.
 -/
 def parseFunType (cfg : Config m H T R C CL) (args : List Sexp) (res : Sexp) : ParserM m H T T :=
   match args with
-  | [] => parseTerm cfg res
-  | args => parseTerm cfg (.expr (.atom "->" :: (args ++ [res])))
+  | [] => parseSort cfg res
+  | args => parseSort cfg (.expr (.atom "->" :: (args ++ [res])))
 
 /--
 The type `(-> Type … Type)` of a sort of arity `n`, declared by `declare-sort`,
@@ -1785,7 +1831,7 @@ where
     return t
   go : Sexp → ParserM m H T (Command T C)
     | .expr [.atom "declare-const", name, ty] => do
-      declareSymbol cfg (← parseSymbol name) (← checkSort ty (← parseTerm cfg ty))
+      declareSymbol cfg (← parseSymbol name) (← checkSort ty (← parseSort cfg ty))
       return .decl
     | .expr [.atom "declare-fun", name, .expr args, ty] => do
       let fty ← parseFunType cfg args ty

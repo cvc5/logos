@@ -669,12 +669,13 @@ and its attributes, a `:pattern` read in the scope of the term.
 private def annotatingConfig : TestConfig :=
   { testConfig with
     builder := { testBuilder with
-      annotate := some fun t attrs => pure <| attrs.foldl (fun acc (k, attr) =>
+      annotate := some fun t attrs => pure <| attrs.foldlM (fun acc (k, attr) =>
         match attr with
-        | .pattern ts => .app (.app (.atom k) acc) (lst ts)
-        | .noPattern p => .app (.app (.atom k) acc) p
-        | .value v => .app (.app (.atom k) acc) (.atom (toString v))
-        | .flag => .app (.atom k) acc) t } }
+        | .pattern ts => .ok (.app (.app (.atom k) acc) (lst ts))
+        | .noPattern p => .ok (.app (.app (.atom k) acc) p)
+        | .value v => .ok (.app (.app (.atom k) acc) (.atom (toString v)))
+        | .flag => if k == ":refused" then .error s!"unsupported attribute {k}"
+          else .ok (.app (.atom k) acc)) t } }
 
 private def annotated (input : String) : Option (List TestTerm) :=
   match run (parseProof annotatingConfig input) with
@@ -691,6 +692,8 @@ private def annotated (input : String) : Option (List TestTerm) :=
       (lst [.app (.app (.uconst 1 gTy) (var "x")) (.uconst 2 (.usort 1))])))]
 -- A pattern is read in the scope of the term: an unbound name is refused.
 #guard annotated (binary ++ "(assume @p0 (! a :pattern ((g y a))))") == none
+-- The builder may refuse an attribute, as an error of the term.
+#guard annotated (binary ++ "(assume @p0 (! a :refused))") == none
 
 /-!
 ### Reading SMT-LIB text
@@ -718,6 +721,27 @@ private def sexp (s : String) : Sexp := (Sexp.Parser.manySexps!.run s).toOption.
     some (some (.app (.app (.uconst 1 gTy) (.uconst 2 (.usort 1))) (.uconst 2 (.usort 1)))),
     some none, none,
     some (some (.app (.app (.uconst 1 gTy) (.uconst 2 (.usort 1))) (.uconst 2 (.usort 1))))]
+-- Sorts have a namespace of their own: neither a constant nor a bound variable
+-- hides a sort of the same name.
+private def sortingConfig : TestConfig :=
+  { testConfig with
+    builder := { testBuilder with
+      isSort := some fun t => pure (match t with
+        | .usort _ | .uconst _ .type => true
+        | _ => false) } }
+
+#guard (readAll sortingConfig [
+    .command (sexp "(declare-sort U 0)"),
+    .command (sexp "(declare-const U U)"),
+    .term (sexp "(all ((U U)) (all ((x U)) x))")]).map (·.map (·.map (·.toOption))) ==
+  some [none, some (some (.uconst 1 (.usort 1))),
+    some (some (.app (.app (.atom "all") (lst [var "U"]))
+      (.app (.app (.atom "all") (lst [var "x"])) (var "x"))))]
+-- In a proof, as in Ethos, there is one namespace.
+#guard (assumptions (binary ++ "(assume @p0 (all ((U Bool)) (all ((x U)) true)))")).isNone ||
+  assumptions (binary ++ "(assume @p0 (all ((U Bool)) (all ((x U)) true)))") !=
+    some [.app (.app (.atom "all") (lst [.app (.atom "var U") .type]))
+      (.app (.app (.atom "all") (lst [var "x"])) (.atom "true"))]
 -- An error in a command fails the reading.
 #guard (readAll testConfig [.command (sexp "(declare-const a V)")]).isNone
 -- A proof command is not an input.

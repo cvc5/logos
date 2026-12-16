@@ -209,7 +209,9 @@ variable and a macro parameter shadow instead of overloading.
 
 A proof has no annotations: `!` is not a symbol.  A client reading SMT-LIB text sets
 `Builder.annotate`, and is then handed each annotated term `(! t :k v …)` with its attributes,
-the terms of a `:pattern` or a `:no-pattern` read in the scope of `t`.
+the terms of a `:pattern` or a `:no-pattern` read in the scope of `t`; it may refuse them, as an
+error of the term.  `readInputs` reads SMT-LIB text this way: declarations, definitions and
+terms, one at a time, with SMT-LIB's `let`.
 
 ## Literals
 
