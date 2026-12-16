@@ -2318,121 +2318,42 @@ private theorem facts_bv_ashr_by_const_1_term
     exact RuleProofs.smt_value_rel_refl _
 
 def bvAshrByConst1Program
-    (x amount sz nm P1 P2 : Term) : Term :=
-  __eo_prog_bv_ashr_by_const_1 x amount sz nm (Proof.pf P1) (Proof.pf P2)
-
-/-- `__eo_prog_bv_ashr_by_const_1` is stuck when no earlier arm matches. -/
-private theorem prog_bv_ashr_by_const_1_other_eq
-    (x amount sz nm : Term) (pf pf2 : Proof) (hX : x ≠ Term.Stuck)
-    (hAmount : amount ≠ Term.Stuck) (hSz : sz ≠ Term.Stuck) (hNm : nm ≠ Term.Stuck)
-    (hPf : ∀ (amount2 x2 nm2 x3 : Term),
-      pf = Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.lt) amount2)
-              (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
-          (Term.Boolean true)) →
-      pf2 ≠ Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) nm2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp._at_bvsize) x3))
-            (Term.Numeral 1)))) :
-    __eo_prog_bv_ashr_by_const_1 x amount sz nm pf pf2 = Term.Stuck := by
-  simp only [__eo_prog_bv_ashr_by_const_1]
-
-private theorem bv_ashr_by_const_1_premise_shape
-    (x amount sz nm P1 P2 : Term) :
-    x ≠ Term.Stuck -> amount ≠ Term.Stuck -> sz ≠ Term.Stuck ->
-    nm ≠ Term.Stuck ->
-    bvAshrByConst1Program x amount sz nm P1 P2 ≠ Term.Stuck ->
-    ∃ amountRef xRef1 nmRef xRef2,
-      P1 = bvShiftByConst1LtPrem xRef1 amountRef ∧
-      P2 = bvLshrByConst1NmPrem xRef2 nmRef := by
-  intro hX hAmount hSz hNm hProg
-  by_cases hShape :
-      ∃ amountRef xRef1 nmRef xRef2,
-        P1 = bvShiftByConst1LtPrem xRef1 amountRef ∧
-        P2 = bvLshrByConst1NmPrem xRef2 nmRef
-  · exact hShape
-  · exfalso
-    apply hProg
-    exact prog_bv_ashr_by_const_1_other_eq x amount sz nm
-      (Proof.pf P1) (Proof.pf P2) hX hAmount hSz hNm (by
-        intro amountRef xRef1 nmRef xRef2 hP1 hP2
-        cases hP1
-        cases hP2
-        exact hShape ⟨amountRef, xRef1, nmRef, xRef2, rfl, rfl⟩)
-
-private theorem bv_ashr_by_const_1_program_canonical
-    (x amount sz nm : Term) :
-    x ≠ Term.Stuck -> amount ≠ Term.Stuck -> sz ≠ Term.Stuck ->
-    nm ≠ Term.Stuck ->
-    bvAshrByConst1Program x amount sz nm
-        (bvShiftByConst1LtPrem x amount)
-        (bvLshrByConst1NmPrem x nm) =
-      bvAshrByConst1Term x amount sz nm := by
-  intro hX hAmount hSz hNm
-  unfold bvAshrByConst1Program bvShiftByConst1LtPrem
-    bvLshrByConst1NmPrem bvShiftByConst2Bvsize
-  simp only [__eo_prog_bv_ashr_by_const_1]
-  simp [bvAshrByConst1Term, bvAshrByConst2Lhs, bvAshrByConst1Rhs,
-    bvAshrByConst1Fill, bvAshrByConst1Sign, bvShiftByConst2Const,
-    bvExtractTerm, __eo_requires, __eo_and, __eo_eq, native_ite,
-    native_teq, native_not, native_and, hX, hAmount, hNm]
+    (x amount sz nm P0 P1 P2 : Term) : Term :=
+  __eo_prog_bv_ashr_by_const_1 x amount sz nm
+    (Proof.pf P0) (Proof.pf P1) (Proof.pf P2)
 
 private theorem bvAshrByConst1Program_normalize
-    (x amount sz nm P1 P2 : Term) :
-    RuleProofs.eo_has_smt_translation x ->
-    RuleProofs.eo_has_smt_translation amount ->
-    RuleProofs.eo_has_smt_translation sz ->
-    RuleProofs.eo_has_smt_translation nm ->
-    bvAshrByConst1Program x amount sz nm P1 P2 ≠ Term.Stuck ->
+    (x amount sz nm P0 P1 P2 : Term) :
+    bvAshrByConst1Program x amount sz nm P0 P1 P2 ≠ Term.Stuck ->
     P1 = bvShiftByConst1LtPrem x amount ∧
       P2 = bvLshrByConst1NmPrem x nm ∧
-      bvAshrByConst1Program x amount sz nm P1 P2 =
+      bvAshrByConst1Program x amount sz nm P0 P1 P2 =
         bvAshrByConst1Term x amount sz nm := by
-  intro hXTrans hAmountTrans hSzTrans hNmTrans hProg
-  have hX := RuleProofs.term_ne_stuck_of_has_smt_translation x hXTrans
-  have hAmount :=
-    RuleProofs.term_ne_stuck_of_has_smt_translation amount hAmountTrans
-  have hSz := RuleProofs.term_ne_stuck_of_has_smt_translation sz hSzTrans
-  have hNm := RuleProofs.term_ne_stuck_of_has_smt_translation nm hNmTrans
-  rcases bv_ashr_by_const_1_premise_shape x amount sz nm P1 P2
-      hX hAmount hSz hNm hProg with
-    ⟨amountRef, xRef1, nmRef, xRef2, hP1, hP2⟩
-  have hReq := hProg
-  rw [hP1, hP2] at hReq
-  unfold bvAshrByConst1Program bvShiftByConst1LtPrem
-    bvLshrByConst1NmPrem bvShiftByConst2Bvsize at hReq
-  simp only [__eo_prog_bv_ashr_by_const_1] at hReq
-  have hRefs := bv_lshr_by_const_1_guard_refs
-    (x := x) (amount := amount) (nm := nm)
-    (amountRef := amountRef) (xRef1 := xRef1) (nmRef := nmRef)
-    (xRef2 := xRef2)
-    (by simpa [bvLshrByConst1Guard] using hReq)
-  rcases hRefs with ⟨hAmountRef, hXRef1, hNmRef, hXRef2⟩
-  subst amountRef
-  subst xRef1
-  subst nmRef
-  subst xRef2
-  refine ⟨hP1, hP2, ?_⟩
-  rw [hP1, hP2]
-  exact bv_ashr_by_const_1_program_canonical x amount sz nm
-    hX hAmount hSz hNm
+  -- The guard checks both occurrences of the amount. The value proof
+  -- only needs the upper bound and the sign-bit index.
+  unfold bvAshrByConst1Program __eo_prog_bv_ashr_by_const_1
+  split <;> try (intro h; contradiction)
+  next hP0 hP1 hP2 =>
+    intro hProg
+    cases hP0
+    cases hP1
+    cases hP2
+    rcases eqs_of_eo_requires_and5_eq_ne_stuck _ _ _ _ _ _ _ _ _ _ _ hProg with
+      ⟨rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, eo_requires_result_eq _ _ _ hProg⟩
 
 theorem typed_bv_ashr_by_const_1_program
-    (x amount sz nm P1 P2 : Term) :
+    (x amount sz nm P0 P1 P2 : Term) :
     RuleProofs.eo_has_smt_translation x ->
     RuleProofs.eo_has_smt_translation amount ->
     RuleProofs.eo_has_smt_translation sz ->
     RuleProofs.eo_has_smt_translation nm ->
-    __eo_typeof (bvAshrByConst1Program x amount sz nm P1 P2) = Term.Bool ->
+    __eo_typeof (bvAshrByConst1Program x amount sz nm P0 P1 P2) = Term.Bool ->
     RuleProofs.eo_has_bool_type
-      (bvAshrByConst1Program x amount sz nm P1 P2) := by
+      (bvAshrByConst1Program x amount sz nm P0 P1 P2) := by
   intro hXTrans hAmountTrans hSzTrans hNmTrans hResultTy
   have hProg := term_ne_stuck_of_typeof_bool hResultTy
-  rcases bvAshrByConst1Program_normalize x amount sz nm P1 P2
-      hXTrans hAmountTrans hSzTrans hNmTrans hProg with
+  rcases bvAshrByConst1Program_normalize x amount sz nm P0 P1 P2 hProg with
     ⟨_hP1, _hP2, hProgramEq⟩
   have hTermTy :
       __eo_typeof (bvAshrByConst1Term x amount sz nm) = Term.Bool := by
@@ -2444,18 +2365,17 @@ theorem typed_bv_ashr_by_const_1_program
 
 theorem facts_bv_ashr_by_const_1_program
     (M : SmtModel) (hM : model_wf M)
-    (x amount sz nm P1 P2 : Term) :
+    (x amount sz nm P0 P1 P2 : Term) :
     RuleProofs.eo_has_smt_translation x ->
     RuleProofs.eo_has_smt_translation amount ->
     RuleProofs.eo_has_smt_translation sz ->
     RuleProofs.eo_has_smt_translation nm ->
-    __eo_typeof (bvAshrByConst1Program x amount sz nm P1 P2) = Term.Bool ->
+    __eo_typeof (bvAshrByConst1Program x amount sz nm P0 P1 P2) = Term.Bool ->
     eo_interprets M P1 true -> eo_interprets M P2 true ->
-    eo_interprets M (bvAshrByConst1Program x amount sz nm P1 P2) true := by
+    eo_interprets M (bvAshrByConst1Program x amount sz nm P0 P1 P2) true := by
   intro hXTrans hAmountTrans hSzTrans hNmTrans hResultTy hP1True hP2True
   have hProg := term_ne_stuck_of_typeof_bool hResultTy
-  rcases bvAshrByConst1Program_normalize x amount sz nm P1 P2
-      hXTrans hAmountTrans hSzTrans hNmTrans hProg with
+  rcases bvAshrByConst1Program_normalize x amount sz nm P0 P1 P2 hProg with
     ⟨hP1, hP2, hProgramEq⟩
   have hTermTy :
       __eo_typeof (bvAshrByConst1Term x amount sz nm) = Term.Bool := by

@@ -64,6 +64,8 @@ by
                                   change Term.Stuck ≠ Term.Stuck at hProg
                                   exact False.elim (hProg rfl)
                               | nil =>
+                                  rcases premises with _ | ⟨n0, premises⟩
+                                  · exact False.elim (hProg rfl)
                                   cases premises with
                                   | nil =>
                                       change Term.Stuck ≠ Term.Stuck at hProg
@@ -84,14 +86,15 @@ by
                                                   change Term.Stuck ≠ Term.Stuck at hProg
                                                   exact False.elim (hProg rfl)
                                               | nil =>
+                                                  let P0 := __eo_state_proven_nth s n0
                                                   let P1 := __eo_state_proven_nth s n1
                                                   let P2 := __eo_state_proven_nth s n2
                                                   let P3 := __eo_state_proven_nth s n3
                                                   change StepRuleProperties M
-                                                    [P1, P2, P3]
+                                                    [P0, P1, P2, P3]
                                                     (BvMultPow2NarySupport.program
                                                       xs ys z size n exponent u
-                                                      P1 P2 P3)
+                                                      P0 P1 P2 P3)
                                                   have hArgsTrans :
                                                       RuleProofs.eo_has_smt_translation xs ∧
                                                       RuleProofs.eo_has_smt_translation ys ∧
@@ -119,11 +122,7 @@ by
                                                       __eo_typeof
                                                         (BvMultPow2NarySupport.program
                                                           xs ys z size n exponent u
-                                                          P1 P2 P3) = Term.Bool := by
-                                                    have hsimpa :=
-                                                      hResultTy
-                                                    try simp [P1, P2, P3] at hsimpa ⊢
-                                                    exact hsimpa
+                                                          P0 P1 P2 P3) = Term.Bool := hResultTy
                                                   refine ⟨?_, ?_⟩
                                                   · intro hPremisesTrue
                                                     have hP1True :
@@ -138,7 +137,7 @@ by
                                                     exact
                                                       BvMultPow2NarySupport.facts_program
                                                         M hM xs ys z size n exponent u
-                                                        P1 P2 P3 hXsTrans hYsTrans
+                                                        P0 P1 P2 P3 hXsTrans hYsTrans
                                                         hZTrans hSizeTrans hNTrans
                                                         hExponentTrans hUTrans hProgramTy
                                                         hP1True hP2True hP3True
@@ -147,6 +146,6 @@ by
                                                         _
                                                         (BvMultPow2NarySupport.typed_program
                                                           xs ys z size n exponent u
-                                                          P1 P2 P3 hXsTrans hYsTrans
+                                                          P0 P1 P2 P3 hXsTrans hYsTrans
                                                           hZTrans hSizeTrans hNTrans
                                                           hExponentTrans hUTrans hProgramTy)

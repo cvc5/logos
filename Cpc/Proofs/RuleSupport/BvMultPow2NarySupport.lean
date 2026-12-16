@@ -92,9 +92,9 @@ private def skeleton
     (guardedRhs xs ys z exponent u)
 
 def program
-    (xs ys z size n exponent u P1 P2 P3 : Term) : Term :=
+    (xs ys z size n exponent u P0 P1 P2 P3 : Term) : Term :=
   __eo_prog_bv_mult_pow2_2 xs ys z size n exponent u
-    (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
+    (Proof.pf P0) (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
 
 private theorem list_concat_parts_of_ne_stuck (f a b : Term) :
     __eo_list_concat f a b ≠ Term.Stuck ->
@@ -177,150 +177,28 @@ private theorem guarded_base_eq_base
     nary_concat_eq_rec_of_nil_eq op xs (mul z ys) hParts.1 hZYs hNil]
   rfl
 
-/-- `__eo_prog_bv_mult_pow2_2` is stuck when no earlier arm matches. -/
-private theorem prog_bv_mult_pow2_2_other_eq
-    (xs ys z size n exponent u : Term) (pf pf2 pf3 : Proof) (hXs : xs ≠ Term.Stuck)
-    (hYs : ys ≠ Term.Stuck) (hZ : z ≠ Term.Stuck) (hSize : size ≠ Term.Stuck)
-    (hN : n ≠ Term.Stuck) (hExponent : exponent ≠ Term.Stuck) (hU : u ≠ Term.Stuck)
-    (hPf : ∀ (size2 n2 exponent2 size3 n3 u2 size4 size5 n4 : Term),
-      pf = Proof.pf
-        (Term.Apply
-          (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.UOp UserOp.int_ispow2)
-              (Term.Apply
-                (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size2))
-                n2)))
-          (Term.Boolean true)) →
-      pf2 = Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) exponent2)
-          (Term.Apply (Term.UOp UserOp.int_log2)
-            (Term.Apply
-              (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size3))
-              n3))) →
-      pf3 ≠ Proof.pf
-        (Term.Apply (Term.Apply (Term.UOp UserOp.eq) u2)
-          (Term.Apply
-            (Term.Apply (Term.UOp UserOp.neg)
-              (Term.Apply (Term.Apply (Term.UOp UserOp.neg) size4)
-                (Term.Apply (Term.UOp UserOp.int_log2)
-                  (Term.Apply
-                    (Term.Apply (Term.UOp UserOp.neg) (Term.Apply (Term.UOp UserOp.int_pow2) size5))
-                    n4))))
-            (Term.Numeral 1)))) :
-    __eo_prog_bv_mult_pow2_2 xs ys z size n exponent u pf pf2 pf3 = Term.Stuck := by
-  simp only [__eo_prog_bv_mult_pow2_2]
-
-private theorem premise_shape
-    (xs ys z size n exponent u P1 P2 P3 : Term) :
-    xs ≠ Term.Stuck -> ys ≠ Term.Stuck -> z ≠ Term.Stuck ->
-    size ≠ Term.Stuck -> n ≠ Term.Stuck -> exponent ≠ Term.Stuck ->
-    u ≠ Term.Stuck ->
-    program xs ys z size n exponent u P1 P2 P3 ≠ Term.Stuck ->
-    ∃ sizeRef1 nRef1 exponentRef sizeRef2 nRef2 uRef sizeRef3 sizeRef4 nRef3,
-      P1 = bvMultPow2IspowPrem sizeRef1 nRef1 ∧
-      P2 = bvMultPow2ExponentPrem sizeRef2 nRef2 exponentRef ∧
-      P3 = bvMultPow2UpperPremRefs sizeRef3 sizeRef4 nRef3 uRef := by
-  intro hXs hYs hZ hSize hN hExponent hU hProg
-  by_cases hShape :
-      ∃ sizeRef1 nRef1 exponentRef sizeRef2 nRef2 uRef sizeRef3 sizeRef4 nRef3,
-        P1 = bvMultPow2IspowPrem sizeRef1 nRef1 ∧
-        P2 = bvMultPow2ExponentPrem sizeRef2 nRef2 exponentRef ∧
-        P3 = bvMultPow2UpperPremRefs sizeRef3 sizeRef4 nRef3 uRef
-  · exact hShape
-  · exfalso
-    apply hProg
-    exact prog_bv_mult_pow2_2_other_eq xs ys z size n exponent u
-      (Proof.pf P1) (Proof.pf P2) (Proof.pf P3)
-      hXs hYs hZ hSize hN hExponent hU (by
-        intro sizeRef1 nRef1 exponentRef sizeRef2 nRef2 uRef
-          sizeRef3 sizeRef4 nRef3 hP1 hP2 hP3
-        cases hP1
-        cases hP2
-        cases hP3
-        exact hShape
-          ⟨sizeRef1, nRef1, exponentRef, sizeRef2, nRef2, uRef,
-            sizeRef3, sizeRef4, nRef3, rfl, rfl, rfl⟩)
-
-private theorem program_canonical
-    (xs ys z size n exponent u : Term) :
-    xs ≠ Term.Stuck -> ys ≠ Term.Stuck -> z ≠ Term.Stuck ->
-    size ≠ Term.Stuck -> n ≠ Term.Stuck -> exponent ≠ Term.Stuck ->
-    u ≠ Term.Stuck ->
-    program xs ys z size n exponent u
-        (bvMultPow2IspowPrem size n)
-        (bvMultPow2ExponentPrem size n exponent)
-        (bvMultPow2UpperPrem size n u) =
-      skeleton xs ys z size n exponent u := by
-  intro hXs hYs hZ hSize hN hExponent hU
-  unfold program bvMultPow2IspowPrem bvMultPow2ExponentPrem
-    bvMultPow2UpperPrem bvMultPow2Diff
-  simp only [__eo_prog_bv_mult_pow2_2]
-  simp [skeleton, guardedLhs, guardedRhs, guardedExtract, guardedNegBase,
-    guardedBase, mul, op, bvMultPow2Const, bvMultPow2Zeros, __eo_requires,
-    __eo_and, __eo_eq, native_ite, native_teq, native_not, native_and,
-    hXs, hYs, hZ, hSize, hN, hExponent, hU]
-
 private theorem program_normalize
-    (xs ys z size n exponent u P1 P2 P3 : Term) :
-    RuleProofs.eo_has_smt_translation xs ->
-    RuleProofs.eo_has_smt_translation ys ->
-    RuleProofs.eo_has_smt_translation z ->
-    RuleProofs.eo_has_smt_translation size ->
-    RuleProofs.eo_has_smt_translation n ->
-    RuleProofs.eo_has_smt_translation exponent ->
-    RuleProofs.eo_has_smt_translation u ->
-    program xs ys z size n exponent u P1 P2 P3 ≠ Term.Stuck ->
+    (xs ys z size n exponent u P0 P1 P2 P3 : Term) :
+    program xs ys z size n exponent u P0 P1 P2 P3 ≠ Term.Stuck ->
     P1 = bvMultPow2IspowPrem size n ∧
       P2 = bvMultPow2ExponentPrem size n exponent ∧
       P3 = bvMultPow2UpperPrem size n u ∧
-      program xs ys z size n exponent u P1 P2 P3 =
+      program xs ys z size n exponent u P0 P1 P2 P3 =
         skeleton xs ys z size n exponent u := by
-  intro hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans
-    hUTrans hProg
-  have hXs := RuleProofs.term_ne_stuck_of_has_smt_translation xs hXsTrans
-  have hYs := RuleProofs.term_ne_stuck_of_has_smt_translation ys hYsTrans
-  have hZ := RuleProofs.term_ne_stuck_of_has_smt_translation z hZTrans
-  have hSize := RuleProofs.term_ne_stuck_of_has_smt_translation size hSizeTrans
-  have hN := RuleProofs.term_ne_stuck_of_has_smt_translation n hNTrans
-  have hExponent :=
-    RuleProofs.term_ne_stuck_of_has_smt_translation exponent hExponentTrans
-  have hU := RuleProofs.term_ne_stuck_of_has_smt_translation u hUTrans
-  rcases premise_shape xs ys z size n exponent u P1 P2 P3
-      hXs hYs hZ hSize hN hExponent hU hProg with
-    ⟨sizeRef1, nRef1, exponentRef, sizeRef2, nRef2, uRef,
-      sizeRef3, sizeRef4, nRef3, hP1, hP2, hP3⟩
-  have hReq := hProg
-  rw [hP1, hP2, hP3] at hReq
-  unfold program bvMultPow2IspowPrem bvMultPow2ExponentPrem
-    bvMultPow2UpperPremRefs bvMultPow2Diff at hReq
-  simp only [__eo_prog_bv_mult_pow2_2] at hReq
-  rcases bv_mult_pow2_guard_refs
-      (size := size) (n := n) (exponent := exponent) (u := u)
-      (sizeRef1 := sizeRef1) (nRef1 := nRef1)
-      (exponentRef := exponentRef) (sizeRef2 := sizeRef2)
-      (nRef2 := nRef2) (uRef := uRef) (sizeRef3 := sizeRef3)
-      (sizeRef4 := sizeRef4) (nRef3 := nRef3)
-      (by simpa [bvMultPow2Guard] using hReq) with
-    ⟨hSize1, hN1, hExponentRef, hSize2, hN2, hURef,
-      hSize3, hSize4, hN3⟩
-  subst sizeRef1
-  subst nRef1
-  subst exponentRef
-  subst sizeRef2
-  subst nRef2
-  subst uRef
-  subst sizeRef3
-  subst sizeRef4
-  subst nRef3
-  refine ⟨hP1, hP2, ?_, ?_⟩
-  · simpa [bvMultPow2UpperPrem, bvMultPow2UpperPremRefs] using hP3
-  · rw [hP1, hP2, hP3]
-    simpa [bvMultPow2UpperPrem, bvMultPow2UpperPremRefs] using
-      (program_canonical xs ys z size n exponent u
-        hXs hYs hZ hSize hN hExponent hU)
+  unfold program __eo_prog_bv_mult_pow2_2
+  split <;> try (intro h; contradiction)
+  next hP0 hP1 hP2 hP3 =>
+    intro hProg
+    cases hP0
+    cases hP1
+    cases hP2
+    cases hP3
+    rcases bv_mult_pow2_guard_refs hProg with
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, eo_requires_result_eq _ _ _ hProg⟩
 
 theorem program_eq_term_of_type_bool
-    (xs ys z size n exponent u P1 P2 P3 : Term) :
+    (xs ys z size n exponent u P0 P1 P2 P3 : Term) :
     RuleProofs.eo_has_smt_translation xs ->
     RuleProofs.eo_has_smt_translation ys ->
     RuleProofs.eo_has_smt_translation z ->
@@ -328,18 +206,16 @@ theorem program_eq_term_of_type_bool
     RuleProofs.eo_has_smt_translation n ->
     RuleProofs.eo_has_smt_translation exponent ->
     RuleProofs.eo_has_smt_translation u ->
-    __eo_typeof (program xs ys z size n exponent u P1 P2 P3) = Term.Bool ->
+    __eo_typeof (program xs ys z size n exponent u P0 P1 P2 P3) = Term.Bool ->
     P1 = bvMultPow2IspowPrem size n ∧
       P2 = bvMultPow2ExponentPrem size n exponent ∧
       P3 = bvMultPow2UpperPrem size n u ∧
-      program xs ys z size n exponent u P1 P2 P3 =
+      program xs ys z size n exponent u P0 P1 P2 P3 =
         term xs ys z size n exponent u := by
   intro hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans
     hUTrans hTy
   have hProg := term_ne_stuck_of_typeof_bool hTy
-  rcases program_normalize xs ys z size n exponent u P1 P2 P3
-      hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans hUTrans
-      hProg with
+  rcases program_normalize xs ys z size n exponent u P0 P1 P2 P3 hProg with
     ⟨hP1, hP2, hP3, hSkeleton⟩
   have hSkeletonTy :
       __eo_typeof (skeleton xs ys z size n exponent u) = Term.Bool := by
@@ -359,7 +235,7 @@ theorem program_eq_term_of_type_bool
   have hNegNe := eo_mk_apply_arg_ne_stuck_of_ne_stuck _ _ hExtractNe
   refine ⟨hP1, hP2, hP3, ?_⟩
   calc
-    program xs ys z size n exponent u P1 P2 P3 =
+    program xs ys z size n exponent u P0 P1 P2 P3 =
         skeleton xs ys z size n exponent u := hSkeleton
     _ = Term.Apply (Term.Apply (Term.UOp UserOp.eq)
           (guardedLhs xs ys z size n))
@@ -379,7 +255,7 @@ theorem program_eq_term_of_type_bool
       rw [hLhsEq, hBaseEq]
 
 theorem program_lists_of_type_bool
-    (xs ys z size n exponent u P1 P2 P3 : Term) :
+    (xs ys z size n exponent u P0 P1 P2 P3 : Term) :
     RuleProofs.eo_has_smt_translation xs ->
     RuleProofs.eo_has_smt_translation ys ->
     RuleProofs.eo_has_smt_translation z ->
@@ -387,15 +263,13 @@ theorem program_lists_of_type_bool
     RuleProofs.eo_has_smt_translation n ->
     RuleProofs.eo_has_smt_translation exponent ->
     RuleProofs.eo_has_smt_translation u ->
-    __eo_typeof (program xs ys z size n exponent u P1 P2 P3) = Term.Bool ->
+    __eo_typeof (program xs ys z size n exponent u P0 P1 P2 P3) = Term.Bool ->
     __eo_is_list op xs = Term.Boolean true ∧
       __eo_is_list op ys = Term.Boolean true := by
   intro hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans
     hUTrans hTy
   have hProg := term_ne_stuck_of_typeof_bool hTy
-  rcases program_normalize xs ys z size n exponent u P1 P2 P3
-      hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans hUTrans
-      hProg with
+  rcases program_normalize xs ys z size n exponent u P0 P1 P2 P3 hProg with
     ⟨_hP1, _hP2, _hP3, hSkeleton⟩
   have hSkeletonTy :
       __eo_typeof (skeleton xs ys z size n exponent u) = Term.Bool := by
@@ -1807,7 +1681,7 @@ theorem facts_pos_term
     exact RuleProofs.smt_value_rel_refl _
 
 theorem typed_program
-    (xs ys z size n exponent u P1 P2 P3 : Term) :
+    (xs ys z size n exponent u P0 P1 P2 P3 : Term) :
     RuleProofs.eo_has_smt_translation xs ->
     RuleProofs.eo_has_smt_translation ys ->
     RuleProofs.eo_has_smt_translation z ->
@@ -1815,16 +1689,16 @@ theorem typed_program
     RuleProofs.eo_has_smt_translation n ->
     RuleProofs.eo_has_smt_translation exponent ->
     RuleProofs.eo_has_smt_translation u ->
-    __eo_typeof (program xs ys z size n exponent u P1 P2 P3) = Term.Bool ->
+    __eo_typeof (program xs ys z size n exponent u P0 P1 P2 P3) = Term.Bool ->
     RuleProofs.eo_has_bool_type
-      (program xs ys z size n exponent u P1 P2 P3) := by
+      (program xs ys z size n exponent u P0 P1 P2 P3) := by
   intro hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans
     hUTrans hProgramTy
-  rcases program_eq_term_of_type_bool xs ys z size n exponent u P1 P2 P3
+  rcases program_eq_term_of_type_bool xs ys z size n exponent u P0 P1 P2 P3
       hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans hUTrans
       hProgramTy with
     ⟨_hP1, _hP2, _hP3, hProgramEq⟩
-  have hLists := program_lists_of_type_bool xs ys z size n exponent u P1 P2 P3
+  have hLists := program_lists_of_type_bool xs ys z size n exponent u P0 P1 P2 P3
     hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans hUTrans
     hProgramTy
   have hTermTy :
@@ -1837,7 +1711,7 @@ theorem typed_program
 
 theorem facts_program
     (M : SmtModel) (hM : model_wf M)
-    (xs ys z size n exponent u P1 P2 P3 : Term) :
+    (xs ys z size n exponent u P0 P1 P2 P3 : Term) :
     RuleProofs.eo_has_smt_translation xs ->
     RuleProofs.eo_has_smt_translation ys ->
     RuleProofs.eo_has_smt_translation z ->
@@ -1845,17 +1719,17 @@ theorem facts_program
     RuleProofs.eo_has_smt_translation n ->
     RuleProofs.eo_has_smt_translation exponent ->
     RuleProofs.eo_has_smt_translation u ->
-    __eo_typeof (program xs ys z size n exponent u P1 P2 P3) = Term.Bool ->
+    __eo_typeof (program xs ys z size n exponent u P0 P1 P2 P3) = Term.Bool ->
     eo_interprets M P1 true -> eo_interprets M P2 true ->
     eo_interprets M P3 true ->
-    eo_interprets M (program xs ys z size n exponent u P1 P2 P3) true := by
+    eo_interprets M (program xs ys z size n exponent u P0 P1 P2 P3) true := by
   intro hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans
     hUTrans hProgramTy hP1True hP2True hP3True
-  rcases program_eq_term_of_type_bool xs ys z size n exponent u P1 P2 P3
+  rcases program_eq_term_of_type_bool xs ys z size n exponent u P0 P1 P2 P3
       hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans hUTrans
       hProgramTy with
     ⟨hP1, hP2, hP3, hProgramEq⟩
-  have hLists := program_lists_of_type_bool xs ys z size n exponent u P1 P2 P3
+  have hLists := program_lists_of_type_bool xs ys z size n exponent u P0 P1 P2 P3
     hXsTrans hYsTrans hZTrans hSizeTrans hNTrans hExponentTrans hUTrans
     hProgramTy
   have hTermTy :

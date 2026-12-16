@@ -59,7 +59,7 @@ def bvExtractConcat1Term (x y xs i j : Term) : Term :=
 def bvExtractConcat1PremRaw (j x : Term) : Term :=
   Term.Apply
     (Term.Apply (Term.UOp UserOp.eq)
-      (Term.Apply (Term.Apply (Term.UOp UserOp.leq) j)
+      (Term.Apply (Term.Apply (Term.UOp UserOp.lt) j)
         (Term.Apply (Term.UOp UserOp._at_bvsize) x)))
     (Term.Boolean true)
 
@@ -1260,7 +1260,7 @@ private theorem bvExtractConcat1Prem_smt_context
       __smtx_typeof (__eo_to_smt j) = SmtType.Int := by
   intro hPremBool
   let cond :=
-    Term.Apply (Term.Apply (Term.UOp UserOp.leq) j)
+    Term.Apply (Term.Apply (Term.UOp UserOp.lt) j)
       (Term.Apply (Term.UOp UserOp._at_bvsize) x)
   have hCondTy : __smtx_typeof (__eo_to_smt cond) = SmtType.Bool := by
     rcases RuleProofs.eo_eq_operands_same_smt_type_of_has_bool_type
@@ -1270,25 +1270,25 @@ private theorem bvExtractConcat1Prem_smt_context
       ⟨hEqTy, _hNN⟩
     exact hEqTy
   change __smtx_typeof
-      (SmtTerm.leq (__eo_to_smt j)
+      (SmtTerm.lt (__eo_to_smt j)
         (__eo_to_smt (Term.Apply (Term.UOp UserOp._at_bvsize) x))) =
     SmtType.Bool at hCondTy
-  have hLeqNN : term_has_non_none_type
-      (SmtTerm.leq (__eo_to_smt j)
+  have hLtNN : term_has_non_none_type
+      (SmtTerm.lt (__eo_to_smt j)
         (__eo_to_smt (Term.Apply (Term.UOp UserOp._at_bvsize) x))) := by
     unfold term_has_non_none_type
     rw [hCondTy]
     intro h
     cases h
-  rcases arith_binop_ret_bool_args_of_non_none (op := SmtTerm.leq)
-      (typeof_leq_eq (__eo_to_smt j)
+  rcases arith_binop_ret_bool_args_of_non_none (op := SmtTerm.lt)
+      (typeof_lt_eq (__eo_to_smt j)
         (__eo_to_smt (Term.Apply (Term.UOp UserOp._at_bvsize) x)))
-      hLeqNN with hLeqArgs | hLeqArgs
-  · rcases smt_typeof_bvsize_int_inv x hLeqArgs.2 with
+      hLtNN with hLtArgs | hLtArgs
+  · rcases smt_typeof_bvsize_int_inv x hLtArgs.2 with
       ⟨wx, hXTy⟩
-    exact ⟨wx, hXTy, hLeqArgs.1⟩
+    exact ⟨wx, hXTy, hLtArgs.1⟩
   · exact False.elim
-      (smt_typeof_bvsize_ne_real x hLeqArgs.2)
+      (smt_typeof_bvsize_ne_real x hLtArgs.2)
 
 private theorem bv_extract_concat4_guard_refs
     {j x y xs jRef xRef yRef xsRef xRef' body : Term} :
@@ -1322,7 +1322,7 @@ private theorem prog_bv_extract_concat_1_other_eq
       pf ≠ Proof.pf
         (Term.Apply
           (Term.Apply (Term.UOp UserOp.eq)
-            (Term.Apply (Term.Apply (Term.UOp UserOp.leq) j2)
+            (Term.Apply (Term.Apply (Term.UOp UserOp.lt) j2)
               (Term.Apply (Term.UOp UserOp._at_bvsize) x2)))
           (Term.Boolean true))) :
     __eo_prog_bv_extract_concat_1 x xs y i j pf = Term.Stuck := by
