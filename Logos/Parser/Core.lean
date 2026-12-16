@@ -372,6 +372,27 @@ structure Builder (m : Type → Type) (H T : Type) where
   -/
   annotate : Option (T → List (String × Annotation T) → m T) := none
 
+/--
+The builder `b`, in the monad `n`: each of its actions is lifted along `lift`,
+which should be a monad morphism.  A client can extend a builder written in `Id`,
+such as `Eo.parserBuilder`, with hooks of its own that keep a state.
+-/
+def Builder.hoist {n : Type → Type} (lift : {α : Type} → m α → n α) (b : Builder m H T) :
+    Builder n H T where
+  head h idxs := lift (b.head h idxs)
+  nil op seed := lift (b.nil op seed)
+  app f args := lift (b.app f args)
+  literal l := lift (b.literal l)
+  type := lift b.type
+  isType := b.isType
+  wellTyped := b.wellTyped.map fun f t => lift (f t)
+  isSort := b.isSort.map fun f t => lift (f t)
+  usort i := lift (b.usort i)
+  sortConstructor := b.sortConstructor.map fun f i arity => lift (f i arity)
+  uconst name i ty := lift (b.uconst name i ty)
+  var := b.var.map fun f name ty => lift (f name ty)
+  annotate := b.annotate.map fun f t attrs => lift (f t attrs)
+
 section Build
 variable [Monad m]
 
@@ -490,6 +511,41 @@ structure DatatypeTerms (m : Type → Type) (T : Type) where
   stuck : T
 
 attribute [instance] DatatypeTerms.nameBEq
+
+/-- A view, in the monad `n` (`DatatypeTerms.hoist`). -/
+def DatatypeTermView.hoist {n : Type → Type} {T N : Type} (lift : {α : Type} → m α → n α) :
+    DatatypeTermView m T N → DatatypeTermView n T N
+  | .apply f a => .apply f a
+  | .ref p => .ref p
+  | .datatype s dd => .datatype s dd
+  | .constructorType t u => .constructorType t u
+  | .constructor s dd i => .constructor s dd i
+  | .selector s dd i j => .selector s dd i j
+  | .indexed rebuild index => .indexed (fun t => lift (rebuild t)) index
+  | .atom t => .atom t
+
+/--
+The datatype terms `repr`, in the monad `n`, each action lifted along `lift`
+(`Builder.hoist`).  An indexed view is built as its `rebuild` builds it at its
+index, as `DatatypeTerms.build` has to build one for `build (← view t)` to be `t`.
+-/
+def DatatypeTerms.hoist {n : Type → Type} [Functor m] (lift : {α : Type} → m α → n α)
+    (repr : DatatypeTerms m T) : DatatypeTerms n T where
+  Name := repr.Name
+  nameBEq := repr.nameBEq
+  name := repr.name
+  view t := lift (DatatypeTermView.hoist lift <$> repr.view t)
+  build
+    | .apply f a => lift (repr.build (.apply f a))
+    | .ref p => lift (repr.build (.ref p))
+    | .datatype s dd => lift (repr.build (.datatype s dd))
+    | .constructorType t u => lift (repr.build (.constructorType t u))
+    | .constructor s dd i => lift (repr.build (.constructor s dd i))
+    | .selector s dd i j => lift (repr.build (.selector s dd i j))
+    | .indexed rebuild index => rebuild index
+    | .atom t => lift (repr.build (.atom t))
+  typeOf t := lift (repr.typeOf t)
+  stuck := repr.stuck
 
 /-- A constructor of a datatype: its name and its selectors, with their argument types. -/
 structure ConsSpec (T : Type) where

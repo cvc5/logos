@@ -622,16 +622,26 @@ private def parseBoth (cfg : Config m H T R C CL) (reference ss : List Sexp) :
   let (assums, cmds) ← parseCommands cfg ss
   return (refs, assums, cmds)
 
+/--
+Run `act` with the configuration the parser reads with: `cfg` itself or, when it
+elaborates datatypes, `cfg` over terms carrying the generic forms they contain,
+whose terms `act` resolves with the function it is given.
+-/
+private def withConfig {α : Type} (cfg : Config m H T R C CL)
+    (act : {T' : Type} → Config m H T' R C CL → (T' → T) → ParserM m H T' α) :
+    ExceptT String m α :=
+  match cfg.datatypeTerms with
+  | none => (act cfg id).run' (State.initial cfg.ops cfg.macros)
+  | some repr =>
+    letI : Inhabited T := ⟨repr.stuck⟩
+    let parserCfg := elaborationConfig repr cfg
+    (act parserCfg (resolved repr)).run' (State.initial parserCfg.ops parserCfg.macros)
+
 private def parseConfigured (cfg : Config m H T R C CL) (reference ss : List Sexp) :
     ExceptT String m (List T × List T × CL) :=
-  match cfg.datatypeTerms with
-  | none => (parseBoth cfg reference ss).run' (State.initial cfg.ops cfg.macros)
-  | some repr => do
-    let _ : Inhabited T := ⟨repr.stuck⟩
-    let parserCfg := elaborationConfig repr cfg
-    let state := State.initial parserCfg.ops parserCfg.macros
-    let (refs, ts, cmds) ← (parseBoth parserCfg reference ss).run' state
-    return (refs.map (resolved repr), ts.map (resolved repr), cmds)
+  withConfig cfg fun cfg res => do
+    let (refs, ts, cmds) ← parseBoth cfg reference ss
+    return (refs.map res, ts.map res, cmds)
 
 /-- Parse a proof into its assumptions and its list of commands. -/
 def parseProof (cfg : Config m H T R C CL) (input : String) : ExceptT String m (List T × CL) := do
@@ -650,5 +660,61 @@ def parseProofWithReference (cfg : Config m H T R C CL) (reference : List Sexp)
     (input : String) : ExceptT String m (List T × List T × CL) := do
   let ss ← ExceptT.mk (pure (Sexp.Parser.manySexps!.run input))
   parseConfigured cfg reference ss
+
+/-- An input of `readInputs`. -/
+inductive Input where
+  /-- A declaration or a `define`, in Eunoia's syntax. -/
+  | command (s : Sexp)
+  /-- A term. -/
+  | term (s : Sexp)
+
+private def readInputsWith {T' : Type} (cfg : Config m H T' R C CL) (res : T' → T)
+    (onInput : Nat → m Unit) (inputs : List Input) :
+    ParserM m H T' (List (Option (Except String T))) := do
+  modify fun s => { s with lexLet := true }
+  let mut out := #[]
+  for (input, k) in inputs.zipIdx do
+    onInput k
+    match input with
+    | .command s =>
+      if let .error e := checkSexp s then throw s!"{e}\nError: failed to parse command {s}"
+      let s := canonicalSexp (lexLet := true) s
+      let count := (← get).ufCount
+      match ← parseCommand cfg s with
+      | .decl =>
+        -- A declared constant is reported, as the term its name now denotes.
+        if (← get).ufCount == count then
+          out := out.push none
+        else
+          let .expr (_ :: .atom name :: _) := s
+            | throw s!"Error: failed to parse command {s}"
+          let some t := ((← get).terms.getD name []).head?
+            | throw s!"Error: failed to parse command {s}"
+          out := out.push (some (.ok (res t)))
+      | _ => throw s!"Error: expected a declaration or a definition, got {s}"
+    | .term s =>
+      if let .error e := checkSexp s then throw s!"{e}\nError: failed to parse term {s}"
+      let r ← try
+          let t ← parseTerm cfg (canonicalSexp (lexLet := true) s)
+          pure (Except.ok (res t))
+        catch e => pure (.error e)
+      out := out.push (some r)
+  return out.toList
+
+/--
+Read SMT-LIB text: declarations and definitions, and terms, in order, with
+`let` read as in SMT-LIB (`State.lexLet`).  A client reading a script translates
+its commands to Eunoia's (`define-fun` to `define`, say), and reads the terms it
+asserts or queries.  Returns, for each input, the term of a term input or why it
+could not be read, which does not stop the reading; the constant a command
+declared, if it declared one; and `none` for another command.  An error in a
+command fails the reading.  `onInput k` is run before the `k`-th input is read,
+so a builder that keeps a state can tell the terms of one input from those of
+another.
+-/
+def readInputs (cfg : Config m H T R C CL) (inputs : List Input)
+    (onInput : Nat → m Unit := fun _ => pure ()) :
+    ExceptT String m (List (Option (Except String T))) :=
+  withConfig cfg fun cfg res => readInputsWith cfg res onInput inputs
 
 end Logos.Parser

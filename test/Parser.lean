@@ -692,4 +692,53 @@ private def annotated (input : String) : Option (List TestTerm) :=
 -- A pattern is read in the scope of the term: an unbound name is refused.
 #guard annotated (binary ++ "(assume @p0 (! a :pattern ((g y a))))") == none
 
+/-!
+### Reading SMT-LIB text
+
+`readInputs` reads declarations, definitions and terms one at a time, with
+SMT-LIB's `let`.  A term that cannot be read is reported and does not stop the
+reading; a declared constant is reported as the term its name denotes.
+-/
+
+private def readAll (cfg : TestConfig) (inputs : List Input) :
+    Option (List (Option (Except String TestTerm))) :=
+  (run (readInputs cfg inputs)).toOption
+
+private def sexp (s : String) : Sexp := (Sexp.Parser.manySexps!.run s).toOption.get!.head!
+
+#guard (readAll testConfig [
+    .command (sexp "(declare-sort U 0)"),
+    .command (sexp "(declare-fun g (U U) U)"),
+    .command (sexp "(declare-const a U)"),
+    .term (sexp "(let ((x a)) (g x x))"),
+    .term (sexp "(g a b)"),
+    .command (sexp "(define dup ((x U)) (g x x))"),
+    .term (sexp "(dup a)")]).map (·.map (·.map (·.toOption))) ==
+  some [none, some (some (.uconst 1 gTy)), some (some (.uconst 2 (.usort 1))),
+    some (some (.app (.app (.uconst 1 gTy) (.uconst 2 (.usort 1))) (.uconst 2 (.usort 1)))),
+    some none, none,
+    some (some (.app (.app (.uconst 1 gTy) (.uconst 2 (.usort 1))) (.uconst 2 (.usort 1))))]
+-- An error in a command fails the reading.
+#guard (readAll testConfig [.command (sexp "(declare-const a V)")]).isNone
+-- A proof command is not an input.
+#guard (readAll testConfig [.command (sexp "(declare-sort U 0)"),
+  .command (sexp "(declare-const a U)"), .command (sexp "(assume @p0 a)")]).isNone
+
+-- `onInput` tells the builder which input it reads: here, a builder that
+-- counts the constants of each input in its state.
+private def countingConfig : Config (StateM (List Nat)) String TestTerm String TestCmd (List TestCmd) :=
+  { ops := testOps
+    builder := { testBuilder.hoist (fun x => pure (Id.run x)) with
+      uconst := fun _ i ty => do
+        modify fun ks => match ks with
+          | k :: ks => (k + 1) :: ks
+          | [] => []
+        return .uconst i ty }
+    commands := testCommands }
+
+#guard ((readInputs countingConfig [
+    .command (sexp "(declare-sort U 0)"), .command (sexp "(declare-const a U)"),
+    .command (sexp "(declare-const b U)"), .term (sexp "a")]
+    (onInput := fun _ => modify (0 :: ·))).run.run []).2 == [0, 1, 1, 0]
+
 end Logos.Parser.Tests
