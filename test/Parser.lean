@@ -742,6 +742,12 @@ private def sortingConfig : TestConfig :=
   assumptions (binary ++ "(assume @p0 (all ((U Bool)) (all ((x U)) true)))") !=
     some [.app (.app (.atom "all") (lst [.app (.atom "var U") .type]))
       (.app (.app (.atom "all") (lst [var "x"])) (.atom "true"))]
+-- The error of a term is why it could not be read; the caller has the term.
+#guard (readAll testConfig [.command (sexp "(declare-sort U 0)"),
+    .command (sexp "(declare-const a U)"),
+    .term (sexp "(let ((x a) (x a)) x)")]).map (·.map (·.map fun
+      | .error e => some e | .ok _ => none)) ==
+  some [none, some none, some (some "Error: x is bound more than once in a let")]
 -- An error in a command fails the reading.
 #guard (readAll testConfig [.command (sexp "(declare-const a V)")]).isNone
 -- A proof command is not an input.

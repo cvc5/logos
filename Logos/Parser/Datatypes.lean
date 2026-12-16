@@ -700,8 +700,10 @@ private def readInputsWith {T' : Type} (cfg : Config m H T' R C CL) (res : T' �
       | _ => throw s!"Error: expected a declaration or a definition, got {s}"
     | .term s =>
       if let .error e := checkSexp s then throw s!"{e}\nError: failed to parse term {s}"
+      -- (`parseTermCore`: the error of a term does not repeat it, which the
+      -- caller has)
       let r ← try
-          let t ← parseTerm cfg (canonicalSexp (lexLet := true) s)
+          let t ← parseTermCore cfg (canonicalSexp (lexLet := true) s)
           pure (Except.ok (res t))
         catch e => pure (.error e)
       out := out.push (some r)
@@ -712,10 +714,11 @@ Read SMT-LIB text: declarations and definitions, and terms, in order, with
 `let` read as in SMT-LIB (`State.lexLet`) and sorts in a namespace of their own
 (`State.sortsApart`).  A client reading a script translates
 its commands to Eunoia's (`define-fun` to `define`, say), and reads the terms it
-asserts or queries.  Returns, for each input, the term of a term input or why it
-could not be read, which does not stop the reading; the constant a command
-declared, if it declared one; and `none` for another command.  An error in a
-command fails the reading.  `onInput k` is run before the `k`-th input is read,
+asserts or queries.  Returns, for each input in order: for a term, the term or
+why it could not be read, which does not stop the reading (the reason does not
+repeat the term, which the caller has); for a command, the constant it declared,
+if it declared one, and else `none`.  An error in a command fails the reading.
+`onInput k` is run before the `k`-th input is read,
 so a builder that keeps a state can tell the terms of one input from those of
 another.
 -/
