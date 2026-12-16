@@ -686,21 +686,27 @@ structure State (H T : Type) where
   /-- Position in the proof stack of each proof step, by name. -/
   idToPos : Std.HashMap String Nat := {}
   /--
-  Terms bound by `declare-const`/`define`, by name, most recently bound first.
-  A name may be bound more than once: SMT-LIB allows a symbol to be declared at
-  several types, and `resolve` picks between them.  A bound variable or a macro
-  parameter instead *shadows*, so it is bound as the only term of its name.
+  Terms bound by declarations, datatypes and `define`, by name, most recently
+  bound first.  A name may be bound more than once: SMT-LIB allows a symbol to
+  be declared at several types, and `resolve` picks between them.  The names a
+  term binds are in `locals`, which come first.
   -/
   terms : Std.HashMap String (List T) := {}
   /-- Macros introduced by a `define` with parameters, by name. -/
   macros : Std.HashMap String Macro := {}
   /--
   The names bound in the current scope by a binder, a `let` or a macro
-  parameter (`bindLocal`).  Such a name opens a scope, as in Ethos, so it denotes
-  its bound term and nothing else: an operator or a macro of the same name is
-  hidden until the scope ends, whether or not the bound term is well typed.
+  parameter (`bindLocal`), with their terms.  Such a name opens a scope, as in
+  Ethos, so it denotes its bound term and nothing else: a symbol, an operator or
+  a macro of the same name is hidden until the scope ends, whether or not the
+  bound term is well typed (`State.bound`, `State.macro?`), but for the sort it
+  may name where sorts have their own namespace.
+
+  The locals are kept apart from `terms` so that a scope saves and restores
+  them alone (`withScope`): `terms` holds every declaration of the input, and
+  saving it would make the first binding of each scope copy it.
   -/
-  locals : Std.HashSet String := {}
+  locals : Std.HashMap String T := {}
   /--
   The scope each macro was defined in, by its `Macro.id`: the symbols and the
   macros then visible.  Its body is read in that scope, as SMT-LIB's `define-fun`
@@ -736,12 +742,19 @@ structure State (H T : Type) where
   sortsApart : Bool := false
   /-- Whether a sort is being read (`parseSort`). -/
   inSort : Bool := false
-  /--
-  Where sorts have their own namespace, the meanings a name had before a binder,
-  a `let` or a macro parameter hid them (`bindLocal`), among them the sort it
-  may name.
-  -/
-  hidden : Std.HashMap String (List T) := {}
+
+/--
+The terms `name` denotes as a symbol: its bound term if a binder, a `let` or a
+macro parameter binds it (`State.locals`), else its declarations.
+-/
+def State.bound (s : State H T) (name : String) : List T :=
+  match s.locals[name]? with
+  | some t => [t]
+  | none => s.terms.getD name []
+
+/-- The macro `name` denotes, unless a binder, a `let` or a macro parameter hides it. -/
+def State.macro? (s : State H T) (name : String) : Option Macro :=
+  if s.locals.contains name then none else s.macros[name]?
 
 /--
 The parser's monad: its state and its errors, over the client's monad `m`, in
@@ -928,11 +941,15 @@ partial def checkSexp : Sexp → Except String Unit
 Run `action` and put back the symbols, macros and local names in scope
 afterwards, whether or not it fails: a binder, a `let` or a macro expansion binds
 names for its extent only.
+
+Only a macro expansion replaces `terms` and `macros`, with those of the macro's
+scope; a binding inside the scope adds to `locals` alone, so keeping `terms`
+here does not make it copy the declarations (`State.locals`).
 -/
 def withScope {A : Type} (action : ParserM m H T A) : ParserM m H T A := do
   let s ← get
-  let (terms, macros, locals, hidden) := (s.terms, s.macros, s.locals, s.hidden)
-  let restore : ParserM m H T Unit := modify fun s => { s with terms, macros, locals, hidden }
+  let (terms, macros, locals) := (s.terms, s.macros, s.locals)
+  let restore : ParserM m H T Unit := modify fun s => { s with terms, macros, locals }
   try
     let a ← action
     restore
@@ -947,13 +964,7 @@ parameter does (`State.locals`): until the scope ends (`withScope`), `name`
 denotes `t` only, and an operator or a macro of that name is hidden.
 -/
 def bindLocal (name : String) (t : T) : ParserM m H T Unit :=
-  modify fun s =>
-    { s with
-      hidden := if !s.sortsApart || s.locals.contains name then s.hidden
-        else s.hidden.insert name (s.terms.getD name []),
-      terms := s.terms.insert name [t],
-      macros := s.macros.erase name,
-      locals := s.locals.insert name }
+  modify fun s => { s with locals := s.locals.insert name t }
 
 /--
 Parse a name that a declaration, a datatype, a `define`, a binder or a proof
@@ -1098,11 +1109,10 @@ partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
         | none => pure true
       else pure ts
     -- A name bound by a binder, a `let` or a macro parameter hides the rest,
-    -- but for the sort it hides where a sort is read.
-    let isLocal := (← get).locals.contains a
-    if isLocal then
-      let innermost := ((← get).terms.getD a []).take 1
-      if let t :: _ ← sortsOnly innermost then return t
+    -- but for the sort it hides where a sort is read: there its declarations
+    -- are read below, as for a name no binder binds.
+    if let some t := (← get).locals[a]? then
+      if let t :: _ ← sortsOnly [t] then return t
     -- A bare operator name denotes the (possibly partially applied) head term.
     let decls := ((← get).ops.getD a []).filter (·.indexArity == 0)
     let isNullary (d : OpDecl H) : Bool := match d.arity with
@@ -1111,8 +1121,7 @@ partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
     let opCand : Option T ← match decls.find? isNullary <|> decls.head? with
       | some d => cfg.builder.head d.head []
       | none => pure none
-    let st ← get
-    let bound ← sortsOnly <| if inSort && isLocal then st.hidden.getD a [] else st.terms.getD a []
+    let bound ← sortsOnly ((← get).terms.getD a [])
     if opCand.isNone && !decls.isEmpty && bound.isEmpty then
       throw s!"Error: could not build operator {a}"
     if let some t ← resolve cfg (bound ++ opCand.toList) then
@@ -1120,7 +1129,7 @@ partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
     if let some lit := Literal.ofString a then
       if let some t ← cfg.builder.literal lit then
         return t
-    if let some mac := (← get).macros[a]? then
+    if let some mac := (← get).macro? a then
       throw s!"Error: {a} takes {mac.params.length} arguments and cannot be used unapplied"
     if a == "let" && (← get).lexLet then
       throw "Error: let is applied to a list of bindings and a body, as in \
@@ -1214,7 +1223,7 @@ indexed constant of CPC such as `(as set.empty (Set Int))`, whose sort is the
 operator's Eunoia index.
 -/
 partial def parseAs (cfg : Config m H T R C CL) (name : String) (ty : Sexp) : ParserM m H T T := do
-  let bound := (← get).terms.getD name []
+  let bound := (← get).bound name
   if let some d := cfg.datatypes then
     if !bound.isEmpty then
       let sort ← parseSort cfg ty
@@ -1235,7 +1244,7 @@ which would shadow it.
 -/
 partial def binderOf (name : String) : ParserM m H T (Option (BinderList H)) := do
   let s ← get
-  if !(s.terms.getD name []).isEmpty || s.macros.contains name then return none
+  if !(s.bound name).isEmpty || (s.macro? name).isSome then return none
   return (s.ops.getD name []).findSome? (·.binder)
 
 /--
@@ -1308,7 +1317,7 @@ Build the application of the operator (or declared symbol) `name`, indexed by
 -/
 partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Sexp)
     (args : List T) : ParserM m H T T := do
-  if let some mac := (← get).macros[name]? then
+  if let some mac := (← get).macro? name then
     if !idxs.isEmpty then
       throw s!"Error: {name} is defined by define and cannot be indexed"
     if args.length < mac.params.length then
@@ -1318,11 +1327,11 @@ partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Se
     return ← applyArgs cfg (← expandMacro cfg name mac args) extra
   -- A name bound by a binder, a `let` or a macro parameter hides any operator of
   -- that name; it takes no indices, so indexed syntax still names the operator.
-  if idxs.isEmpty && (← get).locals.contains name then
-    if let t :: _ := (← get).terms.getD name [] then
+  if idxs.isEmpty then
+    if let some t := (← get).locals[name]? then
       return ← applyArgs cfg t args
   let decls := (← get).ops.getD name []
-  let bound := (← get).terms.getD name []
+  let bound := (← get).bound name
   -- A symbol a proof declares takes no indices, so indexed syntax is an
   -- operator and nothing else.
   let boundCands ← if idxs.isEmpty then bound.mapM (applyArgs cfg · args) else pure []
