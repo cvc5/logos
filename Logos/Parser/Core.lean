@@ -4,11 +4,17 @@ module
 A generic, table-driven parser for proofs in the s-expression (Eunoia/Ethos)
 syntax produced by `cvc5 --dump-proofs --proof-format=cpc`.
 
-The parser itself is independent of any particular signature: everything that is
-specific to a calculus (its operators, its literals and its proof rules) is
-supplied by a `Logos.Parser.Config`.  The configuration for the calculus in this
-repository (`Cpc.Parser`) is generated from the corresponding Eunoia signature,
-including its datatype representation and predefined macros.
+The parser is a template.  Everything specific to a calculus is supplied by a
+`Logos.Parser.Config`: its operators, as a table of data naming each
+operator's head symbolically (`OpDecl`), its macros and its proof rules; and how
+its terms are built (`Builder`), in a monad of the client's choosing.  So one
+parser reads into whatever terms a client keeps: `Cpc.Parser` builds Logos's
+own CPC terms, and another checker can build its own nodes, hash-consed into a
+store it carries in the monad, from the same generated table.
+
+The configuration for the calculus in this repository (`Cpc.Parser`) is
+generated from the corresponding Eunoia signature, including its datatype
+representation and predefined macros.
 -/
 
 public import Std.Data.HashMap
@@ -20,17 +26,33 @@ public section
 
 namespace Logos.Parser
 
-variable {T R C CL : Type}
+variable {m : Type → Type} {H T R C CL : Type}
 
 /-!
 ## Operator declarations
+
+The operator table of a calculus is data: each operator names its head with a
+symbol of type `H`, which the calculus's `Builder` turns into a term.  Nothing in
+the table is a term, so the same table serves every term representation.
 -/
+
+/-- The term a right-associative list built by an operator ends in (`Arity.rightAssocNil`). -/
+inductive Nil (H : Type) where
+  /--
+  Eunoia's `eo::nil` of the operator, at the type of the list's first element
+  (`Builder.nil`), which is how Eunoia indexes the nil of a `:right-assoc-nil`
+  operator.
+  -/
+  | typed
+  /-- A fixed term, the head `head` with no indices. -/
+  | fixed (head : H)
+deriving Inhabited, Repr, BEq
 
 /--
 How the explicit arguments of an operator are combined into a term.  These
 correspond to the argument-list attributes of Eunoia's `declare-const`.
 -/
-inductive Arity (T : Type) where
+inductive Arity (H : Type) where
   /-- The operator takes exactly `n` explicit arguments. -/
   | exact (n : Nat)
   /-- N-ary, left associative: `(f a b c)` denotes `((a f b) f c)`. -/
@@ -39,99 +61,67 @@ inductive Arity (T : Type) where
   | rightAssoc
   /--
   N-ary, right associative with a nil terminator: `(f a b c)` denotes
-  `(a f (b f (c f nil)))`.  The terminator is computed from the first argument,
-  since in Eunoia it is typically indexed by that argument's type; `none` is
-  passed when `f` is applied to no arguments at all.
+  `(a f (b f (c f nil)))`.  The terminator is the operator's typed nil at the
+  type of the first argument, or a fixed term (`Nil`).
   -/
-  | rightAssocNil (nil : Option T → T)
+  | rightAssocNil (nil : Nil H)
   /--
-  Chainable: `(f a b c)` denotes `mk [(f a b), (f b c)]`, where `mk` builds the
-  chaining operator's application (usually an n-ary `and`).  As in Ethos, a
-  binary application is *not* wrapped, i.e. `(f a b)` denotes `(f a b)`.
+  Chainable: `(f a b c)` denotes the list of `[(f a b), (f b c)]` that the
+  operator `conn` builds (usually an n-ary `and`), ending in `conn`'s typed nil.
+  As in Ethos, a binary application is *not* wrapped, i.e. `(f a b)` denotes
+  `(f a b)`.
   -/
-  | chainable (mk : List T → T)
+  | chainable (conn : H)
   /--
-  Argument list: `(f a b c)` denotes `(f (mk [a, b, c]))`.  This corresponds
-  to Eunoia's `:arg-list` attribute, whose argument names the n-ary operator
-  represented here by `mk`.  The annotated operator is unary, and at least one
+  Argument list: `(f a b c)` denotes `(f l)`, where `l` is the list of
+  `[a, b, c]` that the operator `conn` builds, ending in `conn`'s typed nil.
+  This corresponds to Eunoia's `:arg-list` attribute, whose argument names the
+  n-ary operator `conn`.  The annotated operator is unary, and at least one
   argument must be gathered.
   -/
-  | argList (mk : List T → T)
+  | argList (conn : H)
+deriving Inhabited, Repr, BEq
+
+/--
+The list of bound variables an operator with Eunoia's `:binder` attribute takes:
+`(f ((x₁ T₁) … (xₙ Tₙ)) a …)` denotes `(f (cons x₁ (… (cons xₙ nil))) a …)`.
+-/
+structure BinderList (H : Type) where
+  /-- The list constructor the binder's attribute names. -/
+  cons : H
+  /-- The end of the list: the constructor's nil at the type of the list. -/
+  nil : H
+deriving Inhabited, Repr, BEq
 
 /--
 The declaration of a single operator of the signature.
 
 `indexArity` is the number of indices the operator takes, i.e. the `k` in
-`(_ f i₁ … i_k)`; `build` turns those indices into the head term and is only
-ever called with a list of exactly `indexArity` elements.  A name may be
-declared more than once as long as the overloads are distinguishable by their
-index/argument counts (e.g. unary `-` versus n-ary `-`).
+`(_ f i₁ … i_k)`; the builder turns `head` and those indices into the head term
+(`Builder.head`).  A name may be declared more than once as long as the
+overloads are distinguishable by their index/argument counts (e.g. unary `-`
+versus n-ary `-`).
 -/
-structure OpDecl (T : Type) where
+structure OpDecl (H : Type) where
   name : String
   indexArity : Nat := 0
-  arity : Arity T
-  build : List T → Option T
+  arity : Arity H
+  head : H
   /--
-  For an operator with Eunoia's `:binder` attribute, the operator its argument
-  names, which builds the list of bound variables.  `(f ((x₁ T₁) … (xₙ Tₙ)) a …)`
-  then denotes `(f (mk [x₁, …, xₙ]) a …)`, where each `xᵢ` is the variable
-  `Config.mkVar` makes and is bound in the arguments that follow.
+  For an operator with Eunoia's `:binder` attribute, the list its first argument
+  may be written as: `(f ((x₁ T₁) … (xₙ Tₙ)) a …)` then denotes
+  `(f l a …)`, where `l` is the list of the variables `Builder.var` makes, each
+  bound in the arguments that follow.
   -/
-  binder : Option (List T → T) := none
-
-/-!
-## Term-building helpers
-
-These are also used by generated configurations, e.g. to describe the operator
-that chains a chainable predicate.
--/
-
-/-- `(a op (b op (c op nil)))`, where `nil` is computed from the first element. -/
-def rightAssocNil (apply : T → T → T) (op : T) (nil : Option T → T) (ts : List T) : T :=
-  ts.foldr (fun t acc => apply (apply op t) acc) (nil ts.head?)
-
-/-- `((a op b) op c)`; `none` on an empty list. -/
-def leftAssoc (apply : T → T → T) (op : T) : List T → Option T
-  | [] => none
-  | t :: ts => some (ts.foldl (fun acc u => apply (apply op acc) u) t)
-
-/-- `(a op (b op c))`; `none` on an empty list. -/
-def rightAssoc (apply : T → T → T) (op : T) : List T → Option T
-  | [] => none
-  | t :: ts => some (go t ts)
-where
-  go (t : T) : List T → T
-    | [] => t
-    | u :: us => apply (apply op t) (go u us)
-
-/-- The pairwise applications `[(op a b), (op b c), …]` of a chainable operator. -/
-def chainSteps (apply : T → T → T) (op : T) : List T → List T
-  | a :: b :: rest => apply (apply op a) b :: chainSteps apply op (b :: rest)
-  | _ => []
-
-/-- Combine the arguments of an operator according to its arity. -/
-def mkOpApp (apply : T → T → T) (arity : Arity T) (op : T) (args : List T) : Option T :=
-  match arity with
-  | .exact _ => some (args.foldl apply op)
-  | .leftAssoc => leftAssoc apply op args
-  | .rightAssoc => rightAssoc apply op args
-  | .rightAssocNil nil => some (rightAssocNil apply op nil args)
-  | .chainable mk =>
-    match args with
-    | [] => none
-    | [_] => none
-    | [a, b] => some (apply (apply op a) b)
-    | args => some (mk (chainSteps apply op args))
-  | .argList mk =>
-    if args.isEmpty then none else some (apply op (mk args))
+  binder : Option (BinderList H) := none
+deriving Inhabited, Repr
 
 /--
 Whether an arity admits the given number of explicit arguments.  Operators of a
 fixed arity may be under-applied, since terms are curried and producers do print
 partially applied operators (e.g. `(_ extract 3 0)` as the argument of `cong`).
 -/
-def Arity.admits : Arity T → Nat → Bool
+def Arity.admits : Arity H → Nat → Bool
   | .exact n, k => k ≤ n
   | .leftAssoc, k => k ≥ 2
   | .rightAssoc, k => k ≥ 2
@@ -287,33 +277,216 @@ def ofString (value : String) : Option Literal :=
 end Literal
 
 /-!
+## Building terms
+-/
+
+/--
+An attribute of an annotated term `(! t :k₁ v₁ … :kₙ vₙ)`, which SMT-LIB allows
+and a Eunoia proof does not (`Builder.annotate`): the terms of a `:pattern`, the
+term of a `:no-pattern`, and for any other attribute its value as written, if it
+has one.  The terms are read in the scope of `t`, so a pattern of a quantifier's
+body sees the quantifier's variables.
+-/
+inductive Annotation (T : Type) where
+  | pattern (ts : List T)
+  | noPattern (t : T)
+  | value (v : Sexp)
+  | flag
+
+def Annotation.map {T U : Type} (f : T → U) : Annotation T → Annotation U
+  | .pattern ts => .pattern (ts.map f)
+  | .noPattern t => .noPattern (f t)
+  | .value v => .value v
+  | .flag => .flag
+
+/--
+How a calculus builds its terms, in a monad `m` the client chooses.  A client
+that keeps its terms in a store, hash-consed, carries the store in `m`; Logos's
+own terms are built purely.
+
+Applications are curried: `app f [a₁, …, aₙ]` is `(… (f a₁) … aₙ)`, and every
+application the parser builds goes through `app`, so a client sees each one
+exactly once, with its arguments already built.
+-/
+structure Builder (m : Type → Type) (H T : Type) where
+  /--
+  The term an operator head denotes, given its index terms (none for an
+  unindexed operator); `none` if the head does not take those indices.
+  -/
+  head : H → List T → m (Option T)
+  /--
+  Eunoia's `eo::nil` of the operator `op`, at the type of `seed`, the first
+  element of the list it ends; `none` for a list of no elements.
+  -/
+  nil : (op : T) → (seed : Option T) → m T
+  /-- The curried application of `f` to one or more arguments. -/
+  app : (f : T) → List T → m T
+  /-- Interpret a literal (numeral, rational, string, bit-vector) as a term. -/
+  literal : Literal → m (Option T)
+  /--
+  The sort of sorts, from which the type of a `declare-sort` is built.  It is
+  not syntax: `Type` is an ordinary symbol name.
+  -/
+  type : m T
+  /-- Whether a term is the sort of sorts, i.e. whether `declare-const` declares a sort. -/
+  isType : T → Bool
+  /--
+  Whether the calculus can make sense of a term -- for a typed calculus, whether
+  it has a type.  This is only used to choose between the several things a name
+  may denote: SMT-LIB lets a symbol be declared more than once at different
+  types, and lets a user symbol carry the name of one of the signature's own
+  operators, so a name can be ambiguous and only its use decides.  `none` tells
+  the candidates apart not at all, which leaves the most recent declaration
+  winning, as it did when a name denoted only one thing.
+  -/
+  wellTyped : Option (T → m Bool) := none
+  /--
+  Whether a term may be the type of a symbol that `declare-const` or
+  `declare-fun` declares, i.e. whether it is a sort (its own type is the sort
+  of sorts), as Ethos requires.  `none` accepts every term.  When
+  `Config.datatypeTerms` is set, the datatype elaboration layer replaces this
+  field with its own check, so a value set here is not consulted.
+  -/
+  isSort : Option (T → m Bool) := none
+  /-- The `n`-th uninterpreted sort. -/
+  usort : Nat → m T
+  /-- A parser-local sort constructor, identified by its sort ID and arity. -/
+  sortConstructor : Option (Nat → Nat → m T) := none
+  /--
+  The `n`-th uninterpreted constant, of the given type, declared under the given
+  name (in its canonical spelling, `canonicalAtom`).  The name is not part of
+  Logos's terms, which number their constants; a client that names them can
+  keep it.
+  -/
+  uconst : (name : String) → Nat → (type : T) → m T
+  /--
+  The variable a binder binds, of the given name and type: Eunoia's
+  `(eo::var name type)`, which is the same term wherever the name and the type
+  are.  `none` if the calculus has no binders.
+  -/
+  var : Option (String → T → m T) := none
+  /--
+  The term `(! t attrs)` denotes, for a client reading SMT-LIB text, which
+  annotates terms; `none` refuses annotations, as Ethos does in a proof, where
+  `!` is not a symbol.
+  -/
+  annotate : Option (T → List (String × Annotation T) → m T) := none
+
+section Build
+variable [Monad m]
+
+/-- `(t₁ op (t₂ op (… (tₙ op nil))))`. -/
+@[specialize] def Builder.list (b : Builder m H T) (op nil : T) (ts : List T) : m T :=
+  ts.foldrM (fun t acc => b.app op [t, acc]) nil
+
+/-- The list of `ts` that the operator `conn` builds, ending in its typed nil. -/
+@[specialize] def Builder.gather (b : Builder m H T) (conn : H) (ts : List T) : m (Option T) := do
+  let some op ← b.head conn [] | return none
+  some <$> b.list op (← b.nil op ts.head?) ts
+
+/-- The variable list `vs` of a binder. -/
+@[specialize] def Builder.binderList (b : Builder m H T) (spec : BinderList H) (vs : List T) :
+    m (Option T) := do
+  let some op ← b.head spec.cons [] | return none
+  let some nil ← b.head spec.nil [] | return none
+  some <$> b.list op nil vs
+
+/-- `(t₁ op (t₂ op … tₙ))`, for `n ≥ 1`. -/
+@[specialize] def Builder.rightAssoc (b : Builder m H T) (op : T) : T → List T → m T
+  | t, [] => pure t
+  | t, u :: us => do b.app op [t, ← b.rightAssoc op u us]
+
+/-- The pairwise applications `[(op a b), (op b c), …]` of a chainable operator. -/
+@[specialize] def Builder.chainSteps (b : Builder m H T) (op : T) : List T → m (List T)
+  | a :: c :: rest => do return (← b.app op [a, c]) :: (← b.chainSteps op (c :: rest))
+  | _ => pure []
+
+/-- Combine the arguments of an operator, whose head term is `op`, according to its arity. -/
+@[specialize] def mkOpApp (b : Builder m H T) (arity : Arity H) (op : T) (args : List T) :
+    m (Option T) :=
+  match arity with
+  | .exact _ => if args.isEmpty then pure (some op) else some <$> b.app op args
+  | .leftAssoc =>
+    match args with
+    | [] => pure none
+    | t :: ts => some <$> ts.foldlM (fun acc u => b.app op [acc, u]) t
+  | .rightAssoc =>
+    match args with
+    | [] => pure none
+    | t :: ts => some <$> b.rightAssoc op t ts
+  | .rightAssocNil nil => do
+    let nilTerm ← match nil with
+      | .typed => some <$> b.nil op args.head?
+      | .fixed h => b.head h []
+    let some nilTerm := nilTerm | return none
+    some <$> b.list op nilTerm args
+  | .chainable conn =>
+    match args with
+    | [] | [_] => pure none
+    | [a, c] => some <$> b.app op [a, c]
+    | args => do b.gather conn (← b.chainSteps op args)
+  | .argList conn => do
+    if args.isEmpty then return none
+    let some l ← b.gather conn args | return none
+    some <$> b.app op [l]
+
+end Build
+
+/--
+What the proof commands of a calculus are built from.  `T` is the type of
+terms, `R` of proof rules, `C` of commands and `CL` of command lists.
+-/
+structure Commands (T R C CL : Type) where
+  /-- Interpret the name of a proof rule. -/
+  rule : String → Option R
+  assumePush : T → C
+  /-- `step rule args premises`, where premises are offsets into the proof stack. -/
+  step : R → List T → List Nat → C
+  stepPop : R → List T → List Nat → C
+  /--
+  The command checking that the most recent step proved the given formula, which
+  a step's stated conclusion becomes; `none` if the calculus has no such command,
+  in which case a conclusion is read but not checked.
+  -/
+  checkProven : Option (T → C) := none
+  cmdList : List C → CL
+
+/-!
 ## Datatypes
 -/
 
 /-- A declaration block, with datatypes, constructors and fields in order. -/
 abbrev DatatypeBlock (T N : Type) := List (N × List (List T))
 
-/-- The term forms needed for datatype elaboration. Other terms remain opaque. -/
-inductive DatatypeTermView (T N : Type) where
-  | apply : T → T → DatatypeTermView T N
-  | ref : N → DatatypeTermView T N
-  | datatype : N → DatatypeBlock T N → DatatypeTermView T N
-  | constructorType : T → T → DatatypeTermView T N
-  | constructor : N → DatatypeBlock T N → Nat → DatatypeTermView T N
-  | selector : N → DatatypeBlock T N → Nat → Nat → DatatypeTermView T N
-  | indexed : (T → T) → T → DatatypeTermView T N
-  | atom : T → DatatypeTermView T N
+/--
+The term forms needed for datatype elaboration. Other terms remain opaque.
+`indexed rebuild index` is an operator indexed by `index`, such as a tester
+`(_ is c)`, which `rebuild` builds again at another index.
+-/
+inductive DatatypeTermView (m : Type → Type) (T N : Type) where
+  | apply : T → T → DatatypeTermView m T N
+  | ref : N → DatatypeTermView m T N
+  | datatype : N → DatatypeBlock T N → DatatypeTermView m T N
+  | constructorType : T → T → DatatypeTermView m T N
+  | constructor : N → DatatypeBlock T N → Nat → DatatypeTermView m T N
+  | selector : N → DatatypeBlock T N → Nat → Nat → DatatypeTermView m T N
+  | indexed : (T → m T) → T → DatatypeTermView m T N
+  | atom : T → DatatypeTermView m T N
 
-/-- The connection between shared elaboration and a calculus's terms. -/
-structure DatatypeTerms (T : Type) where
+/--
+The connection between shared elaboration and a calculus's terms.  `view` and
+`build` read and make one level of a term, in `m`, so a client whose terms live
+in a store can look them up and intern them there.
+-/
+structure DatatypeTerms (m : Type → Type) (T : Type) where
   Name : Type
   nameBEq : BEq Name
   name : String → Name
   /-- Decompose the forms used by elaboration; leave other terms as atoms. -/
-  view : T → DatatypeTermView T Name
-  /-- Reconstruct a view, with `build (view t) = t`. -/
-  build : DatatypeTermView T Name → T
-  typeOf : T → T
+  view : T → m (DatatypeTermView m T Name)
+  /-- Reconstruct a view, with `build (← view t) = t`. -/
+  build : DatatypeTermView m T Name → m T
+  typeOf : T → m T
   stuck : T
 
 attribute [instance] DatatypeTerms.nameBEq
@@ -342,8 +515,9 @@ structure SortState (T : Type) where
   datatypes : List T := []
   datatypeCount : Nat := 0
   datatypeInstanceCount : Nat := 0
+deriving Inhabited
 
-abbrev ElaborationM (T : Type) := StateM (SortState T)
+abbrev ElaborationM (m : Type → Type) (T : Type) := StateT (SortState T) m
 
 /--
 How a calculus represents the contents of a `declare-datatypes` block.
@@ -354,7 +528,7 @@ the instance a use means.  They only propose: a calculus that checks types
 should give a generic form none, so that a use the parser could not elaborate is
 refused rather than read.  See `docs/parser.md`.
 -/
-structure DatatypeOps (T : Type) where
+structure DatatypeOps (m : Type → Type) (T : Type) where
   /--
   A reference to a datatype of the block currently being declared.  Occurrences
   of the block's own datatypes in its constructors' argument types are parsed as
@@ -362,7 +536,7 @@ structure DatatypeOps (T : Type) where
   datatype of non-zero arity is written applied to its arguments, and is read
   as the application of its reference to them.
   -/
-  mkRef : String → T
+  mkRef : String → m T
   /--
   The bindings (one per sort, constructor and selector) introduced by a block.
   The constructors of a datatype, and the selectors of a constructor, are in
@@ -370,26 +544,27 @@ structure DatatypeOps (T : Type) where
   on, which need not be the one they were declared in.
   The action may register templates and allocate declaration identities.
   -/
-  mkDecls : List (DatatypeSpec T) → ElaborationM T (Option (List (String × T)))
+  mkDecls : List (DatatypeSpec T) → ElaborationM m T (Option (List (String × T)))
   /--
   The `k`-th type parameter of the block being declared, as its constructors'
   argument types write it.  `none` if the calculus has no parametric datatypes,
   in which case a block of non-zero arity is refused.
   -/
-  mkParam : Option (Nat → T) := none
+  mkParam : Option (Nat → m T) := none
   /--
   Elaborate an application the parser has just built, of a head to at least one
   argument, each already elaborated: if its head is the generic form of a
   parametric datatype's sort, constructor or selector (or an operator indexed by
   one), return the application of the instance the arguments determine, and
-  otherwise the term unchanged.
+  otherwise the term unchanged.  `none` leaves every application unchanged.
   -/
-  elaborate : T → ElaborationM T T := pure
+  elaborate : Option (T → ElaborationM m T T) := none
   /--
   `(as c S)`: the instance of the generic form `c` that the sort `S` names, or
-  `none` if `c` is not one or `S` is not an instance of its datatype.
+  `none` if `c` is not one or `S` is not an instance of its datatype.  `none`
+  ascribes nothing.
   -/
-  ascribe : T → T → ElaborationM T (Option T) := fun _ _ => pure none
+  ascribe : Option (T → T → ElaborationM m T (Option T)) := none
   /--
   Whether a sort still contains a generic form that `elaborate` could not
   resolve, such as a parametric datatype applied to too few or too many
@@ -418,80 +593,31 @@ structure Macro where
   id : Nat := 0
 
 /--
-Everything the parser needs to know about a particular calculus.
+Everything the parser needs to know about a particular calculus: its operator
+table and macros, which are data, how its terms are built (`builder`), in the
+monad `m`, and how its proof commands are (`commands`).
 
-`T` is the type of terms, `R` of proof rules, `C` of commands and `CL` of
-command lists.
+`H` is the type of operator heads, `T` of terms, `R` of proof rules, `C` of
+commands and `CL` of command lists.
 -/
-structure Config (T R C CL : Type) where
+structure Config (m : Type → Type) (H T R C CL : Type) where
   /-- The operators of the signature. -/
-  ops : List (OpDecl T)
+  ops : List (OpDecl H)
   /-- Macros provided by the signature. -/
   macros : List (String × Macro) := []
-  /-- Interpret a literal (numeral, rational, string, bit-vector) as a term. -/
-  parseLiteral : Literal → Option T
-  /-- Whether a term is the sort of sorts, i.e. whether `declare-const` declares a sort. -/
-  isType : T → Bool
-  /--
-  The sort of sorts, from which the type of a `declare-sort` is built.  It is not syntax: `Type` is an ordinary symbol name.
-  -/
-  mkType : T
-  /--
-  Whether the calculus can make sense of a term -- for a typed calculus, whether
-  it has a type.  This is only used to choose between the several things a name
-  may denote: SMT-LIB lets a symbol be declared more than once at different
-  types, and lets a user symbol carry the name of one of the signature's own
-  operators, so a name can be ambiguous and only its use decides.  The default
-  tells the candidates apart not at all, which leaves the most recent
-  declaration winning, as it did when a name denoted only one thing.
-  -/
-  wellTyped : T → Bool := fun _ => true
-  /--
-  Whether a term may be the type of a symbol that `declare-const` or
-  `declare-fun` declares, i.e. whether it is a sort (its own type is the sort
-  of sorts), as Ethos requires.  The default accepts every term.  When
-  `datatypeTerms` is set, the datatype elaboration layer replaces this field
-  with its own check, so a value set here is not consulted.
-  -/
-  isSort : T → Bool := fun _ => true
-  /-- The `n`-th uninterpreted sort. -/
-  mkUSort : Nat → T
-  /-- A parser-local sort constructor, identified by its sort ID and arity. -/
-  mkSortConstructor : Option (Nat → Nat → T) := none
-  /-- The `n`-th uninterpreted constant, of the given type. -/
-  mkUConst : Nat → T → T
-  /-- Function application. -/
-  apply : T → T → T
-  /-- Interpret the name of a proof rule. -/
-  parseRule : String → Option R
-  mkAssumePush : T → C
-  /-- `mkStep rule args premises`, where premises are offsets into the proof stack. -/
-  mkStep : R → List T → List Nat → C
-  mkStepPop : R → List T → List Nat → C
-  /--
-  The command checking that the most recent step proved the given formula, which
-  a step's stated conclusion becomes; `none` if the calculus has no such command,
-  in which case a conclusion is read but not checked.
-  -/
-  mkCheckProven : Option (T → C) := none
-  mkCmdList : List C → CL
+  builder : Builder m H T
+  commands : Commands T R C CL
   /-- Datatype support; `none` if the calculus has no datatypes. -/
-  datatypes : Option (DatatypeOps T) := none
+  datatypes : Option (DatatypeOps m T) := none
   /-- The term representation used for shared datatype elaboration. -/
-  datatypeTerms : Option (DatatypeTerms T) := none
-  /--
-  The variable a binder binds, of the given name and type: Eunoia's
-  `(eo::var name type)`, which is the same term wherever the name and the type
-  are.  `none` if the calculus has no binders.
-  -/
-  mkVar : Option (String → T → T) := none
+  datatypeTerms : Option (DatatypeTerms m T) := none
 
 /-!
 ## Parser state
 -/
 
 
-structure State (T : Type) where
+structure State (H T : Type) where
   /-- Uninterpreted sorts allocated while parsing and elaborating. -/
   sorts : SortState T := {}
   /-- Number of uninterpreted constants declared so far. -/
@@ -531,7 +657,7 @@ structure State (T : Type) where
   /-- The number of macros defined so far, the signature's included. -/
   macroCount : Nat := 0
   /-- The operators of the signature, indexed by name. -/
-  ops : Std.HashMap String (List (OpDecl T)) := {}
+  ops : Std.HashMap String (List (OpDecl H)) := {}
   /--
   The parametric datatypes declared so far, by name, with their arity; used to
   refuse a block that nests one of its own datatypes inside one of them.
@@ -539,20 +665,19 @@ structure State (T : Type) where
   parametricSorts : Std.HashMap String Nat := {}
   /--
   Whether `let` is syntax, as in SMT-LIB, rather than an ordinary symbol.  It is
-  set only while a reference input is read (`parseReferenceCommands`), as Ethos
-  lexes `let` in a reference file and not in a proof.
+  set while a reference input is read (`parseReferenceCommands`), as Ethos
+  lexes `let` in a reference file and not in a proof, and by a client reading
+  SMT-LIB text (`readInputs`).
   -/
   lexLet : Bool := false
 
-abbrev ParserM (T : Type) := StateT (State T) (Except String)
+/--
+The parser's monad: its state and its errors, over the client's monad `m`, in
+which terms are built.  For Logos's own terms `m` is `Id`.
+-/
+abbrev ParserM (m : Type → Type) (H T : Type) := StateT (State H T) (ExceptT String m)
 
-/-- Run elaboration with the sort table of the current proof. -/
-def runElaboration {A : Type} (action : ElaborationM T A) : ParserM T A := do
-  let (a, sorts) := action.run (← get).sorts
-  modify fun s => { s with sorts }
-  return a
-
-def State.ofOps (ops : List (OpDecl T)) : State T :=
+def State.ofOps (ops : List (OpDecl H)) : State H T :=
   { ops := ops.foldl (fun m d => m.insert d.name (m.getD d.name [] ++ [d])) {} }
 
 /--
@@ -561,12 +686,23 @@ macro of the signature is numbered, and its scope is the signature's macros
 before it, so a signature macro cannot refer to itself or to a later one, and
 expansion terminates as it does for the proof's own `define`s.
 -/
-def State.initial (ops : List (OpDecl T)) (macros : List (String × Macro)) : State T :=
+def State.initial (ops : List (OpDecl H)) (macros : List (String × Macro)) : State H T :=
   let (macros, scopes, count) := macros.foldl
     (fun (ms, scopes, n) (name, m) =>
       (ms.insert name { m with id := n + 1 }, scopes.insert (n + 1) ({}, ms), n + 1))
     (({} : Std.HashMap String Macro), ({} : Std.HashMap Nat _), 0)
   { State.ofOps ops with macros, macroScopes := scopes, macroCount := count }
+
+section Parse
+variable [Monad m]
+
+instance {α : Type} : Inhabited (ParserM m H T α) := ⟨throw "Error: unreachable"⟩
+
+/-- Run elaboration with the sort table of the current proof. -/
+@[specialize] def runElaboration {A : Type} (action : ElaborationM m T A) : ParserM m H T A := do
+  let (a, sorts) ← action.run (← get).sorts
+  modify fun s => { s with sorts }
+  return a
 
 /--
 The words Ethos's lexer reads as syntax rather than as symbols.  A quoted symbol
@@ -688,10 +824,10 @@ Run `action` and put back the symbols, macros and local names in scope
 afterwards, whether or not it fails: a binder, a `let` or a macro expansion binds
 names for its extent only.
 -/
-def withScope {A : Type} (action : ParserM T A) : ParserM T A := do
+def withScope {A : Type} (action : ParserM m H T A) : ParserM m H T A := do
   let s ← get
   let (terms, macros, locals) := (s.terms, s.macros, s.locals)
-  let restore : ParserM T Unit := modify fun s => { s with terms, macros, locals }
+  let restore : ParserM m H T Unit := modify fun s => { s with terms, macros, locals }
   try
     let a ← action
     restore
@@ -705,7 +841,7 @@ Bind `name` to `t` in the current scope, as a binder, a `let` or a macro
 parameter does (`State.locals`): until the scope ends (`withScope`), `name`
 denotes `t` only, and an operator or a macro of that name is hidden.
 -/
-def bindLocal (name : String) (t : T) : ParserM T Unit :=
+def bindLocal (name : String) (t : T) : ParserM m H T Unit :=
   modify fun s =>
     { s with
       terms := s.terms.insert name [t],
@@ -721,7 +857,7 @@ declaring `5` or `#b1` would otherwise silently change what that literal means.
 A keyword of Ethos's lexer (`keywords`), such as `par`, is not a symbol
 either, unless it is quoted.
 -/
-def parseSymbol : Sexp → ParserM T String
+def parseSymbol : Sexp → ParserM m H T String
   | .atom a => do
     if (Literal.ofString a).isSome || a.startsWith ":" || a.startsWith "\"" ||
         keywords.contains a then
@@ -730,12 +866,12 @@ def parseSymbol : Sexp → ParserM T String
   | s => throw s!"Error: expected a symbol, got {s}"
 
 /-- Record a proof step named `id` at the top of the proof stack. -/
-def registerStep (id : String) : ParserM T Unit :=
+def registerStep (id : String) : ParserM m H T Unit :=
   modify fun s =>
     { s with idToPos := s.idToPos.insert id s.stackHeight, stackHeight := s.stackHeight + 1 }
 
 /-- Record an `assume-push` step and open a scope at the current height. -/
-def registerAssumePush (id : String) : ParserM T Unit :=
+def registerAssumePush (id : String) : ParserM m H T Unit :=
   modify fun s =>
     { s with
       idToPos := s.idToPos.insert id s.stackHeight,
@@ -743,7 +879,7 @@ def registerAssumePush (id : String) : ParserM T Unit :=
       pushHeights := s.stackHeight :: s.pushHeights }
 
 /-- Record a `step-pop` step, closing the innermost open scope. -/
-def registerStepPop (id : String) : ParserM T Unit := do
+def registerStepPop (id : String) : ParserM m H T Unit := do
   let s ← get
   let pushPos :: pushRest := s.pushHeights | throw "Error: step-pop without matching assume-push"
   modify fun s =>
@@ -763,11 +899,11 @@ def asOpHead : Sexp → Option (String × List Sexp)
   | _ => none
 
 /-- Select the overload of an operator matching the given index and argument counts. -/
-def resolveOp (decls : List (OpDecl T)) (numIndices numArgs : Nat) : Option (OpDecl T) :=
+def resolveOp (decls : List (OpDecl H)) (numIndices numArgs : Nat) : Option (OpDecl H) :=
   let decls := decls.filter (·.indexArity == numIndices)
   -- An exact-arity overload always wins, so that e.g. `(- x)` is unary negation
   -- even though `-` is also declared as an n-ary operator.
-  let isExact (d : OpDecl T) : Bool := match d.arity with
+  let isExact (d : OpDecl H) : Bool := match d.arity with
     | .exact n => n == numArgs
     | _ => false
   match decls.find? isExact with
@@ -779,11 +915,11 @@ Select an indexed operator written in Eunoia's flat form, `(f i₁ … iₖ a₁
 The indices are part of the ordinary argument list in that syntax.  Prefer an
 exactly saturated overload, as `resolveOp` does for explicit indexed syntax.
 -/
-def resolveFlatOp (decls : List (OpDecl T)) (numArgs : Nat) : Option (OpDecl T) :=
+def resolveFlatOp (decls : List (OpDecl H)) (numArgs : Nat) : Option (OpDecl H) :=
   let decls := decls.filter fun d =>
     d.indexArity > 0 && d.indexArity ≤ numArgs &&
       d.arity.admits (numArgs - d.indexArity)
-  let isExact (d : OpDecl T) : Bool := match d.arity with
+  let isExact (d : OpDecl H) : Bool := match d.arity with
     | .exact n => n == numArgs - d.indexArity
     | _ => false
   match decls.find? isExact with
@@ -797,10 +933,20 @@ there is nothing to choose.  A name that denotes just one term is returned
 untouched, so a partial application -- which a calculus need not give a type --
 is only ever rejected here when there was an alternative to it.
 -/
-def resolve (cfg : Config T R C CL) : List T → Option T
-  | [] => none
-  | [t] => some t
-  | ts => ts.find? cfg.wellTyped <|> ts.head?
+@[specialize] def resolve (cfg : Config m H T R C CL) : List T → ParserM m H T (Option T)
+  | [] => pure none
+  | [t] => pure (some t)
+  | ts => do
+    if let some wellTyped := cfg.builder.wellTyped then
+      for t in ts do
+        if ← wellTyped t then return some t
+    return ts.head?
+
+/-- Hand an application the parser has just built to the calculus to elaborate. -/
+@[specialize] def elaborateApp (cfg : Config m H T R C CL) (t : T) : ParserM m H T T :=
+  match cfg.datatypes with
+  | some { elaborate := some e, .. } => runElaboration (e t)
+  | _ => pure t
 
 /--
 Apply `head` to `args` and hand the result to the calculus to elaborate
@@ -808,45 +954,43 @@ Apply `head` to `args` and hand the result to the calculus to elaborate
 constructor, selector or sort becomes the instance it means.  Every application
 the parser builds goes through here.
 -/
-def applyArgs (cfg : Config T R C CL) (head : T) (args : List T) : ParserM T T :=
-  if args.isEmpty then pure head
-  else
-    let t := args.foldl cfg.apply head
-    match cfg.datatypes with
-    | some d => runElaboration (d.elaborate t)
-    | none => pure t
+@[specialize] def applyArgs (cfg : Config m H T R C CL) (head : T) (args : List T) :
+    ParserM m H T T := do
+  if args.isEmpty then return head
+  elaborateApp cfg (← cfg.builder.app head args)
 
 mutual
 
 /-- Parse a term, reporting the failing subterm on error. -/
-partial def parseTerm (cfg : Config T R C CL) (s : Sexp) : ParserM T T := do
+partial def parseTerm (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T := do
   try
     parseTermCore cfg s
   catch e =>
     throw s!"{e}\nError: failed to parse term {s}"
 
-partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
+partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
   | .atom a => do
     -- A name bound by a binder, a `let` or a macro parameter hides the rest.
     if (← get).locals.contains a then
       if let t :: _ := (← get).terms.getD a [] then return t
     -- A bare operator name denotes the (possibly partially applied) head term.
     let decls := ((← get).ops.getD a []).filter (·.indexArity == 0)
-    let isNullary (d : OpDecl T) : Bool := match d.arity with
+    let isNullary (d : OpDecl H) : Bool := match d.arity with
       | .exact 0 => true
       | _ => false
-    let opCand : Option T := do
-      let d ← decls.find? isNullary <|> decls.head?
-      d.build []
+    let opCand : Option T ← match decls.find? isNullary <|> decls.head? with
+      | some d => cfg.builder.head d.head []
+      | none => pure none
     let bound := (← get).terms.getD a []
     if opCand.isNone && !decls.isEmpty && bound.isEmpty then
       throw s!"Error: could not build operator {a}"
-    if let some t := resolve cfg (bound ++ opCand.toList) then
+    if let some t ← resolve cfg (bound ++ opCand.toList) then
       return t
-    if let some t := (Literal.ofString a).bind cfg.parseLiteral then
-      return t
-    if let some m := (← get).macros[a]? then
-      throw s!"Error: {a} takes {m.params.length} arguments and cannot be used unapplied"
+    if let some lit := Literal.ofString a then
+      if let some t ← cfg.builder.literal lit then
+        return t
+    if let some mac := (← get).macros[a]? then
+      throw s!"Error: {a} takes {mac.params.length} arguments and cannot be used unapplied"
     if a == "let" && (← get).lexLet then
       throw "Error: let is applied to a list of bindings and a body, as in \
              (let ((x t)) body)"
@@ -861,8 +1005,10 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
     parseUnderscoreExpr cfg rest []
   | .expr (f :: args) => do
     if let (.atom name, .expr vars@(.expr _ :: _) :: rest) := (f, args) then
-      if let some mk ← binderOf name then
-        return ← parseBinderApp cfg name mk vars rest
+      if let some spec ← binderOf name then
+        return ← parseBinderApp cfg name spec vars rest
+    if let (.atom "!", some annotate) := (f, cfg.builder.annotate) then
+      return ← parseAnnotated cfg annotate args
     if (← get).lexLet then
       match f, args with
       | .atom "let", [.expr bindings, body] => return ← parseLet cfg bindings body
@@ -896,20 +1042,52 @@ partial def parseTermCore (cfg : Config T R C CL) : Sexp → ParserM T T
                   ascription as the head of an application, got {f}"
 
 /--
+Parse the arguments `t :k₁ v₁ … :kₙ vₙ` of an annotation `(! t …)`, for a
+calculus that reads them (`Builder.annotate`).  The value of `:pattern` and
+`:no-pattern` is read as terms, in the current scope, and any other value is
+kept as written; an attribute need not have a value.
+-/
+partial def parseAnnotated (cfg : Config m H T R C CL)
+    (annotate : T → List (String × Annotation T) → m T) (args : List Sexp) : ParserM m H T T := do
+  let t :: attrs := args | throw "Error: expected a term after !"
+  let t ← parseTerm cfg t
+  annotate t (← parseAttributes cfg attrs)
+
+/-- Parse the attributes `:k₁ v₁ … :kₙ vₙ` of an annotation (`parseAnnotated`). -/
+partial def parseAttributes (cfg : Config m H T R C CL) :
+    List Sexp → ParserM m H T (List (String × Annotation T))
+  | [] => pure []
+  | [.atom k] => do
+    if !k.startsWith ":" then throw s!"Error: expected an attribute, got {k}"
+    return [(k, .flag)]
+  | .atom k :: v :: rest => do
+    if !k.startsWith ":" then throw s!"Error: expected an attribute, got {k}"
+    if let .atom a := v then
+      if a.startsWith ":" then
+        return (k, .flag) :: (← parseAttributes cfg (v :: rest))
+    let a ← match k, v with
+      | ":pattern", .expr ps => pure (Annotation.pattern (← ps.mapM (parseTerm cfg)))
+      | ":no-pattern", v => pure (.noPattern (← parseTerm cfg v))
+      | _, v => pure (.value v)
+    return (k, a) :: (← parseAttributes cfg rest)
+  | s :: _ => throw s!"Error: expected an attribute, got {s}"
+
+/--
 Parse `(as name S)`.  A symbol the proof binds, such as a constructor of a
 parametric datatype, is given the instance the sort names
 (`DatatypeOps.ascribe`).  Otherwise this is SMT-LIB's ascription syntax for an
 indexed constant of CPC such as `(as set.empty (Set Int))`, whose sort is the
 operator's Eunoia index.
 -/
-partial def parseAs (cfg : Config T R C CL) (name : String) (ty : Sexp) : ParserM T T := do
+partial def parseAs (cfg : Config m H T R C CL) (name : String) (ty : Sexp) : ParserM m H T T := do
   let bound := (← get).terms.getD name []
   if let some d := cfg.datatypes then
     if !bound.isEmpty then
       let sort ← parseTerm cfg ty
-      let candidates ← bound.mapM (fun t => runElaboration (d.ascribe t sort))
-      if let some t := resolve cfg (candidates.filterMap id) then
-        return t
+      if let some ascribe := d.ascribe then
+        let candidates ← bound.mapM (fun t => runElaboration (ascribe t sort))
+        if let some t ← resolve cfg (candidates.filterMap id) then
+          return t
   try
     parseApp cfg name [ty] []
   catch e =>
@@ -921,21 +1099,21 @@ The list constructor of `name`, if `name` is a binder here: a signature operator
 declared with `:binder`, and not a symbol the proof binds or a macro, either of
 which would shadow it.
 -/
-partial def binderOf (name : String) : ParserM T (Option (List T → T)) := do
+partial def binderOf (name : String) : ParserM m H T (Option (BinderList H)) := do
   let s ← get
   if !(s.terms.getD name []).isEmpty || s.macros.contains name then return none
   return (s.ops.getD name []).findSome? (·.binder)
 
 /--
 Parse `(name ((x₁ T₁) … (xₙ Tₙ)) a …)` for a binder `name` whose list constructor
-is `mk`.  As in Ethos, the variables are bound in turn, so each shadows any
+is `spec`.  As in Ethos, the variables are bound in turn, so each shadows any
 earlier meaning of its name up to the end of the application, and the
-application is then read, outside that scope, with the list `mk [x₁, …, xₙ]` as
+application is then read, outside that scope, with the list of `x₁, …, xₙ` as
 its first argument.
 -/
-partial def parseBinderApp (cfg : Config T R C CL) (name : String) (mk : List T → T)
-    (vars rest : List Sexp) : ParserM T T := do
-  let some mkVar := cfg.mkVar
+partial def parseBinderApp (cfg : Config m H T R C CL) (name : String) (spec : BinderList H)
+    (vars rest : List Sexp) : ParserM m H T T := do
+  let some mkVar := cfg.builder.var
     | throw s!"Error: this calculus has no variables for the binder {name}"
   let (vs, args) ← withScope do
     let vs ← vars.mapM fun
@@ -948,13 +1126,15 @@ partial def parseBinderApp (cfg : Config T R C CL) (name : String) (mk : List T 
         let v ← parseSymbol v
         let vName := if v.length ≥ 2 && v.startsWith "|" && v.endsWith "|" then
           String.ofList (v.toList.drop 1).dropLast else v
-        let x := mkVar vName (← parseTerm cfg ty)
+        let x ← mkVar vName (← parseTerm cfg ty)
         bindLocal v x
         return x
       | s => throw s!"Error: expected a variable and its type, got {s}"
     let args ← rest.mapM (parseTerm cfg)
     return (vs, args)
-  parseApp cfg name [] (mk vs :: args)
+  let some l ← (cfg.builder.binderList spec vs : m (Option T))
+    | throw s!"Error: could not build the variable list of the binder {name}"
+  parseApp cfg name [] (l :: args)
 
 /--
 Parse an expression headed by `_`, applied to `args`.  Eunoia writes both an
@@ -962,8 +1142,8 @@ indexed operator and a curried application with `_`, and only a name can be
 indexed: `(_ f a₁ … aₙ)` whose head is itself an expression is an application,
 as cvc5 prints partially applied functions.
 -/
-partial def parseUnderscoreExpr (cfg : Config T R C CL) (rest : List Sexp)
-    (args : List T) : ParserM T T := do
+partial def parseUnderscoreExpr (cfg : Config m H T R C CL) (rest : List Sexp)
+    (args : List T) : ParserM m H T T := do
   match rest with
   | .atom name :: idxs => parseUnderscoreApp cfg name idxs args
   | f :: inner => do
@@ -979,8 +1159,8 @@ with the given number of indices, this is SMT-style indexed syntax such as
 so `(_ BitVec 4)` is parsed like `(BitVec 4)`.  Any outer arguments are then
 applied to the resulting term.
 -/
-partial def parseUnderscoreApp (cfg : Config T R C CL) (name : String)
-    (idxs : List Sexp) (args : List T) : ParserM T T := do
+partial def parseUnderscoreApp (cfg : Config m H T R C CL) (name : String)
+    (idxs : List Sexp) (args : List T) : ParserM m H T T := do
   let decls := (← get).ops.getD name []
   if decls.any (·.indexArity == idxs.length) then
     parseApp cfg name idxs args
@@ -992,16 +1172,16 @@ partial def parseUnderscoreApp (cfg : Config T R C CL) (name : String)
 Build the application of the operator (or declared symbol) `name`, indexed by
 `idxs`, to the already-parsed `args`.
 -/
-partial def parseApp (cfg : Config T R C CL) (name : String) (idxs : List Sexp)
-    (args : List T) : ParserM T T := do
-  if let some m := (← get).macros[name]? then
+partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Sexp)
+    (args : List T) : ParserM m H T T := do
+  if let some mac := (← get).macros[name]? then
     if !idxs.isEmpty then
       throw s!"Error: {name} is defined by define and cannot be indexed"
-    if args.length < m.params.length then
-      throw s!"Error: {name} takes {m.params.length} arguments but is applied to {args.length}"
+    if args.length < mac.params.length then
+      throw s!"Error: {name} takes {mac.params.length} arguments but is applied to {args.length}"
     -- A macro whose body denotes a function may be applied to further arguments.
-    let (args, extra) := args.splitAt m.params.length
-    return ← applyArgs cfg (← expandMacro cfg name m args) extra
+    let (args, extra) := args.splitAt mac.params.length
+    return ← applyArgs cfg (← expandMacro cfg name mac args) extra
   -- A name bound by a binder, a `let` or a macro parameter hides any operator of
   -- that name; it takes no indices, so indexed syntax still names the operator.
   if idxs.isEmpty && (← get).locals.contains name then
@@ -1027,7 +1207,7 @@ partial def parseApp (cfg : Config T R C CL) (name : String) (idxs : List Sexp)
   -- A symbol the proof declares shadows the signature operator of the same name,
   -- so its reading is tried first; the operator is still used when the proof's
   -- declaration gives no well-typed reading of this application.
-  if let some t := resolve cfg (boundCands ++ opCand.toList) then
+  if let some t ← resolve cfg (boundCands ++ opCand.toList) then
     return t
   if !decls.isEmpty then
     throw s!"Error: no declaration of {name} takes {idxs.length} indices and \
@@ -1037,17 +1217,16 @@ partial def parseApp (cfg : Config T R C CL) (name : String) (idxs : List Sexp)
   return ← applyArgs cfg (← parseTermCore cfg (.atom name)) args
 
 /-- Build an already-resolved operator application. -/
-partial def buildOpApp (cfg : Config T R C CL) (name : String) (d : OpDecl T)
-    (idxs args : List T) : ParserM T T := do
-  let some head := d.build idxs | throw s!"Error: bad indices for operator {name}"
-  let some t := mkOpApp cfg.apply d.arity head args
+partial def buildOpApp (cfg : Config m H T R C CL) (name : String) (d : OpDecl H)
+    (idxs args : List T) : ParserM m H T T := do
+  let some head ← cfg.builder.head d.head idxs
+    | throw s!"Error: bad indices for operator {name}"
+  let some t ← (mkOpApp cfg.builder d.arity head args : m (Option T))
     | throw s!"Error: wrong number of arguments ({args.length}) for operator {name}"
   -- An operator indexed by a generic constructor or selector, such as a tester
   -- `((_ is cons) l)`, takes its instance from the arguments.
   if args.isEmpty then return t
-  match cfg.datatypes with
-  | some dt => runElaboration (dt.elaborate t)
-  | none => return t
+  elaborateApp cfg t
 
 /--
 Parse an SMT-LIB `let`, which is syntax only in a reference input
@@ -1061,8 +1240,8 @@ binder that rebinds `x`, is captured by that binder, where SMT-LIB would rename
 it.  Whether a reference is read faithfully in that case is left to the
 reference checker (see "Reference checking" in docs/parser.md).
 -/
-partial def parseLet (cfg : Config T R C CL) (bindings : List Sexp)
-    (body : Sexp) : ParserM T T := do
+partial def parseLet (cfg : Config m H T R C CL) (bindings : List Sexp)
+    (body : Sexp) : ParserM m H T T := do
   let bindings : List (String × Sexp) ← bindings.mapM fun
     | .expr [name, value] => return (← parseSymbol name, value)
     | binding => throw s!"Error: expected a let binding, got {binding}"
@@ -1088,14 +1267,14 @@ binds `x`, refers to that binder's variable: as in Ethos, a macro captures.
 A macro can only refer to macros defined before it, the signature's included
 (`State.initial`), so expansion terminates.
 -/
-partial def expandMacro (cfg : Config T R C CL) (name : String) (m : Macro)
-    (args : List T) : ParserM T T := do
-  let some (terms, macros) := (← get).macroScopes[m.id]?
+partial def expandMacro (cfg : Config m H T R C CL) (name : String) (mac : Macro)
+    (args : List T) : ParserM m H T T := do
+  let some (terms, macros) := (← get).macroScopes[mac.id]?
     | throw s!"Error: no scope is recorded for the macro {name}"
   withScope do
     modify fun s => { s with terms, macros, locals := {} }
-    (m.params.zip args).forM fun (p, t) => bindLocal p t
-    parseTerm cfg m.body
+    (mac.params.zip args).forM fun (p, t) => bindLocal p t
+    parseTerm cfg mac.body
 
 end
 
@@ -1103,7 +1282,7 @@ end
 ## Commands
 -/
 
-def parseName : Sexp → ParserM T String
+def parseName : Sexp → ParserM m H T String
   | .atom a => return a
   | s => throw s!"Error: expected a name, got {s}"
 
@@ -1113,7 +1292,7 @@ def numeralValue? (a : String) : Option Nat :=
   else a.toNat?
 
 /-- Parse `(name arity)` from the sort list of a `declare-datatypes` block. -/
-def parseDatatypeName : Sexp → ParserM T (String × Nat)
+def parseDatatypeName : Sexp → ParserM m H T (String × Nat)
   | .expr [name, .atom arity] => do
     let name ← parseSymbol name
     let some arity := numeralValue? arity
@@ -1127,7 +1306,7 @@ constructors: `(par (X₁ … Xₙ) (c …))` for a parametric one, whose parame
 be distinct, at least one, and as many as its arity says, and `(c …)` otherwise.
 -/
 def parseDatatypeBody (name : String) (arity : Nat) :
-    Sexp → ParserM T (List String × List Sexp)
+    Sexp → ParserM m H T (List String × List Sexp)
   | .expr [.atom "par", .expr params, .expr ctors] => do
     let params ← params.mapM parseSymbol
     if params.isEmpty then
@@ -1168,7 +1347,7 @@ mention a datatype of the block: `(List (List X))` is refused in the
 declaration of `List`.
 -/
 private partial def blockRefs (arities : List (String × Nat)) (params : List String) :
-    Sexp → ParserM T (List (Nat × List Sexp))
+    Sexp → ParserM m H T (List (Nat × List Sexp))
   | .atom a =>
     match position a with
     | some (i, 0) => return [(i, [])]
@@ -1221,7 +1400,7 @@ argument is just `m`.  The instances some instance needs are finitely many
 exactly when no edge that grows the sort lies on a cycle.
 -/
 private def checkRegular (names : List String)
-    (dts : List (List String × List (Nat × List Sexp))) : ParserM T Unit := do
+    (dts : List (List String × List (Nat × List Sexp))) : ParserM m H T Unit := do
   let edges : List ParamEdge := dts.zipIdx.flatMap fun ((params, refs), i) =>
     refs.flatMap fun (j, args) => args.zipIdx.flatMap fun (a, l) =>
       params.zipIdx.filterMap fun (p, m) =>
@@ -1239,7 +1418,7 @@ inside the arguments of a parametric datatype declared earlier, such as
 to be declared together with the block, which is not supported.
 -/
 private partial def checkNotNested (names : List String) (parametric : Std.HashMap String Nat) :
-    Sexp → ParserM T Unit
+    Sexp → ParserM m H T Unit
   | .atom _ => return
   | .expr (.atom h :: args) => do
     if parametric.contains h && !names.contains h && args.any (mentions names) then
@@ -1261,7 +1440,7 @@ private def fieldTypes (ctors : List Sexp) : List Sexp :=
     | _ => []
 
 /-- Parse one constructor, `(cname (sel type) …)`. -/
-def parseConsSpec (cfg : Config T R C CL) : Sexp → ParserM T (ConsSpec T)
+def parseConsSpec (cfg : Config m H T R C CL) : Sexp → ParserM m H T (ConsSpec T)
   | .expr (name :: sels) => do
     let name ← parseSymbol name
     let selectors ← sels.mapM fun
@@ -1335,7 +1514,7 @@ where
 Parse a `declare-datatypes` block and bind the sorts, constructors and selectors
 it introduces.
 -/
-def parseDatatypes (cfg : Config T R C CL) (sorts bodies : List Sexp) : ParserM T Unit := do
+def parseDatatypes (cfg : Config m H T R C CL) (sorts bodies : List Sexp) : ParserM m H T Unit := do
   let some dtOps := cfg.datatypes
     | throw "Error: this calculus does not support declare-datatypes"
   let heads ← sorts.mapM parseDatatypeName
@@ -1357,14 +1536,16 @@ def parseDatatypes (cfg : Config T R C CL) (sorts bodies : List Sexp) : ParserM 
   -- constructors' argument types are parsed as references, and its parameters
   -- as the parameters they are.
   let saved := (← get).terms
+  let refs ← names.mapM fun n => return (n, ← dtOps.mkRef n)
   modify fun s =>
-    { s with terms := names.foldl (fun m n => m.insert n [dtOps.mkRef n]) s.terms }
+    { s with terms := refs.foldl (fun tm (n, r) => tm.insert n [r]) s.terms }
   let specs ← (heads.zip bodies).mapM fun ((name, arity), params, ctors, _) => do
     let blockTerms := (← get).terms
     -- `params` is empty unless the calculus has parameters, as checked above.
     if let some mkParam := dtOps.mkParam then
+      let ps ← params.zipIdx.mapM fun (p, k) => return (p, ← mkParam k)
       modify fun s =>
-        { s with terms := params.zipIdx.foldl (fun m (p, k) => m.insert p [mkParam k]) s.terms }
+        { s with terms := ps.foldl (fun tm (p, t) => tm.insert p [t]) s.terms }
     let constructors ← ctors.mapM (parseConsSpec cfg)
     modify fun s => { s with terms := blockTerms }
     return ({ name, arity, constructors } : DatatypeSpec T)
@@ -1385,47 +1566,48 @@ def parseDatatypes (cfg : Config T R C CL) (sorts bodies : List Sexp) : ParserM 
 -/
 
 /-- Bind `name` to a fresh uninterpreted sort or constant, according to `ty`. -/
-def declareSymbol (cfg : Config T R C CL) (name : String) (ty : T) : ParserM T Unit :=
-  if cfg.isType ty then
+def declareSymbol (cfg : Config m H T R C CL) (name : String) (ty : T) : ParserM m H T Unit := do
+  if cfg.builder.isType ty then
+    let t ← cfg.builder.usort ((← get).sorts.count + 1)
     modify fun s =>
       { s with
         sorts := { s.sorts with count := s.sorts.count + 1 },
-        terms := s.terms.insert name
-          (cfg.mkUSort (s.sorts.count + 1) :: s.terms.getD name []) }
+        terms := s.terms.insert name (t :: s.terms.getD name []) }
   else
+    let t ← cfg.builder.uconst name ((← get).ufCount + 1) ty
     modify fun s =>
       { s with
         ufCount := s.ufCount + 1,
-        terms := s.terms.insert name
-          (cfg.mkUConst (s.ufCount + 1) ty :: s.terms.getD name []) }
+        terms := s.terms.insert name (t :: s.terms.getD name []) }
 
 /--
 The type `(-> t₁ … tₙ res)` of a symbol declared by `declare-fun`.  It is built from the signature's own `->` operator, so a
 calculus without function types simply rejects these commands with more than
 zero arguments.
 -/
-def parseFunType (cfg : Config T R C CL) (args : List Sexp) (res : Sexp) : ParserM T T :=
+def parseFunType (cfg : Config m H T R C CL) (args : List Sexp) (res : Sexp) : ParserM m H T T :=
   match args with
   | [] => parseTerm cfg res
   | args => parseTerm cfg (.expr (.atom "->" :: (args ++ [res])))
 
 /--
 The type `(-> Type … Type)` of a sort of arity `n`, declared by `declare-sort`,
-built from the sort of sorts itself (`Config.mkType`).
+built from the sort of sorts itself (`Builder.type`).
 -/
-def parseSortType (cfg : Config T R C CL) (n : Nat) : ParserM T T :=
+def parseSortType (cfg : Config m H T R C CL) (n : Nat) : ParserM m H T T := do
+  let type ← cfg.builder.type
   match n with
-  | 0 => return cfg.mkType
+  | 0 => return type
   | n + 1 => do
     let arrow ← parseTerm cfg (.atom "->")
-    return (rightAssoc cfg.apply arrow (List.replicate (n + 2) cfg.mkType)).getD cfg.mkType
+    (cfg.builder.rightAssoc arrow type (List.replicate (n + 1) type) : m T)
 
 /-- Bind a sort constructor using a fresh identity, or the calculus's kind encoding. -/
-def declareSort (cfg : Config T R C CL) (name : String) (arity : Nat) : ParserM T Unit := do
+def declareSort (cfg : Config m H T R C CL) (name : String) (arity : Nat) : ParserM m H T Unit := do
   if arity != 0 then
-    if let some mk := cfg.mkSortConstructor then
+    if let some mk := cfg.builder.sortConstructor then
+      let t ← mk ((← get).sorts.count + 1) arity
       modify fun s =>
-        let t := mk (s.sorts.count + 1) arity
         { s with
           sorts := { s.sorts with
             count := s.sorts.count + 1,
@@ -1439,13 +1621,13 @@ Parse the parameter list of a `define`.  Only the parameter names are recorded:
 the body is read where the macro is used, so its parameters are given the types
 of the arguments they stand for.
 -/
-def parseMacroParams : List Sexp → ParserM T (List String)
+def parseMacroParams : List Sexp → ParserM m H T (List String)
   | [] => return []
   | .expr (name :: _ :: _) :: rest => return (← parseSymbol name) :: (← parseMacroParams rest)
   | s :: _ => throw s!"Error: expected a parameter and its type, got {s}"
 
 /-- Parse the arity of a `declare-sort`. -/
-def parseArity : Sexp → ParserM T Nat
+def parseArity : Sexp → ParserM m H T Nat
   | .atom a =>
     match numeralValue? a with
     | some n => return n
@@ -1453,7 +1635,7 @@ def parseArity : Sexp → ParserM T Nat
   | s => throw s!"Error: expected a sort arity, got {s}"
 
 /-- Resolve a premise, given by step name, to its offset from the top of the stack. -/
-def parsePremise (p : Sexp) : ParserM T Nat := do
+def parsePremise (p : Sexp) : ParserM m H T Nat := do
   let name ← parseName p
   let some pos := (← get).idToPos[name]? | throw s!"Error: unknown premise {name}"
   let height := (← get).stackHeight
@@ -1470,7 +1652,7 @@ structure StepAnnots where
 As in Ethos, `:rule` comes first and is required, then `:premises` and `:args`,
 each optional, in that order and at most once.
 -/
-def parseAnnots (ctx : Sexp) : List Sexp → ParserM T StepAnnots
+def parseAnnots (ctx : Sexp) : List Sexp → ParserM m H T StepAnnots
   | .atom ":rule" :: v :: rest => do
     let rule ← parseName v
     let (premises, rest) := match rest with
@@ -1513,20 +1695,20 @@ inductive Command (T C : Type) where
   -/
   | decl
 
-def parseCommand (cfg : Config T R C CL) (s : Sexp) : ParserM T (Command T C) := do
+def parseCommand (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T (Command T C) := do
   try
     go s
   catch e =>
     throw s!"{e}\nError: failed to parse command {s}"
 where
-  annots (rest : List Sexp) : ParserM T (R × List T × List Nat × List C) := do
+  annots (rest : List Sexp) : ParserM m H T (R × List T × List Nat × List C) := do
     let (concl, rest) := splitConclusion rest
     let annots ← parseAnnots s rest
-    let some rule := cfg.parseRule annots.rule | throw s!"Error: unknown rule {annots.rule}"
+    let some rule := cfg.commands.rule annots.rule | throw s!"Error: unknown rule {annots.rule}"
     let premises ← annots.premises.mapM parsePremise
     let args ← annots.args.mapM (parseTerm cfg)
     -- A stated conclusion is checked against the one the rule derives.
-    let check : List C ← match concl, cfg.mkCheckProven with
+    let check : List C ← match concl, cfg.commands.checkProven with
       | some c, some mk => do pure [mk (← parseTerm cfg c)]
       | some c, none => do let _ ← parseTerm cfg c; pure []
       | none, _ => pure []
@@ -1535,14 +1717,17 @@ where
   Refuse a declared type that is not a sort, or that applies a parametric sort
   to the wrong number of arguments.
   -/
-  checkSort (ty : Sexp) (t : T) : ParserM T T := do
+  checkSort (ty : Sexp) (t : T) : ParserM m H T T := do
     if let some d := cfg.datatypes then
       if d.isGeneric t then
         throw s!"Error: {ty} applies a parametric sort to the wrong number of arguments"
-    unless cfg.isType t || cfg.isSort t do
+    let isSort ← match cfg.builder.isSort with
+      | some isSort => isSort t
+      | none => pure true
+    unless cfg.builder.isType t || isSort do
       throw s!"Error: expected a type, got {ty}"
     return t
-  go : Sexp → ParserM T (Command T C)
+  go : Sexp → ParserM m H T (Command T C)
     | .expr [.atom "declare-const", name, ty] => do
       declareSymbol cfg (← parseSymbol name) (← checkSort ty (← parseTerm cfg ty))
       return .decl
@@ -1591,17 +1776,17 @@ where
       let name ← parseSymbol name
       let t ← parseTerm cfg t
       registerAssumePush name
-      return .cmds [cfg.mkAssumePush t]
+      return .cmds [cfg.commands.assumePush t]
     | .expr (.atom "step" :: name :: rest) => do
       let name ← parseSymbol name
       let (rule, args, premises, check) ← annots rest
       registerStep name
-      return .cmds (cfg.mkStep rule args premises :: check)
+      return .cmds (cfg.commands.step rule args premises :: check)
     | .expr (.atom "step-pop" :: name :: rest) => do
       let name ← parseSymbol name
       let (rule, args, premises, check) ← annots rest
       registerStepPop name
-      return .cmds (cfg.mkStepPop rule args premises :: check)
+      return .cmds (cfg.commands.stepPop rule args premises :: check)
     | s => throw s!"Error: unrecognized command {s}, expected one of declare-const, \
                     declare-fun, declare-sort, declare-datatype, declare-datatypes, define, \
                     include, reference, assume, assume-push, step or step-pop"
@@ -1618,7 +1803,7 @@ private def isWrappedProof : List Sexp → Bool
   | [.expr (.expr _ :: _)] => true
   | _ => false
 
-def parseCommands (cfg : Config T R C CL) (ss : List Sexp) : ParserM T (List T × CL) := do
+def parseCommands (cfg : Config m H T R C CL) (ss : List Sexp) : ParserM m H T (List T × CL) := do
   if isWrappedProof ss then
     throw "Error: the proof is wrapped in a pair of parentheses, which is not a \
            Eunoia command; cvc5 emits them around the proof as the response to \
@@ -1636,7 +1821,7 @@ def parseCommands (cfg : Config T R C CL) (ss : List Sexp) : ParserM T (List T �
       assums := assums.push t
     | .cmds cs => cmds := cmds ++ cs
     | .decl => pure ()
-  return (assums.toList, cfg.mkCmdList cmds.toList)
+  return (assums.toList, cfg.commands.cmdList cmds.toList)
 
 /--
 Read the commands of a reference input: declarations and `assume`s, with `let`
@@ -1647,13 +1832,13 @@ no proof commands.  A proof is then read in the state this leaves
 reference's assertions are not premises the proof can cite: they are not on its
 proof stack.
 -/
-def parseReferenceCommands (cfg : Config T R C CL) (ss : List Sexp) : ParserM T (List T) := do
+def parseReferenceCommands (cfg : Config m H T R C CL) (ss : List Sexp) : ParserM m H T (List T) := do
   for s in ss do
     if let .error e := checkSexp s then
       throw s!"{e}\nError: failed to parse command {s}"
   let saved ← get
   modify fun s => { s with lexLet := true }
-  let restore : ParserM T Unit := modify fun s =>
+  let restore : ParserM m H T Unit := modify fun s =>
     { s with lexLet := false, idToPos := saved.idToPos, stackHeight := saved.stackHeight }
   try
     let mut assums := #[]
@@ -1669,5 +1854,7 @@ def parseReferenceCommands (cfg : Config T R C CL) (ss : List Sexp) : ParserM T 
   catch e =>
     restore
     throw e
+
+end Parse
 
 end Logos.Parser

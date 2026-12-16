@@ -648,7 +648,7 @@ private def withReference (reference proof : String) : Option (List Term × List
   match Logos.Sexp.Parser.manySexps!.run reference with
   | .error _ => none
   | .ok ref =>
-    match Logos.Parser.parseProofWithReference Eo.parserConfig ref proof with
+    match Eo.parseProofWithReference ref proof with
     | .ok (refs, assums, _) => some (refs, assums)
     | .error _ => none
 
