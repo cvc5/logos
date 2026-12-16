@@ -560,8 +560,9 @@ private def datatypeBindings (repr : DatatypeTerms m T) (b : Builder m H T)
 The builder of the terms the parser reads when it elaborates datatypes: the
 calculus's own, with each term carrying the generic forms it contains.  Whether
 a term is well typed, and whether it is a sort, is decided here, by
-`DatatypeTerms.typeOf`, so the calculus's `Builder.wellTyped` and
-`Builder.isSort` are not consulted.
+`DatatypeTerms.typeOf`: the calculus's `Builder.isSort` is not consulted, and
+its `Builder.wellTyped`, if it has one, only refuses more terms, such as the
+partial applications that SMT-LIB does not have.
 -/
 private def elaborationBuilder (repr : DatatypeTerms m T) (b : Builder m H T) :
     Builder m H (ElaboratedTerm T repr.Name) where
@@ -574,7 +575,12 @@ private def elaborationBuilder (repr : DatatypeTerms m T) (b : Builder m H T) :
   literal l := do return (← b.literal l).map (⟨·, []⟩)
   type := do return ⟨← b.type, []⟩
   isType t := b.isType (resolved repr t)
-  wellTyped := some fun t => do return (← repr.typeOf (resolved repr t)) != repr.stuck
+  wellTyped := some fun t => do
+    let t := resolved repr t
+    if (← repr.typeOf t) == repr.stuck then return false
+    match b.wellTyped with
+    | some wellTyped => wellTyped t
+    | none => return true
   isSort := some fun t => do return b.isType (← repr.typeOf (resolved repr t))
   usort i := do return ⟨← b.usort i, []⟩
   sortConstructor := some fun i arity => do

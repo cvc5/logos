@@ -762,13 +762,13 @@ SMT-LIB text (`Logos.Parser.readInputs`): sorts have a namespace of their own,
 so that a bound variable does not hide a sort, a datatype's included.
 -/
 
-private def readTerms (inputs : List String) : Option (List (Option Term)) :=
+private def readTerms (inputs : List String) (cfg := parserConfig) : Option (List (Option Term)) :=
   let inputs := inputs.map fun s =>
     let e := (Logos.Sexp.Parser.manySexps!.run s).toOption.get!.head!
     match e with
     | .expr (.atom c :: _) => if c.startsWith "declare-" then .command e else .term e
     | e => .term e
-  match (Logos.Parser.readInputs parserConfig inputs).run with
+  match (Logos.Parser.readInputs cfg inputs).run with
   | .ok rs => some (rs.map fun r => r.bind fun r => r.toOption.map (·.value))
   | .error _ => none
 
@@ -782,5 +782,22 @@ private def readTerms (inputs : List String) : Option (List (Option Term)) :=
     "(forall ((U Int) (x U)) (f x))"] with
   | some [none, some _, some _, some _] => true
   | _ => false
+
+-- A builder's `wellTyped` refuses more readings than the types do: here a
+-- partial application, which SMT-LIB does not have, so that `(I r)` applies the
+-- unary `I`, although the binary one is declared last.
+private def saturatedConfig : Logos.Parser.Config Id ParserHead ParserTerm CRule CCmd CCmdList :=
+  { parserConfig with
+    builder := { parserBuilder with
+      wellTyped := some fun t => !(t.type.get matches .Apply (.Apply .FunType _) _) } }
+
+#guard (readTerms (cfg := saturatedConfig) ["(declare-fun I (Int) Int)",
+    "(declare-fun I (Int Int) Int)", "(declare-const r Int)", "(I r)"]).map (·.getLast?) ==
+  some (some (some (.Apply (.UConst 1 (.Apply (.Apply .FunType (.UOp .Int)) (.UOp .Int)))
+    (.UConst 3 (.UOp .Int)))))
+#guard (readTerms ["(declare-fun I (Int) Int)",
+    "(declare-fun I (Int Int) Int)", "(declare-const r Int)", "(I r)"]).map (·.getLast?) !=
+  some (some (some (.Apply (.UConst 1 (.Apply (.Apply .FunType (.UOp .Int)) (.UOp .Int)))
+    (.UConst 3 (.UOp .Int)))))
 
 end Cpc.Parser.Tests
