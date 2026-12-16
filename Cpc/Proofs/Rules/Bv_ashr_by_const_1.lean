@@ -49,6 +49,8 @@ by
                       change Term.Stuck ≠ Term.Stuck at hProg
                       exact False.elim (hProg rfl)
                   | nil =>
+                      rcases premises with _ | ⟨n0, premises⟩
+                      · exact False.elim (hProg rfl)
                       cases premises with
                       | nil =>
                           change Term.Stuck ≠ Term.Stuck at hProg
@@ -64,10 +66,11 @@ by
                                   change Term.Stuck ≠ Term.Stuck at hProg
                                   exact False.elim (hProg rfl)
                               | nil =>
+                                  let P0 := __eo_state_proven_nth s n0
                                   let P1 := __eo_state_proven_nth s n1
                                   let P2 := __eo_state_proven_nth s n2
-                                  change StepRuleProperties M [P1, P2]
-                                    (bvAshrByConst1Program x amount sz nm P1 P2)
+                                  change StepRuleProperties M [P0, P1, P2]
+                                    (bvAshrByConst1Program x amount sz nm P0 P1 P2)
                                   have hArgsTrans :
                                       RuleProofs.eo_has_smt_translation x ∧
                                         RuleProofs.eo_has_smt_translation amount ∧
@@ -83,10 +86,7 @@ by
                                   have hProgramTy :
                                       __eo_typeof
                                           (bvAshrByConst1Program x amount sz nm
-                                            P1 P2) = Term.Bool := by
-                                    have hsimpa := hResultTy
-                                    try simp [P1, P2] at hsimpa ⊢
-                                    exact hsimpa
+                                            P0 P1 P2) = Term.Bool := hResultTy
                                   refine ⟨?_, ?_⟩
                                   · intro hPremisesTrue
                                     have hP1True : eo_interprets M P1 true :=
@@ -94,12 +94,12 @@ by
                                     have hP2True : eo_interprets M P2 true :=
                                       hPremisesTrue P2 (by simp)
                                     exact facts_bv_ashr_by_const_1_program
-                                      M hM x amount sz nm P1 P2 hXTrans
+                                      M hM x amount sz nm P0 P1 P2 hXTrans
                                       hAmountTrans hSzTrans hNmTrans hProgramTy
                                       hP1True hP2True
                                   · exact
                                       RuleProofs.eo_has_smt_translation_of_has_bool_type
                                         _ (typed_bv_ashr_by_const_1_program
-                                          x amount sz nm P1 P2 hXTrans
+                                          x amount sz nm P0 P1 P2 hXTrans
                                           hAmountTrans hSzTrans hNmTrans
                                           hProgramTy)
