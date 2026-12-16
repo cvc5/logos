@@ -61,8 +61,9 @@ stubbed out, run `scripts/check-checker-soundness.sh` (about a second, once
 `bash scripts/run-ci.sh` runs the same checks as CI. This includes the full
 proof build (the `cpc-proofs` group), which takes around an hour from scratch;
 set `CPC_PROOFS_JOBS=N` for N Lean processes at a time at most, or run the groups
-you need, e.g. `bash scripts/run-ci.sh regressions`. The check groups allow 30
-minutes each in CI.
+you need, e.g. `bash scripts/run-ci.sh regressions`. In CI, the `regressions`,
+`cpcmini`, `checker-boundary` and `regeneration` groups are limited to 30
+minutes each; the `cpc-proofs` jobs have a longer limit.
 
 The `regeneration` group recompiles the calculus and is skipped until
 `install/get-eo-compiler.sh` has been run once; see

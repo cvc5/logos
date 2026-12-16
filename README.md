@@ -207,6 +207,9 @@ publishes.
 `CpcMini` is a cut-down calculus used to develop and test the proofs; it has no
 parser and no executable of its own.
 
+Before building the proofs for the first time, run
+`bash scripts/cache-mathlib.sh` to download the precompiled Mathlib modules.
+
 To run the same checks as CI locally, use `bash scripts/run-ci.sh`, or name the
 groups you need, e.g. `bash scripts/run-ci.sh regressions`. The full set
 includes the proof build; see
@@ -247,8 +250,9 @@ definition no human maintainer has read.
 correctness, in `Cpc/Proofs/Rules/`. Their statements are not AI generated: the
 maintainers wrote them, and Lean checks each proof against its statement, so how
 a proof was found does not change what it proves. Second, the parser
-(`Logos/Parser.lean`, `Cpc/Parser.lean`) was written under the supervision of
-AI. Nothing checks it this way: it is outside the correctness theorem
+(`Logos/Parser.lean` and `Logos/Parser/`, with the generated `Cpc/Parser.lean`)
+was written by AI under the supervision of the maintainers. Nothing checks it
+this way: it is outside the correctness theorem
 (see [Correctness](#correctness)).
 
 The s-expression reader `Logos/Sexp.lean` is adapted from
