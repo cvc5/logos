@@ -790,9 +790,41 @@ spelling (`canonicalAtom`).
 -/
 def keywords : List String := ["!", "Bool", "par", "let"]
 
-/-- Whether `c` may occur in an SMT-LIB simple symbol. -/
+/-- Whether `c` may occur in an SMT-LIB simple symbol: a letter, a digit or one of
+`~!@$%^&*_-+=<>.?/`. -/
 def isSimpleSymbolChar (c : Char) : Bool :=
-  c.isAlphanum || "~!@$%^&*_-+=<>.?/".contains c
+  c.isAlphanum || match c with
+    | '~' | '!' | '@' | '$' | '%' | '^' | '&' | '*' | '_' | '-' | '+' | '=' | '<' | '>'
+    | '.' | '?' | '/' => true
+    | _ => false
+
+/-- The characters that `allFrom` tests for. -/
+private inductive CharClass where
+  /-- `isSimpleSymbolChar` -/
+  | symbol
+  /-- a digit, `.` or `/` -/
+  | numeral
+  /-- printable ASCII, codes 32 to 126 -/
+  | printable
+
+private def CharClass.has : CharClass → Char → Bool
+  | .symbol, c => isSimpleSymbolChar c
+  | .numeral, c => c.isDigit || c == '.' || c == '/'
+  | .printable, c => 32 ≤ c.toNat && c.toNat ≤ 126
+
+/--
+Whether every character of `a` from the byte position `i` on is of the class
+`k`.  (Every atom read is checked: this makes no list of its characters.)
+-/
+private partial def allFrom (a : String) (k : CharClass) (i : String.Pos.Raw) : Bool :=
+  if i.byteIdx < a.utf8ByteSize then
+    k.has (String.Pos.Raw.get a i) && allFrom a k (String.Pos.Raw.next a i)
+  else true
+
+/-- `isSymbolText` of the characters of `a` from the byte position `i` on. -/
+private def isSymbolTextFrom (a : String) (i : String.Pos.Raw) : Bool :=
+  i.byteIdx < a.utf8ByteSize && !(String.Pos.Raw.get a i).isDigit &&
+    allFrom a .symbol i
 
 /--
 Whether `a` is lexed by Ethos as one symbol: a simple symbol, which does not
@@ -801,10 +833,7 @@ or a reference input (since cvc5/ethos#315; only a signature has the Eunoia
 builtins such as `eo::define`).  Literals such as `-5` are symbols by this
 definition, and are told apart by `Literal.ofString`.
 -/
-def isSymbolText (a : String) : Bool :=
-  match a.toList with
-  | c :: cs => isSimpleSymbolChar c && !c.isDigit && cs.all isSimpleSymbolChar
-  | [] => false
+def isSymbolText (a : String) : Bool := isSymbolTextFrom a 0
 
 /--
 The canonical spelling of an atom.  In SMT-LIB `|x|` and `x` are the same symbol,
@@ -819,7 +848,7 @@ different things, in a proof or in a reference input.
 -/
 def canonicalAtom (a : String) (lexLet : Bool := false) : String :=
   if a == "let" && !lexLet then "|let|"
-  else if a.length ≥ 2 && a.startsWith "|" && a.endsWith "|" then
+  else if a.front == '|' && a.length ≥ 2 && a.endsWith "|" then
     let inner := String.ofList (a.toList.drop 1).dropLast
     let simple := isSymbolText inner && (Literal.ofString inner).isNone &&
       !keywords.contains inner
@@ -854,37 +883,41 @@ here either.
   builtin such as `eo::add` is refused, as in Ethos.
 -/
 def checkAtom (a : String) : Except String Unit := do
-  let cs := a.toList
-  match cs with
-  | '"' :: _ =>
-    if let some c := cs.find? (fun c => c.toNat < 32 || c.toNat > 126) then
+  -- (the commonest atoms, symbols, keywords, numerals and string literals, are
+  -- checked without making the list of their characters)
+  if a.isEmpty then throw "Error: empty atom"
+  let c := a.front
+  let notSymbol (_ : Unit) : Except String Unit :=
+    throw s!"Error: {a} is not a symbol; a symbol with other characters has to \
+              be quoted, as in |{a}|"
+  if c == ':' then
+    if !isSymbolTextFrom a ⟨1⟩ then throw s!"Error: {a} is not a keyword"
+  else if c.isDigit then
+    if (Literal.ofString a).isNone || !allFrom a .numeral 0 then
+      throw s!"Error: {a} is not a numeral, a decimal or a rational"
+  else if c == '"' then
+    if !allFrom a .printable 0 then
+      let c := (a.toList.find? (!CharClass.printable.has ·)).getD c
       throw s!"Error: the string literal {a} contains the character with code \
                 {c.toNat}, which has to be written as an escape sequence such \
                 as \\u\{{String.ofList (Nat.toDigits 16 c.toNat)}}"
-  | '|' :: inner =>
+  else if c == '|' then
     let bad (c : Char) : Bool :=
       c == '\\' || c.toNat == 127 || (c.toNat < 32 && !"\t\r\n".contains c)
-    if let some c := inner.dropLast.find? bad then
+    if let some c := (a.toList.drop 1).dropLast.find? bad then
       throw s!"Error: the quoted symbol {a} contains the character with code \
                 {c.toNat}, which a quoted symbol may not contain"
-  | ':' :: rest =>
-    if !isSymbolText (String.ofList rest) then
-      throw s!"Error: {a} is not a keyword"
-  | '#' :: 'b' :: ds@(_ :: _) =>
-    if !ds.all (fun c => c == '0' || c == '1') then throw s!"Error: {a} is not a binary literal"
-  | '#' :: 'x' :: ds@(_ :: _) =>
-    if !ds.all Char.isHexDigit then throw s!"Error: {a} is not a hexadecimal literal"
-  | c :: _ =>
-    if c.isDigit then
-      if (Literal.ofString a).isNone || !cs.all (fun c => c.isDigit || c == '.' || c == '/') then
-        throw s!"Error: {a} is not a numeral, a decimal or a rational"
-    else if a.startsWith "eo::" then
-      throw s!"Error: {a} is not a symbol; as in Ethos, the Eunoia builtin symbols \
-                (eo::) are not supported in proofs or reference files"
-    else if !isSymbolText a then
-      throw s!"Error: {a} is not a symbol; a symbol with other characters has to \
-                be quoted, as in |{a}|"
-  | [] => throw "Error: empty atom"
+  else if c == '#' then
+    match a.toList with
+    | '#' :: 'b' :: ds@(_ :: _) =>
+      if !ds.all (fun c => c == '0' || c == '1') then throw s!"Error: {a} is not a binary literal"
+    | '#' :: 'x' :: ds@(_ :: _) =>
+      if !ds.all Char.isHexDigit then throw s!"Error: {a} is not a hexadecimal literal"
+    | _ => notSymbol ()
+  else if c == 'e' && a.startsWith "eo::" then
+    throw s!"Error: {a} is not a symbol; as in Ethos, the Eunoia builtin symbols \
+              (eo::) are not supported in proofs or reference files"
+  else if !isSymbolText a then notSymbol ()
 
 /-- Refuse an s-expression containing an atom Ethos's lexer refuses (`checkAtom`). -/
 partial def checkSexp : Sexp → Except String Unit
