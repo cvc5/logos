@@ -225,9 +225,19 @@ with `(as nil (L Int))`.
 Sorts have their own namespace. A variable, constant or function called `Array` leaves
 `(Array Int Int)` unchanged in a sort position, including a datatype field or an
 `as` expression. A macro can abbreviate a sort when there is no competing sort
-declaration or signature operator. To distinguish sort and term declarations with
-the same name, the parser uses `Builder.isSort`, which CPC gets from the datatype
-elaboration layer.
+declaration or signature operator. The parser uses `Builder.isSort` to distinguish
+sorts from terms, including the arguments of a macro. For example, given
+`(define emp ((T Type)) (as set.empty (Set T)))`, the call `(emp Int)` uses
+`(Set Int)` even if there is a declared sort called `T`. CPC gets `isSort` from
+the datatype elaboration layer. Without this test, the parser accepts any macro
+argument as a sort and cannot distinguish declarations by namespace.
+
+Clients can translate `define-sort` to `define`. A definition without parameters
+gives no result type, so its body can be ambiguous. If `U` names both a sort and
+a constant, `(define MyU () U)` makes `MyU` stand for the sort in
+`(declare-const z MyU)` and for the constant in a term. The parser resolves both
+readings at the definition site. Where both are valid, an existing declaration
+of `MyU` keeps priority in its own namespace.
 
 A `let` binds its names in parallel. When a binder reuses an enclosing variable name,
 the parser gives the inner variable a fresh name. This prevents capture of variables

@@ -696,7 +696,7 @@ structure State (H T : Type) where
   macros : Std.HashMap String Macro := {}
   /--
   The names bound in the current scope by a binder, a `let` or a macro
-  parameter (`bindLocal`), with their terms. In a sort this holds only local
+  parameter, with their terms. In a sort this holds only local
   sort bindings (`withSortBindings`). A local name hides a symbol, operator
   or macro of the same name in its namespace until the scope ends, whether
   or not the bound term is well typed (`State.bound`, `State.macro?`).
@@ -706,6 +706,11 @@ structure State (H T : Type) where
   saving it would make the first binding of each scope copy it.
   -/
   locals : Std.HashMap String T := {}
+  /--
+  The current macro's parameters bound to sorts in `readInputs`. A binder or
+  `let` in the body may reuse their names in `locals` without hiding the sorts.
+  -/
+  sortParams : Std.HashMap String T := {}
   /--
   The variable names in use by enclosing binders. `readInputs` keeps them
   distinct, even across a macro expansion that replaces `locals`. In Ethos
@@ -955,8 +960,10 @@ here does not make it copy the declarations (`State.locals`).
 -/
 def withScope {A : Type} (action : ParserM m H T A) : ParserM m H T A := do
   let s ← get
-  let (terms, macros, locals, binderNames) := (s.terms, s.macros, s.locals, s.binderNames)
-  let restore : ParserM m H T Unit := modify fun s => { s with terms, macros, locals, binderNames }
+  let (terms, macros, locals, sortParams, binderNames) :=
+    (s.terms, s.macros, s.locals, s.sortParams, s.binderNames)
+  let restore : ParserM m H T Unit := modify fun s =>
+    { s with terms, macros, locals, sortParams, binderNames }
   try
     let a ← action
     restore
@@ -966,8 +973,8 @@ def withScope {A : Type} (action : ParserM m H T A) : ParserM m H T A := do
     throw e
 
 /--
-Bind `name` to `t` in the current scope, as a binder, a `let` or a macro
-parameter does (`State.locals`): until the scope ends (`withScope`), `name`
+Bind `name` to `t` in the current scope, as a binder or a `let` does
+(`State.locals`): until the scope ends (`withScope`), `name`
 denotes `t` only, and an operator or a macro of that name is hidden.
 -/
 def bindLocal (name : String) (t : T) : ParserM m H T Unit :=
@@ -1141,15 +1148,16 @@ private def declarations (cfg : Config m H T R C CL) (name : String) (hasOp : Bo
   return if !hasOp && terms.isEmpty then ts else terms
 
 /--
-Enter the sort namespace, hiding term locals. A datatype block introduces
-references and parameters here, which are local sorts even though they have
-no type yet. In Ethos they are ordinary bindings in the single namespace.
+Enter the sort namespace, keeping the macro's sort parameters. A datatype
+block introduces references and parameters here, which are local sorts even
+though they have no type yet. In Ethos they are ordinary bindings in the
+single namespace.
 -/
 private def withSortBindings {A : Type} (bindings : List (String × T))
     (action : ParserM m H T A) : ParserM m H T A := do
   let st ← get
   if st.sortsApart then
-    let locals := if st.inSort then st.locals else {}
+    let locals := if st.inSort then st.locals else st.sortParams
     set { st with inSort := true, locals := bindings.foldl (fun m (n, t) => m.insert n t) locals }
   else
     set { st with terms := bindings.foldl (fun m (n, t) => m.insert n [t]) st.terms }
@@ -1497,8 +1505,18 @@ partial def expandMacro (cfg : Config m H T R C CL) (name : String) (mac : Macro
   let some (terms, macros) := (← get).macroScopes[mac.id]?
     | throw s!"Error: no scope is recorded for the macro {name}"
   withScope do
-    modify fun s => { s with terms, macros, locals := {} }
-    (mac.params.zip args).forM fun (p, t) => bindLocal p t
+    let locals := Std.HashMap.ofList (mac.params.zip args)
+    let mut sortParams := {}
+    -- In a sort we already keep every parameter in the sort namespace.
+    let s ← get
+    if s.sortsApart && !s.inSort then
+      if let some isSort := cfg.builder.isSort then
+        for (p, t) in locals do
+          if ← isSort t then sortParams := sortParams.insert p t
+      else
+        -- As for declarations, without a sort test every argument is admissible.
+        sortParams := locals
+    set { s with terms, macros, locals, sortParams }
     parseTerm cfg mac.body
 
 end
@@ -1839,6 +1857,43 @@ def parseMacroParams : List Sexp → ParserM m H T (List String)
   | .expr (name :: _ :: _) :: rest => return (← parseSymbol name) :: (← parseMacroParams rest)
   | s :: _ => throw s!"Error: expected a parameter and its type, got {s}"
 
+/--
+A sort expression can have a different reading as a term if it mentions an
+overloaded name or expands a macro (whose body may itself mention one).
+-/
+private partial def mayDifferAsSort (s : State H T) : Sexp → Bool
+  | .atom a =>
+    match s.terms.getD a [] with
+    | [] => s.macros.contains a
+    | [_] => s.ops.contains a || s.macros.contains a
+    | _ => true
+  | .expr (.atom "!" :: _) | .expr (.atom "let" :: _) | .expr (.atom "as" :: _) => false
+  | .expr xs => xs.any (mayDifferAsSort s)
+
+/--
+A nullary `define` has no result type to tell a term definition from a sort
+alias. In `readInputs`, resolve an ambiguous body in both namespaces at the
+definition site. When both readings work, give existing declarations priority
+so that defining a term cannot replace a sort of the same name or vice versa.
+-/
+private def defineSymbol (cfg : Config m H T R C CL) (name : String) (body : Sexp) :
+    ParserM m H T Unit := do
+  let bind (t : T) : ParserM m H T Unit := modify fun s =>
+    { s with terms := s.terms.insert name (t :: s.terms.getD name []) }
+  let bindTerm : ParserM m H T Unit := do bind (← parseTerm cfg body)
+  let s ← get
+  if !s.sortsApart || !mayDifferAsSort s body then return ← bindTerm
+  let some isSort := cfg.builder.isSort | return ← bindTerm
+  let some sort ← try pure (some (← parseSort cfg body)) catch _ => pure none
+    | return ← bindTerm
+  unless ← isSort sort do return ← bindTerm
+  let some t ← try pure (some (← parseTerm cfg body)) catch _ => pure none
+    | return ← bind sort
+  if ← isSort t then return ← bind sort
+  if let some wellTyped := cfg.builder.wellTyped then
+    unless ← wellTyped t do return ← bind sort
+  modify fun s => { s with terms := s.terms.insert name (s.terms.getD name [] ++ [t, sort]) }
+
 /-- Parse the arity of a `declare-sort`. -/
 def parseArity : Sexp → ParserM m H T Nat
   | .atom a =>
@@ -1959,10 +2014,7 @@ where
       parseDatatypes cfg [.expr [name, .atom (toString (declaredArity body))]] [body]
       return .decl
     | .expr [.atom "define", name, .expr [], body] => do
-      -- A definition without parameters is read once, where it is given.
-      let name ← parseSymbol name
-      let body ← parseTerm cfg body
-      modify fun s => { s with terms := s.terms.insert name (body :: s.terms.getD name []) }
+      defineSymbol cfg (← parseSymbol name) body
       return .decl
     | .expr [.atom "define", name, .expr params, body] => do
       let name ← parseSymbol name

@@ -819,6 +819,49 @@ private def readTerms (inputs : List String) (cfg := parserConfig) : Option (Lis
 -- A macro can still abbreviate a sort where there is no competing sort.
 #guard readTerms ["(define Table ((X Type)) (Array X X))", "(declare-const t (Table Int))"] ==
   some [none, some (.UConst 1 (.Apply (.Apply (.UOp .Array) (.UOp .Int)) (.UOp .Int)))]
+-- A macro's sort argument is in scope in a binder type and in an ascription.
+#guard match readTerms ["(define allEq ((T Type) (a T)) (forall ((x T)) (= x a)))",
+    "(allEq Int 3)", "(forall ((x Int)) (= x 3))"] with
+  | some [none, some t, some expected] => t == expected
+  | _ => false
+#guard match readTerms ["(declare-sort T 0)",
+    "(define allEq ((T Type) (a T)) (forall ((x T)) (= x a)))",
+    "(allEq Int 3)", "(forall ((x Int)) (= x 3))", "(declare-const y T)"] with
+  | some [none, none, some t, some expected, some (.UConst 1 (.USort 1))] => t == expected
+  | _ => false
+#guard readTerms ["(define emp ((T Type)) (as set.empty (Set T)))", "(emp Int)"] ==
+  some [none, some (.UOp1 .set_empty (.Apply (.UOp .Set) (.UOp .Int)))]
+-- A term argument leaves a declared sort of the parameter's name visible.
+#guard readTerms ["(declare-sort T 0)", "(define emp ((T Int)) (as set.empty (Set T)))",
+    "(emp 4)"] ==
+  some [none, none, some (.UOp1 .set_empty (.Apply (.UOp .Set) (.USort 1)))]
+-- A term binding in the body must not shadow the sort parameter.
+#guard match readTerms ["(define f ((T Type)) (forall ((T Int) (x T)) (= x x)))",
+    "(f Bool)", "(forall ((T Int) (x Bool)) (= x x))"] with
+  | some [none, some t, some expected] => t == expected
+  | _ => false
+
+-- A nullary definition can abbreviate a sort even when its body also names
+-- a constant. The two namespaces are independent of declaration order.
+#guard readTerms ["(declare-const U Int)", "(declare-sort U 0)", "(define MyU () U)",
+    "(declare-const z MyU)", "MyU"] ==
+  some [some (.UConst 1 (.UOp .Int)), none, none, some (.UConst 2 (.USort 1)),
+    some (.UConst 1 (.UOp .Int))]
+#guard readTerms ["(declare-sort U 0)", "(declare-const U Int)", "(define AU () (Array U U))",
+    "(declare-const a AU)"] ==
+  some [none, some (.UConst 1 (.UOp .Int)), none,
+    some (.UConst 2 (.Apply (.Apply (.UOp .Array) (.USort 1)) (.USort 1)))]
+-- An ambiguous definition must not replace an existing sort of its own name.
+#guard readTerms ["(declare-sort U 0)", "(declare-const U Int)", "(declare-sort V 0)",
+    "(define V () U)", "V", "(declare-const v V)"] ==
+  some [none, some (.UConst 1 (.UOp .Int)), none, none,
+    some (.UConst 1 (.UOp .Int)), some (.UConst 2 (.USort 2))]
+-- A failed sort reading leaves the term definition intact.
+#guard match readTerms ["(declare-sort U 0)", "(declare-const U Int)", "(declare-const a Int)",
+    "(define b () (+ a U))", "b", "(+ a U)"] with
+  | some [none, some _, some _, none, some t, some expected] => t == expected
+  | _ => false
+
 #guard readTerms ["(declare-sort P 1)", "(let ((P 0)) (as set.empty (Set (P Int))))"] ==
   some [none, some (.UOp1 .set_empty (.Apply (.UOp .Set) (.USort 2)))]
 #guard readTerms ["(declare-sort U 0)", "(declare-const U Int)",

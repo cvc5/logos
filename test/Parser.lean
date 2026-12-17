@@ -737,6 +737,13 @@ private def sortingConfig : TestConfig :=
   some [none, some (some (.uconst 1 (.usort 1))),
     some (some (.app (.app (.atom "all") (lst [var "U"]))
       (.app (.app (.atom "all") (lst [var "x"])) (var "x"))))]
+-- A builder without an isSort test accepts any macro argument as a sort.
+#guard match readAll testConfig [
+    .command (sexp "(declare-sort U 0)"),
+    .command (sexp "(define f ((T Type)) (all ((x T)) x))"),
+    .term (sexp "(f U)"), .term (sexp "(all ((x U)) x)")] with
+  | some [none, none, some (.ok t), some (.ok expected)] => t == expected
+  | _ => false
 -- In a proof, as in Ethos, there is one namespace.
 #guard (assumptions (binary ++ "(assume @p0 (all ((U Bool)) (all ((x U)) true)))")).isNone ||
   assumptions (binary ++ "(assume @p0 (all ((U Bool)) (all ((x U)) true)))") !=
