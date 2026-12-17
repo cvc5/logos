@@ -581,7 +581,13 @@ private def elaborationBuilder (repr : DatatypeTerms m T) (b : Builder m H T) :
     match b.wellTyped with
     | some wellTyped => wellTyped t
     | none => return true
-  isSort := some fun t => do return b.isType (← repr.typeOf (resolved repr t))
+  isSort := some fun t => do
+    -- Overload resolution looks up a sort constructor before it has arguments.
+    -- A declaration still needs a fully applied sort (`checkSort`).
+    match t.generics with
+    | [(g, .sort _)] => return g == t.value
+    | [(g, .datatype _ sort _)] => return g == sort && g == t.value
+    | _ => return b.isType (← repr.typeOf (resolved repr t))
   usort i := do return ⟨← b.usort i, []⟩
   sortConstructor := some fun i arity => do
     let head ← b.usort i
@@ -677,7 +683,8 @@ inductive Input where
 private def readInputsWith {T' : Type} (cfg : Config m H T' R C CL) (res : T' → T)
     (onInput : Nat → m Unit) (inputs : List Input) :
     ParserM m H T' (List (Option (Except String T))) := do
-  modify fun s => { s with lexLet := true, sortsApart := true }
+  modify fun s =>
+    { s with lexLet := true, lexIndexedLiterals := true, sortsApart := true, binderNames := some {} }
   let mut out := #[]
   for (input, k) in inputs.zipIdx do
     onInput k
@@ -699,28 +706,35 @@ private def readInputsWith {T' : Type} (cfg : Config m H T' R C CL) (res : T' �
           out := out.push (some (.ok (res t)))
       | _ => throw s!"Error: expected a declaration or a definition, got {s}"
     | .term s =>
-      if let .error e := checkSexp s then throw s!"{e}\nError: failed to parse term {s}"
-      -- (`parseTermCore`: the error of a term does not repeat it, which the
-      -- caller has)
+      -- Keep lexical and elaboration errors local to this term too.
       let r ← try
+          if let .error e := checkSexp s then throw e
           let t ← parseTermCore cfg (canonicalSexp (lexLet := true) s)
+          if let some d := cfg.datatypes then
+            if d.isGeneric t then
+              throw "Error: could not determine the parameters of a generic term. \
+                     Use (as constructor Sort) to specify a constructor's datatype."
           pure (Except.ok (res t))
         catch e => pure (.error e)
       out := out.push (some r)
   return out.toList
 
 /--
-Read SMT-LIB text: declarations and definitions, and terms, in order, with
-`let` read as in SMT-LIB (`State.lexLet`) and sorts in a namespace of their own
-(`State.sortsApart`).  A client reading a script translates
-its commands to Eunoia's (`define-fun` to `define`, say), and reads the terms it
-asserts or queries.  Returns, for each input in order: for a term, the term or
-why it could not be read, which does not stop the reading (the reason does not
-repeat the term, which the caller has); for a command, the constant it declared,
-if it declared one, and else `none`.  An error in a command fails the reading.
-`onInput k` is run before the `k`-th input is read,
-so a builder that keeps a state can tell the terms of one input from those of
-another.
+Read SMT-LIB declarations, definitions and terms in order. A client reading a
+script translates its commands to Eunoia's (e.g. `define-fun` to `define`) and
+passes the terms it asserts or queries separately. Sorts have their own
+namespace (`State.sortsApart`). A `let` binds its names in parallel. To avoid
+capturing variables in a `let` value or macro argument, an inner binder that
+reuses a variable name gets a fresh name. Indexed constants `(_ bvN w)` and
+`(_ char #xN)` go through `Builder.literal`. Attributes passed to
+`Builder.annotate` do not introduce bindings.
+
+Each term yields the term or the reason it could not be read, without appending
+the input term. An unresolved generic form is an error, for example a constructor
+that needs an explicit `as`. Reading continues after a term error. A command
+yields the constant it declared, or `none` if it declared none. A command error
+stops the reading. `onInput k` runs before input `k` so a stateful builder can
+tell the terms of one input from those of another.
 -/
 def readInputs (cfg : Config m H T R C CL) (inputs : List Input)
     (onInput : Nat → m Unit := fun _ => pure ()) :

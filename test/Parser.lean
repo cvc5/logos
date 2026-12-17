@@ -682,9 +682,9 @@ private def annotated (input : String) : Option (List TestTerm) :=
   | .ok (assums, _) => some assums
   | .error _ => none
 
-#guard assumptions (binary ++ "(assume @p0 (! a :named n))") == none
-#guard annotated (binary ++ "(assume @p0 (! a :named n))") ==
-  some [.app (.app (.atom ":named") (.uconst 2 (.usort 1))) (.atom "n")]
+#guard assumptions (binary ++ "(assume @p0 (! a :qid n))") == none
+#guard annotated (binary ++ "(assume @p0 (! a :qid n))") ==
+  some [.app (.app (.atom ":qid") (.uconst 2 (.usort 1))) (.atom "n")]
 #guard annotated (binary ++ "(assume @p0 (all ((x U)) (! (g x x) :pattern ((g x a)) :flag)))") ==
   some [.app (.app (.atom "all") (lst [var "x"]))
     (.app (.atom ":flag") (.app (.app (.atom ":pattern")
@@ -748,8 +748,24 @@ private def sortingConfig : TestConfig :=
     .term (sexp "(let ((x a) (x a)) x)")]).map (·.map (·.map fun
       | .error e => some e | .ok _ => none)) ==
   some [none, some none, some (some "Error: x is bound more than once in a let")]
+-- A bad atom reports just the lexical error, and the next term still sees a.
+#guard match readAll testConfig [
+    .command (sexp "(declare-sort U 0)"), .command (sexp "(declare-const a U)"),
+    .term (sexp "(g a \\x)"), .term (sexp "\"a\nb\""), .term (sexp "\"é\""), .term (sexp "a")] with
+  | some [none, some (.ok a), some (.error e), some (.error _), some (.error _), some (.ok t)] =>
+    match checkAtom "\\x" with
+    | .error msg => e == msg && t == a
+    | .ok _ => false
+  | _ => false
+-- Attribute values do not introduce bindings or affect subsequent terms.
+#guard match readAll annotatingConfig [
+    .command (sexp "(declare-sort U 0)"), .command (sexp "(declare-const a U)"),
+    .term (sexp "(! a :qid n)"), .term (sexp "n"), .term (sexp "a")] with
+  | some [none, some (.ok a), some (.ok _), some (.error _), some (.ok t)] => t == a
+  | _ => false
 -- An error in a command fails the reading.
 #guard (readAll testConfig [.command (sexp "(declare-const a V)")]).isNone
+#guard (readAll testConfig [.command (sexp "(declare-sort \\x 0)")]).isNone
 -- A proof command is not an input.
 #guard (readAll testConfig [.command (sexp "(declare-sort U 0)"),
   .command (sexp "(declare-const a U)"), .command (sexp "(assume @p0 a)")]).isNone

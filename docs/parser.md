@@ -207,11 +207,33 @@ the datatype elaboration decides with the configuration's type query, `__eo_type
 this way, so a partially applied operator, which has no type, still parses.  A bound
 variable and a macro parameter shadow instead of overloading.
 
-A proof has no annotations: `!` is not a symbol.  A client reading SMT-LIB text sets
-`Builder.annotate`, and is then handed each annotated term `(! t :k v …)` with its attributes,
-the terms of a `:pattern` or a `:no-pattern` read in the scope of `t`; it may refuse them, as an
-error of the term.  `readInputs` reads SMT-LIB text this way: declarations, definitions and
-terms, one at a time, with SMT-LIB's `let`.
+A proof has no annotations. A client reading SMT-LIB text can set `Builder.annotate`
+to receive each annotated term `(! t :k v …)` with its attributes. The parser reads
+the terms of `:pattern` and `:no-pattern` in the scope of `t` and passes other values
+through as written. Attributes introduce no bindings. The builder may ignore
+attributes or refuse them as an error of the term.
+
+## Reading SMT-LIB inputs
+
+`Logos.Parser.readInputs` takes a list of declarations, definitions and individual terms.
+A client translates script commands to Eunoia commands (for instance, `define-fun` to
+`define`) and passes the terms it asserts or queries as separate inputs. A command error
+stops the reading. A term error is reported for that input and reading continues. For
+example, if the type parameters of `nil` cannot be inferred, supply its sort explicitly
+with `(as nil (L Int))`.
+
+Sorts have their own namespace. A variable, constant or function called `Array` leaves
+`(Array Int Int)` unchanged in a sort position, including a datatype field or an
+`as` expression. A macro can abbreviate a sort when there is no competing sort
+declaration or signature operator. To distinguish sort and term declarations with
+the same name, the parser uses `Builder.isSort`, which CPC gets from the datatype
+elaboration layer.
+
+A `let` binds its names in parallel. When a binder reuses an enclosing variable name,
+the parser gives the inner variable a fresh name. This prevents capture of variables
+in `let` values and macro arguments. For instance,
+`(forall ((x Int)) (let ((y x)) (forall ((x Int)) (= x y))))` has the same reading as
+`(forall ((x Int)) (forall ((x!1 Int)) (= x!1 x)))`.
 
 ## Literals
 
@@ -224,6 +246,12 @@ syntax: `"\u{a}"` is one character, not six.  A malformed escape stands for its 
 characters, as in Ethos.  A string literal is read as a list of code points rather than a
 Lean `String`, because SMT-LIB's alphabet (`0` to `0x2FFFF`) includes the surrogates `0xd800`
 to `0xdfff`, which a Lean `Char` cannot be: `"\u{d800}"` is the one character 55296.
+
+`readInputs` also sends SMT-LIB's indexed constants to `Builder.literal`. For example,
+`(_ bv5 8)` gives the same bit-vector as `#x05`, and `(_ char #x41)` the same string as
+`"A"`. The [bit-vector value](https://smt-lib.org/logics-all.shtml#QF_BV) must fit in
+the given positive width. A [character index](https://smt-lib.org/theories-UnicodeStrings.shtml)
+has one to five hexadecimal digits and denotes a code point below `0x30000`.
 
 ## Reference checking
 

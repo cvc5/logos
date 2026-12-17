@@ -762,15 +762,18 @@ SMT-LIB text (`Logos.Parser.readInputs`): sorts have a namespace of their own,
 so that a bound variable does not hide a sort, a datatype's included.
 -/
 
-private def readTerms (inputs : List String) (cfg := parserConfig) : Option (List (Option Term)) :=
+private def readResults (inputs : List String) (cfg := parserConfig) :
+    Option (List (Option (Except String ParserTerm))) :=
   let inputs := inputs.map fun s =>
     let e := (Logos.Sexp.Parser.manySexps!.run s).toOption.get!.head!
     match e with
-    | .expr (.atom c :: _) => if c.startsWith "declare-" then .command e else .term e
+    | .expr (.atom c :: _) =>
+      if c.startsWith "declare-" || c == "define" then .command e else .term e
     | e => .term e
-  match (Logos.Parser.readInputs cfg inputs).run with
-  | .ok rs => some (rs.map fun r => r.bind fun r => r.toOption.map (·.value))
-  | .error _ => none
+  (Logos.Parser.readInputs cfg inputs).run.toOption
+
+private def readTerms (inputs : List String) (cfg := parserConfig) : Option (List (Option Term)) :=
+  (readResults inputs cfg).map fun rs => rs.map fun r => r.bind fun r => r.toOption.map (·.value)
 
 #guard match readTerms [
     "(declare-datatypes ((Lst 0)) (((nil) (cons (head Int) (tail Lst)))))",
@@ -782,6 +785,77 @@ private def readTerms (inputs : List String) (cfg := parserConfig) : Option (Lis
     "(forall ((U Int) (x U)) (f x))"] with
   | some [none, some _, some _, some _] => true
   | _ => false
+
+-- Term position picks the constant or constructor, even if the sort came last.
+#guard readTerms ["(declare-const A Int)", "(declare-sort A 0)", "A", "(declare-const a A)"] ==
+  some [some (.UConst 1 (.UOp .Int)), none, some (.UConst 1 (.UOp .Int)), some (.UConst 2 (.USort 1))]
+#guard match readTerms ["(declare-datatypes ((D 0) (E 0)) (((E) (x)) ((mk))))", "E"] with
+  | some [none, some (.DtCons name _ 0)] => name == native_string_lit "D"
+  | _ => false
+
+-- Field sorts include both declared sorts and references to this very block.
+#guard match readTerms ["(declare-sort U 0)", "(declare-const U Int)",
+    "(declare-datatype D ((mk (f U)) (next (prev D))))", "mk"] with
+  | some [none, some _, none, some (.DtCons _ (.cons _ (.sum (.cons (.USort 1) .unit)
+      (.sum (.cons (.DatatypeTypeRef _) .unit) .null)) .nil) 0)] => true
+  | _ => false
+
+-- A datatype parameter shadows a signature sort of the same name.
+#guard match readTerms ["(declare-datatype Box (par (Int) ((box (val Int)))))",
+    "(box true)"] with
+  | some [none, some (.Apply (.DtCons _ (.cons _ (.sum (.cons .Bool .unit) .null) .nil) 0) _)] => true
+  | _ => false
+
+-- A sort cannot hide a binder, nor can the binder's variables hide applied sorts.
+#guard match readTerms ["(declare-sort forall 0)", "(forall ((x forall)) (= x x))"] with
+  | some [none, some (.Apply (.Apply (.UOp .forall) _) _)] => true
+  | _ => false
+#guard readTerms [
+    "(forall ((Array Int) (BitVec Int)) (forall ((a (Array Int Int)) (b (_ BitVec 4))) true))"] ==
+  (assumptions "(define A () (Array Int Int)) (define B () (_ BitVec 4))
+      (assume @p0 (forall ((Array Int) (BitVec Int)) (forall ((a A) (b B)) true)))").map (·.map some)
+#guard readTerms ["(declare-sort P 1)", "(define P ((x Int)) x)", "(declare-const p (P Int))",
+    "(P 1)"] == some [none, none, some (.UConst 1 (.USort 2)), some (.Numeral 1)]
+-- A macro can still abbreviate a sort where there is no competing sort.
+#guard readTerms ["(define Table ((X Type)) (Array X X))", "(declare-const t (Table Int))"] ==
+  some [none, some (.UConst 1 (.Apply (.Apply (.UOp .Array) (.UOp .Int)) (.UOp .Int)))]
+#guard readTerms ["(declare-sort P 1)", "(let ((P 0)) (as set.empty (Set (P Int))))"] ==
+  some [none, some (.UOp1 .set_empty (.Apply (.UOp .Set) (.USort 2)))]
+#guard readTerms ["(declare-sort U 0)", "(declare-const U Int)",
+    "(as set.empty (Set U))", "(let ((U 0)) (as set.empty (Set U)))"] ==
+  some [none, some (.UConst 1 (.UOp .Int)), some (.UOp1 .set_empty (.Apply (.UOp .Set) (.USort 1))),
+    some (.UOp1 .set_empty (.Apply (.UOp .Set) (.USort 1)))]
+
+-- An undetermined constructor is an error of the term, even inside an application.
+#guard match readResults [
+    "(declare-datatypes ((L 1)) ((par (X) ((nil) (cons (hd X) (tl (L X)))))))",
+    "nil", "(cons 1 nil)", "(as nil (L Int))", "(cons 1 (as nil (L Int)))"] with
+  | some [none, some (.error e), some (.error e'), some (.ok n), some (.ok c)] =>
+    e.contains "(as " && e'.contains "(as " && (n.value matches .DtCons ..) &&
+      (c.value matches .Apply (.Apply (.DtCons ..) _) _)
+  | _ => false
+
+-- Substitution must leave references to the enclosing binder intact, even
+-- when the use site already has a variable with the first fresh name.
+#guard match readTerms ["(define f ((y Int)) (exists ((x Int)) (> x y)))",
+    "(forall ((x Int)) (f x))", "(forall ((x Int)) (exists ((x!1 Int)) (> x!1 x)))"] with
+  | some [none, some t, some expected] => t == expected
+  | _ => false
+#guard match readTerms ["(forall ((x Int) (x!1 Int)) (let ((y x)) (forall ((x Int)) (= x y))))",
+    "(forall ((x Int) (x!1 Int)) (forall ((x!2 Int)) (= x!2 x)))"] with
+  | some [some t, some expected] => t == expected
+  | _ => false
+
+-- Indexed constants go through the same literal builder as #x05 and "A".
+#guard readTerms ["(_ bv5 8)", "(_ bv0 1)", "(_ char #x41)", "(_ char #x2ffff)"] ==
+  some [some (.Binary 8 5), some (.Binary 1 0), some (.String [65]), some (.String [0x2ffff])]
+-- An out-of-range literal is still an error if the unindexed name is bound.
+#guard match readTerms ["(declare-fun bv8 (Int) Int)", "(declare-fun char (Int) Int)",
+    "(_ bv8 3)", "(_ bv0 0)", "(_ char #x30000)", "(_ char #x000041)", "(bv8 3)"] with
+  | some [some _, some _, none, none, none, none, some (.Apply (.UConst 1 _) (.Numeral 3))] => true
+  | _ => false
+#guard assumptions "(assume @p0 (_ bv5 8))" == none
+#guard assumptions "(assume @p0 (_ char #x41))" == none
 
 -- A builder's `wellTyped` refuses more readings than the types do: here a
 -- partial application, which SMT-LIB does not have, so that `(I r)` applies the

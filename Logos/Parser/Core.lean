@@ -369,7 +369,7 @@ structure Builder (m : Type → Type) (H T : Type) where
   The term `(! t attrs)` denotes, for a client reading SMT-LIB text, which
   annotates terms, or why it does not read these attributes (an error of the
   term); `none` refuses annotations, as Ethos does in a proof, where `!` is not
-  a symbol.
+  a symbol. Attributes do not introduce bindings in the parser.
   -/
   annotate : Option (T → List (String × Annotation T) → m (Except String T)) := none
 
@@ -623,9 +623,9 @@ structure DatatypeOps (m : Type → Type) (T : Type) where
   -/
   ascribe : Option (T → T → ElaborationM m T (Option T)) := none
   /--
-  Whether a sort still contains a generic form that `elaborate` could not
-  resolve, such as a parametric datatype applied to too few or too many
-  arguments.  A declaration of such a sort is refused.
+  Whether a term still contains a generic form that `elaborate` could not
+  resolve. A declaration of such a sort is refused, and `readInputs` reports
+  an error for such a term.
   -/
   isGeneric : T → Bool := fun _ => false
 
@@ -696,17 +696,22 @@ structure State (H T : Type) where
   macros : Std.HashMap String Macro := {}
   /--
   The names bound in the current scope by a binder, a `let` or a macro
-  parameter (`bindLocal`), with their terms.  Such a name opens a scope, as in
-  Ethos, so it denotes its bound term and nothing else: a symbol, an operator or
-  a macro of the same name is hidden until the scope ends, whether or not the
-  bound term is well typed (`State.bound`, `State.macro?`), but for the sort it
-  may name where sorts have their own namespace.
+  parameter (`bindLocal`), with their terms. In a sort this holds only local
+  sort bindings (`withSortBindings`). A local name hides a symbol, operator
+  or macro of the same name in its namespace until the scope ends, whether
+  or not the bound term is well typed (`State.bound`, `State.macro?`).
 
   The locals are kept apart from `terms` so that a scope saves and restores
   them alone (`withScope`): `terms` holds every declaration of the input, and
   saving it would make the first binding of each scope copy it.
   -/
   locals : Std.HashMap String T := {}
+  /--
+  The variable names in use by enclosing binders. `readInputs` keeps them
+  distinct, even across a macro expansion that replaces `locals`. In Ethos
+  the name and type alone determine the variable, so this is `none`.
+  -/
+  binderNames : Option (Std.HashSet String) := none
   /--
   The scope each macro was defined in, by its `Macro.id`: the symbols and the
   macros then visible.  Its body is read in that scope, as SMT-LIB's `define-fun`
@@ -733,6 +738,8 @@ structure State (H T : Type) where
   SMT-LIB text (`readInputs`).
   -/
   lexLet : Bool := false
+  /-- Whether to read SMT-LIB's indexed bit-vector and string constants. -/
+  lexIndexedLiterals : Bool := false
   /--
   Whether sorts have a namespace of their own, as in SMT-LIB: a name where a
   sort is expected (`parseSort`) means a sort, which a term of the same name,
@@ -948,8 +955,8 @@ here does not make it copy the declarations (`State.locals`).
 -/
 def withScope {A : Type} (action : ParserM m H T A) : ParserM m H T A := do
   let s ← get
-  let (terms, macros, locals) := (s.terms, s.macros, s.locals)
-  let restore : ParserM m H T Unit := modify fun s => { s with terms, macros, locals }
+  let (terms, macros, locals, binderNames) := (s.terms, s.macros, s.locals, s.binderNames)
+  let restore : ParserM m H T Unit := modify fun s => { s with terms, macros, locals, binderNames }
   try
     let a ← action
     restore
@@ -965,6 +972,21 @@ denotes `t` only, and an operator or a macro of that name is hidden.
 -/
 def bindLocal (name : String) (t : T) : ParserM m H T Unit :=
   modify fun s => { s with locals := s.locals.insert name t }
+
+/--
+Choose the name passed to `Builder.var`. A variable in a substituted `let`
+value or macro argument can come from any enclosing binder. Give a binder
+that reuses its name a fresh one, keeping the source name for lookup.
+-/
+private def binderName (name : String) : ParserM m H T String := do
+  let some names := (← get).binderNames | return name
+  -- Among the original name and `names.size` distinct suffixes one is free.
+  let mut fresh := name
+  for i in [:names.size] do
+    if !names.contains fresh then break
+    fresh := s!"{name}!{i + 1}"
+  modify fun s => { s with binderNames := some (names.insert fresh) }
+  return fresh
 
 /--
 Parse a name that a declaration, a datatype, a `define`, a binder or a proof
@@ -1009,6 +1031,31 @@ def registerStepPop (id : String) : ParserM m H T Unit := do
 /-!
 ## Terms
 -/
+
+/-- The value of an SMT-LIB numeral: `0`, or digits not starting with `0`. -/
+def numeralValue? (a : String) : Option Nat :=
+  if a.isEmpty || !a.all Char.isDigit || (a.length > 1 && a.startsWith "0") then none
+  else a.toNat?
+
+/--
+Read `(_ bvN w)` or `(_ char #xN)`. A value outside the literal's range is
+an error even if the name could also head an ordinary application.
+-/
+private def indexedLiteral? (name : String) (idxs : List Sexp) :
+    ParserM m H T (Option Literal) := do
+  let [.atom idx] := idxs | return none
+  if name == "char" then
+    if idx.startsWith "#x" && idx.length ≤ 7 then
+      if let some (.binary _ n) := Literal.ofString idx then
+        if n < Literal.numCodePoints then return some (.string [n])
+    throw "Error: char expects one to five hexadecimal digits in the range #x0 to #x2FFFF"
+  unless name.startsWith "bv" do return none
+  let some n := numeralValue? (name.drop 2).toString | return none
+  let some w := numeralValue? idx | throw "Error: expected a bit-vector width"
+  -- Test that the value fits without computing 2^w for a large width.
+  if w == 0 then throw "Error: a bit-vector width must be positive"
+  if n.log2 ≥ w then throw s!"Error: {n} does not fit in {w} bits"
+  return some (.binary w n)
 
 /-- Recognize `f` or `(_ f i₁ … i_k)` as the head of an application. -/
 def asOpHead : Sexp → Option (String × List Sexp)
@@ -1077,6 +1124,51 @@ the parser builds goes through here.
   if args.isEmpty then return head
   elaborateApp cfg (← cfg.builder.app head args)
 
+/--
+Pick the declarations in the namespace being read, before applying any
+arguments. In term position we still allow an unambiguous sort, as in a
+definition of a sort alias. A term wins over a sort in either declaration order.
+-/
+private def declarations (cfg : Config m H T R C CL) (name : String) (hasOp : Bool) :
+    ParserM m H T (List T) := do
+  let s ← get
+  let ts := s.terms.getD name []
+  if !s.sortsApart || ts.isEmpty then return ts
+  let some isSort := cfg.builder.isSort | return ts
+  if s.inSort then return ← (ts.filterM isSort : m _)
+  if !hasOp && ts.tail.isEmpty then return ts
+  let terms ← (ts.filterM (fun t => do return !(← isSort t)) : m _)
+  return if !hasOp && terms.isEmpty then ts else terms
+
+/--
+Enter the sort namespace, hiding term locals. A datatype block introduces
+references and parameters here, which are local sorts even though they have
+no type yet. In Ethos they are ordinary bindings in the single namespace.
+-/
+private def withSortBindings {A : Type} (bindings : List (String × T))
+    (action : ParserM m H T A) : ParserM m H T A := do
+  let st ← get
+  if st.sortsApart then
+    let locals := if st.inSort then st.locals else {}
+    set { st with inSort := true, locals := bindings.foldl (fun m (n, t) => m.insert n t) locals }
+  else
+    set { st with terms := bindings.foldl (fun m (n, t) => m.insert n [t]) st.terms }
+  let result ← action
+  modify fun s => { s with inSort := st.inSort, locals := st.locals, terms := st.terms }
+  return result
+
+/--
+A macro can abbreviate a sort, but a term macro must not hide a signature
+sort or a declared sort constructor.
+-/
+private def appMacro? (cfg : Config m H T R C CL) (name : String) : ParserM m H T (Option Macro) := do
+  let s ← get
+  let some mac := s.macro? name | return none
+  if s.inSort then
+    if s.ops.contains name then return none
+    if !(← declarations cfg name false).isEmpty then return none
+  return some mac
+
 mutual
 
 /--
@@ -1086,10 +1178,7 @@ names are read as sorts.
 partial def parseSort (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T := do
   let st ← get
   if !st.sortsApart || st.inSort then return ← parseTerm cfg s
-  set { st with inSort := true }
-  let t ← parseTerm cfg s
-  modify fun st => { st with inSort := false }
-  return t
+  withSortBindings [] (parseTerm cfg s)
 
 /-- Parse a term, reporting the failing subterm on error. -/
 partial def parseTerm (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T := do
@@ -1100,19 +1189,7 @@ partial def parseTerm (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T :
 
 partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
   | .atom a => do
-    -- Where a sort is read and sorts have their own namespace, a name means
-    -- one of the sorts it names.
-    let inSort := (← get).inSort
-    let sortsOnly (ts : List T) : ParserM m H T (List T) :=
-      if inSort then ts.filterM fun t => match cfg.builder.isSort with
-        | some isSort => (isSort t : m Bool)
-        | none => pure true
-      else pure ts
-    -- A name bound by a binder, a `let` or a macro parameter hides the rest,
-    -- but for the sort it hides where a sort is read: there its declarations
-    -- are read below, as for a name no binder binds.
-    if let some t := (← get).locals[a]? then
-      if let t :: _ ← sortsOnly [t] then return t
+    if let some t := (← get).locals[a]? then return t
     -- A bare operator name denotes the (possibly partially applied) head term.
     let decls := ((← get).ops.getD a []).filter (·.indexArity == 0)
     let isNullary (d : OpDecl H) : Bool := match d.arity with
@@ -1121,7 +1198,7 @@ partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
     let opCand : Option T ← match decls.find? isNullary <|> decls.head? with
       | some d => cfg.builder.head d.head []
       | none => pure none
-    let bound ← sortsOnly ((← get).terms.getD a [])
+    let bound ← declarations cfg a opCand.isSome
     if opCand.isNone && !decls.isEmpty && bound.isEmpty then
       throw s!"Error: could not build operator {a}"
     if let some t ← resolve cfg (bound ++ opCand.toList) then
@@ -1145,7 +1222,7 @@ partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
     parseUnderscoreExpr cfg rest []
   | .expr (f :: args) => do
     if let (.atom name, .expr vars@(.expr _ :: _) :: rest) := (f, args) then
-      if let some spec ← binderOf name then
+      if let some spec ← binderOf cfg name then
         return ← parseBinderApp cfg name spec vars rest
     if let (.atom "!", some annotate) := (f, cfg.builder.annotate) then
       return ← parseAnnotated cfg annotate args
@@ -1232,7 +1309,7 @@ partial def parseAs (cfg : Config m H T R C CL) (name : String) (ty : Sexp) : Pa
         if let some t ← resolve cfg (candidates.filterMap id) then
           return t
   try
-    parseApp cfg name [ty] []
+    parseApp cfg name [ty] [] (ascription := true)
   catch e =>
     if bound.isEmpty then throw e
     throw s!"Error: {name} cannot be ascribed the sort {ty}"
@@ -1242,10 +1319,13 @@ The list constructor of `name`, if `name` is a binder here: a signature operator
 declared with `:binder`, and not a symbol the proof binds or a macro, either of
 which would shadow it.
 -/
-partial def binderOf (name : String) : ParserM m H T (Option (BinderList H)) := do
+partial def binderOf (cfg : Config m H T R C CL) (name : String) :
+    ParserM m H T (Option (BinderList H)) := do
   let s ← get
-  if !(s.bound name).isEmpty || (s.macro? name).isSome then return none
-  return (s.ops.getD name []).findSome? (·.binder)
+  let some spec := (s.ops.getD name []).findSome? (·.binder) | return none
+  if s.locals.contains name || (s.macro? name).isSome then return none
+  if !(← declarations cfg name true).isEmpty then return none
+  return some spec
 
 /--
 Parse `(name ((x₁ T₁) … (xₙ Tₙ)) a …)` for a binder `name` whose list constructor
@@ -1269,7 +1349,7 @@ partial def parseBinderApp (cfg : Config m H T R C CL) (name : String) (spec : B
         let v ← parseSymbol v
         let vName := if v.length ≥ 2 && v.startsWith "|" && v.endsWith "|" then
           String.ofList (v.toList.drop 1).dropLast else v
-        let x ← mkVar vName (← parseSort cfg ty)
+        let x ← mkVar (← binderName vName) (← parseSort cfg ty)
         bindLocal v x
         return x
       | s => throw s!"Error: expected a variable and its type, got {s}"
@@ -1298,26 +1378,29 @@ partial def parseUnderscoreExpr (cfg : Config m H T R C CL) (rest : List Sexp)
 /--
 Parse an expression headed by `_`.  If the name has an operator declaration
 with the given number of indices, this is SMT-style indexed syntax such as
-`(_ extract 1 0)`.  Otherwise `_` is Eunoia's higher-order application marker,
-so `(_ BitVec 4)` is parsed like `(BitVec 4)`.  Any outer arguments are then
-applied to the resulting term.
+`(_ extract 1 0)`. `readInputs` also recognizes indexed literals here. Otherwise
+`_` is Eunoia's higher-order application marker, so `(_ BitVec 4)` is parsed like
+`(BitVec 4)`. Any outer arguments are then applied to the resulting term.
 -/
 partial def parseUnderscoreApp (cfg : Config m H T R C CL) (name : String)
     (idxs : List Sexp) (args : List T) : ParserM m H T T := do
   let decls := (← get).ops.getD name []
   if decls.any (·.indexArity == idxs.length) then
-    parseApp cfg name idxs args
-  else
-    let head ← parseTerm cfg (.expr (.atom name :: idxs))
-    return ← applyArgs cfg head args
+    return ← parseApp cfg name idxs args
+  if (← get).lexIndexedLiterals then
+    if let some lit ← indexedLiteral? name idxs then
+      let some t ← cfg.builder.literal lit | throw s!"Error: unsupported literal {name}"
+      return ← applyArgs cfg t args
+  let head ← parseTerm cfg (.expr (.atom name :: idxs))
+  return ← applyArgs cfg head args
 
 /--
 Build the application of the operator (or declared symbol) `name`, indexed by
-`idxs`, to the already-parsed `args`.
+`idxs`, to the already-parsed `args`. An index supplied by `as` is a sort.
 -/
 partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Sexp)
-    (args : List T) : ParserM m H T T := do
-  if let some mac := (← get).macro? name then
+    (args : List T) (ascription : Bool := false) : ParserM m H T T := do
+  if let some mac ← appMacro? cfg name then
     if !idxs.isEmpty then
       throw s!"Error: {name} is defined by define and cannot be indexed"
     if args.length < mac.params.length then
@@ -1331,13 +1414,13 @@ partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Se
     if let some t := (← get).locals[name]? then
       return ← applyArgs cfg t args
   let decls := (← get).ops.getD name []
-  let bound := (← get).bound name
   -- A symbol a proof declares takes no indices, so indexed syntax is an
   -- operator and nothing else.
-  let boundCands ← if idxs.isEmpty then bound.mapM (applyArgs cfg · args) else pure []
+  let bound ← if idxs.isEmpty then declarations cfg name (!decls.isEmpty) else pure []
+  let boundCands ← bound.mapM (applyArgs cfg · args)
   let opCand : Option T ←
     if decls.isEmpty then pure none else do
-      let idxTerms ← idxs.mapM (parseTerm cfg)
+      let idxTerms ← idxs.mapM (if ascription then parseSort cfg else parseTerm cfg)
       if let some d := resolveOp decls idxTerms.length args.length then
         pure (some (← buildOpApp cfg name d idxTerms args))
       -- `declare-parameterized-const` uses ordinary arguments for its indices,
@@ -1372,16 +1455,14 @@ partial def buildOpApp (cfg : Config m H T R C CL) (name : String) (d : OpDecl H
   elaborateApp cfg t
 
 /--
-Parse an SMT-LIB `let`, which is syntax only in a reference input
-(`State.lexLet`).  The values are read in the surrounding scope (parallel
-binding), and the names are in scope for the body only, where each shadows any
-operator, macro or symbol of its name (`bindLocal`), as in Ethos.
+Parse an SMT-LIB `let` in a reference input or `readInputs` (`State.lexLet`).
+The values are read in the surrounding scope (parallel binding), and the names
+are in scope for the body only, where each shadows any operator, macro or
+symbol of its name (`bindLocal`), as in Ethos.
 
-A value is substituted as a term, as in Ethos.  Variables are identified by name
-and type, so a value mentioning a bound variable `x`, used in the body under a
-binder that rebinds `x`, is captured by that binder, where SMT-LIB would rename
-it.  Whether a reference is read faithfully in that case is left to the
-reference checker (see "Reference checking" in docs/parser.md).
+A value is substituted as a term. In a reference input a binder can capture
+a variable of the value, as in Ethos (see "Reference checking" in docs/parser.md).
+`readInputs` renames the inner variable to prevent capture (`binderName`).
 -/
 partial def parseLet (cfg : Config m H T R C CL) (bindings : List Sexp)
     (body : Sexp) : ParserM m H T T := do
@@ -1405,7 +1486,8 @@ afterwards.
 
 An argument is substituted as a term.  Variables are identified by name and
 type, so an argument mentioning `x`, substituted under a binder of the body that
-binds `x`, refers to that binder's variable: as in Ethos, a macro captures.
+binds `x`, refers to that binder's variable in a proof, as in Ethos.
+`readInputs` keeps the variables distinct (`binderName`).
 
 A macro can only refer to macros defined before it, the signature's included
 (`State.initial`), so expansion terminates.
@@ -1428,11 +1510,6 @@ end
 def parseName : Sexp → ParserM m H T String
   | .atom a => return a
   | s => throw s!"Error: expected a name, got {s}"
-
-/-- The value of an SMT-LIB numeral: `0`, or digits not starting with `0`. -/
-def numeralValue? (a : String) : Option Nat :=
-  if a.isEmpty || !a.all Char.isDigit || (a.length > 1 && a.startsWith "0") then none
-  else a.toNat?
 
 /-- Parse `(name arity)` from the sort list of a `declare-datatypes` block. -/
 def parseDatatypeName : Sexp → ParserM m H T (String × Nat)
@@ -1587,8 +1664,7 @@ def parseConsSpec (cfg : Config m H T R C CL) : Sexp → ParserM m H T (ConsSpec
   | .expr (name :: sels) => do
     let name ← parseSymbol name
     let selectors ← sels.mapM fun
-      -- (read as a term: the block's datatypes and parameters are not sorts yet)
-      | .expr [sel, ty] => do return (← parseSymbol sel, ← parseTerm cfg ty)
+      | .expr [sel, ty] => do return (← parseSymbol sel, ← parseSort cfg ty)
       | s => throw s!"Error: expected a selector and its type, got {s}"
     return { name, selectors }
   | s => throw s!"Error: expected a datatype constructor, got {s}"
@@ -1679,21 +1755,14 @@ def parseDatatypes (cfg : Config m H T R C CL) (sorts bodies : List Sexp) : Pars
   -- While the block is being read, occurrences of its own datatypes in the
   -- constructors' argument types are parsed as references, and its parameters
   -- as the parameters they are.
-  let saved := (← get).terms
   let refs ← names.mapM fun n => return (n, ← dtOps.mkRef n)
-  modify fun s =>
-    { s with terms := refs.foldl (fun tm (n, r) => tm.insert n [r]) s.terms }
-  let specs ← (heads.zip bodies).mapM fun ((name, arity), params, ctors, _) => do
-    let blockTerms := (← get).terms
-    -- `params` is empty unless the calculus has parameters, as checked above.
-    if let some mkParam := dtOps.mkParam then
-      let ps ← params.zipIdx.mapM fun (p, k) => return (p, ← mkParam k)
-      modify fun s =>
-        { s with terms := ps.foldl (fun tm (p, t) => tm.insert p [t]) s.terms }
-    let constructors ← ctors.mapM (parseConsSpec cfg)
-    modify fun s => { s with terms := blockTerms }
-    return ({ name, arity, constructors } : DatatypeSpec T)
-  modify fun s => { s with terms := saved }
+  let specs ← withSortBindings refs do
+    (heads.zip bodies).mapM fun ((name, arity), params, ctors, _) => do
+      let ps ← match dtOps.mkParam with
+        | some mkParam => params.zipIdx.mapM fun (p, k) => return (p, ← mkParam k)
+        | none => pure []  -- `params` is empty, as checked above.
+      let constructors ← withSortBindings ps (ctors.mapM (parseConsSpec cfg))
+      return ({ name, arity, constructors } : DatatypeSpec T)
   -- The block is built in an order that witnesses its datatypes, which is not
   -- necessarily the one it was written in; see `productiveOrder`.
   let order := productiveOrder (names.zip (bodies.map fun (_, ctors, _) => bodyRefs names (.expr ctors)))
