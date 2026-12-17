@@ -8,34 +8,64 @@ namespace Logos.Parser.Tests
 private inductive TestTerm where
   | atom (name : String)
   | app (fn arg : TestTerm)
-  | gathered (args : List TestTerm)
   | type
   | usort (i : Nat)
   | uconst (i : Nat) (ty : TestTerm)
-deriving BEq, Repr
-
-private def mkApply : TestTerm → TestTerm → TestTerm := .app
-private def gather : List TestTerm → TestTerm := .gathered
+deriving BEq, Repr, Inhabited
 
 private def f : TestTerm := .atom "f"
 private def a : TestTerm := .atom "a"
 private def b : TestTerm := .atom "b"
 
-example :
-    mkOpApp mkApply (.argList gather) f [a, b] =
-      some (.app f (.gathered [a, b])) := by
+/-- The list `[t₁, …, tₙ]` of the test signature's list operator `cons`. -/
+private def lst (ts : List TestTerm) : TestTerm :=
+  ts.foldr (fun t acc => .app (.app (.atom "cons") t) acc) (.atom "nil")
+
+/--
+The terms the heads of the test signature denote: an operator `name` is the
+atom `name` applied to its indices.
+-/
+private def testHead (h : String) (idxs : List TestTerm) : Option TestTerm :=
+  match h, idxs with
+  | "indexed", [i] => some (.app (.atom "indexed") i)
+  | "indexed", _ => none
+  | h, [] => some (.atom h)
+  | _, _ => none
+
+private def testBuilder : Builder Id String TestTerm where
+  head h idxs := testHead h idxs
+  nil _ _ := .atom "nil"
+  app fn args := args.foldl .app fn
+  literal _ := none
+  type := .type
+  isType := (· == .type)
+  usort := .usort
+  uconst _ := .uconst
+  var := some fun name ty => .app (.atom ("var " ++ name)) ty
+
+#guard Id.run (mkOpApp testBuilder (.argList "cons") f [a, b]) == some (.app f (lst [a, b]))
+#guard Id.run (mkOpApp testBuilder (.argList "cons") f []) == none
+-- A chainable operator is the list of its pairwise applications, built by its
+-- connector, except when it is applied to two arguments.
+#guard Id.run (mkOpApp testBuilder (.chainable "cons") f [a, b, f]) ==
+  some (lst [.app (.app f a) b, .app (.app f b) f])
+#guard Id.run (mkOpApp testBuilder (.chainable "cons") f [a, b]) == some (.app (.app f a) b)
+#guard Id.run (mkOpApp testBuilder (.rightAssocNil .typed) f [a, b]) ==
+  some (.app (.app f a) (.app (.app f b) (.atom "nil")))
+#guard Id.run (mkOpApp testBuilder (.rightAssocNil (.fixed "end")) f [a]) ==
+  some (.app (.app f a) (.atom "end"))
+#guard Id.run (mkOpApp testBuilder .leftAssoc f [a, b, f]) ==
+  some (.app (.app f (.app (.app f a) b)) f)
+#guard Id.run (mkOpApp testBuilder .rightAssoc f [a, b, f]) ==
+  some (.app (.app f a) (.app (.app f b) f))
+
+example : (Arity.argList "cons").admits 0 = false := by
   rfl
 
-example : mkOpApp mkApply (.argList gather) f [] = none := by
+example : (Arity.argList "cons").admits 1 = true := by
   rfl
 
-example : (Arity.argList gather).admits 0 = false := by
-  rfl
-
-example : (Arity.argList gather).admits 1 = true := by
-  rfl
-
-example : (Arity.argList gather).admits 3 = true := by
+example : (Arity.argList "cons").admits 3 = true := by
   rfl
 
 /-!
@@ -83,30 +113,33 @@ symbols, exercises the command grammar independently of any calculus.
 
 private abbrev TestCmd := String × List TestTerm × List Nat
 
-private def testConfig : Config TestTerm String TestCmd (List TestCmd) where
-  ops := [
-    { name := "->", arity := .rightAssoc, build := fun | [] => some (.atom "->") | _ => none },
-    { name := "indexed", indexArity := 1, arity := .exact 1,
-      build := fun | [i] => some (.app (.atom "indexed") i) | _ => none },
-    { name := "all", arity := .exact 2,
-      build := fun | [] => some (.atom "all") | _ => none, binder := some gather }
-  ]
-  parseLiteral := fun _ => none
-  isType := (· == .type)
-  mkType := .type
-  mkUSort := .usort
-  mkUConst := .uconst
-  apply := .app
-  parseRule := some
-  mkAssumePush := fun t => ("assume-push", [t], [])
-  mkStep := fun rule args premises => (rule, args, premises)
-  mkStepPop := fun rule args premises => ("pop:" ++ rule, args, premises)
-  mkCmdList := id
-  mkVar := some fun name ty => .app (.atom ("var " ++ name)) ty
+private def testOps : List (OpDecl String) := [
+  { name := "->", arity := .rightAssoc, head := "->" },
+  { name := "indexed", indexArity := 1, arity := .exact 1, head := "indexed" },
+  { name := "all", arity := .exact 2, head := "all",
+    binder := some { cons := "cons", nil := "nil" } }
+]
+
+private def testCommands : Commands TestTerm String TestCmd (List TestCmd) where
+  rule := some
+  assumePush t := ("assume-push", [t], [])
+  step rule args premises := (rule, args, premises)
+  stepPop rule args premises := ("pop:" ++ rule, args, premises)
+  cmdList := id
+
+private abbrev TestConfig := Config Id String TestTerm String TestCmd (List TestCmd)
+
+private def testConfig : TestConfig where
+  ops := testOps
+  builder := testBuilder
+  commands := testCommands
+
+/-- Run a parse in `Id`. -/
+private def run {α : Type} (x : ExceptT String Id α) : Except String α := Id.run x.run
 
 /-- The assumptions of a parsed proof, or `none` if it does not parse. -/
 private def assumptions (input : String) : Option (List TestTerm) :=
-  match parseProof testConfig input with
+  match run (parseProof testConfig input) with
   | .ok (assums, _) => some assums
   | .error _ => none
 
@@ -118,17 +151,23 @@ calculus that cannot tell them apart -- the default `wellTyped` -- leaves the
 first, which is the most recently declared.
 -/
 
-private def typedConfig : Config TestTerm String TestCmd (List TestCmd) :=
-  { testConfig with wellTyped := (· == a) }
+private def typedConfig : TestConfig :=
+  { testConfig with builder := { testBuilder with wellTyped := some fun t => pure (t == a) } }
 
-#guard resolve typedConfig ([] : List TestTerm) == none
+/-- The reading `resolve` chooses. -/
+private def resolveIn (cfg : TestConfig) (ts : List TestTerm) : Option TestTerm :=
+  match run ((resolve cfg ts).run' {}) with
+  | .ok t => t
+  | .error _ => none
+
+#guard resolveIn typedConfig [] == none
 -- A name with one reading is never rejected, well typed or not.
-#guard resolve typedConfig [b] == some b
-#guard resolve typedConfig [b, a] == some a
+#guard resolveIn typedConfig [b] == some b
+#guard resolveIn typedConfig [b, a] == some a
 -- With no well-typed reading to be had, the first stands, and so does the error
 -- it leads to.
-#guard resolve typedConfig [b, f] == some b
-#guard resolve testConfig [b, a] == some b
+#guard resolveIn typedConfig [b, f] == some b
+#guard resolveIn testConfig [b, a] == some b
 
 private def arrow (dom cod : TestTerm) : TestTerm := .app (.app (.atom "->") dom) cod
 
@@ -262,11 +301,11 @@ private def var (name : String) : TestTerm := .app (.atom ("var " ++ name)) (.us
 
 -- A quoted symbol names the variable its bars enclose.
 #guard assumptions (binary ++ "(assume @p0 (all ((x U) (|y| U)) (g x |y|)))") ==
-  some [.app (.app (.atom "all") (.gathered [var "x", var "y"]))
+  some [.app (.app (.atom "all") (lst [var "x", var "y"]))
     (.app (.app (.uconst 1 gTy) (var "x")) (var "y"))]
 
 #guard assumptions (binary ++ "(assume @p0 (g (all ((a U)) a) a))") ==
-  some [.app (.app (.uconst 1 gTy) (.app (.app (.atom "all") (.gathered [var "a"])) (var "a")))
+  some [.app (.app (.uconst 1 gTy) (.app (.app (.atom "all") (lst [var "a"])) (var "a")))
     (.uconst 2 (.usort 1))]
 
 -- Without a variable list, the first argument is an ordinary term.
@@ -332,24 +371,24 @@ record what the parser hands them: a constructor is bound to its field types,
 and `elaborate` marks every application it is given.
 -/
 
-private def dtOps : DatatypeOps TestTerm where
+private def dtOps : DatatypeOps Id TestTerm where
   mkRef n := .atom s!"ref {n}"
   mkParam := some fun k => .atom s!"param {k}"
   mkDecls dts := pure <| some <| dts.flatMap fun d =>
     (d.name, .atom s!"sort {d.name}/{d.arity}") ::
       d.constructors.flatMap fun c =>
-        (c.name, .app (.atom s!"cons {c.name}") (.gathered (c.selectors.map (·.2)))) ::
+        (c.name, .app (.atom s!"cons {c.name}") (lst (c.selectors.map (·.2)))) ::
           c.selectors.map fun (sel, _) => (sel, .atom s!"sel {sel}")
-  elaborate t := pure (.app (.atom "elab") t)
-  ascribe
+  elaborate := some fun t => pure (.app (.atom "elab") t)
+  ascribe := some fun
     | c@(.app (.atom _) _), sort => pure (some (.app (.app (.atom "as") c) sort))
     | _, _ => pure none
 
-private def dtConfig : Config TestTerm String TestCmd (List TestCmd) :=
+private def dtConfig : TestConfig :=
   { testConfig with datatypes := some dtOps }
 
 private def dtAssumptions (input : String) : Option (List TestTerm) :=
-  match parseProof dtConfig input with
+  match run (parseProof dtConfig input) with
   | .ok (assums, _) => some assums
   | .error _ => none
 
@@ -357,7 +396,7 @@ private def list : String :=
   "(declare-datatypes ((List 1)) ((par (X) ((nil) (cons (head X) (tail (List X)))))))"
 
 private def consOf (name : String) (fields : List TestTerm) : TestTerm :=
-  .app (.atom s!"cons {name}") (.gathered fields)
+  .app (.atom s!"cons {name}") (lst fields)
 
 /-- A datatype of the block applied to arguments, as a field type reads it. -/
 private def refOf (name : String) (args : List TestTerm) : TestTerm :=
@@ -474,8 +513,8 @@ private def listUSort : TestTerm := .app (.atom "elab") (.app (.atom "sort List/
     "(declare-datatypes ((Tree 0)) (((node (vals (List U)))))) (assume @p0 node)")).isSome
 
 -- A calculus without `mkParam` refuses parametric datatypes outright.
-#guard parseProof { dtConfig with datatypes := some { dtOps with mkParam := none } }
-    (list ++ "(assume @p0 cons)") |>.toOption |>.isNone
+#guard run (parseProof { dtConfig with datatypes := some { dtOps with mkParam := none } }
+    (list ++ "(assume @p0 cons)")) |>.toOption |>.isNone
 
 /-!
 ### Stated conclusions
@@ -485,13 +524,13 @@ command after the step; where it cannot, the conclusion is still read, so a
 malformed one is refused either way.
 -/
 
-private def checkingConfig : Config TestTerm String TestCmd (List TestCmd) :=
-  { testConfig with mkCheckProven := some fun t => ("check", [t], []) }
+private def checkingConfig : TestConfig :=
+  { testConfig with
+    commands := { testCommands with checkProven := some fun t => ("check", [t], []) } }
 
 /-- The commands of a parsed proof, or `none` if it does not parse. -/
-private def commands (cfg : Config TestTerm String TestCmd (List TestCmd))
-    (input : String) : Option (List TestCmd) :=
-  match parseProof cfg input with
+private def commands (cfg : TestConfig) (input : String) : Option (List TestCmd) :=
+  match run (parseProof cfg input) with
   | .ok (_, cmds) => some cmds
   | .error _ => none
 
@@ -541,7 +580,7 @@ captures a variable of the argument it rebinds, as in Ethos.
 
 /-- `testConfig` with macros of its own: `sg` uses `sh`, whose body names `z`,
 which the signature does not know, and `r` refers to itself. -/
-private def macroConfig : Config TestTerm String TestCmd (List TestCmd) :=
+private def macroConfig : TestConfig :=
   { testConfig with
     macros := [
       ("sh", { params := ["x"], body := .atom "z" }),
@@ -549,7 +588,7 @@ private def macroConfig : Config TestTerm String TestCmd (List TestCmd) :=
       ("r", { params := ["x"], body := .expr [.atom "r", .atom "x"] })] }
 
 private def macroAssumptions (input : String) : Option (List TestTerm) :=
-  match parseProof macroConfig input with
+  match run (parseProof macroConfig input) with
   | .ok (assums, _) => some assums
   | .error _ => none
 
@@ -560,5 +599,199 @@ private def macroAssumptions (input : String) : Option (List TestTerm) :=
     "(declare-const z U) (define sh ((x U)) x) (assume @p0 (sg a))") == none
 -- A self-referring signature macro is an error, not a stack overflow.
 #guard macroAssumptions (binary ++ "(assume @p0 (r a))") == none
+
+/-!
+### Building terms in a monad
+
+A builder may keep its terms in a store, carried in its monad: here each term is
+interned in a table, and is its index there, as a checker that hash-conses its
+terms has them.  The parser reads the same terms, only represented by their
+indices.
+-/
+
+/-- A table of terms, the sort of sorts first. -/
+private abbrev Store := Array TestTerm
+
+private def intern (t : TestTerm) : StateM Store Nat := do
+  let s ← get
+  match s.findIdx? (· == t) with
+  | some i => pure i
+  | none => set (s.push t); pure s.size
+
+private def lookup (i : Nat) : StateM Store TestTerm := do return (← get)[i]!
+
+private def internBuilder : Builder (StateM Store) String Nat where
+  head h idxs := do
+    match testHead h (← idxs.mapM lookup) with
+    | some t => some <$> intern t
+    | none => pure none
+  nil _ _ := intern (.atom "nil")
+  app fn args := args.foldlM (fun acc x => do intern (.app (← lookup acc) (← lookup x))) fn
+  literal _ := pure none
+  type := intern .type
+  isType := (· == 0)
+  usort i := intern (.usort i)
+  uconst _ i ty := do intern (.uconst i (← lookup ty))
+  var := some fun name ty => do intern (.app (.atom ("var " ++ name)) (← lookup ty))
+
+private def internConfig : Config (StateM Store) String Nat String (String × List Nat × List Nat)
+    (List (String × List Nat × List Nat)) where
+  ops := testOps
+  builder := internBuilder
+  commands :=
+    { rule := some
+      assumePush t := ("assume-push", [t], [])
+      step rule args premises := (rule, args, premises)
+      stepPop rule args premises := ("pop:" ++ rule, args, premises)
+      cmdList := id }
+
+/-- The assumptions of a proof read into a store, as the terms they index. -/
+private def internedAssumptions (input : String) : Option (List TestTerm) :=
+  match (parseProof internConfig input).run.run #[.type] with
+  | (.ok (assums, _), store) => some (assums.map (store[·]!))
+  | (.error _, _) => none
+
+#guard internedAssumptions (binary ++
+    "(define swap ((x U) (y U)) (g y x)) (assume @p0 (swap a b)) (assume @p1 (all ((x U)) (g x x)))")
+  == assumptions (binary ++
+    "(define swap ((x U) (y U)) (g y x)) (assume @p0 (swap a b)) (assume @p1 (all ((x U)) (g x x)))")
+#guard (internedAssumptions (binary ++ "(assume @p0 (g a a))")).isSome
+#guard internedAssumptions (binary ++ "(assume @p0 (g a c))") == none
+
+/-!
+### Annotations
+
+`(! t :k v …)` is not syntax in a proof, which Ethos does not annotate.  A
+builder that reads SMT-LIB text sets `Builder.annotate`, and is handed the term
+and its attributes, a `:pattern` read in the scope of the term.
+-/
+
+private def annotatingConfig : TestConfig :=
+  { testConfig with
+    builder := { testBuilder with
+      annotate := some fun t attrs => pure <| attrs.foldlM (fun acc (k, attr) =>
+        match attr with
+        | .pattern ts => .ok (.app (.app (.atom k) acc) (lst ts))
+        | .noPattern p => .ok (.app (.app (.atom k) acc) p)
+        | .value v => .ok (.app (.app (.atom k) acc) (.atom (toString v)))
+        | .flag => if k == ":refused" then .error s!"unsupported attribute {k}"
+          else .ok (.app (.atom k) acc)) t } }
+
+private def annotated (input : String) : Option (List TestTerm) :=
+  match run (parseProof annotatingConfig input) with
+  | .ok (assums, _) => some assums
+  | .error _ => none
+
+#guard assumptions (binary ++ "(assume @p0 (! a :qid n))") == none
+#guard annotated (binary ++ "(assume @p0 (! a :qid n))") ==
+  some [.app (.app (.atom ":qid") (.uconst 2 (.usort 1))) (.atom "n")]
+#guard annotated (binary ++ "(assume @p0 (all ((x U)) (! (g x x) :pattern ((g x a)) :flag)))") ==
+  some [.app (.app (.atom "all") (lst [var "x"]))
+    (.app (.atom ":flag") (.app (.app (.atom ":pattern")
+      (.app (.app (.uconst 1 gTy) (var "x")) (var "x")))
+      (lst [.app (.app (.uconst 1 gTy) (var "x")) (.uconst 2 (.usort 1))])))]
+-- A pattern is read in the scope of the term: an unbound name is refused.
+#guard annotated (binary ++ "(assume @p0 (! a :pattern ((g y a))))") == none
+-- The builder may refuse an attribute, as an error of the term.
+#guard annotated (binary ++ "(assume @p0 (! a :refused))") == none
+
+/-!
+### Reading SMT-LIB text
+
+`readInputs` reads declarations, definitions and terms one at a time, with
+SMT-LIB's `let`.  A term that cannot be read is reported and does not stop the
+reading; a declared constant is reported as the term its name denotes.
+-/
+
+private def readAll (cfg : TestConfig) (inputs : List Input) :
+    Option (List (Option (Except String TestTerm))) :=
+  (run (readInputs cfg inputs)).toOption
+
+private def sexp (s : String) : Sexp := (Sexp.Parser.manySexps!.run s).toOption.get!.head!
+
+#guard (readAll testConfig [
+    .command (sexp "(declare-sort U 0)"),
+    .command (sexp "(declare-fun g (U U) U)"),
+    .command (sexp "(declare-const a U)"),
+    .term (sexp "(let ((x a)) (g x x))"),
+    .term (sexp "(g a b)"),
+    .command (sexp "(define dup ((x U)) (g x x))"),
+    .term (sexp "(dup a)")]).map (·.map (·.map (·.toOption))) ==
+  some [none, some (some (.uconst 1 gTy)), some (some (.uconst 2 (.usort 1))),
+    some (some (.app (.app (.uconst 1 gTy) (.uconst 2 (.usort 1))) (.uconst 2 (.usort 1)))),
+    some none, none,
+    some (some (.app (.app (.uconst 1 gTy) (.uconst 2 (.usort 1))) (.uconst 2 (.usort 1))))]
+-- Sorts have a namespace of their own: neither a constant nor a bound variable
+-- hides a sort of the same name.
+private def sortingConfig : TestConfig :=
+  { testConfig with
+    builder := { testBuilder with
+      isSort := some fun t => pure (match t with
+        | .usort _ | .uconst _ .type => true
+        | _ => false) } }
+
+#guard (readAll sortingConfig [
+    .command (sexp "(declare-sort U 0)"),
+    .command (sexp "(declare-const U U)"),
+    .term (sexp "(all ((U U)) (all ((x U)) x))")]).map (·.map (·.map (·.toOption))) ==
+  some [none, some (some (.uconst 1 (.usort 1))),
+    some (some (.app (.app (.atom "all") (lst [var "U"]))
+      (.app (.app (.atom "all") (lst [var "x"])) (var "x"))))]
+-- A builder without an isSort test accepts any macro argument as a sort.
+#guard match readAll testConfig [
+    .command (sexp "(declare-sort U 0)"),
+    .command (sexp "(define f ((T Type)) (all ((x T)) x))"),
+    .term (sexp "(f U)"), .term (sexp "(all ((x U)) x)")] with
+  | some [none, none, some (.ok t), some (.ok expected)] => t == expected
+  | _ => false
+-- In a proof, as in Ethos, there is one namespace.
+#guard (assumptions (binary ++ "(assume @p0 (all ((U Bool)) (all ((x U)) true)))")).isNone ||
+  assumptions (binary ++ "(assume @p0 (all ((U Bool)) (all ((x U)) true)))") !=
+    some [.app (.app (.atom "all") (lst [.app (.atom "var U") .type]))
+      (.app (.app (.atom "all") (lst [var "x"])) (.atom "true"))]
+-- The error of a term is why it could not be read; the caller has the term.
+#guard (readAll testConfig [.command (sexp "(declare-sort U 0)"),
+    .command (sexp "(declare-const a U)"),
+    .term (sexp "(let ((x a) (x a)) x)")]).map (·.map (·.map fun
+      | .error e => some e | .ok _ => none)) ==
+  some [none, some none, some (some "Error: x is bound more than once in a let")]
+-- A bad atom reports just the lexical error, and the next term still sees a.
+#guard match readAll testConfig [
+    .command (sexp "(declare-sort U 0)"), .command (sexp "(declare-const a U)"),
+    .term (sexp "(g a \\x)"), .term (sexp "\"a\nb\""), .term (sexp "\"é\""), .term (sexp "a")] with
+  | some [none, some (.ok a), some (.error e), some (.error _), some (.error _), some (.ok t)] =>
+    match checkAtom "\\x" with
+    | .error msg => e == msg && t == a
+    | .ok _ => false
+  | _ => false
+-- Attribute values do not introduce bindings or affect subsequent terms.
+#guard match readAll annotatingConfig [
+    .command (sexp "(declare-sort U 0)"), .command (sexp "(declare-const a U)"),
+    .term (sexp "(! a :qid n)"), .term (sexp "n"), .term (sexp "a")] with
+  | some [none, some (.ok a), some (.ok _), some (.error _), some (.ok t)] => t == a
+  | _ => false
+-- An error in a command fails the reading.
+#guard (readAll testConfig [.command (sexp "(declare-const a V)")]).isNone
+#guard (readAll testConfig [.command (sexp "(declare-sort \\x 0)")]).isNone
+-- A proof command is not an input.
+#guard (readAll testConfig [.command (sexp "(declare-sort U 0)"),
+  .command (sexp "(declare-const a U)"), .command (sexp "(assume @p0 a)")]).isNone
+
+-- `onInput` tells the builder which input it reads: here, a builder that
+-- counts the constants of each input in its state.
+private def countingConfig : Config (StateM (List Nat)) String TestTerm String TestCmd (List TestCmd) :=
+  { ops := testOps
+    builder := { testBuilder.hoist (fun x => pure (Id.run x)) with
+      uconst := fun _ i ty => do
+        modify fun ks => match ks with
+          | k :: ks => (k + 1) :: ks
+          | [] => []
+        return .uconst i ty }
+    commands := testCommands }
+
+#guard ((readInputs countingConfig [
+    .command (sexp "(declare-sort U 0)"), .command (sexp "(declare-const a U)"),
+    .command (sexp "(declare-const b U)"), .term (sexp "a")]
+    (onInput := fun _ => modify (0 :: ·))).run.run []).2 == [0, 1, 1, 0]
 
 end Logos.Parser.Tests

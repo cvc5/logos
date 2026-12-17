@@ -14,11 +14,33 @@ The parser has a shared implementation and a generated configuration for each ca
 Its implementation reads the command and term grammar, resolves premise references,
 and elaborates datatype sorts, constructors and selectors. These details live in
 `Logos/Parser/Core.lean` and `Logos/Parser/Datatypes.lean`.
-`Cpc/Parser.lean` is auto-generated from the calculus alongside `Cpc/Logos.lean`: it lists
-the operator declarations, macros and proof rules of CPC, supplies the term adapter and
-command constructors, and calls `Logos.Parser.parseProof parserConfig`.
+
+The parser is a template over the terms it builds.  A configuration
+(`Logos.Parser.Config m H T R C CL`) gives:
+
+- the operator table, as data (`OpDecl H`): each operator's name, its number of indices, how
+  its arguments combine (`Arity H`) and its *head*, a symbol of type `H`.  Nothing in the table
+  is a term, so one table serves every representation of the calculus's terms;
+- a `Builder m H T`, which makes the terms: the term a head denotes given its indices, an
+  application, a literal, a declared constant, a binder's variable, the nil a list ends in.
+  It works in a monad `m` of the client's choosing, so a checker that keeps its terms in a
+  store, hash-consed, carries the store in `m` and has the parser build its terms there
+  directly; Logos's own terms are built in `Id`;
+- the proof commands (`Commands`), the signature's macros, and the datatype support.
+
+The parser's own monad (`ParserM`) is its state and its errors over `m`.
+
+`Cpc/Parser.lean` is auto-generated from the calculus alongside `Cpc/Logos.lean`: it declares
+the heads of CPC's operators (`Eo.ParserHead`) and the terms they denote (`Eo.parserHeadTerm`),
+lists the operator declarations, macros and proof rules of CPC, supplies the builder and the
+command constructors, and calls `Logos.Parser.parseProof parserConfig`.  Its builder builds
+each term with its type, computed at most once and from the types of its parts
+(`Logos.Parser.Typed`, `Eo.parserTyping`), since the parser asks for the types of terms it has
+built, to choose between the readings of a name and to elaborate datatypes.  Another client can
+read CPC proofs into terms of its own by giving a builder of its own with the generated
+`Eo.parserOps`, interpreting each `Eo.ParserHead`.
 The configuration's `datatypeTerms` field supplies name conversion, term views and
-constructors, its type query, and its stuck term through `Logos.Parser.DatatypeTerms`.
+constructors, its type query, and its stuck term through `Logos.Parser.DatatypeTerms`, in `m`.
 Datatype elaboration is internal to the shared parser.
 
 Because the configuration is generated, an operator's surface syntax comes from its Eunoia
@@ -140,7 +162,7 @@ go through here and is not normalized: a script names its declaration block dire
 not in a productive order is reported `incomplete`.
 The conclusion a `step` or `step-pop` may state is read as a term and, as in Ethos, checked
 against the one its rule derives: the parser emits the calculus's `check_proven` command
-(`Config.mkCheckProven`) after the step, which leaves the checker stuck unless the two are
+(`Commands.checkProven`) after the step, which leaves the checker stuck unless the two are
 the same term.  A configuration without that command reads the conclusion and drops it,
 so a malformed conclusion is refused but a well-formed wrong one is not.
 
@@ -174,15 +196,54 @@ applied to a sorted variable list, as in `(forall ((x Int) (y Int)) F)`.  As in 
 that denotes `(forall (@list x y) F)`, where each variable is `(@var "x" Int)`, the same
 term wherever its name and type are, and is bound in the rest of the application; a
 first argument that is not a variable list is an ordinary term.  The configuration
-supplies the list constructor (`OpDecl.binder`) and the variables (`Config.mkVar`).
+supplies the list constructor (`OpDecl.binder`) and the variables (`Builder.var`).
 `lambda` is a binder in CPC too and is read the same way; an application of one is
 written `(_ (lambda ((x Int)) t) a)`.
 A name may be declared more than once, as SMT-LIB allows, and a proof's own symbol may
 carry the name of one of the signature's operators; every declaration of a name is kept,
-and a use of it means the reading the calculus gives a type to (`Config.wellTyped`, which
-`Cpc.Parser` decides with `__eo_typeof`).  A name with only one reading is never rejected
+and a use of it means the reading the calculus gives a type to (`Builder.wellTyped`, which
+the datatype elaboration decides with the configuration's type query, `__eo_typeof` in
+`Cpc.Parser`).  A name with only one reading is never rejected
 this way, so a partially applied operator, which has no type, still parses.  A bound
 variable and a macro parameter shadow instead of overloading.
+
+A proof has no annotations. A client reading SMT-LIB text can set `Builder.annotate`
+to receive each annotated term `(! t :k v …)` with its attributes. The parser reads
+the terms of `:pattern` and `:no-pattern` in the scope of `t` and passes other values
+through as written. Attributes introduce no bindings. The builder may ignore
+attributes or refuse them as an error of the term.
+
+## Reading SMT-LIB inputs
+
+`Logos.Parser.readInputs` takes a list of declarations, definitions and individual terms.
+A client translates script commands to Eunoia commands (for instance, `define-fun` to
+`define`) and passes the terms it asserts or queries as separate inputs. A command error
+stops the reading. A term error is reported for that input and reading continues. For
+example, if the type parameters of `nil` cannot be inferred, supply its sort explicitly
+with `(as nil (L Int))`.
+
+Sorts have their own namespace. A variable, constant or function called `Array` leaves
+`(Array Int Int)` unchanged in a sort position, including a datatype field or an
+`as` expression. A macro can abbreviate a sort when there is no competing sort
+declaration or signature operator. The parser uses `Builder.isSort` to distinguish
+sorts from terms, including the arguments of a macro. For example, given
+`(define emp ((T Type)) (as set.empty (Set T)))`, the call `(emp Int)` uses
+`(Set Int)` even if there is a declared sort called `T`. CPC gets `isSort` from
+the datatype elaboration layer. Without this test, the parser accepts any macro
+argument as a sort and cannot distinguish declarations by namespace.
+
+Clients can translate `define-sort` to `define`. A definition without parameters
+gives no result type, so its body can be ambiguous. If `U` names both a sort and
+a constant, `(define MyU () U)` makes `MyU` stand for the sort in
+`(declare-const z MyU)` and for the constant in a term. The parser resolves both
+readings at the definition site. Where both are valid, an existing declaration
+of `MyU` keeps priority in its own namespace.
+
+A `let` binds its names in parallel. When a binder reuses an enclosing variable name,
+the parser gives the inner variable a fresh name. This prevents capture of variables
+in `let` values and macro arguments. For instance,
+`(forall ((x Int)) (let ((y x)) (forall ((x Int)) (= x y))))` has the same reading as
+`(forall ((x Int)) (forall ((x!1 Int)) (= x!1 x)))`.
 
 ## Literals
 
@@ -195,6 +256,12 @@ syntax: `"\u{a}"` is one character, not six.  A malformed escape stands for its 
 characters, as in Ethos.  A string literal is read as a list of code points rather than a
 Lean `String`, because SMT-LIB's alphabet (`0` to `0x2FFFF`) includes the surrogates `0xd800`
 to `0xdfff`, which a Lean `Char` cannot be: `"\u{d800}"` is the one character 55296.
+
+`readInputs` also sends SMT-LIB's indexed constants to `Builder.literal`. For example,
+`(_ bv5 8)` gives the same bit-vector as `#x05`, and `(_ char #x41)` the same string as
+`"A"`. The [bit-vector value](https://smt-lib.org/logics-all.shtml#QF_BV) must fit in
+the given positive width. A [character index](https://smt-lib.org/theories-UnicodeStrings.shtml)
+has one to five hexadecimal digits and denotes a code point below `0x30000`.
 
 ## Reference checking
 

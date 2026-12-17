@@ -10,7 +10,8 @@ generator has to get right, and fails if the parser table disagrees:
   * a surface name does not represent the same operator more than once;
   * every proof rule of the calculus is named exactly once;
   * `__eo_typeof` inspects the value of an applied argument only where the parser
-    keeps it: types and binder lists (`placeholder`, `Logos/Parser/Datatypes.lean`).
+    keeps it: types and binder lists (`Typing.inspects` in `Logos/Parser/Typed.lean`,
+    `parserTyping` in the generated parser).
 
 An operator may occur under more than one surface name.  In particular, a
 signature `define` introduces an alias whose generated parser entry references
@@ -41,20 +42,32 @@ def inductive_constructors(source: str, name: str) -> list[str]:
     return re.findall(r"^\s*\|\s*([A-Za-z_0-9]+)\s*:", body, re.M)
 
 
+def parser_defns(source: str) -> dict[str, str]:
+    """The terms of the generated table of defined terms (`parserDefn`), by index."""
+    start = source.index("def parserDefn : Nat")
+    table = source[start : source.index("  | _, _ => none", start)]
+    return dict(re.findall(r"^  \| (\d+), \[[^\]]*\] => some (.*)$", table, re.M))
+
+
 def parser_entries(source: str) -> list[dict]:
     """The operator declarations of a generated parser table."""
-    start = source.index("private def parserOps")
+    defns = parser_defns(source)
+    start = source.index("def parserOps")
     table = source[start : source.index("/-- The proof rules of the calculus")]
     entries = []
     for chunk in table.split("\n  { name := ")[1:]:
         name = re.match(r'"((?:[^"\\]|\\.)*)"', chunk).group(1)
-        # `arity` may itself mention helper operators, so only `build` says what
-        # is declared by this entry.
-        build = chunk.split("build :=", 1)[1] if "build :=" in chunk else ""
+        # `arity` and `binder` may themselves mention helper operators, so only
+        # `head` says what is declared by this entry; a defined term (`.defn i`)
+        # declares the operators of its term.
+        head = re.search(r"head := ([^\n}]*)", chunk)
+        head = head.group(1).strip() if head else ""
+        if m := re.fullmatch(r"\.defn (\d+)", head):
+            head = defns.get(m.group(1), "")
         entries.append(
             {
                 "name": name,
-                "ops": re.findall(r"\b(UserOp[123]?\.[A-Za-z_0-9]+)", build),
+                "ops": re.findall(r"\b(UserOp[123]?\.[A-Za-z_0-9]+)", head),
             }
         )
     return entries
