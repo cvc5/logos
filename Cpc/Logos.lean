@@ -365,11 +365,6 @@ def __eo_var : Term -> Term -> Term
   | s, T => (Term.Var s T)
 
 
-def __eo_nameof : Term -> Term
-  | (Term.Var s T) => s
-  | _ => Term.Stuck
-
-
 def __eo_is_var_internal : Term -> Term
   | Term.Stuck  => Term.Stuck
   | (Term.Var s T) => (Term.Boolean true)
@@ -2230,17 +2225,6 @@ def __bv_mk_bitblast_step : Term -> Term
     (__eo_ite (__eo_is_bin a1) (__bv_const_to_bitlist_rec a1 (__eo_requires (__eo_is_neg _v1) (Term.Boolean false) (__iota_rec (__eo_list_repeat (Term.UOp UserOp._at__at_TypedList_cons) (Term.Numeral 0) _v1) (Term.Numeral 0)))) (__bv_mk_bitblast_step_var_rec a1 (__eo_requires (__eo_is_neg _v0) (Term.Boolean false) (__iota_rec (__eo_list_repeat (Term.UOp UserOp._at__at_TypedList_cons) (Term.Numeral 0) _v0) (Term.Numeral 0)))))
 
 
-def __get_var_type : Term -> Term
-  | (Term.Var s T) => T
-  | _ => Term.Stuck
-
-
-def __get_nth_var_type : Term -> Term -> Term
-  | _ , Term.Stuck  => Term.Stuck
-  | (Term.Apply (Term.Apply Q xs) G), i => (__get_var_type (__eo_list_nth Term.__eo_List_cons xs i))
-  | _, _ => Term.Stuck
-
-
 def __bv_intblast_is_bv_type : Term -> Term
   | Term.Stuck  => Term.Stuck
   | (Term.Apply (Term.UOp UserOp.BitVec) n) => (Term.Boolean true)
@@ -2357,23 +2341,6 @@ def __bv_mk_intblast_step_non_bv : Term -> Term
   | x => x
 
 
-def __bv_intblast_forall_vars : Term -> Term
-  | Term.__eo_List_nil => Term.__eo_List_nil
-  | (Term.Apply (Term.Apply Term.__eo_List_cons x) xs) => (__eo_mk_apply (__eo_mk_apply Term.__eo_List_cons (__eo_ite (__bv_intblast_is_bv_type (__eo_typeof x)) (__eo_mk_var (__eo_concat (__eo_nameof x) (Term.String (native_string_lit "_int"))) (Term.UOp UserOp.Int)) x)) (__bv_intblast_forall_vars xs))
-  | _ => Term.Stuck
-
-
-def __bv_intblast_forall_ranges : Term -> Term
-  | Term.__eo_List_nil => (Term.Boolean true)
-  | (Term.Apply (Term.Apply Term.__eo_List_cons x) xs) =>
-    let _v0 := (__bv_intblast_forall_ranges xs)
-    let _v1 := (__eo_typeof x)
-    let _v2 := (__bv_bitwidth _v1)
-    let _v3 := (__eo_mk_apply (Term.UOp UserOp.geq) (__eo_mk_var (__eo_concat (__eo_nameof x) (Term.String (native_string_lit "_int"))) (Term.UOp UserOp.Int)))
-    (__eo_ite (__bv_intblast_is_bv_type _v1) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.and) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.and) (__eo_mk_apply _v3 (Term.Numeral 0))) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.and) (__eo_mk_apply (Term.UOp UserOp.not) (__eo_mk_apply _v3 (__eo_ite (__eo_is_z _v2) (__eo_ite (__eo_is_neg _v2) (Term.Numeral 0) (__eo_pow (Term.Numeral 2) _v2)) (__eo_mk_apply (Term.UOp UserOp.int_pow2) _v2))))) (Term.Boolean true)))) _v0) _v0)
-  | _ => Term.Stuck
-
-
 def __bv_mk_intblast_step_term : Term -> Term
   | Term.Stuck  => Term.Stuck
   | (Term.Apply (Term.UOp UserOp.bvnot) a1) =>
@@ -2419,12 +2386,11 @@ def __bv_mk_intblast_step_term : Term -> Term
   | (Term.Apply (Term.Apply (Term.Apply (Term.UOp UserOp.ite) c) a1) a4) => (__eo_mk_apply (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.ite) (__bv_mk_intblast_step c)) (__bv_mk_intblast_step_term a1)) (__bv_mk_intblast_step_term a4))
   | (Term.Apply (Term.UOp1 UserOp1.int_to_bv u) i) => (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.mod_total) (__bv_mk_intblast_step_non_bv i)) (__eo_ite (__eo_is_z u) (__eo_ite (__eo_is_neg u) (Term.Numeral 0) (__eo_pow (Term.Numeral 2) u)) (Term.Apply (Term.UOp UserOp.int_pow2) u)))
   | (Term.Apply g t) => (__bv_mk_intblast_step_non_bv (Term.Apply g t))
-  | a1 => (__eo_ite (__eo_is_bin a1) (__eo_to_z a1) (__eo_ite (__eo_is_var a1) (__eo_mk_var (__eo_concat (__eo_nameof a1) (Term.String (native_string_lit "_int"))) (Term.UOp UserOp.Int)) (Term.Apply (Term.UOp UserOp._at_purify) (Term.Apply (Term.UOp UserOp.ubv_to_int) a1))))
+  | a1 => (__eo_ite (__eo_is_bin a1) (__eo_to_z a1) (__eo_requires (__eo_is_var a1) (Term.Boolean false) (Term.Apply (Term.UOp UserOp._at_purify) (Term.Apply (Term.UOp UserOp.ubv_to_int) a1))))
 
 
 def __bv_mk_intblast_step : Term -> Term
   | Term.Stuck  => Term.Stuck
-  | (Term.Apply (Term.Apply (Term.UOp UserOp.forall) xs) f) => (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.forall) (__bv_intblast_forall_vars xs)) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.imp) (__eo_list_singleton_elim (Term.UOp UserOp.and) (__bv_intblast_forall_ranges xs))) (__bv_mk_intblast_step f)))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a1) a2) => (__eo_ite (__bv_intblast_is_bv_type (__eo_typeof a1)) (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.eq) (__bv_mk_intblast_step_term a1)) (__bv_mk_intblast_step_term a2)) (__bv_mk_intblast_step_non_bv (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a1) a2)))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bvult) a1) a2) => (__eo_mk_apply (__eo_mk_apply (Term.UOp UserOp.lt) (__bv_mk_intblast_step_term a1)) (__bv_mk_intblast_step_term a2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.bvslt) a1) a2) =>
@@ -2656,6 +2622,17 @@ def __eo_prog_bv_intblast_step : Term -> Term
 def __eo_prog_bv_to_bool : Term -> Term
   | (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b) => (__eo_requires (__bv_to_bool_lift a) b (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b))
   | _ => Term.Stuck
+
+
+def __get_var_type : Term -> Term
+  | (Term.Var s T) => T
+  | _ => Term.Stuck
+
+
+def __get_nth_var_type : Term -> Term -> Term
+  | _ , Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply Q xs) G), i => (__get_var_type (__eo_list_nth Term.__eo_List_cons xs i))
+  | _, _ => Term.Stuck
 
 
 def __is_closed_rec : Term -> Term -> Term
