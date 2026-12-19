@@ -29,7 +29,8 @@ private def sortConstructorPrelude : String :=
      (assume @p2 (Pair Int U))") == some [.USort 4, .USort 4, .USort 5]
 
 #guard assumptions (sortConstructorPrelude ++
-    "(assume @p0 Box) (assume @p1 (Box Box))") == some [.Stuck, .Stuck]
+    "(assume @p0 Box)") == none
+#guard assumptions (sortConstructorPrelude ++ "(assume @p0 (Box Box))") == none
 #guard (assumptions (sortConstructorPrelude ++
     "(declare-const b (Box U)) (assume @p0 (= b b))")).map
     (List.map (fun t => __smtx_typeof (__eo_to_smt t))) == some [SmtType.Bool]
@@ -82,6 +83,30 @@ private def datatypePrelude : String :=
 -- SMT-LIB type ascription supplies the same sort index as Eunoia's `_` form.
 #guard assumptions "(assume @p0 (as set.empty (Set Int)))" ==
   assumptions "(assume @p0 (_ set.empty (Set Int)))"
+
+-- Ordinary qualified identifiers check the ascribed type, including when
+-- selecting one of several declarations or the return type of a function.
+private def ascriptionPrelude : String :=
+  "(declare-sort S 0) (declare-const x S) (declare-const x Int)
+   (declare-fun f (Int) S) (declare-fun f (Int) Int)"
+
+#guard assumptions (ascriptionPrelude ++ "(assume @p0 (as x S))") ==
+  some [.UConst 1 (.USort 1)]
+#guard assumptions (ascriptionPrelude ++ "(assume @p0 (as x Int))") ==
+  some [.UConst 2 (.UOp .Int)]
+#guard assumptions (ascriptionPrelude ++ "(assume @p0 (as x Bool))") == none
+#guard assumptions (ascriptionPrelude ++ "(assume @p0 ((as f S) 1))") ==
+  assumptions "(declare-sort S 0) (declare-const x S) (declare-const x Int)
+    (declare-fun f (Int) S) (assume @p0 (f 1))"
+#guard assumptions (ascriptionPrelude ++ "(assume @p0 ((as f Bool) 1))") == none
+#guard assumptions "(assume @p0 (as true Bool))" == some [.Boolean true]
+#guard assumptions "(declare-const true Int) (assume @p0 (as true Bool))" ==
+  some [.Boolean true]
+#guard assumptions "(assume @p0 (as 1 Int))" == none
+
+-- The neutral element of CPC's chainable relations is true.
+#guard assumptions "(assume @p0 (<= 7)) (assume @p1 (= 7))" ==
+  some [.Boolean true, .Boolean true]
 
 -- As in Ethos, `let` is not syntax in a proof, nor is `eo::define` supported:
 -- shared subterms are written with `define`.  `let` is an ordinary symbol.
@@ -161,17 +186,22 @@ private def reflArgument : Except String (List Term × CCmdList) → Option Term
     (parametricListPrelude ++ "(step @p0 :rule refl :args ((L Int)))")) ==
   some (listType (.UOp .Int))
 
--- An unapplied generic sort stays in the parser's metadata and cannot escape
--- as an ordinary datatype type.
-#guard assumptions (parametricListPrelude ++ "(assume @p0 L)") == some [.Stuck]
-#guard assumptions (parametricListPrelude ++ "(assume @p0 (L L))") == some [.Stuck]
+-- An unresolved generic term is refused at the proof boundary. An ambiguous
+-- constructor needs an explicit ascription, not a sort as an ordinary argument.
+#guard assumptions (parametricListPrelude ++ "(assume @p0 L)") == none
+#guard assumptions (parametricListPrelude ++ "(assume @p0 (L L))") == none
+#guard assumptions (parametricListPrelude ++ "(assume @p0 (= (nl (L Int)) xs))") == none
+#guard assumptions (parametricListPrelude ++ "(assume @p0 (= nl xs))") == none
+#guard match Eo.parseProof (parametricListPrelude ++ "(step @p0 :rule refl :args (nl))") with
+  | .error e => e.contains "(as constructor Sort)"
+  | .ok _ => false
 
 -- A partial sort application keeps its parameters in parser metadata, even
 -- when it is named by a definition and completed later.
 private def parametricPairPrelude : String :=
   "(declare-datatype P (par (X Y) ((pair (fst X) (snd Y)))))"
 
-#guard assumptions (parametricPairPrelude ++ "(assume @p0 (P Int))") == some [.Stuck]
+#guard assumptions (parametricPairPrelude ++ "(assume @p0 (P Int))") == none
 #guard assumptions (parametricPairPrelude ++
     "(define PI () (P Int)) (assume @p0 (PI Bool))") ==
   assumptions (parametricPairPrelude ++ "(assume @p0 (P Int Bool))")

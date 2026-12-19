@@ -497,22 +497,16 @@ private def elaborate (repr : DatatypeTerms m T) (b : Builder m H T)
     return term
   elaborateHead repr b term head args (← repr.view head)
 
-private def ascribeOp (repr : DatatypeTerms m T) (instances : List (T × T))
-    (op ty : ElaboratedTerm T repr.Name) :
-    DatatypeTermView m T repr.Name → m (Option (ElaboratedTerm T repr.Name))
-  | .constructor .. => do
-      if op.generics.isEmpty then
-        return if (← repr.typeOf op.value) == ty.value then some op else none
-      let some inst ← instantiate repr instances op.generics op.value ty.value | return none
-      return some ⟨inst, []⟩
-  | _ => pure none
-
 private def ascribe (repr : DatatypeTerms m T) (isType : T → Bool)
     (op ty : ElaboratedTerm T repr.Name) :
     TermElaborationM m T repr.Name (Option (ElaboratedTerm T repr.Name)) := do
-  if isType (← repr.typeOf (resolved repr ty)) then
-    return ← (ascribeOp repr (sortInstances (← get)) op ty (← repr.view op.value) : m _)
-  return none
+  if !isType (← repr.typeOf (resolved repr ty)) then return none
+  if op.generics.isEmpty then
+    return if (← repr.typeOf op.value) == ty.value then some op else none
+  let .constructor .. ← repr.view op.value | return none
+  let some inst ← (instantiate repr (sortInstances (← get)) op.generics op.value ty.value : m _)
+    | return none
+  return some ⟨inst, []⟩
 
 private def datatypeBindings (repr : DatatypeTerms m T) (b : Builder m H T)
     (dts : List (DatatypeSpec (ElaboratedTerm T repr.Name))) :
@@ -710,10 +704,7 @@ private def readInputsWith {T' : Type} (cfg : Config m H T' R C CL) (res : T' �
       let r ← try
           if let .error e := checkSexp s then throw e
           let t ← parseTermCore cfg (canonicalSexp (lexLet := true) s)
-          if let some d := cfg.datatypes then
-            if d.isGeneric t then
-              throw "Error: could not determine the parameters of a generic term. \
-                     Use (as constructor Sort) to specify a constructor's datatype."
+          let t ← checkResolved cfg t
           pure (Except.ok (res t))
         catch e => pure (.error e)
       out := out.push (some r)

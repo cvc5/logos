@@ -50,6 +50,8 @@ private def testBuilder : Builder Id String TestTerm where
 #guard Id.run (mkOpApp testBuilder (.chainable "cons") f [a, b, f]) ==
   some (lst [.app (.app f a) b, .app (.app f b) f])
 #guard Id.run (mkOpApp testBuilder (.chainable "cons") f [a, b]) == some (.app (.app f a) b)
+#guard Id.run (mkOpApp testBuilder (.chainable "cons") f [a]) == some (lst [])
+#guard Id.run (mkOpApp testBuilder (.chainable "cons") f []) == none
 #guard Id.run (mkOpApp testBuilder (.rightAssocNil .typed) f [a, b]) ==
   some (.app (.app f a) (.app (.app f b) (.atom "nil")))
 #guard Id.run (mkOpApp testBuilder (.rightAssocNil (.fixed "end")) f [a]) ==
@@ -453,6 +455,8 @@ private def listUSort : TestTerm := .app (.atom "elab") (.app (.atom "sort List/
 #guard dtAssumptions "(declare-datatypes ((L 2)) ((par (X) ((n))))) (assume @p0 n)" == none
 #guard dtAssumptions "(declare-datatypes ((L 0)) ((par (X) ((n))))) (assume @p0 n)" == none
 #guard dtAssumptions "(declare-datatypes ((L 2)) ((par (X X) ((n))))) (assume @p0 n)" == none
+#guard dtAssumptions "(declare-datatypes ((D 0) (D 0)) (((a)) ((b))))" == none
+#guard dtAssumptions "(declare-datatypes ((D 0) (|D| 1)) (((a)) (par (X) ((b)))))" == none
 #guard dtAssumptions "(declare-datatypes ((L 1)) (((n)))) (assume @p0 n)" == none
 #guard dtAssumptions "(declare-datatypes ((L 0)) ((par () ((n))))) (assume @p0 n)" == none
 #guard dtAssumptions "(declare-datatype L (par () ((n)))) (assume @p0 n)" == none
@@ -567,16 +571,24 @@ captures a variable of the argument it rebinds, as in Ethos.
      (assume @p0 (d (all ((x U)) (g x x))))") ==
   assumptions (binary ++ "(assume @p0 (all ((x U)) (g (all ((x U)) (g x x)) x)))")
 
--- A macro redefined under the same name keeps its own scope: `h` expands the
--- first `f`, which is read where it was given, before `q` was declared.
+-- `h` expands `f` in its definition's scope, before `q` was declared.
 #guard assumptions (binary ++
     "(define f ((y U)) (q y)) (define h ((y U)) (f y))
-     (declare-fun q (U) U) (define f ((y U)) (g y y))
+     (declare-fun q (U) U)
      (assume @p0 (h a))") == none
 #guard (assumptions (binary ++
     "(declare-fun q (U) U) (define f ((y U)) (q y)) (define h ((y U)) (f y))
-     (define f ((y U)) (g y y))
      (assume @p0 (h a))")).isSome
+
+-- Eunoia definitions require a fresh name, including when the previous
+-- binding is a parameterized definition, declaration or signature operator.
+#guard assumptions (binary ++ "(define d () a) (define |d| () b)") == none
+#guard assumptions (binary ++ "(define d ((x U)) x) (define d () a)") == none
+#guard assumptions (binary ++ "(define d () a) (define d ((x U)) x)") == none
+#guard assumptions (binary ++ "(define d ((x U)) x) (define d ((x U)) b)") == none
+#guard assumptions (binary ++ "(define a () b)") == none
+#guard assumptions (binary ++ "(define g ((x U)) x)") == none
+#guard assumptions (binary ++ "(define indexed () a)") == none
 
 /-- `testConfig` with macros of its own: `sg` uses `sh`, whose body names `z`,
 which the signature does not know, and `r` refers to itself. -/
@@ -596,7 +608,8 @@ private def macroAssumptions (input : String) : Option (List TestTerm) :=
 -- declaration nor a proof's macro of the same name reaches into it.
 #guard macroAssumptions (binary ++ "(assume @p0 (sg a))") == none
 #guard macroAssumptions (binary ++
-    "(declare-const z U) (define sh ((x U)) x) (assume @p0 (sg a))") == none
+    "(declare-const z U) (assume @p0 (sg a))") == none
+#guard macroAssumptions "(define sh ((x U)) x)" == none
 -- A self-referring signature macro is an error, not a stack overflow.
 #guard macroAssumptions (binary ++ "(assume @p0 (r a))") == none
 

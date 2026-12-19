@@ -103,16 +103,17 @@ site's: a free name in it means what it meant where the macro was defined, whate
 parameter, a binder or a later declaration binds that name to at the use site, as with SMT-LIB's
 `define-fun`.  Consequently a parameter's declared type is not used, an error in the body is
 reported at the use site, and a macro sees only the macros defined before it, so a recursive
-`define` is rejected.  Each definition keeps its own scope, so a name defined twice, or defined
-by a proof as well as by the signature, does not lend one definition's scope to the other.  The
-signature's macros are read in the signature's scope, each seeing only the signature's macros
-before it.  A `define` without parameters is read where it is given, as before.
+`define` is rejected. A `define` in a proof must introduce a fresh name, including with
+respect to the symbols and macros of the signature. The signature's macros are read in the
+signature's scope, each seeing only the signature's macros before it. A `define` without
+parameters is read where it is given.
 Datatypes may be mutually recursive.  The generic parser reads parametric datatypes (a
 non-zero arity with `par` bodies) for a calculus that supplies the hooks of `DatatypeOps`:
 the parameters are read as `mkParam`, and each use of a generic sort, constructor or selector
-is handed to `elaborate` (or `ascribe`, for `as`). The datatypes of one block may have
-different arities, including zero. As SMT-LIB requires, a datatype of the block is applied
-to as many arguments as its arity, and those arguments do not mention the block, so
+is handed to `elaborate` (or `ascribe`, for `as`). The datatypes of one block must have
+distinct names and may have different arities, including zero. As SMT-LIB requires, a
+datatype of the block is applied to as many arguments as its arity, and those arguments
+do not mention the block, so
 `(List (List X))` is refused in the declaration of `List`; nor may it be nested in an earlier
 parametric datatype, as in `(List Tree)`. Otherwise its arguments are arbitrary: the
 parameters in another order, a ground sort such as `(L Int)` inside `L`, or a larger sort.
@@ -128,7 +129,9 @@ The shared elaboration in `Logos/Parser/Datatypes.lean` supplies these hooks and
 constructor instances from arguments and selector instances from their operand's type.
 Parameter lists and datatype templates live in parser metadata, with no parametric
 datatype constructor in `Eo.Term`. The parser instantiates sort applications as it reads
-them, so assumptions and proof commands contain monomorphic declarations.
+them, so assumptions and proof commands contain monomorphic declarations. If parameters
+remain unresolved when reading an assumption or proof command, the parser reports an error.
+An ambiguous constructor such as `nil` needs an ascription such as `(as nil (List Int))`.
 Instantiating `(A Int Bool)` first finds the instances it needs, by instantiating the
 fields of each instance found until no new one appears, and then declares them: instances
 that refer to each other in a cycle form one block, and a block is declared after the
@@ -172,8 +175,12 @@ An expression headed by `_` uses indexed-operator syntax when a matching indexed
 exists (for example, `(_ extract 1 0)`); otherwise `_` is a higher-order application marker,
 so `(_ BitVec 4)` is equivalent to `(BitVec 4)`.
 Parameterized operators also accept Eunoia's flat application syntax, which is what cvc5 emits:
-for example, `(extract 1 0 x)` is equivalent to `((_ extract 1 0) x)`.  SMT-LIB type
+for example, `(extract 1 0 x)` is equivalent to `((_ extract 1 0) x)`. SMT-LIB type
 ascriptions such as `(as set.empty (Set Int))` supply the ascribed sort as the operator index.
+Ordinary qualified identifiers such as `(as x Int)` select the symbol of the given type,
+and `((as f Int) x)` can select a function application by its result type.
+Applying a chainable operator to a single argument yields its connector's nil terminator,
+which is `true` for CPC's chainable relations.
 As in Ethos, a proof has no `let`: `let` is an ordinary symbol, so `(let ((y t)) b)` is
 refused, even if the proof declares a `let`.  Ethos's `eo::define` is refused as well, as is
 every `eo::` symbol.  Shared subterms are written with `define`.
