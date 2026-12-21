@@ -69,7 +69,8 @@ inductive Arity (H : Type) where
   Chainable: `(f a b c)` denotes the list of `[(f a b), (f b c)]` that the
   operator `conn` builds (usually an n-ary `and`), ending in `conn`'s typed nil.
   As in Ethos, a binary application is *not* wrapped, i.e. `(f a b)` denotes
-  `(f a b)`.
+  `(f a b)`. Only a direct Eunoia application can have a single argument
+  (`parseApp`).
   -/
   | chainable (conn : H)
   /--
@@ -617,15 +618,14 @@ structure DatatypeOps (m : Type → Type) (T : Type) where
   -/
   elaborate : Option (T → ElaborationM m T T) := none
   /--
-  `(as c S)`: the instance of the generic form `c` that the sort `S` names, or
-  `none` if `c` is not one or `S` is not an instance of its datatype.  `none`
-  ascribes nothing.
+  `(as c S)`: the instance of a generic constructor that the sort `S` names,
+  or the term `c` itself if it has type `S`. `none` ascribes nothing.
   -/
   ascribe : Option (T → T → ElaborationM m T (Option T)) := none
   /--
   Whether a term still contains a generic form that `elaborate` could not
-  resolve. A declaration of such a sort is refused, and `readInputs` reports
-  an error for such a term.
+  resolve. Such terms cannot leave the parser in a declaration, assumption,
+  proof command or `readInputs` result.
   -/
   isGeneric : T → Bool := fun _ => false
 
@@ -721,9 +721,9 @@ structure State (H T : Type) where
   The scope each macro was defined in, by its `Macro.id`: the symbols and the
   macros then visible.  Its body is read in that scope, as SMT-LIB's `define-fun`
   and Ethos read it, and not in the scope of the use site.  The key is the
-  definition and not its name, since a name may be defined more than once, by
-  the signature and the proof or twice by the proof, and each definition keeps
-  its own scope.  A macro of the signature sees the signature's macros before
+  definition and not its name, since clients reading SMT-LIB may define a name
+  in different namespaces, and each definition keeps its own scope.
+  A macro of the signature sees the signature's macros before
   it, and no symbol of the proof.
   -/
   macroScopes : Std.HashMap Nat (Std.HashMap String (List T) × Std.HashMap String Macro) := {}
@@ -745,6 +745,8 @@ structure State (H T : Type) where
   lexLet : Bool := false
   /-- Whether to read SMT-LIB's indexed bit-vector and string constants. -/
   lexIndexedLiterals : Bool := false
+  /-- Eunoia allows a direct unary chain, while SMT-LIB requires two operands. -/
+  allowUnaryChain : Bool := true
   /--
   Whether sorts have a namespace of their own, as in SMT-LIB: a name where a
   sort is expected (`parseSort`) means a sort, which a term of the same name,
@@ -1070,6 +1072,11 @@ def asOpHead : Sexp → Option (String × List Sexp)
   | .expr (.atom "_" :: .atom name :: idxs) => some (name, idxs)
   | _ => none
 
+/-- A bare operator denotes its head, preferring a nullary overload. -/
+private def bareOp (decls : List (OpDecl H)) : Option (OpDecl H) :=
+  let decls := decls.filter (·.indexArity == 0)
+  decls.find? (·.arity matches .exact 0) <|> decls.head?
+
 /-- Select the overload of an operator matching the given index and argument counts. -/
 def resolveOp (decls : List (OpDecl H)) (numIndices numArgs : Nat) : Option (OpDecl H) :=
   let decls := decls.filter (·.indexArity == numIndices)
@@ -1119,6 +1126,28 @@ is only ever rejected here when there was an alternative to it.
   match cfg.datatypes with
   | some { elaborate := some e, .. } => runElaboration (e t)
   | _ => pure t
+
+/-- Check for unresolved datatype parameters before returning or discarding a term. -/
+def checkResolved (cfg : Config m H T R C CL) (t : T) : ParserM m H T T := do
+  if let some d := cfg.datatypes then
+    if d.isGeneric t then
+      throw "Error: could not determine the parameters of a generic term. \
+             Use (as constructor Sort) to specify a constructor's datatype."
+  return t
+
+/--
+In Eunoia a direct unary chain `(f a)` has no pairwise comparisons. Check
+`a` before returning the connector's nil, which carries no trace of it.
+-/
+private def unaryChain (cfg : Config m H T R C CL) (decls : List (OpDecl H)) (args : List T) :
+    ParserM m H T (Option T) := do
+  let [arg] := args | return none
+  unless (← get).allowUnaryChain do return none
+  for d in decls do
+    if let (0, .chainable conn) := (d.indexArity, d.arity) then
+      let _ ← checkResolved cfg arg
+      return ← cfg.builder.gather conn []
+  return none
 
 /--
 Apply `head` to `args` and hand the result to the calculus to elaborate
@@ -1195,19 +1224,21 @@ partial def parseTerm (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T :
   catch e =>
     throw s!"{e}\nError: failed to parse term {s}"
 
-partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
+/--
+When reading the head of a curried application marked by `_`, the outermost
+application in `s` cannot be a unary chain. Its arguments are ordinary terms.
+-/
+partial def parseTermCore (cfg : Config m H T R C CL) (s : Sexp) (curried : Bool := false) :
+    ParserM m H T T :=
+  match s with
   | .atom a => do
     if let some t := (← get).locals[a]? then return t
-    -- A bare operator name denotes the (possibly partially applied) head term.
-    let decls := ((← get).ops.getD a []).filter (·.indexArity == 0)
-    let isNullary (d : OpDecl H) : Bool := match d.arity with
-      | .exact 0 => true
-      | _ => false
-    let opCand : Option T ← match decls.find? isNullary <|> decls.head? with
+    let decl := bareOp ((← get).ops.getD a [])
+    let opCand : Option T ← match decl with
       | some d => cfg.builder.head d.head []
       | none => pure none
     let bound ← declarations cfg a opCand.isSome
-    if opCand.isNone && !decls.isEmpty && bound.isEmpty then
+    if opCand.isNone && decl.isSome && bound.isEmpty then
       throw s!"Error: could not build operator {a}"
     if let some t ← resolve cfg (bound ++ opCand.toList) then
       return t
@@ -1251,13 +1282,11 @@ partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
     match f with
     | .expr (.atom "_" :: rest) =>
       parseUnderscoreExpr cfg rest args
-    | .expr (.atom "as" :: _) =>
-      -- A type ascription is a qualified identifier, so it may head an
-      -- application.
-      return ← applyArgs cfg (← parseTerm cfg f) args
+    | .expr [.atom "as", .atom name, ty] =>
+      return ← parseAs cfg name ty args
     | _ =>
       match asOpHead f with
-      | some (name, idxs) => parseApp cfg name idxs args
+      | some (name, idxs) => parseApp cfg name idxs args (direct := !curried)
       | none =>
         -- Eunoia marks a curried application with `_`, so the head of an
         -- application is a name, an indexed symbol or a type ascription and
@@ -1301,26 +1330,41 @@ partial def parseAttributes (cfg : Config m H T R C CL) :
   | s :: _ => throw s!"Error: expected an attribute, got {s}"
 
 /--
-Parse `(as name S)`.  A symbol the proof binds, such as a constructor of a
-parametric datatype, is given the instance the sort names
-(`DatatypeOps.ascribe`).  Otherwise this is SMT-LIB's ascription syntax for an
-indexed constant of CPC such as `(as set.empty (Set Int))`, whose sort is the
-operator's Eunoia index.
+Parse a qualified identifier `(as name S)`, possibly applied to arguments.
+The sort names an instance of an ambiguous constructor or selects a term by
+its type (including the result type of an application). For an indexed CPC
+constant such as `set.empty`, the sort is its Eunoia index.
 -/
-partial def parseAs (cfg : Config m H T R C CL) (name : String) (ty : Sexp) : ParserM m H T T := do
-  let bound := (← get).bound name
-  if let some d := cfg.datatypes then
-    if !bound.isEmpty then
-      let sort ← parseSort cfg ty
-      if let some ascribe := d.ascribe then
-        let candidates ← bound.mapM (fun t => runElaboration (ascribe t sort))
-        if let some t ← resolve cfg (candidates.filterMap id) then
-          return t
-  try
-    parseApp cfg name [ty] [] (ascription := true)
-  catch e =>
-    if bound.isEmpty then throw e
-    throw s!"Error: {name} cannot be ascribed the sort {ty}"
+partial def parseAs (cfg : Config m H T R C CL) (name : String) (ty : Sexp)
+    (args : List T := []) : ParserM m H T T := do
+  let st ← get
+  let bound := st.bound name
+  if let some ascribe := cfg.datatypes.bind (·.ascribe) then
+    let sort ← parseSort cfg ty
+    let candidates ← bound.filterMapM fun t => do
+      if let some head ← runElaboration (ascribe t sort) then
+        return some (← applyArgs cfg head args)
+      if args.isEmpty then return none
+      runElaboration (ascribe (← applyArgs cfg t args) sort)
+    if let some t ← resolve cfg candidates then return t
+    -- Signature operators and macros can also have an ordinary ascription.
+    if (st.macro? name).isSome then
+      if let some t ← try pure (some (← parseApp cfg name [] args)) catch _ => pure none then
+        if let some t ← runElaboration (ascribe t sort) then return t
+    else if !st.locals.contains name then
+      let decls := st.ops.getD name []
+      if args.isEmpty then
+        -- An unapplied head is distinct from an empty list application.
+        if let some d := bareOp decls then
+          if let some t ← cfg.builder.head d.head [] then
+            if let some t ← runElaboration (ascribe t sort) then return t
+      else if let some d := resolveOp decls 0 args.length then
+        let t ← buildOpApp cfg name d [] args
+        if let some t ← runElaboration (ascribe t sort) then return t
+  if let some t ← try pure (some (← parseApp cfg name [ty] [] (ascription := true)))
+      catch _ => pure none then
+    return ← applyArgs cfg t args
+  throw s!"Error: {name} cannot be ascribed the sort {ty}"
 
 /--
 The list constructor of `name`, if `name` is a binder here: a signature operator
@@ -1378,7 +1422,7 @@ partial def parseUnderscoreExpr (cfg : Config m H T R C CL) (rest : List Sexp)
   match rest with
   | .atom name :: idxs => parseUnderscoreApp cfg name idxs args
   | f :: inner => do
-    let head ← parseTerm cfg f
+    let head ← parseTermCore cfg f (curried := true)
     let inner ← inner.mapM (parseTerm cfg)
     return ← applyArgs cfg head (inner ++ args)
   | [] => throw "Error: expected an operator name or a term after _"
@@ -1399,7 +1443,7 @@ partial def parseUnderscoreApp (cfg : Config m H T R C CL) (name : String)
     if let some lit ← indexedLiteral? name idxs then
       let some t ← cfg.builder.literal lit | throw s!"Error: unsupported literal {name}"
       return ← applyArgs cfg t args
-  let head ← parseTerm cfg (.expr (.atom name :: idxs))
+  let head ← parseTermCore cfg (.expr (.atom name :: idxs)) (curried := true)
   return ← applyArgs cfg head args
 
 /--
@@ -1407,7 +1451,7 @@ Build the application of the operator (or declared symbol) `name`, indexed by
 `idxs`, to the already-parsed `args`. An index supplied by `as` is a sort.
 -/
 partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Sexp)
-    (args : List T) (ascription : Bool := false) : ParserM m H T T := do
+    (args : List T) (ascription : Bool := false) (direct : Bool := false) : ParserM m H T T := do
   if let some mac ← appMacro? cfg name then
     if !idxs.isEmpty then
       throw s!"Error: {name} is defined by define and cannot be indexed"
@@ -1437,6 +1481,7 @@ partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Se
       else if let some d := if idxs.isEmpty then resolveFlatOp decls args.length else none then
         let (flatIdxs, flatArgs) := args.splitAt d.indexArity
         pure (some (← buildOpApp cfg name d flatIdxs flatArgs))
+      else if direct then unaryChain cfg decls args
       else pure none
   -- A symbol the proof declares shadows the signature operator of the same name,
   -- so its reading is tried first; the operator is still used when the proof's
@@ -1759,6 +1804,8 @@ def parseDatatypes (cfg : Config m H T R C CL) (sorts bodies : List Sexp) : Pars
   let names := heads.map (·.1)
   if names.length != bodies.length then
     throw s!"Error: {names.length} datatype names but {bodies.length} datatype bodies"
+  if let some name := names.find? (fun n => names.count n > 1) then
+    throw s!"Error: datatype {name} is declared more than once in the same declare-datatypes"
   if let some (name, arity) := heads.find? (·.2 != 0) then
     if dtOps.mkParam.isNone then
       throw s!"Error: parametric datatype {name} (arity {arity}) is not supported"
@@ -1969,16 +2016,18 @@ def parseCommand (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T (Command
   catch e =>
     throw s!"{e}\nError: failed to parse command {s}"
 where
+  proofTerm (s : Sexp) : ParserM m H T T := do
+    checkResolved cfg (← parseTerm cfg s)
   annots (rest : List Sexp) : ParserM m H T (R × List T × List Nat × List C) := do
     let (concl, rest) := splitConclusion rest
     let annots ← parseAnnots s rest
     let some rule := cfg.commands.rule annots.rule | throw s!"Error: unknown rule {annots.rule}"
     let premises ← annots.premises.mapM parsePremise
-    let args ← annots.args.mapM (parseTerm cfg)
+    let args ← annots.args.mapM proofTerm
     -- A stated conclusion is checked against the one the rule derives.
     let check : List C ← match concl, cfg.commands.checkProven with
-      | some c, some mk => do pure [mk (← parseTerm cfg c)]
-      | some c, none => do let _ ← parseTerm cfg c; pure []
+      | some c, some mk => do pure [mk (← proofTerm c)]
+      | some c, none => do let _ ← proofTerm c; pure []
       | none, _ => pure []
     return (rule, args, premises, check)
   /--
@@ -2013,11 +2062,15 @@ where
       -- SMT-LIB's form for a single datatype, of arity `0` unless its body is `par`.
       parseDatatypes cfg [.expr [name, .atom (toString (declaredArity body))]] [body]
       return .decl
-    | .expr [.atom "define", name, .expr [], body] => do
-      defineSymbol cfg (← parseSymbol name) body
-      return .decl
     | .expr [.atom "define", name, .expr params, body] => do
       let name ← parseSymbol name
+      let st ← get
+      if !st.sortsApart && (st.terms.contains name || st.macros.contains name ||
+          st.ops.contains name) then
+        throw s!"Error: cannot define {name}, since the symbol is already bound"
+      if params.isEmpty then
+        defineSymbol cfg name body
+        return .decl
       let params ← parseMacroParams params
       modify fun s =>
         let id := s.macroCount + 1
@@ -2034,12 +2087,12 @@ where
       return .decl
     | .expr [.atom "assume", name, t] => do
       let name ← parseSymbol name
-      let t ← parseTerm cfg t
+      let t ← proofTerm t
       registerStep name
       return .assumption t
     | .expr [.atom "assume-push", name, t] => do
       let name ← parseSymbol name
-      let t ← parseTerm cfg t
+      let t ← proofTerm t
       registerAssumePush name
       return .cmds [cfg.commands.assumePush t]
     | .expr (.atom "step" :: name :: rest) => do
