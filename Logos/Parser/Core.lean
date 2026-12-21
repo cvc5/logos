@@ -69,7 +69,8 @@ inductive Arity (H : Type) where
   Chainable: `(f a b c)` denotes the list of `[(f a b), (f b c)]` that the
   operator `conn` builds (usually an n-ary `and`), ending in `conn`'s typed nil.
   As in Ethos, a binary application is *not* wrapped, i.e. `(f a b)` denotes
-  `(f a b)`. A single argument denotes the connector's nil.
+  `(f a b)`. Only a direct Eunoia application can have a single argument
+  (`parseApp`).
   -/
   | chainable (conn : H)
   /--
@@ -125,7 +126,7 @@ def Arity.admits : Arity H → Nat → Bool
   | .exact n, k => k ≤ n
   | .leftAssoc, k => k ≥ 2
   | .rightAssoc, k => k ≥ 2
-  | .chainable _, k => k > 0
+  | .chainable _, k => k ≥ 2
   | .argList _, k => k > 0
   | .rightAssocNil _, _ => true
 
@@ -444,7 +445,7 @@ variable [Monad m]
     some <$> b.list op nilTerm args
   | .chainable conn =>
     match args with
-    | [] => pure none
+    | [] | [_] => pure none
     | [a, c] => some <$> b.app op [a, c]
     | args => do b.gather conn (← b.chainSteps op args)
   | .argList conn => do
@@ -744,6 +745,8 @@ structure State (H T : Type) where
   lexLet : Bool := false
   /-- Whether to read SMT-LIB's indexed bit-vector and string constants. -/
   lexIndexedLiterals : Bool := false
+  /-- Eunoia allows a direct unary chain, while SMT-LIB requires two operands. -/
+  allowUnaryChain : Bool := true
   /--
   Whether sorts have a namespace of their own, as in SMT-LIB: a name where a
   sort is expected (`parseSort`) means a sort, which a term of the same name,
@@ -1069,6 +1072,11 @@ def asOpHead : Sexp → Option (String × List Sexp)
   | .expr (.atom "_" :: .atom name :: idxs) => some (name, idxs)
   | _ => none
 
+/-- A bare operator denotes its head, preferring a nullary overload. -/
+private def bareOp (decls : List (OpDecl H)) : Option (OpDecl H) :=
+  let decls := decls.filter (·.indexArity == 0)
+  decls.find? (·.arity matches .exact 0) <|> decls.head?
+
 /-- Select the overload of an operator matching the given index and argument counts. -/
 def resolveOp (decls : List (OpDecl H)) (numIndices numArgs : Nat) : Option (OpDecl H) :=
   let decls := decls.filter (·.indexArity == numIndices)
@@ -1118,6 +1126,28 @@ is only ever rejected here when there was an alternative to it.
   match cfg.datatypes with
   | some { elaborate := some e, .. } => runElaboration (e t)
   | _ => pure t
+
+/-- Check for unresolved datatype parameters before returning or discarding a term. -/
+def checkResolved (cfg : Config m H T R C CL) (t : T) : ParserM m H T T := do
+  if let some d := cfg.datatypes then
+    if d.isGeneric t then
+      throw "Error: could not determine the parameters of a generic term. \
+             Use (as constructor Sort) to specify a constructor's datatype."
+  return t
+
+/--
+In Eunoia a direct unary chain `(f a)` has no pairwise comparisons. Check
+`a` before returning the connector's nil, which carries no trace of it.
+-/
+private def unaryChain (cfg : Config m H T R C CL) (decls : List (OpDecl H)) (args : List T) :
+    ParserM m H T (Option T) := do
+  let [arg] := args | return none
+  unless (← get).allowUnaryChain do return none
+  for d in decls do
+    if let (0, .chainable conn) := (d.indexArity, d.arity) then
+      let _ ← checkResolved cfg arg
+      return ← cfg.builder.gather conn []
+  return none
 
 /--
 Apply `head` to `args` and hand the result to the calculus to elaborate
@@ -1194,19 +1224,21 @@ partial def parseTerm (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T :
   catch e =>
     throw s!"{e}\nError: failed to parse term {s}"
 
-partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
+/--
+When reading the head of a curried application marked by `_`, the outermost
+application in `s` cannot be a unary chain. Its arguments are ordinary terms.
+-/
+partial def parseTermCore (cfg : Config m H T R C CL) (s : Sexp) (curried : Bool := false) :
+    ParserM m H T T :=
+  match s with
   | .atom a => do
     if let some t := (← get).locals[a]? then return t
-    -- A bare operator name denotes the (possibly partially applied) head term.
-    let decls := ((← get).ops.getD a []).filter (·.indexArity == 0)
-    let isNullary (d : OpDecl H) : Bool := match d.arity with
-      | .exact 0 => true
-      | _ => false
-    let opCand : Option T ← match decls.find? isNullary <|> decls.head? with
+    let decl := bareOp ((← get).ops.getD a [])
+    let opCand : Option T ← match decl with
       | some d => cfg.builder.head d.head []
       | none => pure none
     let bound ← declarations cfg a opCand.isSome
-    if opCand.isNone && !decls.isEmpty && bound.isEmpty then
+    if opCand.isNone && decl.isSome && bound.isEmpty then
       throw s!"Error: could not build operator {a}"
     if let some t ← resolve cfg (bound ++ opCand.toList) then
       return t
@@ -1254,7 +1286,7 @@ partial def parseTermCore (cfg : Config m H T R C CL) : Sexp → ParserM m H T T
       return ← parseAs cfg name ty args
     | _ =>
       match asOpHead f with
-      | some (name, idxs) => parseApp cfg name idxs args
+      | some (name, idxs) => parseApp cfg name idxs args (direct := !curried)
       | none =>
         -- Eunoia marks a curried application with `_`, so the head of an
         -- application is a name, an indexed symbol or a type ascription and
@@ -1320,7 +1352,13 @@ partial def parseAs (cfg : Config m H T R C CL) (name : String) (ty : Sexp)
       if let some t ← try pure (some (← parseApp cfg name [] args)) catch _ => pure none then
         if let some t ← runElaboration (ascribe t sort) then return t
     else if !st.locals.contains name then
-      if let some d := resolveOp (st.ops.getD name []) 0 args.length then
+      let decls := st.ops.getD name []
+      if args.isEmpty then
+        -- An unapplied head is distinct from an empty list application.
+        if let some d := bareOp decls then
+          if let some t ← cfg.builder.head d.head [] then
+            if let some t ← runElaboration (ascribe t sort) then return t
+      else if let some d := resolveOp decls 0 args.length then
         let t ← buildOpApp cfg name d [] args
         if let some t ← runElaboration (ascribe t sort) then return t
   if let some t ← try pure (some (← parseApp cfg name [ty] [] (ascription := true)))
@@ -1384,7 +1422,7 @@ partial def parseUnderscoreExpr (cfg : Config m H T R C CL) (rest : List Sexp)
   match rest with
   | .atom name :: idxs => parseUnderscoreApp cfg name idxs args
   | f :: inner => do
-    let head ← parseTerm cfg f
+    let head ← parseTermCore cfg f (curried := true)
     let inner ← inner.mapM (parseTerm cfg)
     return ← applyArgs cfg head (inner ++ args)
   | [] => throw "Error: expected an operator name or a term after _"
@@ -1405,7 +1443,7 @@ partial def parseUnderscoreApp (cfg : Config m H T R C CL) (name : String)
     if let some lit ← indexedLiteral? name idxs then
       let some t ← cfg.builder.literal lit | throw s!"Error: unsupported literal {name}"
       return ← applyArgs cfg t args
-  let head ← parseTerm cfg (.expr (.atom name :: idxs))
+  let head ← parseTermCore cfg (.expr (.atom name :: idxs)) (curried := true)
   return ← applyArgs cfg head args
 
 /--
@@ -1413,7 +1451,7 @@ Build the application of the operator (or declared symbol) `name`, indexed by
 `idxs`, to the already-parsed `args`. An index supplied by `as` is a sort.
 -/
 partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Sexp)
-    (args : List T) (ascription : Bool := false) : ParserM m H T T := do
+    (args : List T) (ascription : Bool := false) (direct : Bool := false) : ParserM m H T T := do
   if let some mac ← appMacro? cfg name then
     if !idxs.isEmpty then
       throw s!"Error: {name} is defined by define and cannot be indexed"
@@ -1443,6 +1481,7 @@ partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Se
       else if let some d := if idxs.isEmpty then resolveFlatOp decls args.length else none then
         let (flatIdxs, flatArgs) := args.splitAt d.indexArity
         pure (some (← buildOpApp cfg name d flatIdxs flatArgs))
+      else if direct then unaryChain cfg decls args
       else pure none
   -- A symbol the proof declares shadows the signature operator of the same name,
   -- so its reading is tried first; the operator is still used when the proof's
@@ -1970,14 +2009,6 @@ inductive Command (T C : Type) where
   only updates the parser state, or an ignored command such as `include`.
   -/
   | decl
-
-/-- A term leaving the parser must have no unresolved datatype parameters. -/
-def checkResolved (cfg : Config m H T R C CL) (t : T) : ParserM m H T T := do
-  if let some d := cfg.datatypes then
-    if d.isGeneric t then
-      throw "Error: could not determine the parameters of a generic term. \
-             Use (as constructor Sort) to specify a constructor's datatype."
-  return t
 
 def parseCommand (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T (Command T C) := do
   try

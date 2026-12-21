@@ -678,7 +678,9 @@ private def readInputsWith {T' : Type} (cfg : Config m H T' R C CL) (res : T' â†
     (onInput : Nat â†’ m Unit) (inputs : List Input) :
     ParserM m H T' (List (Option (Except String T))) := do
   modify fun s =>
-    { s with lexLet := true, lexIndexedLiterals := true, sortsApart := true, binderNames := some {} }
+    { s with
+      lexLet := true, lexIndexedLiterals := true, allowUnaryChain := false
+      sortsApart := true, binderNames := some {} }
   let mut out := #[]
   for (input, k) in inputs.zipIdx do
     onInput k

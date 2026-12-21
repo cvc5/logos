@@ -104,9 +104,21 @@ private def ascriptionPrelude : String :=
   some [.Boolean true]
 #guard assumptions "(assume @p0 (as 1 Int))" == none
 
--- The neutral element of CPC's chainable relations is true.
+-- Ascribing a bare list operator must not turn it into its nil terminator.
+#guard assumptions "(assume @p0 (as and Bool))" == none
+#guard assumptions "(assume @p0 (as or Bool))" == none
+#guard match assumptions "(assume @p0 ((as and Bool) true false)) (assume @p1 (and true false))" with
+  | some [t, expected] => t == expected
+  | _ => false
+
+-- A direct unary chain in a proof has no comparisons. A curried application
+-- still needs its second operand and cannot be replaced by true.
 #guard assumptions "(assume @p0 (<= 7)) (assume @p1 (= 7))" ==
   some [.Boolean true, .Boolean true]
+#guard assumptions "(declare-const x Int) (assume @p0 (_ = x))" == none
+#guard assumptions "(declare-const x Int) (assume @p0 (= ((_ = x) x) true))" == none
+#guard assumptions "(declare-const x Int) (assume @p0 (_ (= x) x))" == none
+#guard assumptions "(assume @p0 ((as = Bool) 7))" == none
 
 -- As in Ethos, `let` is not syntax in a proof, nor is `eo::define` supported:
 -- shared subterms are written with `define`.  `let` is an ordinary symbol.
@@ -192,6 +204,9 @@ private def reflArgument : Except String (List Term × CCmdList) → Option Term
 #guard assumptions (parametricListPrelude ++ "(assume @p0 (L L))") == none
 #guard assumptions (parametricListPrelude ++ "(assume @p0 (= (nl (L Int)) xs))") == none
 #guard assumptions (parametricListPrelude ++ "(assume @p0 (= nl xs))") == none
+#guard assumptions (parametricListPrelude ++ "(assume @p0 (= nl))") == none
+#guard assumptions (parametricListPrelude ++ "(assume @p0 (= (as nl (L Int))))") ==
+  some [.Boolean true]
 #guard match Eo.parseProof (parametricListPrelude ++ "(step @p0 :rule refl :args (nl))") with
   | .error e => e.contains "(as constructor Sort)"
   | .ok _ => false
@@ -804,6 +819,11 @@ private def readResults (inputs : List String) (cfg := parserConfig) :
 
 private def readTerms (inputs : List String) (cfg := parserConfig) : Option (List (Option Term)) :=
   (readResults inputs cfg).map fun rs => rs.map fun r => r.bind fun r => r.toOption.map (·.value)
+
+-- SMT-LIB requires at least two operands, even for a direct application.
+#guard match readResults ["(declare-const x Int)", "(< x)", "(= x)", "(= x x)"] with
+  | some [some (.ok _), some (.error _), some (.error _), some (.ok _)] => true
+  | _ => false
 
 #guard match readTerms [
     "(declare-datatypes ((Lst 0)) (((nil) (cons (head Int) (tail Lst)))))",

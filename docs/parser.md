@@ -178,9 +178,15 @@ Parameterized operators also accept Eunoia's flat application syntax, which is w
 for example, `(extract 1 0 x)` is equivalent to `((_ extract 1 0) x)`. SMT-LIB type
 ascriptions such as `(as set.empty (Set Int))` supply the ascribed sort as the operator index.
 Ordinary qualified identifiers such as `(as x Int)` select the symbol of the given type,
-and `((as f Int) x)` can select a function application by its result type.
-Applying a chainable operator to a single argument yields its connector's nil terminator,
-which is `true` for CPC's chainable relations.
+and `((as f Int) x)` can select a function application by its result type. A bare
+ascription checks the operator itself, so `(as and Bool)` and `(as or Bool)` are rejected.
+
+In Eunoia, a direct application of a chainable relation to one argument, such as
+`(= 7)`, has no pairs to compare and yields the connector's nil (`true` in CPC).
+The argument must still have all its datatype parameters resolved. A partial
+application such as `(_ = 7)` is rejected. The SMT-LIB reader (`readInputs`)
+requires at least two operands for a chainable relation.
+
 As in Ethos, a proof has no `let`: `let` is an ordinary symbol, so `(let ((y t)) b)` is
 refused, even if the proof declares a `let`.  Ethos's `eo::define` is refused as well, as is
 every `eo::` symbol.  Shared subterms are written with `define`.

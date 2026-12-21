@@ -50,7 +50,7 @@ private def testBuilder : Builder Id String TestTerm where
 #guard Id.run (mkOpApp testBuilder (.chainable "cons") f [a, b, f]) ==
   some (lst [.app (.app f a) b, .app (.app f b) f])
 #guard Id.run (mkOpApp testBuilder (.chainable "cons") f [a, b]) == some (.app (.app f a) b)
-#guard Id.run (mkOpApp testBuilder (.chainable "cons") f [a]) == some (lst [])
+#guard Id.run (mkOpApp testBuilder (.chainable "cons") f [a]) == none
 #guard Id.run (mkOpApp testBuilder (.chainable "cons") f []) == none
 #guard Id.run (mkOpApp testBuilder (.rightAssocNil .typed) f [a, b]) ==
   some (.app (.app f a) (.app (.app f b) (.atom "nil")))
