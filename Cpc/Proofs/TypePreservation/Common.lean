@@ -1,7 +1,7 @@
 module
 
-public import Cpc.Proofs.TermCompat
-import all Cpc.Proofs.TermCompat
+public import Cpc.Proofs.ModelEval
+import all Cpc.Proofs.ModelEval
 public import Cpc.Proofs.TypePreservation.Predicates
 import all Cpc.Proofs.TypePreservation.Predicates
 public import Cpc.Proofs.Canonical.TypeDefaultBasic

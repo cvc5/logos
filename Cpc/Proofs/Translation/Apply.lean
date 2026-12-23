@@ -10,6 +10,7 @@ public import Cpc.Proofs.Translation.Lambda
 public import Cpc.Proofs.TypePreservation.Full
 import all Cpc.Spec
 import all Cpc.Proofs.TypePreservation.Datatypes
+import all Cpc.Proofs.TermCompat
 
 public section
 
