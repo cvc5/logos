@@ -2,6 +2,7 @@ module
 
 public import Cpc.Proofs.Translation.EoTypeofCore
 import all Cpc.Proofs.TypePreservation.Common
+import all Cpc.Proofs.TermCompat
 
 public section
 

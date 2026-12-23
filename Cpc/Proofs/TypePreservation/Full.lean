@@ -516,13 +516,13 @@ private theorem tp_smt_term_result_seq_components_wf_of_non_none
         seq_char_arg_of_non_none (op := SmtTerm.str_to_lower)
           (typeof_str_to_lower_eq t) hxNN
       rw [typeof_str_to_lower_eq, ht]
-      simpa [tp_result_seq_components_wf, native_ite] using tp_seq_char_wf
+      simpa [tp_result_seq_components_wf, native_ite, native_Teq] using tp_seq_char_wf
     case str_to_upper t =>
       have ht : __smtx_typeof t = SmtType.Seq SmtType.Char :=
         seq_char_arg_of_non_none (op := SmtTerm.str_to_upper)
           (typeof_str_to_upper_eq t) hxNN
       rw [typeof_str_to_upper_eq, ht]
-      simpa [tp_result_seq_components_wf, native_ite] using tp_seq_char_wf
+      simpa [tp_result_seq_components_wf, native_ite, native_Teq] using tp_seq_char_wf
     case str_from_code t =>
       rw [typeof_str_from_code_eq]
       cases h : __smtx_typeof t <;>
@@ -537,12 +537,12 @@ private theorem tp_smt_term_result_seq_components_wf_of_non_none
       rw [typeof_str_replace_re_eq x y z]
       rcases str_replace_re_args_of_non_none (op := SmtTerm.str_replace_re)
           (typeof_str_replace_re_eq x y z) hxNN with ⟨hx, hy, hz⟩
-      simpa [hx, hy, hz, tp_result_seq_components_wf, native_ite] using tp_seq_char_wf
+      simpa [hx, hy, hz, tp_result_seq_components_wf, native_ite, native_Teq] using tp_seq_char_wf
     case str_replace_re_all x y z =>
       rw [typeof_str_replace_re_all_eq x y z]
       rcases str_replace_re_args_of_non_none (op := SmtTerm.str_replace_re_all)
           (typeof_str_replace_re_all_eq x y z) hxNN with ⟨hx, hy, hz⟩
-      simpa [hx, hy, hz, tp_result_seq_components_wf, native_ite] using tp_seq_char_wf
+      simpa [hx, hy, hz, tp_result_seq_components_wf, native_ite, native_Teq] using tp_seq_char_wf
     case seq_nth x y =>
       rcases seq_nth_args_of_non_none hxNN with ⟨T, hxT, hy⟩
       have hGuardNN : __smtx_typeof_guard_wf T T ≠ SmtType.None := by

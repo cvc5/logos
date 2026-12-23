@@ -2,6 +2,7 @@ module
 
 public import Cpc.Proofs.Translation.Apply
 import all Cpc.Proofs.TypePreservation.Common
+import all Cpc.Proofs.TermCompat
 
 public section
 

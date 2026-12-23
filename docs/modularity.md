@@ -280,15 +280,17 @@ The rest, roughly in order of value:
   needing two must conjoin them by hand. Cheap, and low value until somebody
   hits it.
 
-**One trap worth knowing about.** `TypePreservation/Common.lean` differs between
-the packages by exactly one import — Cpc pulls `TermCompat.lean`, CpcMini pulls
-`CanonicalAssumptions.lean` — and neither is used by the body, which makes it
-look like a five-second unfork. Cpc's is load-bearing *transitively*:
-`TermCompat.lean` is where a `@[simp]` lemma lives that two other modules reach
-only through this file. Naming `TermCompat` directly in those two changes which
-definitions are exposed and breaks `simp` in `Translation/Apply.lean` under
-Lean's `import all` visibility rules. It needs the module-visibility question
-settled first, and a full build to validate.
+**One trap worth knowing about.** `import all` passes on private visibility: a
+module that says `import all X` also sees the private scope of whatever `X`
+itself imports with `import all`. So an import that a module's own body never
+uses can still be load-bearing for its importers. Two consequences here:
+
+- `TypePreservation/Common.lean` must not import `TermCompat.lean`, or anything
+  else that reaches `Cpc/Logos.lean`. That keeps the type-preservation proofs
+  free of the calculus, so other projects can import them without it.
+- The files in `Translation/` that need the private scope of `Cpc/Logos.lean`
+  name `import all Cpc.Proofs.TermCompat` themselves. These imports look unused,
+  and without them `change` steps in `Translation/Special.lean` fail.
 
 ## A note on mechanical file splitting
 
