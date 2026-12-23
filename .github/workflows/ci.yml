@@ -114,6 +114,7 @@ jobs:
         group:
           - regressions
           - cpcmini
+          - cpcbags
           - checker-boundary
     steps:
       - name: Checkout repository
@@ -134,7 +135,7 @@ jobs:
       # still warm this cache; a pull request restores main's, and on a miss (it
       # changes the dependencies) fetches them again in each job.
       - name: Restore verification dependencies
-        if: matrix.group == 'cpcmini'
+        if: matrix.group == 'cpcmini' || matrix.group == 'cpcbags'
         id: verification-deps
         uses: actions/cache/restore@v5
         with:
@@ -142,12 +143,12 @@ jobs:
           key: verification-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json', 'verification/lean-toolchain', 'verification/lakefile.toml', 'verification/lake-manifest.json', 'scripts/cache-mathlib.sh') }}
 
       - name: Fetch Mathlib build cache
-        if: matrix.group == 'cpcmini' && steps.verification-deps.outputs.cache-hit != 'true'
+        if: (matrix.group == 'cpcmini' || matrix.group == 'cpcbags') && steps.verification-deps.outputs.cache-hit != 'true'
         run: bash scripts/cache-mathlib.sh
 
       - name: Save verification dependencies
         id: save-verification-deps
-        if: matrix.group == 'cpcmini' && steps.verification-deps.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        if: (matrix.group == 'cpcmini' || matrix.group == 'cpcbags') && steps.verification-deps.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5
         with:
           path: verification/.lake/packages
