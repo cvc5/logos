@@ -412,7 +412,7 @@ theorem model_eval_dt_sel_term_canonical
   simpa [__smtx_model_eval] using
     model_eval_dt_sel_canonical M hM s d i j
       (v := __smtx_model_eval M x)
-      (dt_sel_wrong_map_type_wf_of_non_none ht) hxTy hx
+      (dt_sel_wrong_fun_type_wf_of_non_none ht) hxTy hx
 
 theorem native_eval_tchoice_canonical
     (M : SmtModel)

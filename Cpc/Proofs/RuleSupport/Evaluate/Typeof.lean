@@ -1102,9 +1102,6 @@ private theorem EvaluateProofInternal.run_evaluate_typeof_apply_uop_str
     have hXEoInt : __eo_typeof x = Term.UOp UserOp.Int :=
       TranslationProofs.eo_to_smt_type_eq_int
         (hXMatch.symm.trans hXInt)
-    have hRunBodyNe :
-        EvaluateProofInternal.eo_eval_str_from_code_rhs x ≠ Term.Stuck :=
-      hRunNe
     have hActive :
         EvaluateProofInternal.eo_eval_str_from_code_rhs x ≠
           Term.Apply (Term.UOp UserOp.str_from_code) x :=
@@ -1113,8 +1110,7 @@ private theorem EvaluateProofInternal.run_evaluate_typeof_apply_uop_str
         __eo_typeof (EvaluateProofInternal.eo_eval_str_from_code_rhs x) =
           Term.Apply (Term.UOp UserOp.Seq)
             (Term.UOp UserOp.Char) :=
-      EvaluateProofInternal.eo_eval_str_from_code_rhs_typeof_seq_char x hXEoInt
-        hRunBodyNe hActive
+      EvaluateProofInternal.eo_eval_str_from_code_rhs_typeof_seq_char x hActive
     change
       __eo_typeof (EvaluateProofInternal.eo_eval_str_from_code_rhs x) =
         __eo_typeof_str_from_code (__eo_typeof x)
@@ -5703,46 +5699,45 @@ theorem EvaluateProofInternal.run_evaluate_typeof_apply_ternary_uop
          let find :=
           __eo_find
             (__eo_to_str
-              (__eo_extract (__run_evaluate b) x lenS))
+              (__eo_extract (__run_evaluate b) (__run_evaluate x) lenS))
             (__eo_to_str (__run_evaluate y))
          __eo_ite (__eo_is_neg (__run_evaluate x))
           (Term.Numeral (-1 : native_Int))
           (__eo_ite (__eo_gt (__run_evaluate x) lenS)
             (Term.Numeral (-1 : native_Int))
             (__eo_ite (__eo_is_neg find) find
-              (__eo_add x find)))) ≠ Term.Stuck := hRunNe
+              (__eo_add (__run_evaluate x) find)))) ≠ Term.Stuck := hRunNe
     have hRunBodyTy :
         __eo_typeof
           (let lenS := __eo_len (__run_evaluate b)
            let find :=
             __eo_find
               (__eo_to_str
-                (__eo_extract (__run_evaluate b) x lenS))
+                (__eo_extract (__run_evaluate b) (__run_evaluate x) lenS))
               (__eo_to_str (__run_evaluate y))
            __eo_ite (__eo_is_neg (__run_evaluate x))
             (Term.Numeral (-1 : native_Int))
             (__eo_ite (__eo_gt (__run_evaluate x) lenS)
               (Term.Numeral (-1 : native_Int))
               (__eo_ite (__eo_is_neg find) find
-                (__eo_add x find)))) =
+                (__eo_add (__run_evaluate x) find)))) =
           Term.UOp UserOp.Int :=
-      EvaluateProofInternal.eo_str_indexof_body_typeof_int_of_start_int_and_ne_stuck
-        (__run_evaluate b) (__run_evaluate y) x
-        (__run_evaluate x) hXEoInt hRunIndexNe
+      EvaluateProofInternal.eo_str_indexof_body_typeof_int_of_ne_stuck
+        (__run_evaluate b) (__run_evaluate y) (__run_evaluate x) hRunIndexNe
     change
       __eo_typeof
           (let lenS := __eo_len (__run_evaluate b)
            let find :=
             __eo_find
               (__eo_to_str
-                (__eo_extract (__run_evaluate b) x lenS))
+                (__eo_extract (__run_evaluate b) (__run_evaluate x) lenS))
               (__eo_to_str (__run_evaluate y))
            __eo_ite (__eo_is_neg (__run_evaluate x))
             (Term.Numeral (-1 : native_Int))
             (__eo_ite (__eo_gt (__run_evaluate x) lenS)
               (Term.Numeral (-1 : native_Int))
               (__eo_ite (__eo_is_neg find) find
-                (__eo_add x find)))) =
+                (__eo_add (__run_evaluate x) find)))) =
         __eo_typeof_str_indexof (__eo_typeof b)
           (__eo_typeof y) (__eo_typeof x)
     rw [hRunBodyTy, hBEoSeq, hYEoSeq, hXEoInt]

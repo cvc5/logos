@@ -195,6 +195,13 @@ Some of it turns out not to vary with the signature at all.
 and the modularity check holds them that way — around seventeen hundred lines of
 semantics proof that two calculi can share.
 
+Which types and values the model has does depend on the calculus: the compiler
+emits only the theories a calculus uses, so Cpc has `Map`, `Set` and `RegLan` and
+CpcMini does not. The shared files name none of those. What each type says about
+its default value is in `Proofs/TypeDefaultArms.lean`, and which values have a
+datatype type is `dt_value_canonical` in `Proofs/TypePreservation/Helpers.lean`;
+each package has its own copy of both.
+
 One file is invariant across *signatures* rather than merely across the two
 packages: `SmtValueOrder.lean` is the same in Cpc as in a checker generated from
 an entirely different signature, modulo the import lines. It is generated, so

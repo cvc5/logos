@@ -250,7 +250,7 @@ def EvaluateProofInternal.eo_eval_str_from_code_rhs (n : Term) : Term :=
           (Term.Boolean true) (__eo_gt (Term.Numeral native_z_max_code_point) _v0))
         (__eo_not (__eo_is_neg _v0)) (Term.Boolean false))
       (Term.Boolean false))
-      (__eo_to_str n) (Term.String []))
+      (__eo_to_str _v0) (Term.String []))
     (Term.Apply (Term.UOp UserOp.str_from_code) n)
 
 /-- The code point guard of `str.from_code`, `max_code_point >= n`, is
@@ -275,75 +275,24 @@ theorem EvaluateProofInternal.eo_eval_str_from_code_guard (n : native_Int) :
       ← hLt]
 
 theorem EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral
-    {x : Term} {n : native_Int}
-    (hRun : __run_evaluate x = Term.Numeral n) :
+    {x : Term} {n : native_Int} (hRun : __run_evaluate x = Term.Numeral n) :
     EvaluateProofInternal.eo_eval_str_from_code_rhs x =
-      if 0 ≤ n ∧ n < 196608 then __eo_to_str x else Term.String [] := by
+      Term.String (native_str_from_code n) := by
   dsimp [EvaluateProofInternal.eo_eval_str_from_code_rhs]
   rw [hRun, EvaluateProofInternal.eo_eval_str_from_code_guard]
-  by_cases h0 : 0 ≤ n <;> by_cases hl : n < 196608 <;>
-    simp [__eo_ite, native_ite, native_teq, __eo_is_z, __eo_is_z_internal,
-      __eo_is_neg, __eo_not, native_and, native_not, native_zlt, h0, hl]
-
-theorem EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral_invalid
-    {x : Term} {n : native_Int}
-    (hRun : __run_evaluate x = Term.Numeral n)
-    (hBad : ¬ (0 ≤ n ∧ n < 196608)) :
-    EvaluateProofInternal.eo_eval_str_from_code_rhs x =
-      Term.String (native_str_from_code n) := by
-  rw [EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral hRun,
-    ite_eq_right hBad, EvaluateProofInternal.native_str_from_code_invalid hBad]
-
-theorem EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral_valid
-    {x : Term} {n : native_Int}
-    (hRun : __run_evaluate x = Term.Numeral n)
-    (hXEoInt : __eo_typeof x = Term.UOp UserOp.Int)
-    (hRunFromNe : EvaluateProofInternal.eo_eval_str_from_code_rhs x ≠ Term.Stuck)
-    (h0 : 0 ≤ n)
-    (hlt : n < 196608) :
-    EvaluateProofInternal.eo_eval_str_from_code_rhs x =
-      Term.String (native_str_from_code n) := by
-  have hRhs := EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral hRun
-  rw [ite_eq_left ⟨h0, hlt⟩] at hRhs
-  rw [hRhs]
-  rw [hRhs] at hRunFromNe
-  cases x
-  case Numeral m =>
-    change Term.Numeral m = Term.Numeral n at hRun
-    cases hRun
-    simp [__eo_to_str, native_ite, native_and, native_zleq, native_zlt, h0, hlt]
-  case String s =>
-    change
-      Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char) =
-        Term.UOp UserOp.Int at hXEoInt
-    cases hXEoInt
-  all_goals
-    exfalso
-    exact hRunFromNe (by simp [__eo_to_str])
-
-theorem EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral_eq
-    {x : Term} {n : native_Int}
-    (hRun : __run_evaluate x = Term.Numeral n)
-    (hXEoInt : __eo_typeof x = Term.UOp UserOp.Int)
-    (hRunFromNe : EvaluateProofInternal.eo_eval_str_from_code_rhs x ≠ Term.Stuck) :
-    EvaluateProofInternal.eo_eval_str_from_code_rhs x =
-      Term.String (native_str_from_code n) := by
-  by_cases hGuard : 0 ≤ n ∧ n < 196608
-  · exact EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral_valid
-      hRun hXEoInt hRunFromNe hGuard.1 hGuard.2
-  · exact EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral_invalid
-      hRun hGuard
-
-theorem EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral_eq_of_active
-    {x : Term} {n : native_Int}
-    (hRun : __run_evaluate x = Term.Numeral n)
-    (hXEoInt : __eo_typeof x = Term.UOp UserOp.Int)
-    (hRunFromNe : EvaluateProofInternal.eo_eval_str_from_code_rhs x ≠ Term.Stuck)
-    (hActive :
-      EvaluateProofInternal.eo_eval_str_from_code_rhs x ≠
-        Term.Apply (Term.UOp UserOp.str_from_code) x) :
-    EvaluateProofInternal.eo_eval_str_from_code_rhs x =
-      Term.String (native_str_from_code n) := by
-  exact EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral_eq
-    hRun hXEoInt hRunFromNe
-
+  have hMax : n ≤ native_z_max_code_point ↔ n < 196608 := by
+    exact (Int.lt_add_one_iff (a := n) (b := 196607)).symm
+  by_cases h0 : 0 ≤ n
+  · have hNeg : ¬ n < 0 := Int.not_lt.mpr h0
+    by_cases hl : n < 196608
+    · simp [__eo_ite, native_ite, native_teq, __eo_is_z, __eo_is_z_internal,
+        __eo_is_neg, __eo_not, native_and, native_not, native_zlt, h0, hl, hNeg,
+        __eo_to_str, native_zleq, hMax]
+    · rw [EvaluateProofInternal.native_str_from_code_invalid (fun h => hl h.2)]
+      simp [__eo_ite, native_ite, native_teq, __eo_is_z, __eo_is_z_internal,
+        __eo_is_neg, __eo_not, native_and, native_not, native_zlt, hl]
+  · have hNeg : n < 0 := Int.not_le.mp h0
+    rw [EvaluateProofInternal.native_str_from_code_invalid (fun h => h0 h.1)]
+    by_cases hl : n < 196608 <;>
+      simp [__eo_ite, native_ite, native_teq, __eo_is_z, __eo_is_z_internal,
+        __eo_is_neg, __eo_not, native_and, native_not, native_zlt, hNeg, hl]

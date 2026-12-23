@@ -455,6 +455,8 @@ import Cpc.Proofs.Rules.Str_concat_unify
 import Cpc.Proofs.Rules.Str_concat_unify_rev
 import Cpc.Proofs.Rules.Str_concat_unify_base
 import Cpc.Proofs.Rules.Str_concat_unify_base_rev
+import Cpc.Proofs.Rules.Str_prefixof_concat_clash
+import Cpc.Proofs.Rules.Str_suffixof_concat_clash
 import Cpc.Proofs.Rules.Str_prefixof_elim
 import Cpc.Proofs.Rules.Str_suffixof_elim
 import Cpc.Proofs.Rules.Str_prefixof_eq
@@ -489,6 +491,8 @@ import Cpc.Proofs.Rules.Str_replace_id
 import Cpc.Proofs.Rules.Str_replace_prefix
 import Cpc.Proofs.Rules.Str_replace_prefix_concat
 import Cpc.Proofs.Rules.Str_replace_strip_char_pre
+import Cpc.Proofs.Rules.Str_replace_strip_char_post
+import Cpc.Proofs.Rules.Str_replace_strip_prefix
 import Cpc.Proofs.Rules.Str_replace_no_contains
 import Cpc.Proofs.Rules.Str_replace_find_base
 import Cpc.Proofs.Rules.Str_replace_find_first_concat
@@ -503,6 +507,7 @@ import Cpc.Proofs.Rules.Str_replace_all_find
 import Cpc.Proofs.Rules.Str_replace_all_empty
 import Cpc.Proofs.Rules.Str_replace_all_id
 import Cpc.Proofs.Rules.Str_replace_all_self
+import Cpc.Proofs.Rules.Str_replace_re_empty_match
 import Cpc.Proofs.Rules.Str_replace_re_none
 import Cpc.Proofs.Rules.Str_replace_re_all_none
 import Cpc.Proofs.Rules.Str_len_concat_rec
@@ -2910,6 +2915,16 @@ by
         intro N hN _hAgree
         exact cmd_step_str_concat_unify_base_rev_properties N hN s args premises
           (by simpa using hCmdTrans) hPremisesBool hResultTy
+  | str_prefixof_concat_clash =>
+      exact cmd_step_facts_of_rule_properties M hM s premises hs hsStable <| by
+        intro N hN _hAgree
+        exact cmd_step_str_prefixof_concat_clash_properties N hN s args premises
+          (by simpa using hCmdTrans) hPremisesBool hResultTy
+  | str_suffixof_concat_clash =>
+      exact cmd_step_facts_of_rule_properties M hM s premises hs hsStable <| by
+        intro N hN _hAgree
+        exact cmd_step_str_suffixof_concat_clash_properties N hN s args premises
+          (by simpa using hCmdTrans) hPremisesBool hResultTy
   | str_prefixof_elim =>
       exact cmd_step_facts_of_rule_properties M hM s premises hs hsStable <| by
         intro N hN _hAgree
@@ -3080,6 +3095,16 @@ by
         intro N hN _hAgree
         exact cmd_step_str_replace_strip_char_pre_properties N hN s args premises
           (by simpa using hCmdTrans) hPremisesBool hResultTy
+  | str_replace_strip_char_post =>
+      exact cmd_step_facts_of_rule_properties M hM s premises hs hsStable <| by
+        intro N hN _hAgree
+        exact cmd_step_str_replace_strip_char_post_properties N hN s args premises
+          (by simpa using hCmdTrans) hPremisesBool hResultTy
+  | str_replace_strip_prefix =>
+      exact cmd_step_facts_of_rule_properties M hM s premises hs hsStable <| by
+        intro N hN _hAgree
+        exact cmd_step_str_replace_strip_prefix_properties N hN s args premises
+          (by simpa using hCmdTrans) hPremisesBool hResultTy
   | str_replace_no_contains =>
       exact cmd_step_facts_of_rule_properties M hM s premises hs hsStable <| by
         intro N hN _hAgree
@@ -3149,6 +3174,11 @@ by
       exact cmd_step_facts_of_rule_properties M hM s premises hs hsStable <| by
         intro N hN _hAgree
         exact cmd_step_str_replace_all_self_properties N hN s args premises
+          (by simpa using hCmdTrans) hPremisesBool hResultTy
+  | str_replace_re_empty_match =>
+      exact cmd_step_facts_of_rule_properties M hM s premises hs hsStable <| by
+        intro N hN _hAgree
+        exact cmd_step_str_replace_re_empty_match_properties N hN s args premises
           (by simpa using hCmdTrans) hPremisesBool hResultTy
   | str_replace_re_none =>
       exact cmd_step_facts_of_rule_properties M hM s premises hs hsStable <| by

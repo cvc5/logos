@@ -1588,11 +1588,9 @@ theorem model_eval_dt_sel_wrong_canonical
     (d : SmtDatatypeDecl)
     (n m : native_Nat)
     (v : SmtValue)
-    (hMapWF :
+    (hFunWF :
       __smtx_type_wf
-        (SmtType.Map SmtType.Int
-          (SmtType.Map SmtType.Int
-            (SmtType.Map (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d n m)))) = true)
+        (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d n m)) = true)
     (hvTy : __smtx_typeof_value v = SmtType.Datatype s d) :
     value_canonical M.usortDom
       (__smtx_model_eval_apply M
@@ -1602,7 +1600,7 @@ theorem model_eval_dt_sel_wrong_canonical
   exact
     model_eval_apply_lookup_fun_canonical M hM (native_wrong_apply_sel_id n m)
       (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d n m) v
-      (dt_sel_wrong_fun_type_wf_of_map_wf s d n m hMapWF) hvTy
+      hFunWF hvTy
 
 theorem model_eval_dt_sel_canonical
     (M : SmtModel)
@@ -1611,18 +1609,16 @@ theorem model_eval_dt_sel_canonical
     (d : SmtDatatypeDecl)
     (n m : native_Nat)
     {v : SmtValue}
-    (hMapWF :
+    (hFunWF :
       __smtx_type_wf
-        (SmtType.Map SmtType.Int
-          (SmtType.Map SmtType.Int
-            (SmtType.Map (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d n m)))) = true)
+        (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d n m)) = true)
     (hvTy : __smtx_typeof_value v = SmtType.Datatype s d)
     (hv : value_canonical M.usortDom v) :
     value_canonical M.usortDom (__smtx_model_eval_dt_sel M s d n m v) := by
   unfold __smtx_model_eval_dt_sel
   cases hEq : native_veq (__smtx_apply_head_value v) (SmtValue.DtCons s d n)
   · simpa [native_ite, hEq] using
-      model_eval_dt_sel_wrong_canonical M hM s d n m v hMapWF hvTy
+      model_eval_dt_sel_wrong_canonical M hM s d n m v hFunWF hvTy
   · simpa [native_ite, hEq] using
       vsm_apply_arg_nth_canonical (v := v) (n := m)
         (npos := __smtx_dt_num_sels (__smtx_dd_lookup s d) n) hv
