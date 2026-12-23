@@ -2587,6 +2587,60 @@ theorem concatSeqUnit_len_one_tail_empty (e ss : Term)
   subst hm0
   exact str_value_len_zero_is_empty ss hTail
 
+theorem str_value_len_one_eval_length
+    (M : SmtModel) (x : Term) (T : SmtType) (sx : SmtSeq)
+    (hxTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T)
+    (hxEval : __smtx_model_eval M (__eo_to_smt x) = SmtValue.Seq sx)
+    (hLen : __str_value_len x = Term.Numeral 1) :
+    (native_unpack_seq sx).length = 1 := by
+  rcases value_len_numeral_cases x 1 hLen with
+      ⟨w, rfl⟩ | ⟨e, ss, rfl⟩ | ⟨U, rfl⟩ | ⟨e, rfl⟩
+  · change __smtx_model_eval M (SmtTerm.String w) = SmtValue.Seq sx at hxEval
+    rw [model_eval_string_eq] at hxEval
+    injection hxEval with hsx
+    rw [← hsx, unpack_pack_string_map, List.length_map]
+    simp [__str_value_len, __eo_is_str, __eo_is_str_internal, __eo_ite,
+      __eo_len, native_teq, native_and, native_not, native_ite,
+      SmtEval.native_ite] at hLen
+    exact Int.ofNat_inj.mp hLen
+  · let head := Term.Apply (Term.UOp UserOp.seq_unit) e
+    obtain ⟨⟨shead, hHeadEval⟩, ⟨stail, hTailEval⟩⟩ :=
+      strConcat_args_eval_seq_of_concat_eval_seq M head ss ⟨sx, by simpa [head] using hxEval⟩
+    obtain ⟨swhole, hWholeEval, hWholeUnpack⟩ :=
+      concat_unpack M head ss shead stail hHeadEval hTailEval
+    have hsx : sx = swhole := by
+      rw [hxEval] at hWholeEval
+      injection hWholeEval
+    obtain ⟨shead', hHeadEval', hHeadUnpack⟩ :=
+      eval_seqUnitAtom M e
+    have hHeadSeq : shead = shead' := by
+      rw [hHeadEval] at hHeadEval'
+      injection hHeadEval'
+    have hTailEmpty : __str_is_empty ss = Term.Boolean true :=
+      concatSeqUnit_len_one_tail_empty e ss hLen
+    have hTailUnpack : native_unpack_seq stail = [] :=
+      str_is_empty_eval_unpack_nil M ss stail hTailEmpty hTailEval
+    rw [hsx, hWholeUnpack, hHeadSeq, hHeadUnpack, hTailUnpack]
+    simp
+  · have hZero :
+        __str_value_len
+            (Term.UOp1 UserOp1.seq_empty
+              (Term.Apply (Term.UOp UserOp.Seq) U)) = Term.Numeral 0 := by
+      simp [__str_value_len, __is_seq_const, __is_seq_const_rec,
+        __eo_is_str, __eo_is_str_internal, __eo_ite, native_teq, native_ite,
+        SmtEval.native_ite, SmtEval.native_and, SmtEval.native_not,
+        __eo_requires, __eo_list_len,
+        strConcat_is_list_explicit_seq_empty_seq,
+        __eo_list_len_rec]
+    rw [hZero] at hLen
+    cases hLen
+  · obtain ⟨sx', hxEval', hxUnpack⟩ := eval_seqUnitAtom M e
+    have hsx : sx = sx' := by
+      rw [hxEval] at hxEval'
+      injection hxEval'
+    rw [hsx, hxUnpack]
+    simp
+
 theorem str_is_empty_seq_empty_typeof_of_seq
     (x : Term) (T : SmtType)
     (hxTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T) :

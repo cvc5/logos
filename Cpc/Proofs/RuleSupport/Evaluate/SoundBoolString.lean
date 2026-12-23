@@ -1904,10 +1904,10 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_indexof_core
   let runLen := __eo_len runS
   let runFind :=
     __eo_find
-      (__eo_to_str (__eo_extract runS n runLen))
+      (__eo_to_str (__eo_extract runS runN runLen))
       (__eo_to_str runPat)
   let runInner :=
-    __eo_ite (__eo_is_neg runFind) runFind (__eo_add n runFind)
+    __eo_ite (__eo_is_neg runFind) runFind (__eo_add runN runFind)
   let runRest :=
     __eo_ite (__eo_gt runN runLen)
       (Term.Numeral (-1 : native_Int)) runInner
@@ -2142,7 +2142,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_indexof_core
       have hRunInnerNe : runInner ≠ Term.Stuck := by
         simpa [hbGt] using hGtSelected
       rcases EvaluateProofInternal.eo_ite_selected_nonstuck_of_nonstuck
-          (__eo_is_neg runFind) runFind (__eo_add n runFind)
+          (__eo_is_neg runFind) runFind (__eo_add runN runFind)
           hRunInnerNe with
         ⟨_bFind, hFindNegBool, _hFindSelected⟩
       have hFindNegNe : __eo_is_neg runFind ≠ Term.Stuck := by
@@ -2177,33 +2177,6 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_indexof_core
             (__smtx_model_eval M (__eo_to_smt pat))
             (__smtx_model_eval M (__eo_to_smt runPat)) := by
         simpa [runPat] using hPatRel
-      have hExtractNe : __eo_extract runS n runLen ≠ Term.Stuck := by
-        intro hStuck
-        apply hRunFindNe
-        dsimp [runFind]
-        rw [hStuck]
-        simp [__eo_to_str, __eo_find]
-      rcases EvaluateProofInternal.eo_extract_seq_args_of_nonstuck runS n runLen hRunSTy
-          (by simpa using hExtractNe) with
-        ⟨str', start, stop, hRunS', hNShape, hRunLenShape,
-          _hStrValid', _hTChar'⟩
-      have hStrEq : str' = str := by
-        rw [hRunS] at hRunS'
-        cases hRunS'
-        rfl
-      subst str'
-      have hStartEq : start = i := by
-        dsimp [runN] at hRunN
-        rw [hNShape] at hRunN
-        change Term.Numeral start = Term.Numeral i at hRunN
-        cases hRunN
-        rfl
-      have hNShapeI : n = Term.Numeral i := by
-        rw [hNShape, hStartEq]
-      have hStopEq : stop = native_str_len str := by
-        rw [hRunLenEq] at hRunLenShape
-        cases hRunLenShape
-        rfl
       let suffixLen :=
         native_zplus
           (native_zplus (native_str_len str) (native_zneg i)) 1
@@ -2211,13 +2184,13 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_indexof_core
       have hSuffixValid : native_string_valid suffix = true :=
         EvaluateProofInternal.native_string_valid_substr_local i suffixLen hStrValid
       have hExtractEq :
-          __eo_extract runS n runLen = Term.String suffix := by
+          __eo_extract runS runN runLen = Term.String suffix := by
         dsimp [suffix, suffixLen, runLen]
-        rw [hRunS, hNShapeI]
+        rw [hRunS, hRunN]
         rfl
       have hExtractTy :
           __smtx_typeof
-              (__eo_to_smt (__eo_extract runS n runLen)) =
+              (__eo_to_smt (__eo_extract runS runN runLen)) =
             SmtType.Seq SmtType.Char := by
         rw [hExtractEq]
         change __smtx_typeof (SmtTerm.String suffix) =
@@ -2228,7 +2201,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_indexof_core
             SmtType.Seq SmtType.Char := by
         simpa using hRunPatTy
       rcases EvaluateProofInternal.eo_find_to_str_seq_args_of_nonstuck
-          (__eo_extract runS n runLen) runPat hExtractTy
+          (__eo_extract runS runN runLen) runPat hExtractTy
           hRunPatTyChar (by simpa [runFind] using hRunFindNe) with
         ⟨_suffix, patStr, _hExtractString, hRunPat,
           _hSuffixValid, _hPatValid, _hTChar⟩
@@ -2236,8 +2209,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_indexof_core
           runIndex = Term.Numeral (native_str_indexof str patStr i) := by
         dsimp [runIndex, runRest, runInner, runFind, runLen]
         rw [hRunS, hRunPat, hRunN]
-        exact EvaluateProofInternal.str_indexof_result_strings_of_index_numeral
-          str patStr n i hNShapeI
+        exact EvaluateProofInternal.str_indexof_result_strings str patStr i
       rw [hRunIndexEq]
       constructor
       · exact
@@ -5002,11 +4974,6 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_code_core
     unfold RuleProofs.eo_has_smt_translation
     rw [hxSmtTy]
     simp
-  have hXMatch :=
-    TranslationProofs.eo_to_smt_typeof_matches_translation x hXTrans
-  have hXEoInt : __eo_typeof x = Term.UOp UserOp.Int :=
-    TranslationProofs.eo_to_smt_type_eq_int
-      (hXMatch.symm.trans hxSmtTy)
   let runFrom := EvaluateProofInternal.eo_eval_str_from_code_rhs x
   have hRunFromActive :
       runFrom ≠ Term.Apply (Term.UOp UserOp.str_from_code) x := by
@@ -5014,18 +4981,6 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_code_core
     apply hActive
     change runFrom = Term.Apply (Term.UOp UserOp.str_from_code) x
     exact hSelf
-  have hRunFromNe : runFrom ≠ Term.Stuck := by
-    intro hStuck
-    change
-      __eo_typeof
-          (__eo_mk_apply
-            (Term.Apply (Term.UOp UserOp.eq)
-              (Term.Apply (Term.UOp UserOp.str_from_code) x))
-            runFrom) =
-        Term.Bool at hEvalTy
-    rw [hStuck] at hEvalTy
-    change Term.Stuck = Term.Bool at hEvalTy
-    cases hEvalTy
   have hRunXNe : __run_evaluate x ≠ Term.Stuck := by
     intro hRunStuck
     apply hRunFromActive
@@ -5053,10 +5008,7 @@ theorem EvaluateProofInternal.run_evaluate_sound_apply_str_from_code_core
   case Numeral runN =>
     have hRunFromString :
         runFrom = Term.String (native_str_from_code runN) :=
-      EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral_eq_of_active
-        (x := x) (n := runN) hRunX hXEoInt
-        (by simpa [runFrom] using hRunFromNe)
-        (by simpa [runFrom] using hRunFromActive)
+      EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral hRunX
     rw [hRunFromString]
     constructor
     · change
