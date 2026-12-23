@@ -21,6 +21,40 @@ set_option maxHeartbeats 10000000
 
 namespace StringRewriteSupport
 
+/-- Combine type preservation and the sequence representation invariant. -/
+theorem eval_packed (M : SmtModel) (hM : model_wf M) {x : Term} {T : SmtType}
+    (hTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T) :
+    ∃ xs, __smtx_model_eval M (__eo_to_smt x) = SmtValue.Seq (native_pack_seq T xs) := by
+  have h := smt_model_eval_preserves_type M hM _ _ hTy (seq_ne_none _) (type_inhabited_seq _)
+  obtain ⟨sx, hx⟩ := seq_value_canonical h
+  have hs : __smtx_typeof_seq_value sx = SmtType.Seq T := by
+    simpa only [hx, __smtx_typeof_value] using h
+  refine ⟨native_unpack_seq sx, ?_⟩
+  rw [hx, ← elem_typeof_seq_value_of_typeof_seq_value hs, native_pack_unpack_seq]
+
+theorem eval_of_eq_boolean {M : SmtModel} {x : Term} {b : Bool}
+    (h : eo_interprets M (mkEq x (.Boolean b)) true) :
+    __smtx_model_eval M (__eo_to_smt x) = SmtValue.Boolean b := by
+  have hRel := RuleProofs.eo_interprets_eq_rel M x (.Boolean b) h
+  change RuleProofs.smt_value_rel _ (__smtx_model_eval M (.Boolean b)) at hRel
+  rw [RuleProofs.model_eval_boolean_eq] at hRel
+  exact (RuleProofs.smt_value_rel_iff_eq _ _ (by
+    rintro ⟨_, _, _, hBad⟩
+    cases hBad)).mp hRel
+
+abbrev replaceTerm (x pat repl : Term) : Term :=
+  Term.Apply (Term.Apply (Term.Apply Term.str_replace x) pat) repl
+
+theorem replace_type {x pat repl : Term} {T : SmtType}
+    (hx : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T)
+    (hp : __smtx_typeof (__eo_to_smt pat) = SmtType.Seq T)
+    (hr : __smtx_typeof (__eo_to_smt repl) = SmtType.Seq T) :
+    __smtx_typeof (__eo_to_smt (replaceTerm x pat repl)) = SmtType.Seq T := by
+  change __smtx_typeof (.str_replace (__eo_to_smt x) (__eo_to_smt pat)
+    (__eo_to_smt repl)) = _
+  rw [typeof_str_replace_eq, hx, hp, hr]
+  simp [__smtx_typeof_seq_op_3, native_ite, native_Teq]
+
 theorem list_nil_of_list_not_cons (a : Term)
     (haList :
       __eo_is_list (Term.UOp UserOp.str_concat) a = Term.Boolean true)
@@ -1624,45 +1658,33 @@ theorem native_seq_replace_append_after_present
   exact StrEqReplSupport.native_seq_replace_append_of_indexof_nonneg
     (before ++ pat) pat repl suffix hNonneg
 
-theorem native_seq_replace_duplicate_suffix_of_pattern_length_one
-    (before duplicate middle pat repl : List SmtValue)
-    (hLen : pat.length = 1) :
-    native_seq_replace
-        (((before ++ duplicate) ++ middle) ++ duplicate) pat repl =
-      native_seq_replace ((before ++ duplicate) ++ middle) pat repl ++
-        duplicate := by
-  let core := (before ++ duplicate) ++ middle
+/-- Appending a factor of an earlier piece cannot introduce the first
+match of a pattern of length at most one. -/
+theorem native_seq_replace_append_contained
+    (before t middle u pat repl : List SmtValue)
+    (hLen : pat.length ≤ 1) (hContains : native_seq_contains t u = true) :
+    native_seq_replace (((before ++ t) ++ middle) ++ u) pat repl =
+      native_seq_replace ((before ++ t) ++ middle) pat repl ++ u := by
+  let core := (before ++ t) ++ middle
   by_cases hCore : native_seq_contains core pat = true
-  · have hNonneg : 0 ≤ native_seq_indexof core pat 0 := by
-      unfold native_seq_contains at hCore
-      exact of_decide_eq_true hCore
-    exact StrEqReplSupport.native_seq_replace_append_of_indexof_nonneg
-      core pat repl duplicate hNonneg
-  · have hCoreFalse : native_seq_contains core pat = false := by
-      cases h : native_seq_contains core pat
-      · rfl
-      · exact False.elim (hCore h)
-    have hDuplicateFalse : native_seq_contains duplicate pat = false := by
-      cases hDup : native_seq_contains duplicate pat
-      · rfl
-      · have hBeforeDup :
-            native_seq_contains (before ++ duplicate) pat = true := by
-          rw [StrContainsReplCharSupport.native_seq_contains_append_of_pattern_length_one
-            before duplicate pat hLen]
-          simp [SmtEval.native_or, hDup]
-        have hCoreTrue : native_seq_contains core pat = true := by
-          dsimp [core]
-          rw [StrContainsReplCharSupport.native_seq_contains_append_of_pattern_length_one
-            (before ++ duplicate) middle pat hLen]
-          simp [SmtEval.native_or, hBeforeDup]
-        exact False.elim (hCore hCoreTrue)
-    have hAppendFalse : native_seq_contains (core ++ duplicate) pat = false := by
-      rw [StrContainsReplCharSupport.native_seq_contains_append_of_pattern_length_one
-        core duplicate pat hLen]
-      simp [SmtEval.native_or, hCoreFalse, hDuplicateFalse]
-    rw [StrEqReplSupport.native_seq_replace_eq_self_of_contains_false
-      core pat repl hCoreFalse]
-    rw [StrEqReplSupport.native_seq_replace_eq_self_of_contains_false
-      (core ++ duplicate) pat repl hAppendFalse]
+  · exact StrEqReplSupport.native_seq_replace_append_of_indexof_nonneg
+      core pat repl u (of_decide_eq_true hCore)
+  have hCoreFalse := Bool.eq_false_iff.mpr hCore
+  have hOne : pat.length = 1 := by
+    by_contra h
+    have hp : pat = [] := List.length_eq_zero_iff.mp (by omega)
+    exact hCore (hp ▸ StrEqReplSupport.native_seq_contains_nil core)
+  have hu : native_seq_contains u pat = false := by
+    apply Bool.eq_false_iff.mpr
+    intro h
+    exact hCore (StrContainsReplCharSupport.native_seq_contains_trans core t pat
+      (StrContainsReplCharSupport.native_seq_contains_of_decomp before t middle)
+      (StrContainsReplCharSupport.native_seq_contains_trans t u pat hContains h))
+  have hAppend : native_seq_contains (core ++ u) pat = false := by
+    rw [StrContainsReplCharSupport.native_seq_contains_append_of_pattern_length_one
+      core u pat hOne, hCoreFalse, hu]
+    rfl
+  rw [StrEqReplSupport.native_seq_replace_eq_self_of_contains_false _ _ _ hAppend,
+      StrEqReplSupport.native_seq_replace_eq_self_of_contains_false _ _ _ hCoreFalse]
 
 end StringRewriteSupport

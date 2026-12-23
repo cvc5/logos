@@ -510,8 +510,6 @@ theorem EvaluateProofInternal.eo_eval_str_from_int_rhs_typeof_seq_char
 
 theorem EvaluateProofInternal.eo_eval_str_from_code_rhs_typeof_seq_char
     (x : Term)
-    (hXEoInt : __eo_typeof x = Term.UOp UserOp.Int)
-    (hRunFromNe : EvaluateProofInternal.eo_eval_str_from_code_rhs x ≠ Term.Stuck)
     (hActive :
       EvaluateProofInternal.eo_eval_str_from_code_rhs x ≠
         Term.Apply (Term.UOp UserOp.str_from_code) x) :
@@ -519,8 +517,7 @@ theorem EvaluateProofInternal.eo_eval_str_from_code_rhs_typeof_seq_char
       Term.Apply (Term.UOp UserOp.Seq) (Term.UOp UserOp.Char) := by
   cases hRunX : __run_evaluate x
   case Numeral n =>
-    rw [EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral_eq_of_active
-      (x := x) (n := n) hRunX hXEoInt hRunFromNe hActive]
+    rw [EvaluateProofInternal.eo_eval_str_from_code_rhs_run_numeral hRunX]
     rfl
   all_goals
     exfalso
