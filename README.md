@@ -1,4 +1,4 @@
-# Logos Checker
+# Logos
 
 ## A Reference Semantics and Verified Proof Checker for SMT
 
