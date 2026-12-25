@@ -123,9 +123,10 @@ run_regressions() {
   python3 scripts/check-parser-tables.py
 
   echo "Checking parser tests..."
-  lake build Logos.Parser Cpc.Parser Cpc.SmtTranslate
+  lake build Logos.Parser Cpc.Parser Cpc.SmtTranslate Cpc.Api
   lake env lean test/Parser.lean
   lake env lean test/CpcParser.lean
+  lake env lean test/ParserTotal.lean
 
   echo "Checking checker diagnostics..."
   lake build Cpc.Diagnostics

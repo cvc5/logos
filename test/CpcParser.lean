@@ -1,3 +1,4 @@
+import Cpc.Api
 import Cpc.Parser
 import Cpc.SmtTranslate
 
@@ -726,6 +727,34 @@ private def letsMatch (reference proof : String) : Bool :=
 -- A reference has no `define`, with or without parameters.
 #guard (withReference "(declare-const p Bool) (define q () p) (assume r q)" "").isNone
 #guard (withReference "(declare-const p Bool) (define f ((x Bool)) (let ((y x)) y)) (assume r (f p))" "").isNone
+-- A client that compares terms is told which term each declared name denotes: the
+-- reference's `x` and `f` are the ones the proof's assumption is about.
+private def declared (reference proof : String) : Option (List (String × Term) × List Term) :=
+  match Logos.Sexp.Parser.manySexps!.run reference with
+  | .error _ => none
+  | .ok ref =>
+    match Eo.parseProofWithDeclarations proof ref with
+    | .ok p => some (p.declarations, p.assumptions)
+    | .error _ => none
+
+#guard
+  let int := Term.UOp .Int
+  let x := Term.UConst 1 int
+  let f := Term.UConst 2 (.Apply (.Apply .FunType int) .Bool)
+  declared "(declare-const x Int) (declare-fun f (Int) Bool) (assume r (f x))"
+      "(declare-const |y| Int) (assume a (f x))" ==
+    some ([("x", x), ("f", f), ("y", .UConst 3 int)], [.Apply f x])
+-- A name declared twice is listed twice, and each entry keeps the constant it was.
+#guard declared "" "(declare-sort U 0) (declare-const x Int) (declare-const x U) (declare-const |a b| Bool)" ==
+  some ([("U", .USort 1), ("x", .UConst 1 (.UOp .Int)), ("x", .UConst 2 (.USort 1)),
+    ("|a b|", .UConst 3 .Bool)], [])
+-- A sort of the problem may have the name of one of CPC's own sorts, and is then a
+-- sort like any other.
+#guard declared "(declare-sort Set 1) (declare-const a (Set Bool)) (declare-const b (Set Bool)) (assume r (= a b))"
+    "(assume p (= a b))" ==
+  some ([("a", .UConst 1 (.USort 2)), ("b", .UConst 2 (.USort 2))],
+    [.Apply (.Apply (.UOp .eq) (.UConst 1 (.USort 2))) (.UConst 2 (.USort 2))])
+
 -- The names of a `let` are bound once each.
 #guard (withReference "(declare-const p Bool) (assume r (let ((y p) (y p)) y))" "").isNone
 -- The proof cannot cite a reference's assumption as a premise.

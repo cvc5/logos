@@ -69,6 +69,24 @@ open Smtm
 
 namespace Eo
 
+/-! ## Declarations
+
+Not used by the executable: this is for a client that compares a proof's
+assumptions with terms of its own, such as those of the input problem.
+-/
+
+/--
+Parse a proof, against a reference input if one is given, and return what it
+declares along with what it assumes and proves
+(`Logos.Parser.parseProofWithDeclarations`).  `parseProof` and
+`parseProofWithReference` return the same assumptions and commands.
+-/
+def parseProofWithDeclarations (proof : String) (reference : List Logos.Sexp := []) :
+    Except String (Logos.Parser.ParsedProof Term CCmdList) :=
+  match Id.run (Logos.Parser.parseProofWithDeclarations parserConfig reference proof).run with
+  | .ok p => .ok (p.map (·.value))
+  | .error e => .error e
+
 /-! ## The assumptions the parser produced, as the checker's input list -/
 
 /-- One link of the assumption list: `A` in front of the assumptions already read. -/

@@ -49,6 +49,34 @@ the surface arguments are gathered with the declared n-ary helper and passed as 
 operator's single argument.  `scripts/check-parser-tables.py` checks that the generated table
 covers every operator and proof rule; it runs in the `regressions` CI group.
 
+## Proving things about the parser
+
+Nothing is proved about the parser here, but it is written so that a client can prove what
+it reads.  None of its functions is `partial`, which would make it opaque to Lean, and none
+calls a library function that is.  `test/ParserTotal.lean` checks this for everything that
+the entry points depend on.
+
+- **The lexer** (`Logos/Sexp.lean`) recurses on the position in the input.
+- **The term reader** (`parseTerm` and the functions around it) recurses on a level and then on
+  the size of the s-expression.  A macro's body is not a part of the term that uses the macro, but
+  it is read in the scope of its definition, which has only the macros before it.  The level is
+  a bound on the numbers of the macros in scope (`Macro.id`), so it goes down at each expansion.
+  `parseSort.mutual_induct` is the induction principle.
+- **Datatype elaboration** (`Logos/Parser/Datatypes.lean`) takes terms apart with the client's
+  `DatatypeTerms.view`, about which it knows nothing, so it recurses on a bound on the depth
+  (`maxDepth`).  A term nested more deeply is refused with an error.  The bound is 2³², which
+  is more than the stack has room for.
+
+A function that recurses through a list maps over `List.attach`.  With `LawfulMonad m`, `simp`
+turns that into the plain `mapM`.  The definitions are not exposed, so a file that unfolds them
+needs `import all`, as in `import all Logos.Parser.Core`.
+
+`parseProofWithDeclarations` returns the sorts and constants a proof and its reference declare
+by `declare-sort` (of arity `0`), `declare-const` and `declare-fun`, in order, each as its name
+with the term it denotes.  A client can use it to compare assumptions with terms of its own
+without knowing how the parser numbers constants.  `Eo.parseProofWithDeclarations`
+(`Cpc/Api.lean`) is the same for CPC.
+
 ## Commands
 
 A proof file is a bare sequence of commands.  `cvc5 --dump-proofs
