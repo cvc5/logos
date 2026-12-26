@@ -1111,6 +1111,13 @@ def __dt_get_constructors : Term -> Term
   | D => (__eo_dt_constructors D)
 
 
+def __dt_get_inst_constructors : Term -> Term
+  | Term.Stuck  => Term.Stuck
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T1) T2) => (__dt_get_constructors (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T1) T2))
+  | (Term.UOp UserOp.UnitTuple) => (Term.Apply (Term.Apply Term.__eo_List_cons (Term.UOp UserOp.tuple_unit)) Term.__eo_List_nil)
+  | D => (__eo_dt_constructors D)
+
+
 def __tuple_get_selectors_rec : Term -> Term -> Term
   | _ , Term.Stuck  => Term.Stuck
   | (Term.UOp UserOp.UnitTuple), n => Term.__eo_List_nil
@@ -4076,11 +4083,22 @@ def __eo_prog_quant_var_elim_eq : Term -> Term
   | _ => Term.Stuck
 
 
+def __mk_quant_dt_split_tuple : Term -> Term -> Term -> Term
+  | _ , Term.Stuck , _  => Term.Stuck
+  | Term.__eo_List_nil, F, (Term.UOp UserOp.UnitTuple) => (Term.UOp UserOp.tuple_unit)
+  | (Term.Apply (Term.Apply Term.__eo_List_cons y) ys), F, (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T1) T2) => (__eo_requires (__eo_list_find Term.__eo_List_cons ys y) (Term.Numeral (-1 : native_Int)) (__eo_requires (__contains_atomic_term_list_free_rec F (Term.Apply (Term.Apply Term.__eo_List_cons y) Term.__eo_List_nil) Term.__eo_List_nil) (Term.Boolean false) (__eo_mk_apply (Term.Apply (Term.UOp UserOp.tuple) y) (__mk_quant_dt_split_tuple ys F T2))))
+  | _, _, _ => Term.Stuck
+
+
 def __eo_l_1___is_quant_dt_split_conj : Term -> Term -> Term -> Term -> Term -> Term
   | Term.Stuck , _ , _ , _ , _  => Term.Stuck
   | _ , Term.Stuck , _ , _ , _  => Term.Stuck
   | _ , _ , _ , Term.Stuck , _  => Term.Stuck
   | _ , _ , _ , _ , Term.Stuck  => Term.Stuck
+  | x, (Term.UOp UserOp.tuple), Term.__eo_List_nil, F, (Term.Apply (Term.Apply (Term.UOp UserOp.forall) zs) G) =>
+    let _v0 := (__eo_typeof x)
+    let _v1 := (__mk_quant_dt_split_tuple zs F _v0)
+    (__eo_requires (__eo_typeof _v1) _v0 (__eo_eq (__substitute_simul_rec (Term.Boolean false) F (Term.Apply (Term.Apply Term.__eo_List_cons x) Term.__eo_List_nil) (__eo_mk_apply (__eo_mk_apply Term.__eo_List_cons _v1) Term.__eo_List_nil) Term.__eo_List_nil) G))
   | x, c, Term.__eo_List_nil, F, (Term.Apply (Term.Apply (Term.UOp UserOp.forall) (Term.Apply (Term.Apply Term.__eo_List_cons y) zs)) G) => (__eo_requires (__eo_list_find Term.__eo_List_cons zs y) (Term.Numeral (-1 : native_Int)) (__eo_requires (__contains_atomic_term_list_free_rec F (Term.Apply (Term.Apply Term.__eo_List_cons y) Term.__eo_List_nil) Term.__eo_List_nil) (Term.Boolean false) (__is_quant_dt_split_conj x (Term.Apply c y) Term.__eo_List_nil F (Term.Apply (Term.Apply (Term.UOp UserOp.forall) zs) G))))
   | x, cx, Term.__eo_List_nil, F, (Term.Apply (Term.Apply (Term.UOp UserOp.forall) Term.__eo_List_nil) G) => (__eo_requires (__eo_typeof cx) (__eo_typeof x) (__eo_eq (__substitute_simul_rec (Term.Boolean false) F (Term.Apply (Term.Apply Term.__eo_List_cons x) Term.__eo_List_nil) (Term.Apply (Term.Apply Term.__eo_List_cons cx) Term.__eo_List_nil) Term.__eo_List_nil) G))
   | x, cx, Term.__eo_List_nil, F, G => (__eo_requires (__eo_typeof cx) (__eo_typeof x) (__eo_eq (__substitute_simul_rec (Term.Boolean false) F (Term.Apply (Term.Apply Term.__eo_List_cons x) Term.__eo_List_nil) (Term.Apply (Term.Apply Term.__eo_List_cons cx) Term.__eo_List_nil) Term.__eo_List_nil) G))
@@ -4109,7 +4127,7 @@ def __is_quant_dt_split : Term -> Term -> Term -> Term -> Term -> Term
 
 
 def __eo_prog_quant_dt_split : Term -> Term
-  | (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.forall) (Term.Apply (Term.Apply Term.__eo_List_cons x) ys)) F)) G) => (__eo_requires (__is_quant_dt_split x (__dt_get_constructors (__eo_typeof x)) ys F G) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.forall) (Term.Apply (Term.Apply Term.__eo_List_cons x) ys)) F)) G))
+  | (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.forall) (Term.Apply (Term.Apply Term.__eo_List_cons x) ys)) F)) G) => (__eo_requires (__is_quant_dt_split x (__dt_get_inst_constructors (__eo_typeof x)) ys F G) (Term.Boolean true) (Term.Apply (Term.Apply (Term.UOp UserOp.eq) (Term.Apply (Term.Apply (Term.UOp UserOp.forall) (Term.Apply (Term.Apply Term.__eo_List_cons x) ys)) F)) G))
   | _ => Term.Stuck
 
 

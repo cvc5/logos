@@ -27,7 +27,7 @@ private theorem quant_dt_split_shape_of_non_stuck (a : Term) :
     __eo_prog_quant_dt_split a ≠ Term.Stuck ->
     ∃ x ys F G,
       a = quantDtSplitFormula x ys F G ∧
-      __is_quant_dt_split x (__dt_get_constructors (__eo_typeof x)) ys F G =
+      __is_quant_dt_split x (__dt_get_inst_constructors (__eo_typeof x)) ys F G =
         Term.Boolean true ∧
       __eo_prog_quant_dt_split a = a := by
   intro hProg
@@ -47,7 +47,7 @@ private theorem quant_dt_split_formula_true
     (x ys F G : Term) :
     RuleProofs.eo_has_smt_translation (quantDtSplitFormula x ys F G) ->
     __eo_typeof (quantDtSplitFormula x ys F G) = Term.Bool ->
-    __is_quant_dt_split x (__dt_get_constructors (__eo_typeof x)) ys F G =
+    __is_quant_dt_split x (__dt_get_inst_constructors (__eo_typeof x)) ys F G =
       Term.Boolean true ->
     eo_interprets M (quantDtSplitFormula x ys F G) true := by
   intro hTrans hTy hGuard
