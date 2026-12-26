@@ -1,5 +1,7 @@
 module
 
+public import Cpc.Proofs.Closed.Support
+import all Cpc.Proofs.Closed.Support
 public import Cpc.Proofs.RuleSupport.Support
 import all Cpc.Proofs.RuleSupport.Support
 public import Cpc.Proofs.RuleSupport.RegexSupport
