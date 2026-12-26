@@ -577,10 +577,35 @@ theorem eo_ite_boolean_true_elim {c t e : Term}
 
 /-! ### The reified guard relations -/
 
+/-- Left-associated EO application spine. -/
+def eoTermSpine : Term -> List Term -> Term
+  | c, [] => c
+  | c, a :: args => eoTermSpine (Term.Apply c a) args
+
+-- During binder consumption the index records arguments in application
+-- order. Tuples use the same binders but substitute a right-nested term.
+def fieldTuplePrefix : List Term -> Term -> Term
+  | [], t => t
+  | y :: ys, t => Term.Apply (Term.Apply (Term.UOp UserOp.tuple) y) (fieldTuplePrefix ys t)
+
+abbrev fieldTuple (args : List Term) := fieldTuplePrefix args (Term.UOp UserOp.tuple_unit)
+
+private theorem fieldTuplePrefix_append (args : List Term) (y t : Term) :
+    fieldTuplePrefix (args ++ [y]) t =
+      fieldTuplePrefix args (Term.Apply (Term.Apply (Term.UOp UserOp.tuple) y) t) := by
+  induction args <;> simp_all [fieldTuplePrefix]
+
+/-- Relates the arguments consumed by the guard to the substitution term.
+    Tuple fields nest to the right and end in the unit value. -/
+inductive CtorFinish : Term -> Term -> Prop where
+  | plain {c : Term} : (¬ TCS c) -> CtorFinish c c
+  | tuple (args : List Term) :
+      CtorFinish (eoTermSpine (Term.UOp UserOp.tuple) args) (fieldTuple args)
+
 /--
 Reified successful run of `__is_quant_dt_split_conj x c ys F g`.
 
-Constructors mirror the arms of the (fixed) guard:
+Constructors mirror the guard arms:
 - `peel`: consume a retained binder present in both `ys` and the conjunct's
   binder list (no later shadowing).
 - `absorb`: `ys` exhausted; absorb the conjunct's next binder as a constructor
@@ -599,11 +624,13 @@ inductive ConjRel (x F : Term) : Term -> Term -> Term -> Type where
         Term.__eo_List_nil = Term.Boolean false ->
       ConjRel x F (Term.Apply c y) Term.__eo_List_nil (mkForall zs G) ->
       ConjRel x F c Term.__eo_List_nil (mkForall (eoCons y zs) G)
-  | unwrap {c G : Term} :
-      __eo_typeof c = __eo_typeof x ->
-      substOne x c F = G ->
+  | unwrap {c t G : Term} :
+      CtorFinish c t ->
+      __eo_typeof t = __eo_typeof x ->
+      substOne x t F = G ->
       ConjRel x F c Term.__eo_List_nil (mkForall Term.__eo_List_nil G)
   | final {cx g : Term} :
+      (¬ TCS cx) ->
       __eo_typeof cx = __eo_typeof x ->
       (∀ B : Term, g ≠ mkForall Term.__eo_List_nil B) ->
       substOne x cx F = g ->
@@ -635,15 +662,10 @@ def CtorInst (x F : Term) {c ys g : Term}
         __smtx_value_canonical M.usortDom u = true ∧
         CtorInst x F tail
           (native_model_push M s (__eo_to_smt_type T) u) v
-  | @ConjRel.unwrap _ _ c _ _ _ =>
+  | @ConjRel.unwrap _ _ _ c _ _ _ _ =>
       __smtx_model_eval M (__eo_to_smt c) = v
-  | @ConjRel.final _ _ cx _ _ _ _ =>
+  | @ConjRel.final _ _ cx _ _ _ _ _ =>
       __smtx_model_eval M (__eo_to_smt cx) = v : Prop)
-
-/-- Left-associated EO application spine. -/
-def eoTermSpine : Term -> List Term -> Term
-  | c, [] => c
-  | c, a :: args => eoTermSpine (Term.Apply c a) args
 
 theorem eoTermSpine_size_lt_of_nonempty (c a : Term) :
     ∀ args : List Term, sizeOf c < sizeOf (eoTermSpine c (a :: args)) := by
@@ -723,8 +745,8 @@ def conjAbsorbed {x F c ys g : Term}
   match rel with
   | ConjRel.peel _ tail => conjAbsorbed tail
   | @ConjRel.absorb _ _ _ y _ _ _ _ tail => y :: conjAbsorbed tail
-  | ConjRel.unwrap _ _ => []
-  | ConjRel.final _ _ _ => []
+  | ConjRel.unwrap _ _ _ => []
+  | ConjRel.final _ _ _ _ => []
 
 /-- Fully applied constructor at the final node of a conjunct relation. -/
 def conjFinal {x F c ys g : Term}
@@ -732,8 +754,8 @@ def conjFinal {x F c ys g : Term}
   match rel with
   | ConjRel.peel _ tail => conjFinal tail
   | ConjRel.absorb _ _ tail => conjFinal tail
-  | @ConjRel.unwrap _ _ c _ _ _ => c
-  | @ConjRel.final _ _ cx _ _ _ _ => cx
+  | @ConjRel.unwrap _ _ _ c _ _ _ _ => c
+  | @ConjRel.final _ _ cx _ _ _ _ _ => cx
 
 /-- A Lean list occurring as an initial segment of an EO list. -/
 inductive EoListPrefix : List Term → Term → Prop where
@@ -753,10 +775,10 @@ private theorem conjAbsorbed_prefix_aux {x F c ys g : Term}
       intro zs' G' hys hg
       cases hg
       exact EoListPrefix.cons (ih rfl rfl)
-  | unwrap hTy hSubst =>
+  | unwrap hFinish hTy hSubst =>
       intro zs G hys hg
       exact EoListPrefix.nil _
-  | final hTy hNotForall hSubst =>
+  | final hOrd hTy hNotForall hSubst =>
       intro zs G hys hg
       exact EoListPrefix.nil _
 
@@ -800,15 +822,36 @@ theorem EoListPrefix.var_shape_of_mem_env
           | head => exact ⟨s, T, rfl⟩
           | tail _ hMem => exact ih hTail hMem
 
-theorem conjFinal_eq_spine {x F c ys g : Term}
-    (rel : ConjRel x F c ys g) :
+private def tupleRoot : Term -> Prop
+  | Term.Apply c _ => tupleRoot c
+  | c => c = Term.UOp UserOp.tuple
+
+private theorem tupleRoot_spine (c : Term) (args : List Term) :
+    tupleRoot (eoTermSpine c args) = tupleRoot c := by
+  induction args generalizing c with
+  | nil => rfl
+  | cons y ys ih => exact ih (Term.Apply c y)
+
+private theorem ordinary_finish {c t : Term} (hf : CtorFinish c t) (hn : ¬ tupleRoot c) :
+    t = c := by
+  cases hf with
+  | plain => rfl
+  | tuple args => exact False.elim (hn (by rw [tupleRoot_spine]; rfl))
+
+private theorem conjFinal_eq_spine {x F c ys g : Term}
+    (rel : ConjRel x F c ys g) (hn : ¬ tupleRoot c) :
     conjFinal rel = eoTermSpine c (conjAbsorbed rel) := by
+  revert hn
   induction rel with
-  | peel hFind tail ih => simpa [conjFinal, conjAbsorbed] using ih
-  | absorb hFind hFree tail ih =>
-      simpa [conjFinal, conjAbsorbed, eoTermSpine] using ih
-  | unwrap hTy hSubst => simp [conjFinal, conjAbsorbed, eoTermSpine]
-  | final hTy hNotForall hSubst => simp [conjFinal, conjAbsorbed, eoTermSpine]
+  | peel hFind tail ih => exact ih
+  | absorb hFind hFree tail ih => exact ih
+  | unwrap hFinish hTy hSubst => exact ordinary_finish hFinish
+  | final hOrd hTy hNotForall hSubst => intro; rfl
+
+private theorem dt_not_tuple {c s d i} (h : DtEoSpine c s d i) : ¬ tupleRoot c := by
+  induction h with
+  | root => simp [tupleRoot]
+  | app a _ ih => exact ih
 
 theorem conjFinal_typeof {x F c ys g : Term}
     (rel : ConjRel x F c ys g) :
@@ -816,8 +859,8 @@ theorem conjFinal_typeof {x F c ys g : Term}
   induction rel with
   | peel hFind tail ih => exact ih
   | absorb hFind hFree tail ih => exact ih
-  | unwrap hTy hSubst => simpa [conjFinal] using hTy
-  | final hTy hNotForall hSubst => simpa [conjFinal] using hTy
+  | unwrap hFinish hTy hSubst => simpa [conjFinal] using hTy
+  | final hOrd hTy hNotForall hSubst => simpa [conjFinal] using hTy
 
 theorem ctorInst_of_no_absorbed
     {x F c ys g : Term} (rel : ConjRel x F c ys g) :
@@ -832,86 +875,12 @@ theorem ctorInst_of_no_absorbed
   | absorb hFind hFree tail ih =>
       intro M v hAbs hEval
       simp [conjAbsorbed] at hAbs
-  | unwrap hTy hSubst =>
+  | unwrap hFinish hTy hSubst =>
       intro M v hAbs hEval
       simpa [CtorInst, conjFinal] using hEval
-  | final hTy hNotForall hSubst =>
+  | final hOrd hTy hNotForall hSubst =>
       intro M v hAbs hEval
       simpa [CtorInst, conjFinal] using hEval
-
-theorem ctorInst_of_one_absorbed
-    {x F c ys g : Term} (rel : ConjRel x F c ys g) :
-    ∀ (M : SmtModel) (v : SmtValue) (s : native_String) (T : Term)
-      (u : SmtValue),
-      conjAbsorbed rel = [Term.Var (Term.String s) T] ->
-      __smtx_typeof_value u = __eo_to_smt_type T ->
-      __smtx_value_canonical M.usortDom u = true ->
-      __smtx_model_eval
-          (native_model_push M s (__eo_to_smt_type T) u)
-          (__eo_to_smt (conjFinal rel)) = v ->
-      CtorInst x F rel M v := by
-  induction rel with
-  | peel hFind tail ih =>
-      intro M v s T u hAbs huTy huCanon hEval
-      exact ih M v s T u hAbs huTy huCanon hEval
-  | @absorb c y zs G hFind hFree tail ih =>
-      intro M v s T u hAbs huTy huCanon hEval
-      have hHead : y = Term.Var (Term.String s) T := by
-        simpa [conjAbsorbed] using congrArg List.head? hAbs
-      have hTailAbs : conjAbsorbed tail = [] := by
-        simpa [conjAbsorbed] using congrArg List.tail hAbs
-      subst y
-      refine ⟨s, T, u, rfl, huTy, huCanon, ?_⟩
-      exact ctorInst_of_no_absorbed tail
-        (native_model_push M s (__eo_to_smt_type T) u) v hTailAbs
-        (by simpa [conjFinal] using hEval)
-  | unwrap hTy hSubst =>
-      intro M v s T u hAbs huTy huCanon hEval
-      simp [conjAbsorbed] at hAbs
-  | final hTy hNotForall hSubst =>
-      intro M v s T u hAbs huTy huCanon hEval
-      simp [conjAbsorbed] at hAbs
-
-theorem ctorInst_of_two_absorbed
-    {x F c ys g : Term} (rel : ConjRel x F c ys g) :
-    ∀ (M : SmtModel) (v : SmtValue)
-      (s₁ : native_String) (T₁ : Term) (u₁ : SmtValue)
-      (s₂ : native_String) (T₂ : Term) (u₂ : SmtValue),
-      conjAbsorbed rel =
-        [Term.Var (Term.String s₁) T₁, Term.Var (Term.String s₂) T₂] ->
-      __smtx_typeof_value u₁ = __eo_to_smt_type T₁ ->
-      __smtx_value_canonical M.usortDom u₁ = true ->
-      __smtx_typeof_value u₂ = __eo_to_smt_type T₂ ->
-      __smtx_value_canonical M.usortDom u₂ = true ->
-      __smtx_model_eval
-          (native_model_push
-            (native_model_push M s₁ (__eo_to_smt_type T₁) u₁)
-            s₂ (__eo_to_smt_type T₂) u₂)
-          (__eo_to_smt (conjFinal rel)) = v ->
-      CtorInst x F rel M v := by
-  induction rel with
-  | peel hFind tail ih =>
-      intro M v s₁ T₁ u₁ s₂ T₂ u₂ hAbs hU₁Ty hU₁Canon hU₂Ty hU₂Canon hEval
-      exact ih M v s₁ T₁ u₁ s₂ T₂ u₂ hAbs hU₁Ty hU₁Canon hU₂Ty hU₂Canon hEval
-  | @absorb c y zs G hFind hFree tail ih =>
-      intro M v s₁ T₁ u₁ s₂ T₂ u₂ hAbs hU₁Ty hU₁Canon hU₂Ty hU₂Canon hEval
-      have hHead : y = Term.Var (Term.String s₁) T₁ := by
-        simpa [conjAbsorbed] using congrArg List.head? hAbs
-      have hTailAbs : conjAbsorbed tail =
-          [Term.Var (Term.String s₂) T₂] := by
-        simpa [conjAbsorbed] using congrArg List.tail hAbs
-      subst y
-      refine ⟨s₁, T₁, u₁, rfl, hU₁Ty, hU₁Canon, ?_⟩
-      exact ctorInst_of_one_absorbed tail
-        (native_model_push M s₁ (__eo_to_smt_type T₁) u₁) v
-        s₂ T₂ u₂ hTailAbs hU₂Ty hU₂Canon
-        (by simpa [conjFinal] using hEval)
-  | unwrap hTy hSubst =>
-      intro M v s₁ T₁ u₁ s₂ T₂ u₂ hAbs hU₁Ty hU₁Canon hU₂Ty hU₂Canon hEval
-      simp [conjAbsorbed] at hAbs
-  | final hTy hNotForall hSubst =>
-      intro M v s₁ T₁ u₁ s₂ T₂ u₂ hAbs hU₁Ty hU₁Canon hU₂Ty hU₂Canon hEval
-      simp [conjAbsorbed] at hAbs
 
 def eoTermArgs : Term -> List Term
   | Term.Apply f a => eoTermArgs f ++ [a]
@@ -938,8 +907,40 @@ theorem eo_to_smt_spine_dtcons
 
 /-! ### Extraction from a successful guard run -/
 
+private theorem eoTermSpine_append (c : Term) (as bs : List Term) :
+    eoTermSpine c (as ++ bs) = eoTermSpine (eoTermSpine c as) bs := by
+  induction as generalizing c with
+  | nil => rfl
+  | cons a as ih => exact ih (Term.Apply c a)
+
+-- The builder consumes one fresh binder per field and terminates in tuple_unit.
+private theorem tuple_conjRel (x F G zs T t : Term) (args : List Term)
+    (h : __mk_quant_dt_split_tuple zs F T ≠ Term.Stuck)
+    (hTerm : t = fieldTuplePrefix args (__mk_quant_dt_split_tuple zs F T))
+    (hType : __eo_typeof t = __eo_typeof x)
+    (hSubst : substOne x t F = G) :
+    Nonempty (ConjRel x F (eoTermSpine (Term.UOp UserOp.tuple) args)
+      Term.__eo_List_nil (mkForall zs G)) := by
+  fun_induction __mk_quant_dt_split_tuple zs F T generalizing args
+  · exact absurd rfl h
+  · change t = fieldTuple args at hTerm
+    subst t
+    exact ⟨ConjRel.unwrap (.tuple args) hType hSubst⟩
+  · rename_i y ys _ _ T₂ _ ih
+    have hFree := eo_requires_result_ne_stuck h
+    have hApply := eo_requires_result_ne_stuck hFree
+    have hTail := eo_mk_apply_arg_ne_stuck_of_ne _ _ hApply
+    rw [eo_requires_result_eq _ _ _ h, eo_requires_result_eq _ _ _ hFree,
+      eo_mk_apply_apply_eq_of_ne_stuck _ _ hApply] at hTerm
+    obtain ⟨tail⟩ := ih (args ++ [y]) hTail
+      (by rw [fieldTuplePrefix_append]; exact hTerm) hSubst
+    rw [eoTermSpine_append] at tail
+    exact ⟨ConjRel.absorb (eo_requires_args_eq h) (eo_requires_args_eq hFree) tail⟩
+  · exact absurd rfl h
+
 private theorem conjRel_extract_aux (x F : Term) :
     ∀ n : Nat, ∀ c ys g : Term, sizeOf g < n ->
+      (c = Term.UOp UserOp.tuple ∨ ¬ TCS c) ->
       (__eo_l_1___is_quant_dt_split_conj x c ys F g = Term.Boolean true ->
         Nonempty (ConjRel x F c ys g)) ∧
       (__is_quant_dt_split_conj x c ys F g = Term.Boolean true ->
@@ -948,7 +949,7 @@ private theorem conjRel_extract_aux (x F : Term) :
   induction n with
   | zero => intro c ys g hsz; omega
   | succ n ih =>
-      intro c ys g hsz
+      intro c ys g hsz hc
       have hl1 : __eo_l_1___is_quant_dt_split_conj x c ys F g = Term.Boolean true ->
           Nonempty (ConjRel x F c ys g) := by
         intro h
@@ -960,8 +961,20 @@ private theorem conjRel_extract_aux (x F : Term) :
         · cases h
         · cases h
         · cases h
+        -- Tuple fields are collected before the simultaneous substitution.
+        · rename_i zs G _ _
+          obtain ⟨hType, hn, hEq⟩ := eo_requires_boolean_true_elim h
+          have ht : __mk_quant_dt_split_tuple zs F (__eo_typeof x) ≠ Term.Stuck := by
+            intro he
+            rw [he] at hn
+            exact hn rfl
+          rw [eo_mk_apply_apply_eq (f := Term.__eo_List_cons) (by intro e; cases e) ht,
+            eo_mk_apply_apply_eq (x := Term.__eo_List_nil) (by intro e; cases e) (by intro e; cases e)] at hEq
+          exact tuple_conjRel x F G zs (__eo_typeof x) _ [] ht rfl hType
+            (support_eq_of_eo_eq_true _ _ hEq).symm
         -- absorb arm
-        · rename_i y zs G _ _ _
+        · rename_i y zs G _ _ hTuple _
+          have hOrd := hc.resolve_left hTuple
           obtain ⟨hFind, _, hRest⟩ := eo_requires_boolean_true_elim h
           obtain ⟨hFree, _, hRec⟩ := eo_requires_boolean_true_elim hRest
           have hSize : sizeOf (mkForall zs G) < n := by
@@ -969,16 +982,20 @@ private theorem conjRel_extract_aux (x F : Term) :
             simp +arith at hsz ⊢
             omega
           obtain ⟨tail⟩ :=
-            (ih (Term.Apply c y) Term.__eo_List_nil (mkForall zs G) hSize).2 hRec
+            (ih (Term.Apply c y) Term.__eo_List_nil (mkForall zs G) hSize
+              (.inr (by intro hA; cases hA with | apply hC _ => exact hOrd hC))).2 hRec
           exact ⟨ConjRel.absorb hFind hFree tail⟩
         -- terminal empty-prefix arm
-        · rename_i G _ _ _
+        · rename_i G _ _ hTuple _
+          have hOrd := hc.resolve_left hTuple
           obtain ⟨hType, _, hEq⟩ := eo_requires_boolean_true_elim h
-          exact ⟨ConjRel.unwrap hType (support_eq_of_eo_eq_true _ _ hEq).symm⟩
+          exact ⟨ConjRel.unwrap (.plain hOrd) hType (support_eq_of_eo_eq_true _ _ hEq).symm⟩
         -- final arm
-        · rename_i hxStuck hcStuck hFStuck hgStuck hCons hNil
-          obtain ⟨hType, _, hEq⟩ := eo_requires_boolean_true_elim h
-          exact ⟨ConjRel.final hType (by
+        · rename_i hxStuck hcStuck hFStuck hgStuck hTuple hNil hCons
+          obtain ⟨hType, hn, hEq⟩ := eo_requires_boolean_true_elim h
+          exact ⟨ConjRel.final (hc.resolve_left (by
+            rintro rfl
+            exact hn rfl)) hType (by
             intro B hForall
             exact hNil B hForall) (support_eq_of_eo_eq_true _ _ hEq).symm⟩
         · cases h
@@ -1001,22 +1018,40 @@ private theorem conjRel_extract_aux (x F : Term) :
             simp only [mkForall, eoCons] at hsz ⊢
             simp +arith at hsz ⊢
             omega
-          obtain ⟨tail⟩ := (ih c ys' (mkForall zs G) hSize).2 hRec
+          obtain ⟨tail⟩ := (ih c ys' (mkForall zs G) hSize hc).2 hRec
           exact ⟨ConjRel.peel hFind tail⟩
         · exact hl1 hElse
       -- the fallback arm
       · exact hl1 h
 
 theorem conjRel_of_guard_true (x F c ys g : Term)
+    (hc : c = Term.UOp UserOp.tuple ∨ ¬ TCS c)
     (h : __is_quant_dt_split_conj x c ys F g = Term.Boolean true) :
     Nonempty (ConjRel x F c ys g) :=
-  (conjRel_extract_aux x F (sizeOf g + 1) c ys g (by omega)).2 h
+  (conjRel_extract_aux x F (sizeOf g + 1) c ys g (by omega) hc).2 h
 
+/-- EO list of datatype-constructor terms. -/
+inductive EoCtorList : Term -> Prop where
+  | nil : EoCtorList Term.__eo_List_nil
+  | cons {c rest : Term} :
+      CH c ->
+      EoCtorList rest ->
+      EoCtorList (eoCons c rest)
+
+private theorem CH.guard_shape {c : Term} (h : CH c) :
+    c = Term.UOp UserOp.tuple ∨ ¬ TCS c := by
+  cases h with
+  | tuple => exact .inl rfl
+  | _ => right; intro ht; cases ht
+
+-- The guard only inspects non-stuck lists. Restrict the initial heads to
+-- constructors so ordinary absorption cannot start partway through a tuple.
 theorem splitRel_of_guard_true (x ys F : Term) :
     ∀ (cs G : Term),
+      (cs ≠ Term.Stuck -> EoCtorList cs) ->
       __is_quant_dt_split x cs ys F G = Term.Boolean true ->
       Nonempty (SplitRel x ys F cs G) := by
-  intro cs G h
+  intro cs G hCs h
   -- Invert the program by `split` on its arms, as in `conjRel_extract_aux`.
   unfold __is_quant_dt_split at h
   split at h
@@ -1027,21 +1062,23 @@ theorem splitRel_of_guard_true (x ys F : Term) :
   -- and-chain arm
   · rename_i c' cs' g' G' _ _ _
     obtain ⟨hConj, _, hRec⟩ := eo_requires_boolean_true_elim h
-    obtain ⟨hConjRel⟩ := conjRel_of_guard_true x F c' ys g' hConj
-    obtain ⟨hRestRel⟩ := splitRel_of_guard_true x ys F cs' G' hRec
-    exact ⟨SplitRel.step hConjRel hRestRel⟩
+    cases hCs (by intro he; cases he) with | cons hHead hTail =>
+      obtain ⟨hConjRel⟩ := conjRel_of_guard_true x F c' ys g' (CH.guard_shape hHead) hConj
+      obtain ⟨hRestRel⟩ := splitRel_of_guard_true x ys F cs' G' (fun _ => hTail) hRec
+      exact ⟨SplitRel.step hConjRel hRestRel⟩
   -- nil/true arm
   · exact ⟨SplitRel.nil_true⟩
   -- singleton arm
   · rename_i c' cs' _ _ _ _ _
     obtain ⟨hNil, _, hConj⟩ := eo_requires_boolean_true_elim h
     subst hNil
-    obtain ⟨hConjRel⟩ := conjRel_of_guard_true x F c' ys G hConj
-    exact ⟨SplitRel.single hConjRel⟩
+    cases hCs (by intro he; cases he) with | cons hHead hTail =>
+      obtain ⟨hConjRel⟩ := conjRel_of_guard_true x F c' ys G (CH.guard_shape hHead) hConj
+      exact ⟨SplitRel.single hConjRel⟩
   · cases h
 -- The and-chain arm recurses on the right conjunct; inferring this measure costs 0.6 s.
 termination_by cs G => G
-decreasing_by all_goals (subst_vars; simp +arith)
+decreasing_by subst_vars; simp +arith
 
 end QuantDtSplitRule
 
@@ -1534,7 +1571,7 @@ theorem eoVarEnv_of_exists_bool {zs : Term} {body : SmtTerm}
     intro hTy
     simp [__smtx_typeof] at hTy
 termination_by sizeOf zs
-decreasing_by subst zs; simp_wf <;> omega
+decreasing_by subst zs; simp_wf
 
 theorem conjAbsorbed_nodup_of_typed {x F c ys g : Term}
     (rel : ConjRel x F c ys g)
@@ -1583,27 +1620,8 @@ theorem conjAbsorbed_nodup_of_typed {x F c ys g : Term}
       refine ⟨hHeadNotMem, ih ?_⟩
       rw [gEnc_forall]
       exact smtx_typeof_not_bool_intro hTailTy
-  | unwrap hCxTy hSubst => simp [conjAbsorbed]
-  | final hCxTy hNotForall hSubst => simp [conjAbsorbed]
-
-theorem conj_absorbed_two_ne_of_typed
-    {x F c ys g y₁ y₂ : Term} (rel : ConjRel x F c ys g)
-    (hTy : __smtx_typeof (gEnc g) = SmtType.Bool)
-    (hAbs : conjAbsorbed rel = [y₁, y₂]) : y₁ ≠ y₂ := by
-  have hNodup := conjAbsorbed_nodup_of_typed rel hTy
-  rw [hAbs] at hNodup
-  simpa using hNodup
-
-theorem tuple_absorbed_two_ne_of_typed
-    {x F ys g : Term}
-    (rel : ConjRel x F (Term.UOp UserOp.tuple) ys g)
-    (hTy : __smtx_typeof (gEnc g) = SmtType.Bool)
-    (s₁ s₂ : native_String) (T₁ T₂ : Term)
-    (hAbs : conjAbsorbed rel =
-      [Term.Var (Term.String s₁) T₁, Term.Var (Term.String s₂) T₂]) :
-    Term.Var (Term.String s₁) T₁ ≠
-      Term.Var (Term.String s₂) T₂ := by
-  exact conj_absorbed_two_ne_of_typed rel hTy hAbs
+  | unwrap hFinish hCxTy hSubst => simp [conjAbsorbed]
+  | final hOrd hCxTy hNotForall hSubst => simp [conjAbsorbed]
 
 /-- `gEnc` agrees with the direct translation on Bool-translatable terms. -/
 theorem gEnc_eq_eo_to_smt_of_bool {G : Term}
@@ -1616,13 +1634,90 @@ theorem gEnc_eq_eo_to_smt_of_bool {G : Term}
     show __smtx_typeof SmtTerm.None = SmtType.None from rfl] at hGTy
   cases hGTy
 
+private theorem TCS.of_cs {c} (hc : CS c) (hr : tupleRoot c) : TCS c := by
+  induction hc with
+  | head h => cases h <;> first | exact TCS.head | simp [tupleRoot] at hr
+  | apply _ hw ih => exact .apply (ih hr) hw
+
+private theorem tuple_vars (args : List Term)
+    (h : TCS (eoTermSpine (Term.UOp UserOp.tuple) args)) :
+    ∀ a ∈ args, ∃ n T, a = Term.Var (Term.String n) T ∧
+      __smtx_type_wf (__eo_to_smt_type T) = true := by
+  have aux {c : Term} (ht : TCS c) :
+      ∀ a ∈ eoTermArgs c, ∃ n T, a = Term.Var (Term.String n) T ∧
+        __smtx_type_wf (__eo_to_smt_type T) = true := by
+    induction ht with
+    | head => simp [eoTermArgs]
+    | @apply c n T _ hw ih =>
+        intro a ha
+        simp [eoTermArgs] at ha
+        rcases ha with h | rfl
+        · exact ih _ h
+        · exact ⟨n, T, rfl, hw⟩
+  simpa [eoTermArgs_eoTermSpine, eoTermArgs] using aux h
+
+private theorem fieldTuple_wf {args : List Term} (hn :
+    __eo_to_smt_type (__eo_typeof (fieldTuple args)) ≠ SmtType.None) :
+    __smtx_type_wf (__eo_to_smt_type (__eo_typeof (fieldTuple args))) = true := by
+  cases args with
+  | nil => decide +kernel
+  | cons a args =>
+      change __smtx_type_wf (__eo_to_smt_type
+        (__eo_typeof_tuple (__eo_typeof a) (__eo_typeof (fieldTuple args)))) = true
+      change __eo_to_smt_type
+        (__eo_typeof_tuple (__eo_typeof a) (__eo_typeof (fieldTuple args))) ≠ SmtType.None at hn
+      rcases qds_typeof_tuple_cases (__eo_typeof a) (__eo_typeof (fieldTuple args)) with h | h
+      · exact False.elim (hn (by rw [h]; rfl))
+      · rw [h, TranslationProofs.eo_to_smt_type_tuple_step] at hn ⊢
+        unfold native_ite at hn ⊢
+        split at hn <;> simp_all
+
+private theorem fieldTuple_translation (args : List Term)
+    (hv : ∀ a ∈ args, ∃ n T, a = Term.Var (Term.String n) T ∧
+      __smtx_type_wf (__eo_to_smt_type T) = true)
+    (hw : __smtx_type_wf (__eo_to_smt_type (__eo_typeof (fieldTuple args))) = true) :
+    RuleProofs.eo_has_smt_translation (fieldTuple args) := by
+  induction args with
+  | nil => exact ctor_spine_translation (CS.head CH.tupleUnit) rfl hw
+  | cons a args ih =>
+      obtain ⟨n, T, rfl, hT⟩ := hv a (by simp)
+      let y := Term.Var (Term.String n) T
+      let tail := fieldTuple args
+      let U := __eo_typeof tail
+      change __smtx_type_wf (__eo_to_smt_type (__eo_typeof_tuple T U)) = true at hw
+      rw [qds_typeof_tuple_eq_of_wf T U hw] at hw
+      obtain ⟨c, ht, hf⟩ := qds_tuple_type_shape_of_wf T U hw
+      have hu := fieldTuple_wf (args := args) (by change __eo_to_smt_type U ≠ _; rw [ht]; simp)
+      have hTail := ih (fun z hz => hv z (by simp [hz])) hu
+      have htTy := (TranslationProofs.eo_to_smt_typeof_matches_translation tail hTail).trans ht
+      have hy : __smtx_typeof (__eo_to_smt y) = __eo_to_smt_type T := by
+        rw [TranslationProofs.eo_to_smt_var, smtx_typeof_var_term_eq]
+        simp [__smtx_typeof_guard_wf, hT, native_ite]
+      change __smtx_typeof (__eo_to_smt_tuple_prepend (__eo_to_smt y)
+        (__smtx_typeof (__eo_to_smt y)) (__eo_to_smt tail)) ≠ SmtType.None
+      rw [hy]
+      exact qds_tuple_prepend_non_none _ _ _ c hy hT htTy
+        ((congrArg __smtx_type_wf ht).symm.trans hu)
+        (TranslationProofs.eo_to_smt_type_ne_tuple_typeref T)
+        (qds_tuple_fields_no_tuple_ref ht) ((congrArg __smtx_type_wf hf).symm.trans hw)
+
+private theorem CtorFinish.translation {c t T : Term} (hf : CtorFinish c t) (hs : CS c)
+    (he : __eo_typeof t = T) (hw : __smtx_type_wf (__eo_to_smt_type T) = true) :
+    RuleProofs.eo_has_smt_translation t := by
+  cases hf with
+  | plain => exact ctor_spine_translation hs he hw
+  | tuple args =>
+      apply fieldTuple_translation args
+      · exact tuple_vars args (TCS.of_cs hs (by rw [tupleRoot_spine]; rfl))
+      · rw [he]; exact hw
+
 private theorem conj_final_forward_core
     (sx : native_String) (xT F c G : Term)
     (hWfX : __smtx_type_wf (__eo_to_smt_type xT) = true)
     (hFTrans : eoHasSmtTranslation F)
     (hCxType : __eo_typeof c = __eo_typeof (Term.Var (Term.String sx) xT))
     (hSubst : substOne (Term.Var (Term.String sx) xT) c F = G)
-    (hSpine : CS c) (M₀ : SmtModel) (hM₀ : model_wf M₀)
+    (hCxTrans : RuleProofs.eo_has_smt_translation c) (M₀ : SmtModel) (hM₀ : model_wf M₀)
     (hGTy : __smtx_typeof (__eo_to_smt G) = SmtType.Bool)
     (hH : ∀ N, ForallInstantiationModel M₀ Term.__eo_List_nil N →
       ∀ v : SmtValue,
@@ -1632,8 +1727,6 @@ private theorem conj_final_forward_core
             (native_model_push N sx (__eo_to_smt_type xT) v)
             (__eo_to_smt F) = SmtValue.Boolean true) :
     __smtx_model_eval M₀ (__eo_to_smt G) = SmtValue.Boolean true := by
-  have hCxTrans : RuleProofs.eo_has_smt_translation c :=
-    ctor_spine_translation hSpine hCxType hWfX
   have hCxTy : __smtx_typeof (__eo_to_smt c) = __eo_to_smt_type xT := by
     rw [TranslationProofs.eo_to_smt_typeof_matches_translation c hCxTrans,
       hCxType]
@@ -1765,7 +1858,7 @@ theorem conj_forward_aux
                 exact hH M₀ (ForallInstantiationModel.nil M₀) v hvT hvC)
       rw [gEnc_forall] at hStep
       exact hStep
-  | @unwrap c G hCxType hSubst =>
+  | @unwrap head c G hFinish hCxType hSubst =>
       intro hSpine M₀ hM₀ hTy hH
       rw [gEnc_forall] at hTy ⊢
       rw [show __eo_to_smt_exists Term.__eo_List_nil (SmtTerm.not (__eo_to_smt G)) =
@@ -1773,16 +1866,16 @@ theorem conj_forward_aux
       have hGTy : __smtx_typeof (__eo_to_smt G) = SmtType.Bool :=
         smtx_typeof_not_bool_inv (smtx_typeof_not_bool_inv hTy)
       have hInner := conj_final_forward_core sx xT F c G hWfX hFTrans
-        hCxType hSubst hSpine M₀ hM₀ hGTy hH
+        hCxType hSubst (hFinish.translation hSpine hCxType hWfX) M₀ hM₀ hGTy hH
       rw [smtx_model_eval_not_unfold, smtx_model_eval_not_unfold, hInner]
       rfl
-  | @final cx g hCxType hNotNilForall hSubst =>
+  | @final cx g hOrd hCxType hNotNilForall hSubst =>
       intro hSpine M₀ hM₀ hTy hH
       have hEnc : gEnc g = __eo_to_smt g :=
         gEnc_eq_eo_to_smt_of_not_nil_forall hNotNilForall
       rw [hEnc] at hTy ⊢
       exact conj_final_forward_core sx xT F cx g hWfX hFTrans hCxType
-        hSubst hSpine M₀ hM₀ hTy hH
+        hSubst (ctor_spine_translation hSpine hCxType hWfX) M₀ hM₀ hTy hH
 
 private theorem conj_final_backward_core
     (sx : native_String) (xT F c G : Term)
@@ -1790,15 +1883,13 @@ private theorem conj_final_backward_core
     (hFTrans : eoHasSmtTranslation F)
     (hCxType : __eo_typeof c = __eo_typeof (Term.Var (Term.String sx) xT))
     (hSubst : substOne (Term.Var (Term.String sx) xT) c F = G)
-    (hSpine : CS c) (M : SmtModel) (hM : model_wf M)
+    (hCxTrans : RuleProofs.eo_has_smt_translation c) (M : SmtModel) (hM : model_wf M)
     (hGTy : __smtx_typeof (__eo_to_smt G) = SmtType.Bool)
     (hGTrue : __smtx_model_eval M (__eo_to_smt G) = SmtValue.Boolean true)
     (v : SmtValue) (hCI : __smtx_model_eval M (__eo_to_smt c) = v) :
     __smtx_model_eval
         (native_model_push M sx (__eo_to_smt_type xT) v)
         (__eo_to_smt F) = SmtValue.Boolean true := by
-  have hCxTrans : RuleProofs.eo_has_smt_translation c :=
-    ctor_spine_translation hSpine hCxType hWfX
   have hCxTy : __smtx_typeof (__eo_to_smt c) = __eo_to_smt_type xT := by
     rw [TranslationProofs.eo_to_smt_typeof_matches_translation c hCxTrans,
       hCxType]
@@ -1925,7 +2016,7 @@ theorem conj_backward_aux
           (native_model_push M sx (__eo_to_smt_type xT) v) sw Tw u F
           hFTrans hFree] at hStep
         exact hStep
-  | @unwrap c G hCxType hSubst =>
+  | @unwrap head c G hFinish hCxType hSubst =>
       intro hSpine M hM hTy hTrue N hInst v hCI
       cases hInst
       change __smtx_model_eval M (__eo_to_smt c) = v at hCI
@@ -1945,8 +2036,8 @@ theorem conj_backward_aux
           exact absurd hTrue (by decide)
         · exact hb
       exact conj_final_backward_core sx xT F c G hWfX hFTrans hCxType
-        hSubst hSpine M hM hGTy hGTrue v hCI
-  | @final cx g hCxType hNotNilForall hSubst =>
+        hSubst (hFinish.translation hSpine hCxType hWfX) M hM hGTy hGTrue v hCI
+  | @final cx g hOrd hCxType hNotNilForall hSubst =>
       intro hSpine M hM hTy hTrue N hInst v hCI
       cases hInst
       change __smtx_model_eval M (__eo_to_smt cx) = v at hCI
@@ -1954,7 +2045,7 @@ theorem conj_backward_aux
         gEnc_eq_eo_to_smt_of_not_nil_forall hNotNilForall
       rw [hEnc] at hTy hTrue
       exact conj_final_backward_core sx xT F cx g hWfX hFTrans hCxType
-        hSubst hSpine M hM hTy hTrue v hCI
+        hSubst (ctor_spine_translation hSpine hCxType hWfX) M hM hTy hTrue v hCI
 
 /-! ## Reconstructing a selected constructor branch -/
 
@@ -2013,15 +2104,15 @@ theorem conj_final_smt_type
       refine ih (CS.apply hSpine hWfY) ?_
       rw [gEnc_forall]
       exact smtx_typeof_not_bool_intro hTailTy
-  | @unwrap c G hCxType hSubst =>
+  | @unwrap head c G hFinish hCxType hSubst =>
       intro hSpine hTy
       have hTrans : RuleProofs.eo_has_smt_translation c :=
-        ctor_spine_translation hSpine hCxType hWfX
+        hFinish.translation hSpine hCxType hWfX
       change __smtx_typeof (__eo_to_smt c) = __eo_to_smt_type xT
       rw [TranslationProofs.eo_to_smt_typeof_matches_translation c hTrans,
         hCxType]
       rfl
-  | @final cx g hCxType hNotForall hSubst =>
+  | @final cx g hOrd hCxType hNotForall hSubst =>
       intro hSpine hTy
       have hTrans : RuleProofs.eo_has_smt_translation cx :=
         ctor_spine_translation hSpine hCxType hWfX
@@ -2069,20 +2160,26 @@ theorem conj_final_ucs
       refine ih (UCS.apply hSpine hWfY) ?_
       rw [gEnc_forall]
       exact smtx_typeof_not_bool_intro hTailTy
-  | @unwrap c G hCxType hSubst =>
+  | @unwrap head c G hFinish hCxType hSubst =>
       intro hSpine hTy
-      simpa [conjFinal] using hSpine
-  | final hCxType hNotForall hSubst =>
+      have hn : ¬ tupleRoot head := by
+        clear hFinish hCxType hSubst hTy
+        induction hSpine <;> simp_all [tupleRoot]
+      change UCS c
+      rw [ordinary_finish hFinish hn]
+      exact hSpine
+  | final hOrd hCxType hNotForall hSubst =>
       intro hSpine hTy
       exact hSpine
 
-theorem conj_final_tcs
+private theorem tuple_fields_of_typed_conj
     (sx : native_String) (xT F : Term) :
     ∀ {c ys g : Term}
       (rel : ConjRel (Term.Var (Term.String sx) xT) F c ys g),
       TCS c ->
       __smtx_typeof (gEnc g) = SmtType.Bool ->
-      TCS (conjFinal rel) := by
+      conjFinal rel = fieldTuple (eoTermArgs c ++ conjAbsorbed rel) ∧
+        TCS (eoTermSpine c (conjAbsorbed rel)) := by
   intro c ys g rel
   induction rel with
   | @peel c y ys zs G hFind hTail ih =>
@@ -2112,15 +2209,20 @@ theorem conj_final_tcs
             (__eo_to_smt_exists zs (SmtTerm.not (__eo_to_smt G))) from rfl]
         at hNotTy
       obtain ⟨hTailTy, hWfY⟩ := smtx_typeof_exists_bool_inv hNotTy
-      refine ih (TCS.apply hSpine hWfY) ?_
-      rw [gEnc_forall]
-      exact smtx_typeof_not_bool_intro hTailTy
-  | @unwrap c G hCxType hSubst =>
+      have step := ih (TCS.apply hSpine hWfY) (by
+        rw [gEnc_forall]
+        exact smtx_typeof_not_bool_intro hTailTy)
+      simpa [eoTermArgs, List.append_assoc, eoTermSpine, conjFinal, conjAbsorbed] using step
+  | @unwrap head c G hFinish hCxType hSubst =>
       intro hSpine hTy
-      simpa [conjFinal] using hSpine
-  | final hCxType hNotForall hSubst =>
-      intro hSpine hTy
-      exact hSpine
+      cases hFinish with
+      | plain hn => exact False.elim (hn hSpine)
+      | tuple args =>
+          refine ⟨?_, hSpine⟩
+          simp [conjFinal, eoTermArgs_eoTermSpine, eoTermArgs, conjAbsorbed]
+  | final hOrd hCxType hNotForall hSubst =>
+      intro hSpine _
+      exact False.elim (hOrd hSpine)
 
 /-- Given values matching the statically typed absorbed fields, instantiate a
 selected conjunct so that its final constructor evaluates to the requested
@@ -2236,7 +2338,9 @@ private theorem conj_ctor_inst_from_values_aux
               (ConjRel.absorb hFind hFree hTail) from rfl]
             rw [hFinalTy]
             simp
-          rw [conjFinal_eq_spine hTail,
+          rw [conjFinal_eq_spine hTail (by
+              have hn := dt_not_tuple hSpine
+              exact hn),
             dtEoSpine_spine_translation (DtEoSpine.app
               (Term.Var (Term.String sy) Ty) hSpine)] at hFullNN
           have hPrefixNN := qds_foldl_prefix_non_none
@@ -2367,15 +2471,17 @@ private theorem conj_ctor_inst_from_values_aux
           simpa [__smtx_apply_head_value] using hEvalHead
         · rw [hEvalApply]
           simpa [vsmMkSpine] using hTarget
-  | @unwrap c G hCxType hSubst =>
+  | @unwrap head c G hFinish hCxType hSubst =>
       intro hSpine hFresh hNotList M v args hTy hFinalTy hLen hArgTy hCanon
         hEvalHead hTarget
       cases args with
       | nil =>
         change __smtx_model_eval M (__eo_to_smt c) = v
+        have hn := dt_not_tuple hSpine
+        rw [ordinary_finish hFinish hn]
         exact hTarget.symm
       | cons u us => simp [conjAbsorbed] at hLen
-  | @final cx g hCxTy hNotForall hSubst =>
+  | @final cx g hOrd hCxTy hNotForall hSubst =>
       intro hSpine hFresh hNotList M v args hTy hFinalTy hLen hArgTy hCanon
         hEvalHead hTarget
       cases args with
@@ -2447,7 +2553,7 @@ inversion below.
 Backward.  Intro an LHS instantiation `N`; extract its push list; let `veff` be
 the final value at x's key (handles x∈ys); decompose `veff` with
 `datatype_value_spine`; the constructor index picks the conjunct out of
-`SplitRel` (the guard consumed `__dt_get_constructors` in order, so the i-th
+`SplitRel` (the guard consumed `__dt_get_inst_constructors` in order, so the i-th
 conjunct's seed is `Term.DtCons s d i` — correspondence via
 `__eo_datatype_constructors_rec`); instantiate that conjunct's binders with the
 retained values and the spine arguments (typed correctly by occurrence-typing);
@@ -2527,14 +2633,6 @@ theorem smtx_typeof_not_bool_or_none (X : SmtTerm) :
       · rfl
       · exact absurd hv h
     rw [hf]; right; rfl
-
-/-- EO list of datatype-constructor terms. -/
-inductive EoCtorList : Term -> Prop where
-  | nil : EoCtorList Term.__eo_List_nil
-  | cons {c rest : Term} :
-      CH c ->
-      EoCtorList rest ->
-      EoCtorList (eoCons c rest)
 
 /-- Zero-based membership in an EO constructor list.  Keeping the selected
 constructor in the relation makes the correspondence with a datatype value's
@@ -2692,137 +2790,19 @@ theorem splitRel_stuck_false
   intro h
   cases h
 
-theorem dt_get_constructors_apply_stuck_of_wf_not_tuple
-    (DC T : Term)
-    (hNotTuple : ∀ U, DC ≠ Term.Apply (Term.UOp UserOp.Tuple) U)
-    (hWf : __smtx_type_wf (__eo_to_smt_type (Term.Apply DC T)) = true) :
-    __dt_get_constructors (Term.Apply DC T) = Term.Stuck := by
-  -- Each arm of the constructor lists that is not `Stuck` fixes a shape of `DC`
-  -- whose type `Apply DC T` translates to `None`, which `hWf` rules out.
-  have hNone : __eo_to_smt_type (Term.Apply DC T) ≠ SmtType.None := by
-    intro h
-    rw [h] at hWf
-    exact absurd hWf (by decide +kernel)
-  have hRed : __dt_get_constructors (Term.Apply DC T) = __dt_get_constructors DC := by
-    simp only [__dt_get_constructors]
-  rw [hRed]
-  unfold __dt_get_constructors
-  split
-  · rfl
-  · exact absurd rfl hNone
-  · exact absurd rfl hNone
-  · unfold __dt_get_constructors
-    split
-    · rfl
-    · exact absurd rfl hNone
-    · exact absurd rfl hNone
-    · exact absurd rfl hNone
-    · unfold __eo_dt_constructors
-      split
-      · rfl
-      · exact absurd rfl hNone
-      · rfl
-  · unfold __eo_dt_constructors
-    split
-    · rfl
-    · exact absurd rfl hNone
-    · rfl
-
-/--
-The non-datatype tracks of the forward direction: tuple/unit-tuple split
-variables (deferred) and the impossible junk-type shapes (whose constructor
-lists are `Stuck` or whose types are untranslatable).
--/
-theorem split_forward_nondatatype
-    (M : SmtModel) (hM : model_wf M)
-    (sx : native_String) (xT ys F G : Term)
-    (hxT : ∀ s d, xT ≠ Term.DatatypeType s d)
-    (srel : SplitRel (Term.Var (Term.String sx) xT) ys F
-      (__dt_get_constructors xT) G)
-    (hWfX : __smtx_type_wf (__eo_to_smt_type xT) = true)
-    (hFTrans : eoHasSmtTranslation F)
-    (hGTy : __smtx_typeof (__eo_to_smt G) = SmtType.Bool)
-    (hH : ∀ N, ForallInstantiationModel M ys N ->
-      ∀ v : SmtValue,
-        __smtx_typeof_value v = __eo_to_smt_type xT ->
-        __smtx_value_canonical M.usortDom v = true ->
-        __smtx_model_eval
-            (native_model_push N sx (__eo_to_smt_type xT) v)
-            (__eo_to_smt F) = SmtValue.Boolean true) :
-    __smtx_model_eval M (__eo_to_smt G) = SmtValue.Boolean true := by
-  have chain : ∀ {cs G' : Term},
-      SplitRel (Term.Var (Term.String sx) xT) ys F cs G' ->
-      EoCtorList cs ->
-      __smtx_typeof (__eo_to_smt G') = SmtType.Bool ->
-      __smtx_model_eval M (__eo_to_smt G') = SmtValue.Boolean true := by
-    intro cs G' rel
-    induction rel with
-    | @single c g hConj =>
-        intro hCs hTy
-        have hHead : CH c := by
-          cases hCs with
-          | cons hHead _ => exact hHead
-        have hEnc : gEnc g = __eo_to_smt g :=
-          gEnc_eq_eo_to_smt_of_bool hTy
-        have hTrue := conj_forward_aux sx xT F hWfX hFTrans hConj
-          (CS.head hHead) M hM (by rw [hEnc]; exact hTy) hH
-        rwa [hEnc] at hTrue
-    | nil_true =>
-        intro _ _
-        rfl
-    | @step c cs' g G'' hConj hRest ih =>
-        intro hCs hTy
-        have hHead : CH c := by
-          cases hCs with
-          | cons hHead _ => exact hHead
-        have hCs' : EoCtorList cs' := by
-          cases hCs with
-          | cons _ hTail => exact hTail
-        rw [show __eo_to_smt (mkAnd g G'') =
-          SmtTerm.and (__eo_to_smt g) (__eo_to_smt G'') from rfl] at hTy ⊢
-        obtain ⟨hgTy, hRestTy⟩ := smtx_typeof_and_bool_inv hTy
-        have hEnc : gEnc g = __eo_to_smt g :=
-          gEnc_eq_eo_to_smt_of_bool hgTy
-        have hg : __smtx_model_eval M (__eo_to_smt g) =
-            SmtValue.Boolean true := by
-          have hTrue := conj_forward_aux sx xT F hWfX hFTrans hConj
-            (CS.head hHead) M hM (by rw [hEnc]; exact hgTy) hH
-          rwa [hEnc] at hTrue
-        have hRestTrue := ih hCs' hRestTy
-        rw [show __smtx_model_eval M
-            (SmtTerm.and (__eo_to_smt g) (__eo_to_smt G'')) =
-          __smtx_model_eval_and
-            (__smtx_model_eval M (__eo_to_smt g))
-            (__smtx_model_eval M (__eo_to_smt G'')) from by
-              simp only [__smtx_model_eval]]
-        rw [hg, hRestTrue]
-        rfl
-  have impossible (T : Term)
-      (hCs : __dt_get_constructors T = Term.Stuck)
-      (hRel : SplitRel (Term.Var (Term.String sx) T) ys F
-        (__dt_get_constructors T) G) : False := by
-    apply splitRel_stuck_false
-    simpa [hCs] using hRel
-  fun_cases __dt_get_constructors xT
-  case case1 => exact False.elim (impossible _ rfl srel)
-  case case2 =>
-    exact chain srel
-      (by simpa [__dt_get_constructors, __eo_dt_constructors,
-        __eo_dt_constructors_main] using
-          (EoCtorList.cons CH.tuple EoCtorList.nil)) hGTy
-  case case3 =>
-    exact chain srel
-      (by simpa [__dt_get_constructors, __eo_dt_constructors,
-        __eo_dt_constructors_main] using
-          (EoCtorList.cons CH.tupleUnit EoCtorList.nil)) hGTy
-  case case4 =>
-    exact False.elim (impossible _
-      (dt_get_constructors_apply_stuck_of_wf_not_tuple _ _ (by assumption) hWfX)
-      srel)
-  case case5 =>
-    exact False.elim (impossible _ (by
-      simp_all [__dt_get_constructors, __eo_dt_constructors,
-        __eo_dt_constructors_main]) srel)
+private theorem inst_constructors_list (T : Term)
+    (hn : __dt_get_inst_constructors T ≠ Term.Stuck) :
+    EoCtorList (__dt_get_inst_constructors T) := by
+  fun_cases __dt_get_inst_constructors T
+  · exact False.elim (hn rfl)
+  · exact EoCtorList.cons CH.tuple EoCtorList.nil
+  · exact EoCtorList.cons CH.tupleUnit EoCtorList.nil
+  · simp only [__dt_get_inst_constructors] at hn ⊢
+    unfold __eo_dt_constructors at hn ⊢
+    split at hn
+    · exact False.elim (hn rfl)
+    · exact eoCtorList_datatype_constructors_rec _ _ _ _
+    · exact False.elim (hn rfl)
 
 /--
 Forward direction over the conjunction: walk the `SplitRel` chain, discharging
@@ -2897,7 +2877,7 @@ by a successful guard run is true.
 theorem split_forward
     (M : SmtModel) (hM : model_wf M)
     (x ys F G : Term)
-    (srel : SplitRel x ys F (__dt_get_constructors (__eo_typeof x)) G)
+    (srel : SplitRel x ys F (__dt_get_inst_constructors (__eo_typeof x)) G)
     (hTrans : RuleProofs.eo_has_smt_translation (qdsFormula x ys F G))
     (hTy : __eo_typeof (qdsFormula x ys F G) = Term.Bool)
     (hLHS : __smtx_model_eval M (__eo_to_smt (mkForall (eoCons x ys) F)) =
@@ -2976,29 +2956,288 @@ theorem split_forward
     rw [hForm] at hLHS
     exact hIff.1 hLHS
   have hH := lhs_gives_push_last M sx xT ys F hWfX hAllInst
-  -- dispatch on the split variable's type
-  by_cases hDt : ∃ s d, __eo_typeof (Term.Var (Term.String sx) xT) =
-      Term.DatatypeType s d
-  · obtain ⟨sD, dD, hxT⟩ := hDt
-    rw [show __eo_typeof (Term.Var (Term.String sx) xT) = xT from rfl] at hxT
-    subst hxT
-    have hCs : EoCtorList (__dt_get_constructors
-        (__eo_typeof (Term.Var (Term.String sx)
-          (Term.DatatypeType sD dD)))) := by
-      rw [show __eo_typeof (Term.Var (Term.String sx)
-          (Term.DatatypeType sD dD)) = Term.DatatypeType sD dD from rfl]
-      rw [show __dt_get_constructors (Term.DatatypeType sD dD) =
-        __eo_datatype_constructors_rec sD dD (__eo_dd_lookup sD dD)
-          native_nat_zero from rfl]
-      exact eoCtorList_datatype_constructors_rec sD dD
-        (__eo_dd_lookup sD dD) native_nat_zero
-    exact split_forward_chain M hM sx (Term.DatatypeType sD dD) ys F hWfX hFTrans hH
-      srel hCs hGTy
-  · refine split_forward_nondatatype M hM sx xT ys F G ?_ ?_ hWfX hFTrans hGTy hH
-    · intro s d hc
-      exact hDt ⟨s, d, hc⟩
-    · rw [show __eo_typeof (Term.Var (Term.String sx) xT) = xT from rfl] at srel
-      exact srel
+  have hCs := inst_constructors_list xT (by
+    intro he
+    apply splitRel_stuck_false
+    simpa only [he] using (show SplitRel (Term.Var (Term.String sx) xT) ys F
+      (__dt_get_inst_constructors xT) G from srel))
+  exact split_forward_chain M hM sx xT ys F hWfX hFTrans hH srel hCs hGTy
+
+-- A tuple value determines one typed witness for each absorbed binder.
+-- The predicate records the lookups needed to evaluate the nested tuple.
+private inductive FieldBindings (uc : SmtUSortDom) :
+    List Term → (SmtModel → Prop) → Prop where
+  | nil : FieldBindings uc [] (fun _ => True)
+  | cons {s : native_String} {T : Term} {v : SmtValue} {xs : List Term}
+      {Q : SmtModel → Prop} :
+      __smtx_type_wf (__eo_to_smt_type T) = true →
+      __smtx_typeof_value v = __eo_to_smt_type T →
+      __smtx_value_canonical uc v = true →
+      FieldBindings uc xs Q →
+      FieldBindings uc (Term.Var (Term.String s) T :: xs)
+        (fun P => native_model_var_lookup P s (__eo_to_smt_type T) = v ∧ Q P)
+
+-- Distinct EO binders have distinct model keys. Preserve earlier lookups
+-- while pushing the remaining fields, then evaluate the substitution.
+private theorem ctorInst_of_fields {x F c ys g : Term} (rel : ConjRel x F c ys g)
+    (w : SmtValue) :
+    ∀ (N : SmtModel), model_wf N → ∀ Q,
+      (conjAbsorbed rel).Nodup →
+      FieldBindings N.usortDom (conjAbsorbed rel) Q →
+      (∀ P, model_wf P → Q P →
+        (∀ s T, Term.Var (Term.String s) T ∉ conjAbsorbed rel →
+          __smtx_type_wf (__eo_to_smt_type T) = true →
+          native_model_var_lookup P s (__eo_to_smt_type T) =
+            native_model_var_lookup N s (__eo_to_smt_type T)) →
+        __smtx_model_eval P (__eo_to_smt (conjFinal rel)) = w) →
+      CtorInst x F rel N w := by
+  induction rel with
+  | peel _ _ ih => exact ih
+  | @absorb c y zs G hFind hFree tail ih =>
+      intro N hN Q hNd hB hEval
+      simp only [conjAbsorbed, List.nodup_cons] at hNd hB
+      cases hB with
+      | @cons s T v xs q hw ht hc hb =>
+          refine ⟨s, T, v, rfl, ht, hc, ?_⟩
+          refine ih (native_model_push N s (__eo_to_smt_type T) v)
+            (model_total_typed_push hN s _ v hw ht (by simpa [value_canonical] using hc))
+            q hNd.2 hb ?_
+          intro P hP hq hFrame
+          apply hEval P hP
+          · refine ⟨?_, hq⟩
+            rw [hFrame s T hNd.1 hw]
+            simp [native_model_var_lookup, native_model_push]
+          · intro sy Ty hn hy
+            simp only [conjAbsorbed, List.mem_cons, not_or] at hn
+            rw [hFrame sy Ty hn.2 hy]
+            have hKey :
+                ({ isVar := true, name := sy, ty := __eo_to_smt_type Ty } : SmtModelKey) ≠
+                  { isVar := true, name := s, ty := __eo_to_smt_type T } := by
+              intro he
+              have hs := congrArg SmtModelKey.name he
+              have ht' : __eo_to_smt_type Ty = __eo_to_smt_type T :=
+                congrArg SmtModelKey.ty he
+              have hValid : TranslationProofs.eo_type_valid_rec [] Ty := by
+                simpa [TranslationProofs.eo_type_valid, TranslationProofs.eo_type_valid_rec]
+                  using TranslationProofs.eo_type_valid_of_smt_wf Ty hy
+              exact hn.1 (by rw [show sy = s from hs,
+                TranslationProofs.eo_to_smt_type_eq_of_valid hValid ht'])
+            simp [native_model_var_lookup, native_model_push, hKey]
+  | unwrap _ _ _ | final _ _ _ _ =>
+      intro N hN Q _ hB hEval
+      cases hB
+      exact hEval N hN trivial (by intros; rfl)
+
+-- Peel a selector value from the SMT constructor and rebuild a typed,
+-- canonical tuple from the remaining arguments for the induction hypothesis.
+private theorem fieldTuple_values (fields : List Term)
+    (hv : ∀ a ∈ fields, ∃ n T, a = Term.Var (Term.String n) T ∧
+      __smtx_type_wf (__eo_to_smt_type T) = true)
+    (hw : __smtx_type_wf (__eo_to_smt_type (__eo_typeof (fieldTuple fields))) = true)
+    (w : SmtValue) (hwTy : __smtx_typeof_value w =
+      __eo_to_smt_type (__eo_typeof (fieldTuple fields)))
+    (hwCanon : __smtx_value_canonical uc w = true) :
+    ∃ Q, FieldBindings uc fields Q ∧ ∀ P, model_wf P → Q P →
+      __smtx_model_eval P (__eo_to_smt (fieldTuple fields)) = w := by
+  induction fields generalizing w with
+  | nil =>
+      refine ⟨_, .nil, ?_⟩
+      intro P _ _
+      change __smtx_typeof_value w = __eo_to_smt_type (Term.UOp UserOp.UnitTuple) at hwTy
+      let unitD :=
+        SmtDatatype.sum SmtDatatypeCons.unit SmtDatatype.null
+      let unitDD := __eo_to_smt_tuple_decl unitD
+      have hwTyUnit : __smtx_typeof_value w =
+          SmtType.Datatype (native_string_lit "@Tuple") unitDD := by
+        simpa [unitDD, unitD, __eo_to_smt_tuple_decl,
+          TranslationProofs.eo_to_smt_type_unit_tuple] using hwTy
+      obtain ⟨ci, args, hW, hCiLt, hArgLen, hArgTypes⟩ :=
+        datatype_value_spine hwTyUnit
+      have hCi : ci = 0 := by
+        simpa [unitDD, unitD, __eo_to_smt_tuple_decl,
+          __smtx_dd_lookup, smtDatatypeNumCtors, native_streq,
+          native_ite] using hCiLt
+      subst ci
+      have hArgs : args = [] := by
+        apply List.eq_nil_of_length_eq_zero
+        simpa [unitDD, unitD, __eo_to_smt_tuple_decl,
+          __smtx_dd_lookup, __smtx_dt_resolve, __smtx_dtc_resolve,
+          __smtx_dt_num_sels, __smtx_dtc_num_sels, native_streq,
+          native_ite] using hArgLen
+      subst args
+      change __smtx_model_eval P (__eo_to_smt (Term.UOp UserOp.tuple_unit)) = w
+      rw [TranslationProofs.eo_to_smt_term_tuple_unit]
+      simpa [__smtx_model_eval, vsmMkSpine, unitDD, unitD,
+        __eo_to_smt_tuple_decl] using hW.symm
+  | cons y ys ih =>
+      obtain ⟨name, headTy, rfl, hHeadWf⟩ := hv y (by simp)
+      let tail := fieldTuple ys
+      let tailTy := __eo_typeof tail
+      have hTrans := fieldTuple_translation _ hv hw
+      have hTy : __eo_typeof (fieldTuple (Term.Var (Term.String name) headTy :: ys)) =
+          Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) headTy) tailTy :=
+        qds_typeof_tuple_eq_of_wf headTy tailTy hw
+      rw [hTy] at hw hwTy
+      have hvTail := fun z hz => hv z (List.mem_cons_of_mem _ hz)
+      obtain ⟨c, hTailShape, hFullShape⟩ :=
+        qds_tuple_type_shape_of_wf headTy tailTy hw
+      have hTailWf := fieldTuple_wf (args := ys) (by
+        change __eo_to_smt_type tailTy ≠ _
+        rw [hTailShape]
+        simp)
+      let A := __eo_to_smt_type headTy
+      let tailD := SmtDatatype.sum c SmtDatatype.null
+      let tailDD := __eo_to_smt_tuple_decl tailD
+      let fullD := SmtDatatype.sum (SmtDatatypeCons.cons A c) SmtDatatype.null
+      let fullDD := __eo_to_smt_tuple_decl fullD
+      have hLookupFull :
+          __smtx_dd_lookup (native_string_lit "@Tuple") fullDD = fullD := by
+        simp [fullDD, fullD, __eo_to_smt_tuple_decl,
+          __smtx_dd_lookup, native_streq, native_ite]
+      have hLookupTail :
+          __smtx_dd_lookup (native_string_lit "@Tuple") tailDD = tailD := by
+        simp [tailDD, tailD, __eo_to_smt_tuple_decl,
+          __smtx_dd_lookup, native_streq, native_ite]
+      have hResolveFull :
+          __smtx_dt_resolve fullD fullDD = fullD := by
+        simpa [fullD, fullDD, A] using
+          qds_tuple_resolve_noop_of_eo_type
+            (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) headTy) tailTy)
+            (SmtDatatypeCons.cons A c) hFullShape hw
+      have hResolveTail :
+          __smtx_dt_resolve tailD tailDD = tailD := by
+        simpa [tailD, tailDD] using
+          qds_tuple_resolve_noop_of_eo_type tailTy c hTailShape hTailWf
+      have hwTyFull : __smtx_typeof_value w =
+          SmtType.Datatype (native_string_lit "@Tuple") fullDD := by
+        exact hwTy.trans (by simpa [fullD, fullDD, A] using hFullShape)
+      obtain ⟨ci, args, hW, hCiLt, hArgLen, hArgTypes⟩ :=
+        datatype_value_spine hwTyFull
+      have hCi : ci = 0 := by
+        rw [hLookupFull] at hCiLt
+        simpa [fullD, smtDatatypeNumCtors] using hCiLt
+      subst ci
+      rw [hLookupFull, hResolveFull] at hArgLen hArgTypes
+      cases args with
+      | nil =>
+          simp [fullD, __smtx_dt_num_sels, __smtx_dtc_num_sels] at hArgLen
+      | cons u rest =>
+          have hRestLen : rest.length = __smtx_dtc_num_sels c := by
+            simpa [fullD, __smtx_dt_num_sels, __smtx_dtc_num_sels] using hArgLen
+          have huTy : __smtx_typeof_value u = A := by
+            have h := hArgTypes 0 (by simp)
+            simpa [fullD, A, __smtx_ret_typeof_sel_rec] using h
+          have hRestTypes : ∀ j, j < rest.length ->
+              __smtx_typeof_value rest[j]! =
+                __smtx_ret_typeof_sel_rec tailD 0 j := by
+            intro j hj
+            have h := hArgTypes (Nat.succ j) (by simpa using Nat.succ_lt_succ hj)
+            simpa [fullD, tailD, __smtx_ret_typeof_sel_rec] using h
+          have hArgsView : vsmArgs w = u :: rest := by
+            rw [hW, vsmArgs_vsmMkSpine]
+            rfl
+          obtain ⟨hRootCanon, hArgsCanon⟩ := vsm_canonical_spine w hwCanon
+          have huCanon : __smtx_value_canonical uc u = true :=
+            hArgsCanon u (by rw [hArgsView]; simp)
+          have hRestCanon : ∀ a ∈ rest,
+              __smtx_value_canonical uc a = true := by
+            intro a ha
+            exact hArgsCanon a (by rw [hArgsView]; simp [ha])
+          let tailRoot := SmtValue.DtCons
+            (native_string_lit "@Tuple") tailDD native_nat_zero
+          let tailVal := vsmMkSpine tailRoot rest
+          have hTailRootTy : __smtx_typeof_value tailRoot =
+            dt_cons_applied_type_rec (native_string_lit "@Tuple")
+                tailDD tailD native_nat_zero 0 := by
+            simp [tailRoot, __smtx_typeof_value, dt_cons_applied_type_rec,
+              hLookupTail, hResolveTail]
+          have hRetWf : ∀ j, j < __smtx_dt_num_sels tailD 0 ->
+              __smtx_type_wf
+                (__smtx_ret_typeof_sel_rec tailD 0 j) = true := by
+            intro j hj
+            have h := qds_tuple_ret_type_wf_of_eo_type
+              tailTy c j hTailShape hTailWf
+              (by simpa [tailD, __smtx_dt_num_sels] using hj)
+            rwa [hResolveTail] at h
+          have hTailValTyRaw := vsmMkSpine_dtcons_type
+            (native_string_lit "@Tuple") tailDD tailD native_nat_zero rest
+              hTailRootTy (by simp [tailD, __smtx_dt_num_sels, hRestLen])
+              hRetWf hRestTypes
+          have hTailValTy : __smtx_typeof_value tailVal =
+              SmtType.Datatype (native_string_lit "@Tuple") tailDD := by
+            rw [show tailVal = vsmMkSpine tailRoot rest from rfl,
+              hTailValTyRaw, hRestLen,
+              qds_dtc_full_arity (native_string_lit "@Tuple") tailDD c]
+          have hTailValCanon : __smtx_value_canonical uc tailVal = true := by
+            apply vsm_canonical_of_spine rest tailRoot
+            · rfl
+            · exact hRestCanon
+          have hHeadTermTy : __smtx_typeof
+              (__eo_to_smt (Term.Var (Term.String name) headTy)) = A := by
+            rw [TranslationProofs.eo_to_smt_var, smtx_typeof_var_term_eq]
+            simp [__smtx_typeof_guard_wf, hHeadWf, A, native_ite]
+          have hTailTupleWf : __smtx_type_wf
+              (SmtType.Datatype (native_string_lit "@Tuple") tailDD) = true := by
+            exact (congrArg __smtx_type_wf hTailShape).symm.trans
+              (by simpa [tailD, tailDD] using hTailWf)
+          have hTailTrans := fieldTuple_translation ys hvTail hTailWf
+          have hTailTermTy := (TranslationProofs.eo_to_smt_typeof_matches_translation
+            tail hTailTrans).trans hTailShape
+          have hPrependNN : __smtx_typeof
+              (__eo_to_smt_tuple_prepend
+                (__eo_to_smt (Term.Var (Term.String name) headTy)) A (__eo_to_smt tail)) ≠
+                SmtType.None := by
+            change __smtx_typeof
+              (__eo_to_smt_tuple_prepend
+                (__eo_to_smt (Term.Var (Term.String name) headTy))
+                (__smtx_typeof (__eo_to_smt (Term.Var (Term.String name) headTy)))
+                (__eo_to_smt tail)) ≠ SmtType.None at hTrans
+            rw [hHeadTermTy] at hTrans
+            exact hTrans
+          obtain ⟨Q, hBind, hEval⟩ := ih hvTail hTailWf tailVal
+            (hTailValTy.trans hTailShape.symm) hTailValCanon
+          refine ⟨_, .cons hHeadWf huTy huCanon hBind, ?_⟩
+          intro P hPTyped hQ
+          have hEvalHead : __smtx_model_eval P
+              (__eo_to_smt (Term.Var (Term.String name) headTy)) = u := hQ.1
+          have hEvalTail : __smtx_model_eval P (__eo_to_smt tail) = tailVal :=
+            hEval P hPTyped hQ.2
+          have hTupleEval := tuple_prepend_eval_eq_value_rec P hPTyped
+            (__eo_to_smt (Term.Var (Term.String name) headTy)) (__eo_to_smt tail)
+            A c hHeadTermTy hTailTermTy hPrependNN
+          rw [hEvalHead, hEvalTail] at hTupleEval
+          have hRestLenTail : rest.length =
+              __smtx_dt_num_sels tailD native_nat_zero := by
+            simpa [tailD, __smtx_dt_num_sels] using hRestLen
+          have hRec := tuplePrependValueRec_vsmMkSpine tailD tailRoot rest
+            (SmtValue.Apply
+              (SmtValue.DtCons (native_string_lit "@Tuple") fullDD native_nat_zero)
+              u)
+            (by rfl) hRestLenTail
+          change __smtx_model_eval P
+            (__eo_to_smt_tuple_prepend
+              (__eo_to_smt (Term.Var (Term.String name) headTy))
+              (__smtx_typeof
+                (__eo_to_smt (Term.Var (Term.String name) headTy)))
+              (__eo_to_smt tail)) = w
+          rw [hHeadTermTy]
+          calc
+            __smtx_model_eval P
+                (__eo_to_smt_tuple_prepend
+                  (__eo_to_smt (Term.Var (Term.String name) headTy)) A
+                  (__eo_to_smt tail)) =
+                tuplePrependValueRec tailD tailVal
+                  (__smtx_dt_num_sels tailD native_nat_zero)
+                  (SmtValue.Apply
+                    (SmtValue.DtCons (native_string_lit "@Tuple") fullDD
+                      native_nat_zero) u) := by
+                    simpa [tailD, tailDD, fullD, fullDD] using hTupleEval
+            _ = vsmMkSpine
+                (SmtValue.Apply
+                  (SmtValue.DtCons (native_string_lit "@Tuple") fullDD
+                      native_nat_zero) u) rest := by
+                    exact hRec
+            _ = w := by simpa [vsmMkSpine] using hW.symm
 
 /--
 Backward direction: if the conjunction produced by a successful guard run is
@@ -3007,7 +3246,7 @@ true, the left-hand universal is true.
 theorem split_backward
     (M : SmtModel) (hM : model_wf M)
     (x ys F G : Term)
-    (srel : SplitRel x ys F (__dt_get_constructors (__eo_typeof x)) G)
+    (srel : SplitRel x ys F (__dt_get_inst_constructors (__eo_typeof x)) G)
     (hTrans : RuleProofs.eo_has_smt_translation (qdsFormula x ys F G))
     (hTy : __eo_typeof (qdsFormula x ys F G) = Term.Bool)
     (hRHS : __smtx_model_eval M (__eo_to_smt G) = SmtValue.Boolean true) :
@@ -3095,14 +3334,14 @@ theorem split_backward
         rw [← TranslationProofs.eo_to_smt_dd_lookup] at hCiLt
         simpa [smtDatatypeNumCtors_eo_to_smt] using hCiLt
       have hAt : EoCtorAt
-          (__dt_get_constructors
+          (__dt_get_inst_constructors
             (__eo_typeof
               (Term.Var (Term.String sx) (Term.DatatypeType sD dD))))
           ci (Term.DtCons sD dD ci) := by
         rw [show __eo_typeof
           (Term.Var (Term.String sx) (Term.DatatypeType sD dD)) =
             Term.DatatypeType sD dD from rfl]
-        rw [show __dt_get_constructors (Term.DatatypeType sD dD) =
+        rw [show __dt_get_inst_constructors (Term.DatatypeType sD dD) =
           __eo_datatype_constructors_rec sD dD (__eo_dd_lookup sD dD) 0 from rfl]
         simpa using
           (eoCtorAt_datatype_constructors_rec sD dD
@@ -3127,7 +3366,7 @@ theorem split_backward
           List.foldl (fun f a => SmtTerm.Apply f (__eo_to_smt a))
             (SmtTerm.DtCons sD (__eo_to_smt_datatype_decl dD) ci)
             (conjAbsorbed crel) := by
-        rw [conjFinal_eq_spine crel]
+        rw [conjFinal_eq_spine crel (by simp [tupleRoot])]
         exact eo_to_smt_spine_dtcons sD dD ci (conjAbsorbed crel) hReserved
       have hQHead : qdsSmtApplyHead (__eo_to_smt (conjFinal crel)) =
           SmtTerm.DtCons sD (__eo_to_smt_datatype_decl dD) ci := by
@@ -3218,20 +3457,20 @@ theorem split_backward
       rw [hN]
       exact hBody
     · have impossible (T : Term)
-          (hCs : __dt_get_constructors T = Term.Stuck)
+          (hCs : __dt_get_inst_constructors T = Term.Stuck)
           (hRel : SplitRel (Term.Var (Term.String sx) T) ys F
-            (__dt_get_constructors T) G) : False := by
+            (__dt_get_inst_constructors T) G) : False := by
         apply splitRel_stuck_false
         simpa [hCs] using hRel
-      fun_cases __dt_get_constructors xT
+      fun_cases __dt_get_inst_constructors xT
       case neg.case1 => exact False.elim (impossible _ rfl srel)
       case neg.case2 =>
         rename_i T₁ T₂
         have hAt : EoCtorAt
-            (__dt_get_constructors
+            (__dt_get_inst_constructors
               (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T₁) T₂)) 0
             (Term.UOp UserOp.tuple) := by
-          simpa [__dt_get_constructors, __eo_dt_constructors,
+          simpa [__dt_get_inst_constructors, __dt_get_constructors, __eo_dt_constructors,
             __eo_dt_constructors_main] using
               (EoCtorAt.head : EoCtorAt
                 (eoCons (Term.UOp UserOp.tuple) Term.__eo_List_nil) 0
@@ -3247,263 +3486,36 @@ theorem split_backward
             SmtValue.Boolean true := by
           rw [hEnc]
           exact hgTrue
-        have hTcs : TCS (conjFinal crel) :=
-          conj_final_tcs sx
-            (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T₁) T₂)
-            F crel TCS.head hgEncTy
-        obtain ⟨s₁, U₁, s₂, U₂, hFull, hU₁Wf, hU₂Wf⟩ :=
-          tcs_full hTcs (conjFinal_typeof crel) hWfX
-        have hFinalType := conjFinal_typeof crel
-        rw [hFull] at hFinalType
-        change __eo_typeof_tuple U₁ U₂ =
-          Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T₁) T₂ at hFinalType
-        have hFinalTypeWf :
-            __smtx_type_wf (__eo_to_smt_type (__eo_typeof_tuple U₁ U₂)) =
-              true := by
-          rw [hFinalType]
+        obtain ⟨hFull, hTcs⟩ := tuple_fields_of_typed_conj sx
+          (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T₁) T₂)
+          F crel TCS.head hgEncTy
+        have hFields := tuple_vars _ hTcs
+        have hFinal := conjFinal_typeof crel
+        rw [hFull] at hFinal
+        change __eo_typeof (fieldTuple (conjAbsorbed crel)) =
+          Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T₁) T₂ at hFinal
+        have hWf : __smtx_type_wf (__eo_to_smt_type (__eo_typeof
+            (fieldTuple (conjAbsorbed crel)))) = true := by
+          rw [hFinal]
           exact hWfX
-        have hFinalTuple := qds_typeof_tuple_eq_of_wf U₁ U₂ hFinalTypeWf
-        have hApplied :
-            Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) U₁) U₂ =
-              Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T₁) T₂ :=
-          hFinalTuple.symm.trans hFinalType
-        -- `.inj`, not `injection`: in this large context `injection` takes 0.9 s each.
-        obtain ⟨hLeft, hU₂⟩ := Term.Apply.inj hApplied
-        obtain ⟨_, hU₁⟩ := Term.Apply.inj hLeft
-        subst U₁
-        subst U₂
-        have hAbs : conjAbsorbed crel =
-            [Term.Var (Term.String s₁) T₁,
-              Term.Var (Term.String s₂) T₂] := by
-          have hArgs := congrArg eoTermArgs (conjFinal_eq_spine crel)
-          rw [hFull] at hArgs
-          simpa [eoTermArgs, eoTermArgs_eoTermSpine] using hArgs.symm
-        obtain ⟨c, hTailShape, hFullShape⟩ :=
-          qds_tuple_type_shape_of_wf T₁ T₂ hWfX
-        let A := __eo_to_smt_type T₁
-        let tailD := SmtDatatype.sum c SmtDatatype.null
-        let tailDD := __eo_to_smt_tuple_decl tailD
-        let fullD := SmtDatatype.sum (SmtDatatypeCons.cons A c) SmtDatatype.null
-        let fullDD := __eo_to_smt_tuple_decl fullD
-        have hLookupFull :
-            __smtx_dd_lookup (native_string_lit "@Tuple") fullDD = fullD := by
-          simp [fullDD, fullD, __eo_to_smt_tuple_decl,
-            __smtx_dd_lookup, native_streq, native_ite]
-        have hLookupTail :
-            __smtx_dd_lookup (native_string_lit "@Tuple") tailDD = tailD := by
-          simp [tailDD, tailD, __eo_to_smt_tuple_decl,
-            __smtx_dd_lookup, native_streq, native_ite]
-        have hResolveFull :
-            __smtx_dt_resolve fullD fullDD = fullD := by
-          simpa [fullD, fullDD, A] using
-            qds_tuple_resolve_noop_of_eo_type
-              (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T₁) T₂)
-              (SmtDatatypeCons.cons A c) hFullShape hWfX
-        have hResolveTail :
-            __smtx_dt_resolve tailD tailDD = tailD := by
-          simpa [tailD, tailDD] using
-            qds_tuple_resolve_noop_of_eo_type T₂ c hTailShape hU₂Wf
-        have hwTyFull : __smtx_typeof_value w =
-            SmtType.Datatype (native_string_lit "@Tuple") fullDD := by
-          exact hwTy.trans (by simpa [fullD, fullDD, A] using hFullShape)
-        obtain ⟨ci, args, hW, hCiLt, hArgLen, hArgTypes⟩ :=
-          datatype_value_spine hwTyFull
-        have hCi : ci = 0 := by
-          rw [hLookupFull] at hCiLt
-          simpa [fullD, smtDatatypeNumCtors] using hCiLt
-        subst ci
-        rw [hLookupFull, hResolveFull] at hArgLen hArgTypes
-        cases args with
-        | nil =>
-            simp [fullD, __smtx_dt_num_sels, __smtx_dtc_num_sels] at hArgLen
-        | cons u rest =>
-            have hRestLen : rest.length = __smtx_dtc_num_sels c := by
-              simpa [fullD, __smtx_dt_num_sels, __smtx_dtc_num_sels] using hArgLen
-            have huTy : __smtx_typeof_value u = A := by
-              have h := hArgTypes 0 (by simp)
-              simpa [fullD, A, __smtx_ret_typeof_sel_rec] using h
-            have hRestTypes : ∀ j, j < rest.length ->
-                __smtx_typeof_value rest[j]! =
-                  __smtx_ret_typeof_sel_rec tailD 0 j := by
-              intro j hj
-              have h := hArgTypes (Nat.succ j) (by simpa using Nat.succ_lt_succ hj)
-              simpa [fullD, tailD, __smtx_ret_typeof_sel_rec] using h
-            have hArgsView : vsmArgs w = u :: rest := by
-              rw [hW, vsmArgs_vsmMkSpine]
-              rfl
-            obtain ⟨hRootCanon, hArgsCanon⟩ := vsm_canonical_spine w hwCanon
-            have huCanon : __smtx_value_canonical M.usortDom u = true :=
-              hArgsCanon u (by rw [hArgsView]; simp)
-            have hRestCanon : ∀ a ∈ rest,
-                __smtx_value_canonical M.usortDom a = true := by
-              intro a ha
-              exact hArgsCanon a (by rw [hArgsView]; simp [ha])
-            let tailRoot := SmtValue.DtCons
-              (native_string_lit "@Tuple") tailDD native_nat_zero
-            let tailVal := vsmMkSpine tailRoot rest
-            have hTailRootTy : __smtx_typeof_value tailRoot =
-              dt_cons_applied_type_rec (native_string_lit "@Tuple")
-                  tailDD tailD native_nat_zero 0 := by
-              simp [tailRoot, __smtx_typeof_value, dt_cons_applied_type_rec,
-                hLookupTail, hResolveTail]
-            have hRetWf : ∀ j, j < __smtx_dt_num_sels tailD 0 ->
-                __smtx_type_wf
-                  (__smtx_ret_typeof_sel_rec tailD 0 j) = true := by
-              intro j hj
-              have h := qds_tuple_ret_type_wf_of_eo_type
-                T₂ c j hTailShape hU₂Wf
-                (by simpa [tailD, __smtx_dt_num_sels] using hj)
-              rwa [hResolveTail] at h
-            have hTailValTyRaw := vsmMkSpine_dtcons_type
-              (native_string_lit "@Tuple") tailDD tailD native_nat_zero rest
-                hTailRootTy (by simp [tailD, __smtx_dt_num_sels, hRestLen])
-                hRetWf hRestTypes
-            have hTailValTy : __smtx_typeof_value tailVal =
-                SmtType.Datatype (native_string_lit "@Tuple") tailDD := by
-              rw [show tailVal = vsmMkSpine tailRoot rest from rfl,
-                hTailValTyRaw, hRestLen,
-                qds_dtc_full_arity (native_string_lit "@Tuple") tailDD c]
-            have hTailValCanon : __smtx_value_canonical M.usortDom tailVal = true := by
-              apply vsm_canonical_of_spine rest tailRoot
-              · rfl
-              · exact hRestCanon
-            have hSourceNe := tuple_absorbed_two_ne_of_typed crel hgEncTy
-              s₁ s₂ T₁ T₂ hAbs
-            have hT₁Valid : TranslationProofs.eo_type_valid_rec [] T₁ := by
-              simpa [TranslationProofs.eo_type_valid,
-                TranslationProofs.eo_type_valid_rec] using
-                  TranslationProofs.eo_type_valid_of_smt_wf T₁ hU₁Wf
-            have hKeyNe :
-                ({ isVar := true, name := s₁, ty := A } : SmtModelKey) ≠
-                  { isVar := true, name := s₂, ty := __eo_to_smt_type T₂ } := by
-              intro hKey
-              have hs : s₁ = s₂ := congrArg SmtModelKey.name hKey
-              have hATy : A = __eo_to_smt_type T₂ :=
-                congrArg SmtModelKey.ty hKey
-              have hT : T₁ = T₂ :=
-                TranslationProofs.eo_to_smt_type_eq_of_valid hT₁Valid
-                  (by simpa [A] using hATy)
-              apply hSourceNe
-              rw [hs, hT]
-            have hHeadTermTy : __smtx_typeof
-                (__eo_to_smt (Term.Var (Term.String s₁) T₁)) = A := by
-              rw [TranslationProofs.eo_to_smt_var, smtx_typeof_var_term_eq]
-              simp [__smtx_typeof_guard_wf, hU₁Wf, A, native_ite]
-            have hTailTupleWf : __smtx_type_wf
-                (SmtType.Datatype (native_string_lit "@Tuple") tailDD) = true := by
-              exact (congrArg __smtx_type_wf hTailShape).symm.trans
-                (by simpa [tailD, tailDD] using hU₂Wf)
-            have hTailTermTy : __smtx_typeof
-                (__eo_to_smt (Term.Var (Term.String s₂) T₂)) =
-                  SmtType.Datatype (native_string_lit "@Tuple") tailDD := by
-              rw [TranslationProofs.eo_to_smt_var, smtx_typeof_var_term_eq]
-              simp [__smtx_typeof_guard_wf, hTailShape, hTailTupleWf,
-                tailD, tailDD, native_ite]
-            have hFullTrans : RuleProofs.eo_has_smt_translation
-                (Term.Apply
-                  (Term.Apply (Term.UOp UserOp.tuple)
-                    (Term.Var (Term.String s₁) T₁))
-                  (Term.Var (Term.String s₂) T₂)) := by
-              apply ctor_spine_translation
-                (CS.apply (CS.apply (CS.head CH.tuple) hU₁Wf) hU₂Wf)
-              · exact hFinalType
-              · exact hWfX
-            have hPrependNN : __smtx_typeof
-                (__eo_to_smt_tuple_prepend
-                  (__eo_to_smt (Term.Var (Term.String s₁) T₁)) A
-                  (__eo_to_smt (Term.Var (Term.String s₂) T₂))) ≠
-                SmtType.None := by
-              unfold RuleProofs.eo_has_smt_translation at hFullTrans
-              change __smtx_typeof
-                (__eo_to_smt_tuple_prepend
-                  (__eo_to_smt (Term.Var (Term.String s₁) T₁))
-                  (__smtx_typeof
-                    (__eo_to_smt (Term.Var (Term.String s₁) T₁)))
-                  (__eo_to_smt (Term.Var (Term.String s₂) T₂))) ≠
-                    SmtType.None at hFullTrans
-              rw [hHeadTermTy] at hFullTrans
-              exact hFullTrans
-            have hTailValTyEo : __smtx_typeof_value tailVal =
-                __eo_to_smt_type T₂ := by
-              rw [hTailShape]
-              simpa [tailD, tailDD] using hTailValTy
-            let P := native_model_push
-              (native_model_push N₀ s₁ A u)
-              s₂ (__eo_to_smt_type T₂) tailVal
-            have hN₀Typed : model_wf N₀ := hN₀.total_typed hM
-            have hP₁Typed : model_wf
-                (native_model_push N₀ s₁ A u) :=
-              model_total_typed_push hN₀Typed s₁ A u
-                (by simpa [A] using hU₁Wf) huTy
-                (by simpa [value_canonical, hN₀Card] using huCanon)
-            have hPTyped : model_wf P :=
-              model_total_typed_push hP₁Typed s₂ (__eo_to_smt_type T₂)
-                tailVal hU₂Wf hTailValTyEo
-                (by simpa [value_canonical, native_model_push, hN₀Card] using hTailValCanon)
-            have hEvalHead : __smtx_model_eval P
-                (__eo_to_smt (Term.Var (Term.String s₁) T₁)) = u := by
-              change native_model_var_lookup P s₁ A = u
-              simp [P, native_model_var_lookup, native_model_push, hKeyNe]
-            have hEvalTail : __smtx_model_eval P
-                (__eo_to_smt (Term.Var (Term.String s₂) T₂)) = tailVal := by
-              change native_model_var_lookup P s₂ (__eo_to_smt_type T₂) = tailVal
-              simp [P, native_model_var_lookup, native_model_push]
-            have hTupleEval := tuple_prepend_eval_eq_value_rec P hPTyped
-              (__eo_to_smt (Term.Var (Term.String s₁) T₁))
-              (__eo_to_smt (Term.Var (Term.String s₂) T₂))
-              A c hHeadTermTy
-                (by simpa [tailD, tailDD] using hTailTermTy) hPrependNN
-            rw [hEvalHead, hEvalTail] at hTupleEval
-            have hRestLenTail : rest.length =
-                __smtx_dt_num_sels tailD native_nat_zero := by
-              simpa [tailD, __smtx_dt_num_sels] using hRestLen
-            have hRec := tuplePrependValueRec_vsmMkSpine tailD tailRoot rest
-              (SmtValue.Apply
-                (SmtValue.DtCons (native_string_lit "@Tuple") fullDD native_nat_zero)
-                u)
-              (by rfl) hRestLenTail
-            have hEvalFinal : __smtx_model_eval P
-                (__eo_to_smt (conjFinal crel)) = w := by
-              rw [hFull]
-              change __smtx_model_eval P
-                (__eo_to_smt_tuple_prepend
-                  (__eo_to_smt (Term.Var (Term.String s₁) T₁))
-                  (__smtx_typeof
-                    (__eo_to_smt (Term.Var (Term.String s₁) T₁)))
-                  (__eo_to_smt (Term.Var (Term.String s₂) T₂))) = w
-              rw [hHeadTermTy]
-              calc
-                __smtx_model_eval P
-                    (__eo_to_smt_tuple_prepend
-                      (__eo_to_smt (Term.Var (Term.String s₁) T₁)) A
-                      (__eo_to_smt (Term.Var (Term.String s₂) T₂))) =
-                    tuplePrependValueRec tailD tailVal
-                      (__smtx_dt_num_sels tailD native_nat_zero)
-                      (SmtValue.Apply
-                        (SmtValue.DtCons (native_string_lit "@Tuple") fullDD
-                          native_nat_zero) u) := by
-                            simpa [tailD, tailDD, fullD, fullDD] using hTupleEval
-                _ = vsmMkSpine
-                    (SmtValue.Apply
-                      (SmtValue.DtCons (native_string_lit "@Tuple") fullDD
-                          native_nat_zero) u) rest := by
-                            exact hRec
-                _ = w := by simpa [vsmMkSpine] using hW.symm
-            have hCI := ctorInst_of_two_absorbed crel N₀ w
-              s₁ T₁ u s₂ T₂ tailVal hAbs
-              (by simpa [A] using huTy) (by rw [hN₀Card]; exact huCanon)
-              hTailValTyEo (by rw [hN₀Card]; exact hTailValCanon) hEvalFinal
-            have hBody := conj_backward_aux sx
-              (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T₁) T₂)
-              F hWfX hFTrans crel (CS.head CH.tuple) M hM
-              hgEncTy hgEncTrue N₀ hN₀ w hCI
-            rw [hN]
-            exact hBody
+        obtain ⟨Q, hAssign, hEval⟩ := fieldTuple_values (uc := N₀.usortDom) (conjAbsorbed crel)
+          hFields hWf w (by rw [hFinal]; exact hwTy) (by rw [hN₀Card]; exact hwCanon)
+        have hCI := ctorInst_of_fields crel w N₀ (hN₀.total_typed hM) Q
+          (conjAbsorbed_nodup_of_typed crel hgEncTy) hAssign (by
+            intro P hP hQ _
+            rw [hFull]
+            exact hEval P hP hQ)
+        have hBody := conj_backward_aux sx
+          (Term.Apply (Term.Apply (Term.UOp UserOp.Tuple) T₁) T₂)
+          F hWfX hFTrans crel (CS.head CH.tuple) M hM
+          hgEncTy hgEncTrue N₀ hN₀ w hCI
+        rw [hN]
+        exact hBody
       case neg.case3 =>
         have hAt : EoCtorAt
-            (__dt_get_constructors (Term.UOp UserOp.UnitTuple)) 0
+            (__dt_get_inst_constructors (Term.UOp UserOp.UnitTuple)) 0
             (Term.UOp UserOp.tuple_unit) := by
-          simpa [__dt_get_constructors, __eo_dt_constructors,
+          simpa [__dt_get_inst_constructors, __dt_get_constructors, __eo_dt_constructors,
             __eo_dt_constructors_main] using
               (EoCtorAt.head : EoCtorAt
                 (eoCons (Term.UOp UserOp.tuple_unit) Term.__eo_List_nil) 0
@@ -3525,33 +3537,14 @@ theorem split_backward
           ucs_full hUcs (conjFinal_typeof crel) hWfX
         have hAbs : conjAbsorbed crel = [] := by
           apply eoTermSpine_eq_head_implies_nil
-          rw [← conjFinal_eq_spine crel, hFull]
-        let unitD :=
-          SmtDatatype.sum SmtDatatypeCons.unit SmtDatatype.null
-        let unitDD := __eo_to_smt_tuple_decl unitD
-        have hwTyUnit : __smtx_typeof_value w =
-            SmtType.Datatype (native_string_lit "@Tuple") unitDD := by
-          simpa [unitDD, unitD, __eo_to_smt_tuple_decl,
-            TranslationProofs.eo_to_smt_type_unit_tuple] using hwTy
-        obtain ⟨ci, args, hW, hCiLt, hArgLen, hArgTypes⟩ :=
-          datatype_value_spine hwTyUnit
-        have hCi : ci = 0 := by
-          simpa [unitDD, unitD, __eo_to_smt_tuple_decl,
-            __smtx_dd_lookup, smtDatatypeNumCtors, native_streq,
-            native_ite] using hCiLt
-        subst ci
-        have hArgs : args = [] := by
-          apply List.eq_nil_of_length_eq_zero
-          simpa [unitDD, unitD, __eo_to_smt_tuple_decl,
-            __smtx_dd_lookup, __smtx_dt_resolve, __smtx_dtc_resolve,
-            __smtx_dt_num_sels, __smtx_dtc_num_sels, native_streq,
-            native_ite] using hArgLen
-        subst args
+          rw [← conjFinal_eq_spine crel (by simp [tupleRoot]), hFull]
         have hEval : __smtx_model_eval N₀
             (__eo_to_smt (conjFinal crel)) = w := by
-          rw [hFull, TranslationProofs.eo_to_smt_term_tuple_unit]
-          simpa [__smtx_model_eval, vsmMkSpine, unitDD, unitD,
-            __eo_to_smt_tuple_decl] using hW.symm
+          rw [hFull]
+          obtain ⟨Q, hBind, hUnit⟩ := fieldTuple_values (uc := M.usortDom) []
+            (by simp) hWfX w hwTy hwCanon
+          cases hBind
+          exact hUnit N₀ (hN₀.total_typed hM) trivial
         have hCI := ctorInst_of_no_absorbed crel N₀ w hAbs hEval
         have hBody := conj_backward_aux sx (Term.UOp UserOp.UnitTuple) F hWfX
           hFTrans crel (CS.head CH.tupleUnit) M hM hgEncTy hgEncTrue
@@ -3559,12 +3552,8 @@ theorem split_backward
         rw [hN]
         exact hBody
       case neg.case4 =>
-        exact False.elim (impossible _
-          (dt_get_constructors_apply_stuck_of_wf_not_tuple _ _
-            (by assumption) hWfX) srel)
-      case neg.case5 =>
         exact False.elim (impossible _ (by
-          simp_all [__dt_get_constructors, __eo_dt_constructors,
+          simp_all [__dt_get_inst_constructors, __dt_get_constructors, __eo_dt_constructors,
             __eo_dt_constructors_main]) srel)
 
 /-! ## Assembly -/
@@ -3581,12 +3570,12 @@ target consumed by `Cpc/Proofs/Rules/Quant_dt_split.lean`.
 theorem qds_formula_true
     (M : SmtModel) (hM : model_wf M)
     (x ys F G : Term)
-    (hGuard : __is_quant_dt_split x (__dt_get_constructors (__eo_typeof x)) ys F G =
+    (hGuard : __is_quant_dt_split x (__dt_get_inst_constructors (__eo_typeof x)) ys F G =
       Term.Boolean true)
     (hTrans : RuleProofs.eo_has_smt_translation (qdsFormula x ys F G))
     (hTy : __eo_typeof (qdsFormula x ys F G) = Term.Bool) :
     eo_interprets M (qdsFormula x ys F G) true := by
-  obtain ⟨srel⟩ := splitRel_of_guard_true x ys F _ G hGuard
+  obtain ⟨srel⟩ := splitRel_of_guard_true x ys F _ G (inst_constructors_list _) hGuard
   -- SMT-side typing of the equality
   have hSmtBool : RuleProofs.eo_has_bool_type (qdsFormula x ys F G) :=
     RuleProofs.eo_typeof_bool_implies_has_bool_type _ hTrans hTy

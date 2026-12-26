@@ -894,6 +894,15 @@
   (($dt_get_constructors D) (eo::dt_constructors D))
   )
 )
+(program $dt_get_inst_constructors ((D Type) (T1 Type) (T2 Type :list))
+  :signature (Type) eo::List
+  (
+  (($dt_get_inst_constructors (Tuple T1 T2))
+    ($dt_get_constructors (Tuple T1 T2)))
+  (($dt_get_inst_constructors UnitTuple) ($dt_get_constructors UnitTuple))
+  (($dt_get_inst_constructors D) (eo::dt_constructors D))
+  )
+)
 (define $dt_inst_cons_of ((D Type) (T Type :implicit) (c T))
   ($assoc_nil_nth eo::List::cons (eo::dt_constructors D)
     (eo::list_find eo::List::cons ($dt_get_constructors D) c)))
@@ -4810,6 +4819,19 @@
 (define $is_quant_dt_split_conj_subs
   ((T Type :implicit) (x T) (c T) (F Bool) (G Bool))
   (eo::requires (eo::typeof c) (eo::typeof x) (eo::eq ($substitute x c F) G)))
+(program $mk_quant_dt_split_tuple
+  ((U Type) (T1 Type) (T2 Type :list) (y T1) (ys @List :list) (F Bool))
+  :signature (@List Bool (eo::quote U)) U
+  (
+  (($mk_quant_dt_split_tuple @list.nil F UnitTuple) tuple.unit)
+  (($mk_quant_dt_split_tuple (@list y ys) F (Tuple T1 T2))
+    (eo::requires
+      (eo::list_find @list ys y)
+      -1
+      (eo::requires ($contains_atomic_term_free F y) false
+        (_ tuple y ($mk_quant_dt_split_tuple ys F T2)))))
+  )
+)
 (program $is_quant_dt_split_conj
   ((T Type) (U Type) (C Type) (W Type) (x T) (cx T) (c (-> U W)) (y U)
     (ys @List :list) (zs @List :list) (F Bool) (G Bool))
@@ -4820,6 +4842,9 @@
       (eo::list_find @list zs y)
       -1
       ($is_quant_dt_split_conj x c ys F (forall zs G))))
+  (($is_quant_dt_split_conj x tuple @list.nil F (forall zs G))
+    ($is_quant_dt_split_conj_subs x
+      ($mk_quant_dt_split_tuple zs F (eo::typeof x)) F G))
   (($is_quant_dt_split_conj x c @list.nil F (forall (@list y zs) G))
     (eo::requires
       (eo::list_find @list zs y)
@@ -4848,7 +4873,8 @@
 (declare-rule quant-dt-split ((T Type) (x T) (F Bool) (G Bool) (ys @List :list))
   :args ((= (forall (@list x ys) F) G))
   :requires
-    ((($is_quant_dt_split x ($dt_get_constructors (eo::typeof x)) ys F G) true))
+    ((($is_quant_dt_split x ($dt_get_inst_constructors (eo::typeof x)) ys F G)
+      true))
   :conclusion (= (forall (@list x ys) F) G)
 )
 
