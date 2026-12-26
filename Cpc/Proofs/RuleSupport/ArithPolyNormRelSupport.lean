@@ -816,26 +816,11 @@ theorem rat_scaled_zero_iff {c x : native_Real} (hc : c ≠ 0) : c * x = 0 ↔ x
 theorem rat_same_sign_core_pos {c d x y : native_Real}
     (h : c * x = d * y) (hc : 0 < c) (hd : 0 < d) :
     (x < 0 ↔ y < 0) ∧ (0 < x ↔ 0 < y) ∧ (x = 0 ↔ y = 0) := by
-  have hneg : ∀ {c d x y : native_Real}, c * x = d * y → 0 < c → 0 < d → x < 0 → y < 0 := by
-    intro c d x y h hc hd hx
-    by_contra hy
-    have h1 : 0 ≤ d * y := mul_nonneg hd.le (not_lt.mp hy)
-    have h2 : c * x < 0 := mul_neg_of_pos_of_neg hc hx
-    linarith
-  have hpos : ∀ {c d x y : native_Real}, c * x = d * y → 0 < c → 0 < d → 0 < x → 0 < y := by
-    intro c d x y h hc hd hx
-    by_contra hy
-    have h1 : d * y ≤ 0 := mul_nonpos_of_nonneg_of_nonpos hd.le (not_lt.mp hy)
-    have h2 : 0 < c * x := mul_pos hc hx
-    linarith
-  refine ⟨⟨hneg h hc hd, hneg h.symm hd hc⟩, ⟨hpos h hc hd, hpos h.symm hd hc⟩, ?_⟩
-  constructor
-  · intro hx
-    rw [hx, mul_zero] at h
-    exact (mul_eq_zero.mp h.symm).resolve_left hd.ne'
-  · intro hy
-    rw [hy, mul_zero] at h
-    exact (mul_eq_zero.mp h).resolve_left hc.ne'
+  refine ⟨?_, ?_, ?_⟩
+  · rw [← not_le, ← not_le, ← mul_nonneg_iff_of_pos_left hc,
+      h, mul_nonneg_iff_of_pos_left hd]
+  · rw [← mul_pos_iff_of_pos_left hc, h, mul_pos_iff_of_pos_left hd]
+  · rw [← mul_eq_zero_iff_left hc.ne', h, mul_eq_zero_iff_left hd.ne']
 
 theorem rat_same_sign_core_neg {c d x y : native_Real}
     (h : c * x = d * y) (hc : c < 0) (hd : d < 0) :
@@ -892,108 +877,67 @@ theorem smt_eval_real_of_type
 theorem native_zsub_lt_zero_eq
     (n1 n2 : Int) :
   native_zlt (native_zplus n1 (native_zneg n2)) 0 =
-    native_zlt n1 n2 := by
-  unfold native_zlt native_zplus native_zneg
-  have hiff : n1 + -n2 < 0 ↔ n1 < n2 := by omega
-  by_cases hL : n1 + -n2 < 0
-  · have hR : n1 < n2 := hiff.mp hL
-    simp [hL, hR]
-  · have hR : ¬ n1 < n2 := fun h => hL (hiff.mpr h)
-    simp [hL, hR]
+    native_zlt n1 n2 :=
+  decide_eq_decide.mpr sub_lt_zero
 
 theorem native_zsub_leq_zero_eq
     (n1 n2 : Int) :
   native_zleq (native_zplus n1 (native_zneg n2)) 0 =
-    native_zleq n1 n2 := by
-  unfold native_zleq native_zplus native_zneg
-  have hiff : n1 + -n2 ≤ 0 ↔ n1 ≤ n2 := by omega
-  by_cases hL : n1 + -n2 ≤ 0
-  · have hR : n1 ≤ n2 := hiff.mp hL
-    simp [hL, hR]
-  · have hR : ¬ n1 ≤ n2 := fun h => hL (hiff.mpr h)
-    simp [hL, hR]
+    native_zleq n1 n2 :=
+  decide_eq_decide.mpr sub_nonpos
 
 theorem native_zsub_gt_zero_eq
     (n1 n2 : Int) :
   native_zlt 0 (native_zplus n1 (native_zneg n2)) =
-    native_zlt n2 n1 := by
-  unfold native_zlt native_zplus native_zneg
-  have hiff : 0 < n1 + -n2 ↔ n2 < n1 := by omega
-  by_cases hL : 0 < n1 + -n2
-  · have hR : n2 < n1 := hiff.mp hL
-    simp [hL, hR]
-  · have hR : ¬ n2 < n1 := fun h => hL (hiff.mpr h)
-    simp [hL, hR]
+    native_zlt n2 n1 :=
+  decide_eq_decide.mpr sub_pos
 
 theorem native_zsub_geq_zero_eq
     (n1 n2 : Int) :
   native_zleq 0 (native_zplus n1 (native_zneg n2)) =
-    native_zleq n2 n1 := by
-  unfold native_zleq native_zplus native_zneg
-  have hiff : 0 ≤ n1 + -n2 ↔ n2 ≤ n1 := by omega
-  by_cases hL : 0 ≤ n1 + -n2
-  · have hR : n2 ≤ n1 := hiff.mp hL
-    simp [hL, hR]
-  · have hR : ¬ n2 ≤ n1 := fun h => hL (hiff.mpr h)
-    simp [hL, hR]
+    native_zleq n2 n1 :=
+  decide_eq_decide.mpr sub_nonneg
 
 theorem native_zsub_eq_zero_eq
     (n1 n2 : Int) :
   native_zeq (native_zplus n1 (native_zneg n2)) 0 =
-    native_zeq n1 n2 := by
-  unfold native_zeq native_zplus native_zneg
-  have hiff : n1 + -n2 = 0 ↔ n1 = n2 := by omega
-  by_cases hL : n1 + -n2 = 0
-  · have hR : n1 = n2 := hiff.mp hL
-    subst n1
-    simp
-  · have hR : ¬ n1 = n2 := fun h => hL (hiff.mpr h)
-    simp [hL, hR]
+    native_zeq n1 n2 :=
+  decide_eq_decide.mpr sub_eq_zero
 
 theorem native_qsub_lt_zero_eq
     (q1 q2 : native_Real) :
   native_rlt (native_rplus q1 (native_rneg q2)) (native_mk_real 0 1) =
     native_rlt q1 q2 := by
   rw [native_mk_real_zero]
-  exact decide_eq_decide.mpr (by
-    change q1 + -q2 < 0 ↔ q1 < q2
-    constructor <;> intro h <;> linarith)
+  exact decide_eq_decide.mpr sub_lt_zero
 
 theorem native_qsub_gt_zero_eq
     (q1 q2 : native_Real) :
   native_rlt (native_mk_real 0 1) (native_rplus q1 (native_rneg q2)) =
     native_rlt q2 q1 := by
   rw [native_mk_real_zero]
-  exact decide_eq_decide.mpr (by
-    change 0 < q1 + -q2 ↔ q2 < q1
-    constructor <;> intro h <;> linarith)
+  exact decide_eq_decide.mpr sub_pos
 
 theorem native_qsub_leq_zero_eq
     (q1 q2 : native_Real) :
   native_rleq (native_rplus q1 (native_rneg q2)) (native_mk_real 0 1) =
     native_rleq q1 q2 := by
   rw [native_mk_real_zero]
-  exact decide_eq_decide.mpr (by
-    change q1 + -q2 ≤ 0 ↔ q1 ≤ q2
-    constructor <;> intro h <;> linarith)
+  exact decide_eq_decide.mpr sub_nonpos
 
 theorem native_qsub_geq_zero_eq
     (q1 q2 : native_Real) :
   native_rleq (native_mk_real 0 1) (native_rplus q1 (native_rneg q2)) =
     native_rleq q2 q1 := by
   rw [native_mk_real_zero]
-  exact decide_eq_decide.mpr (by
-    change 0 ≤ q1 + -q2 ↔ q2 ≤ q1
-    constructor <;> intro h <;> linarith)
+  exact decide_eq_decide.mpr sub_nonneg
 
 theorem native_qsub_eq_zero_eq
     (q1 q2 : native_Real) :
   native_req (native_rplus q1 (native_rneg q2)) (native_mk_real 0 1) =
     native_req q1 q2 := by
   rw [native_mk_real_zero]
-  exact decide_eq_decide.mpr (by
-    change q1 + -q2 = 0 ↔ q1 = q2
-    constructor <;> intro h <;> linarith)
+  exact decide_eq_decide.mpr sub_eq_zero
 
 theorem native_to_real_sub_lt_zero_eq
     (n1 n2 : Int) :

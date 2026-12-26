@@ -10,35 +10,6 @@ open Smtm
 set_option linter.unusedVariables false
 set_option maxHeartbeats 10000000
 
-private theorem nodup_length_le_of_mem
-    {α : Type} [BEq α] [LawfulBEq α] :
-    ∀ (xs us : List α),
-      xs.Nodup ->
-      (∀ x, x ∈ xs -> x ∈ us) ->
-      xs.length ≤ us.length
-  | [], us, _hNodup, _hSub => by
-      simp
-  | a :: xs, us, hNodup, hSub => by
-      rcases (List.nodup_cons.mp hNodup) with ⟨hNotMem, hTailNodup⟩
-      have ha : a ∈ us := hSub a (by simp)
-      have hSubErase : ∀ x, x ∈ xs -> x ∈ us.erase a := by
-        intro x hx
-        have hxus : x ∈ us := hSub x (by simp [hx])
-        have hxa : x ≠ a := by
-          intro hEq
-          subst x
-          exact hNotMem hx
-        exact (List.mem_erase_of_ne hxa).mpr hxus
-      have hTailLen :
-          xs.length ≤ (us.erase a).length :=
-        nodup_length_le_of_mem xs (us.erase a) hTailNodup hSubErase
-      have hEraseLen : (us.erase a).length = us.length - 1 :=
-        List.length_erase_of_mem ha
-      have hUsPos : 0 < us.length := List.length_pos_of_mem ha
-      rw [hEraseLen] at hTailLen
-      change Nat.succ xs.length ≤ us.length
-      omega
-
 private theorem native_int_pow2_nat (w : Nat) :
     native_int_pow2 (native_nat_to_int w) = (2 ^ w : Int) := by
   have h : ¬ (↑w : Int) < 0 := by simp
@@ -383,20 +354,13 @@ private theorem distinct_true_guard_contradiction
     rcases hCardCases with hBool | hBv
     ·
         rcases hBool with ⟨hElemBool, hLenGt⟩
-        have hAllMem :
-            ∀ v, v ∈ typedListValues M consTerm ->
-              v ∈ boolValues := by
+        have hAllMem : typedListValues M consTerm ⊆ boolValues := by
           intro v hv
           exact bool_value_mem_universe (by
             simpa [hElemBool] using
               typed_list_eval_elem_type M hM consTerm hElemNN
                 v hv)
-        have hLenLe :
-            (typedListValues M consTerm).length ≤
-              boolValues.length :=
-          nodup_length_le_of_mem
-            (typedListValues M consTerm) boolValues hNodup
-            hAllMem
+        have hLenLe := hNodup.length_le_of_subset hAllMem
         have hEvalLen :
             (typedListValues M consTerm).length =
               (typedListTerms consTerm).length := by
@@ -407,20 +371,13 @@ private theorem distinct_true_guard_contradiction
         omega
     ·
         rcases hBv with ⟨w, hElemBv, hLenGt⟩
-        have hAllMem :
-            ∀ v, v ∈ typedListValues M consTerm ->
-              v ∈ bitvecValues w := by
+        have hAllMem : typedListValues M consTerm ⊆ bitvecValues w := by
           intro v hv
           exact bitvec_value_mem_universe (by
             simpa [hElemBv] using
               typed_list_eval_elem_type M hM consTerm hElemNN
                 v hv)
-        have hLenLe :
-            (typedListValues M consTerm).length ≤
-              (bitvecValues w).length :=
-          nodup_length_le_of_mem
-            (typedListValues M consTerm) (bitvecValues w)
-            hNodup hAllMem
+        have hLenLe := hNodup.length_le_of_subset hAllMem
         have hEvalLen :
             (typedListValues M consTerm).length =
               (typedListTerms consTerm).length := by
