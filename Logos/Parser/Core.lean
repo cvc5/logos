@@ -575,7 +575,8 @@ structure SortState (T : Type) where
   datatypeInstanceCount : Nat := 0
 deriving Inhabited
 
-abbrev ElaborationM (m : Type → Type) (T : Type) := StateT (SortState T) m
+/-- Elaboration allocates sorts and datatype instances, and may refuse a term with an error. -/
+abbrev ElaborationM (m : Type → Type) (T : Type) := StateT (SortState T) (ExceptT String m)
 
 /--
 How a calculus represents the contents of a `declare-datatypes` block.
@@ -692,6 +693,12 @@ structure State (H T : Type) where
   term binds are in `locals`, which come first.
   -/
   terms : Std.HashMap String (List T) := {}
+  /--
+  The sorts and constants declared by `declare-sort` (of arity `0`), `declare-const`
+  and `declare-fun`, each with its name, most recent first.  Nothing removes one, so
+  a declaration whose name is declared again is still here (`parseProofWithDeclarations`).
+  -/
+  declared : List (String × T) := []
   /-- Macros introduced by a `define` with parameters, by name. -/
   macros : Std.HashMap String Macro := {}
   /--
@@ -843,10 +850,14 @@ private def CharClass.has : CharClass → Char → Bool
 Whether every character of `a` from the byte position `i` on is of the class
 `k`.  (Every atom read is checked: this makes no list of its characters.)
 -/
-private partial def allFrom (a : String) (k : CharClass) (i : String.Pos.Raw) : Bool :=
+private def allFrom (a : String) (k : CharClass) (i : String.Pos.Raw) : Bool :=
   if i.byteIdx < a.utf8ByteSize then
     k.has (String.Pos.Raw.get a i) && allFrom a k (String.Pos.Raw.next a i)
   else true
+termination_by a.utf8ByteSize - i.byteIdx
+decreasing_by
+  have := String.Pos.Raw.byteIdx_lt_byteIdx_next a i
+  omega
 
 /-- `isSymbolText` of the characters of `a` from the byte position `i` on. -/
 private def isSymbolTextFrom (a : String) (i : String.Pos.Raw) : Bool :=
@@ -883,7 +894,7 @@ def canonicalAtom (a : String) (lexLet : Bool := false) : String :=
   else a
 
 /-- Put every atom of an s-expression in its canonical spelling (`canonicalAtom`). -/
-partial def canonicalSexp (lexLet : Bool := false) : Sexp → Sexp
+def canonicalSexp (lexLet : Bool := false) : Sexp → Sexp
   | .atom a => .atom (canonicalAtom a lexLet)
   | .expr ss => .expr (ss.map (canonicalSexp lexLet))
 
@@ -947,9 +958,9 @@ def checkAtom (a : String) : Except String Unit := do
   else if !isSymbolText a then notSymbol ()
 
 /-- Refuse an s-expression containing an atom Ethos's lexer refuses (`checkAtom`). -/
-partial def checkSexp : Sexp → Except String Unit
+def checkSexp : Sexp → Except String Unit
   | .atom a => checkAtom a
-  | .expr ss => ss.forM checkSexp
+  | .expr ss => ss.attach.forM fun ⟨s, _⟩ => checkSexp s
 
 /--
 Run `action` and put back the symbols, macros and local names in scope
@@ -1065,12 +1076,6 @@ private def indexedLiteral? (name : String) (idxs : List Sexp) :
   if w == 0 then throw "Error: a bit-vector width must be positive"
   if n.log2 ≥ w then throw s!"Error: {n} does not fit in {w} bits"
   return some (.binary w n)
-
-/-- Recognize `f` or `(_ f i₁ … i_k)` as the head of an application. -/
-def asOpHead : Sexp → Option (String × List Sexp)
-  | .atom name => some (name, [])
-  | .expr (.atom "_" :: .atom name :: idxs) => some (name, idxs)
-  | _ => none
 
 /-- A bare operator denotes its head, preferring a nullary overload. -/
 private def bareOp (decls : List (OpDecl H)) : Option (OpDecl H) :=
@@ -1206,94 +1211,163 @@ private def appMacro? (cfg : Config m H T R C CL) (name : String) : ParserM m H 
     if !(← declarations cfg name false).isEmpty then return none
   return some mac
 
+/--
+The list constructor of `name`, if `name` is a binder here: a signature operator
+declared with `:binder`, and not a symbol the proof binds or a macro, either of
+which would shadow it.
+-/
+def binderOf (cfg : Config m H T R C CL) (name : String) :
+    ParserM m H T (Option (BinderList H)) := do
+  let s ← get
+  let some spec := (s.ops.getD name []).findSome? (·.binder) | return none
+  if s.locals.contains name || (s.macro? name).isSome then return none
+  if !(← declarations cfg name true).isEmpty then return none
+  return some spec
+
+/-- Build an already-resolved operator application. -/
+def buildOpApp (cfg : Config m H T R C CL) (name : String) (d : OpDecl H)
+    (idxs args : List T) : ParserM m H T T := do
+  let some head ← cfg.builder.head d.head idxs
+    | throw s!"Error: bad indices for operator {name}"
+  let some t ← (mkOpApp cfg.builder d.arity head args : m (Option T))
+    | throw s!"Error: wrong number of arguments ({args.length}) for operator {name}"
+  -- An operator indexed by a generic constructor or selector, such as a tester
+  -- `((_ is cons) l)`, takes its instance from the arguments.
+  if args.isEmpty then return t
+  elaborateApp cfg t
+
+/-- Read an atom as a term: what its name denotes, or else a literal. -/
+def parseAtom (cfg : Config m H T R C CL) (a : String) : ParserM m H T T := do
+  if let some t := (← get).locals[a]? then return t
+  let decl := bareOp ((← get).ops.getD a [])
+  let opCand : Option T ← match decl with
+    | some d => cfg.builder.head d.head []
+    | none => pure none
+  let bound ← declarations cfg a opCand.isSome
+  if opCand.isNone && decl.isSome && bound.isEmpty then
+    throw s!"Error: could not build operator {a}"
+  if let some t ← resolve cfg (bound ++ opCand.toList) then
+    return t
+  if let some lit := Literal.ofString a then
+    if let some t ← cfg.builder.literal lit then
+      return t
+  if let some mac := (← get).macro? a then
+    throw s!"Error: {a} takes {mac.params.length} arguments and cannot be used unapplied"
+  if a == "let" && (← get).lexLet then
+    throw "Error: let is applied to a list of bindings and a body, as in \
+           (let ((x t)) body)"
+  if a == "|let|" && !(← get).lexLet then
+    throw "Error: unknown identifier let; as in Ethos, let is not supported in \
+           proofs, which share subterms with define instead"
+  throw s!"Error: unknown identifier {a}"
+
+/-- Whether `s` is the name of an attribute, a keyword such as `:pattern`. -/
+private def isAttributeName : Sexp → Bool
+  | .atom a => a.startsWith ":"
+  | .expr _ => false
+
+private def parseAttributeName : Sexp → ParserM m H T String
+  | .atom k => do
+    if !k.startsWith ":" then throw s!"Error: expected an attribute, got {k}"
+    return k
+  | s => throw s!"Error: expected an attribute, got {s}"
+
+/--
+Proves that a recursive call of the term reader reads a macro of a lower level,
+or less of the input at the same level.
+-/
+local macro "parser_decreasing" : tactic => `(tactic| (
+  simp_wf
+  first
+    | (apply Prod.Lex.left; omega)
+    | (apply Prod.Lex.right
+       first
+         | omega
+         | (try have := List.sizeOf_lt_of_mem (by assumption)
+            try simp_all
+            all_goals omega))))
+
 mutual
 
 /--
 Parse a sort: where sorts have their own namespace (`State.sortsApart`), its
 names are read as sorts.
 -/
-partial def parseSort (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T := do
+def parseSort (cfg : Config m H T R C CL) (level : Nat) (s : Sexp) : ParserM m H T T := do
   let st ← get
-  if !st.sortsApart || st.inSort then return ← parseTerm cfg s
-  withSortBindings [] (parseTerm cfg s)
+  if !st.sortsApart || st.inSort then return ← parseTerm cfg level s
+  withSortBindings [] (parseTerm cfg level s)
+termination_by (level, 4 * sizeOf s + 2)
+decreasing_by all_goals parser_decreasing
 
 /-- Parse a term, reporting the failing subterm on error. -/
-partial def parseTerm (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T := do
+def parseTerm (cfg : Config m H T R C CL) (level : Nat) (s : Sexp) : ParserM m H T T := do
   try
-    parseTermCore cfg s
+    parseTermCore cfg level s
   catch e =>
     throw s!"{e}\nError: failed to parse term {s}"
+termination_by (level, 4 * sizeOf s + 1)
+decreasing_by all_goals parser_decreasing
 
 /--
 When reading the head of a curried application marked by `_`, the outermost
 application in `s` cannot be a unary chain. Its arguments are ordinary terms.
 -/
-partial def parseTermCore (cfg : Config m H T R C CL) (s : Sexp) (curried : Bool := false) :
+def parseTermCore (cfg : Config m H T R C CL) (level : Nat) (s : Sexp) (curried : Bool := false) :
     ParserM m H T T :=
   match s with
-  | .atom a => do
-    if let some t := (← get).locals[a]? then return t
-    let decl := bareOp ((← get).ops.getD a [])
-    let opCand : Option T ← match decl with
-      | some d => cfg.builder.head d.head []
-      | none => pure none
-    let bound ← declarations cfg a opCand.isSome
-    if opCand.isNone && decl.isSome && bound.isEmpty then
-      throw s!"Error: could not build operator {a}"
-    if let some t ← resolve cfg (bound ++ opCand.toList) then
-      return t
-    if let some lit := Literal.ofString a then
-      if let some t ← cfg.builder.literal lit then
-        return t
-    if let some mac := (← get).macro? a then
-      throw s!"Error: {a} takes {mac.params.length} arguments and cannot be used unapplied"
-    if a == "let" && (← get).lexLet then
-      throw "Error: let is applied to a list of bindings and a body, as in \
-             (let ((x t)) body)"
-    if a == "|let|" && !(← get).lexLet then
-      throw "Error: unknown identifier let; as in Ethos, let is not supported in \
-             proofs, which share subterms with define instead"
-    throw s!"Error: unknown identifier {a}"
+  | .atom a => parseAtom cfg a
   | .expr [] => throw "Error: empty s-expression"
   | .expr [.atom "as", .atom name, ty] =>
-    parseAs cfg name ty
+    parseAs cfg level name ty
   | .expr (.atom "_" :: rest) =>
-    parseUnderscoreExpr cfg rest []
-  | .expr (f :: args) => do
-    if let (.atom name, .expr vars@(.expr _ :: _) :: rest) := (f, args) then
-      if let some spec ← binderOf cfg name then
-        return ← parseBinderApp cfg name spec vars rest
-    if let (.atom "!", some annotate) := (f, cfg.builder.annotate) then
-      return ← parseAnnotated cfg annotate args
-    if (← get).lexLet then
-      match f, args with
-      | .atom "let", [.expr bindings, body] => return ← parseLet cfg bindings body
-      | .atom "let", _ =>
-        throw "Error: let is applied to a list of bindings and a body, as in \
-               (let ((x t)) body)"
-      | _, _ => pure ()
-    -- In a proof `let` is an ordinary symbol, so its binding list would be read as a term
-    -- with a parenthesized head and refused with a confusing message.  A `let`
-    -- the proof declares cannot be applied to a list of that shape either.
-    if let (.atom "|let|", .expr (.expr _ :: _) :: _) := (f, args) then
-      throw "Error: let is not supported in proofs, as in Ethos; share subterms \
-             with define instead"
-    let args ← args.mapM (parseTerm cfg)
-    match f with
-    | .expr (.atom "_" :: rest) =>
-      parseUnderscoreExpr cfg rest args
-    | .expr [.atom "as", .atom name, ty] =>
-      return ← parseAs cfg name ty args
-    | _ =>
-      match asOpHead f with
-      | some (name, idxs) => parseApp cfg name idxs args (direct := !curried)
-      | none =>
-        -- Eunoia marks a curried application with `_`, so the head of an
-        -- application is a name, an indexed symbol or a type ascription and
-        -- nothing else.  Reading a parenthesized head as a curried application
-        -- would accept files Ethos refuses to parse.
-        throw s!"Error: expected a symbol, an indexed symbol or a type \
-                  ascription as the head of an application, got {f}"
+    parseUnderscoreExpr cfg level rest []
+  | .expr (.atom name :: .expr (.expr var :: vars) :: rest) => do
+    if let some spec ← binderOf cfg name then
+      parseBinderApp cfg level name spec (.expr var :: vars) rest
+    else
+      parseList cfg level (.atom name) (.expr (.expr var :: vars) :: rest) curried
+  | .expr (f :: args) => parseList cfg level f args curried
+termination_by (level, 4 * sizeOf s)
+decreasing_by all_goals parser_decreasing
+
+/--
+Parse `(f args …)`, where `f` is not `_` and does not bind variables here
+(`parseTermCore`): an annotation, a `let` or an application.
+-/
+def parseList (cfg : Config m H T R C CL) (level : Nat) (f : Sexp) (args : List Sexp)
+    (curried : Bool) : ParserM m H T T := do
+  if let (.atom "!", some annotate) := (f, cfg.builder.annotate) then
+    return ← parseAnnotated cfg level annotate args
+  if (← get).lexLet then
+    match f, args with
+    | .atom "let", [.expr bindings, body] => return ← parseLet cfg level bindings body
+    | .atom "let", _ =>
+      throw "Error: let is applied to a list of bindings and a body, as in \
+             (let ((x t)) body)"
+    | _, _ => pure ()
+  -- In a proof `let` is an ordinary symbol, so its binding list would be read as a term
+  -- with a parenthesized head and refused with a confusing message.  A `let`
+  -- the proof declares cannot be applied to a list of that shape either.
+  if let (.atom "|let|", .expr (.expr _ :: _) :: _) := (f, args) then
+    throw "Error: let is not supported in proofs, as in Ethos; share subterms \
+           with define instead"
+  let args ← args.attach.mapM fun ⟨a, _⟩ => parseTerm cfg level a
+  match f with
+  | .expr (.atom "_" :: rest) =>
+    parseUnderscoreExpr cfg level rest args
+  | .expr [.atom "as", .atom name, ty] =>
+    return ← parseAs cfg level name ty args
+  | .atom name => parseApp cfg level name [] args (direct := !curried)
+  | _ =>
+    -- Eunoia marks a curried application with `_`, so the head of an
+    -- application is a name, an indexed symbol or a type ascription and
+    -- nothing else.  Reading a parenthesized head as a curried application
+    -- would accept files Ethos refuses to parse.
+    throw s!"Error: expected a symbol, an indexed symbol or a type \
+              ascription as the head of an application, got {f}"
+termination_by (level, 4 * (sizeOf f + sizeOf args) + 2)
+decreasing_by all_goals parser_decreasing
 
 /--
 Parse the arguments `t :k₁ v₁ … :kₙ vₙ` of an annotation `(! t …)`, for a
@@ -1301,33 +1375,45 @@ calculus that reads them (`Builder.annotate`).  The value of `:pattern` and
 `:no-pattern` is read as terms, in the current scope, and any other value is
 kept as written; an attribute need not have a value.
 -/
-partial def parseAnnotated (cfg : Config m H T R C CL)
+def parseAnnotated (cfg : Config m H T R C CL) (level : Nat)
     (annotate : T → List (String × Annotation T) → m (Except String T)) (args : List Sexp) :
     ParserM m H T T := do
   let t :: attrs := args | throw "Error: expected a term after !"
-  let t ← parseTerm cfg t
-  match ← annotate t (← parseAttributes cfg attrs) with
+  let t ← parseTerm cfg level t
+  match ← annotate t (← parseAttributes cfg level attrs) with
   | .ok t => return t
   | .error e => throw e
+termination_by (level, 4 * sizeOf args + 1)
+decreasing_by all_goals parser_decreasing
 
 /-- Parse the attributes `:k₁ v₁ … :kₙ vₙ` of an annotation (`parseAnnotated`). -/
-partial def parseAttributes (cfg : Config m H T R C CL) :
+def parseAttributes (cfg : Config m H T R C CL) (level : Nat) :
     List Sexp → ParserM m H T (List (String × Annotation T))
   | [] => pure []
-  | [.atom k] => do
-    if !k.startsWith ":" then throw s!"Error: expected an attribute, got {k}"
-    return [(k, .flag)]
-  | .atom k :: v :: rest => do
-    if !k.startsWith ":" then throw s!"Error: expected an attribute, got {k}"
-    if let .atom a := v then
-      if a.startsWith ":" then
-        return (k, .flag) :: (← parseAttributes cfg (v :: rest))
-    let a ← match k, v with
-      | ":pattern", .expr ps => pure (Annotation.pattern (← ps.mapM (parseTerm cfg)))
-      | ":no-pattern", v => pure (.noPattern (← parseTerm cfg v))
-      | _, v => pure (.value v)
-    return (k, a) :: (← parseAttributes cfg rest)
-  | s :: _ => throw s!"Error: expected an attribute, got {s}"
+  | [k] => return [(← parseAttributeName k, .flag)]
+  | k :: v :: rest => do
+    let k ← parseAttributeName k
+    if isAttributeName v then
+      return (k, .flag) :: (← parseAttributes cfg level (v :: rest))
+    let a ← parseAttributeValue cfg level k v
+    return (k, a) :: (← parseAttributes cfg level rest)
+termination_by attrs => (level, 4 * sizeOf attrs)
+decreasing_by all_goals parser_decreasing
+
+/-- Parse the value `v` of the attribute `k` of an annotation (`parseAnnotated`). -/
+def parseAttributeValue (cfg : Config m H T R C CL) (level : Nat) (k : String) (v : Sexp) :
+    ParserM m H T (Annotation T) :=
+  match v with
+  | .atom a =>
+    if k == ":no-pattern" then return .noPattern (← parseTerm cfg level (.atom a))
+    else return .value (.atom a)
+  | .expr ts =>
+    if k == ":pattern" then
+      return .pattern (← ts.attach.mapM fun ⟨t, _⟩ => parseTerm cfg level t)
+    else if k == ":no-pattern" then return .noPattern (← parseTerm cfg level (.expr ts))
+    else return .value (.expr ts)
+termination_by (level, 4 * sizeOf v + 2)
+decreasing_by all_goals parser_decreasing
 
 /--
 Parse a qualified identifier `(as name S)`, possibly applied to arguments.
@@ -1335,12 +1421,12 @@ The sort names an instance of an ambiguous constructor or selects a term by
 its type (including the result type of an application). For an indexed CPC
 constant such as `set.empty`, the sort is its Eunoia index.
 -/
-partial def parseAs (cfg : Config m H T R C CL) (name : String) (ty : Sexp)
+def parseAs (cfg : Config m H T R C CL) (level : Nat) (name : String) (ty : Sexp)
     (args : List T := []) : ParserM m H T T := do
   let st ← get
   let bound := st.bound name
   if let some ascribe := cfg.datatypes.bind (·.ascribe) then
-    let sort ← parseSort cfg ty
+    let sort ← parseSort cfg level ty
     let candidates ← bound.filterMapM fun t => do
       if let some head ← runElaboration (ascribe t sort) then
         return some (← applyArgs cfg head args)
@@ -1349,7 +1435,7 @@ partial def parseAs (cfg : Config m H T R C CL) (name : String) (ty : Sexp)
     if let some t ← resolve cfg candidates then return t
     -- Signature operators and macros can also have an ordinary ascription.
     if (st.macro? name).isSome then
-      if let some t ← try pure (some (← parseApp cfg name [] args)) catch _ => pure none then
+      if let some t ← try pure (some (← parseApp cfg level name [] args)) catch _ => pure none then
         if let some t ← runElaboration (ascribe t sort) then return t
     else if !st.locals.contains name then
       let decls := st.ops.getD name []
@@ -1361,23 +1447,12 @@ partial def parseAs (cfg : Config m H T R C CL) (name : String) (ty : Sexp)
       else if let some d := resolveOp decls 0 args.length then
         let t ← buildOpApp cfg name d [] args
         if let some t ← runElaboration (ascribe t sort) then return t
-  if let some t ← try pure (some (← parseApp cfg name [ty] [] (ascription := true)))
+  if let some t ← try pure (some (← parseApp cfg level name [ty] [] (ascription := true)))
       catch _ => pure none then
     return ← applyArgs cfg t args
   throw s!"Error: {name} cannot be ascribed the sort {ty}"
-
-/--
-The list constructor of `name`, if `name` is a binder here: a signature operator
-declared with `:binder`, and not a symbol the proof binds or a macro, either of
-which would shadow it.
--/
-partial def binderOf (cfg : Config m H T R C CL) (name : String) :
-    ParserM m H T (Option (BinderList H)) := do
-  let s ← get
-  let some spec := (s.ops.getD name []).findSome? (·.binder) | return none
-  if s.locals.contains name || (s.macro? name).isSome then return none
-  if !(← declarations cfg name true).isEmpty then return none
-  return some spec
+termination_by (level, 4 * sizeOf ty + 10)
+decreasing_by all_goals parser_decreasing
 
 /--
 Parse `(name ((x₁ T₁) … (xₙ Tₙ)) a …)` for a binder `name` whose list constructor
@@ -1386,12 +1461,12 @@ earlier meaning of its name up to the end of the application, and the
 application is then read, outside that scope, with the list of `x₁, …, xₙ` as
 its first argument.
 -/
-partial def parseBinderApp (cfg : Config m H T R C CL) (name : String) (spec : BinderList H)
+def parseBinderApp (cfg : Config m H T R C CL) (level : Nat) (name : String) (spec : BinderList H)
     (vars rest : List Sexp) : ParserM m H T T := do
   let some mkVar := cfg.builder.var
     | throw s!"Error: this calculus has no variables for the binder {name}"
   let (vs, args) ← withScope do
-    let vs ← vars.mapM fun
+    let vs ← vars.attach.mapM fun ⟨var, _⟩ => match _ : var with
       | .expr [v, ty] => do
         -- `v` is in its canonical spelling (`canonicalAtom`), which has bars only
         -- if the symbol cannot be written without them.  A quoted symbol names the
@@ -1401,15 +1476,17 @@ partial def parseBinderApp (cfg : Config m H T R C CL) (name : String) (spec : B
         let v ← parseSymbol v
         let vName := if v.length ≥ 2 && v.startsWith "|" && v.endsWith "|" then
           String.ofList (v.toList.drop 1).dropLast else v
-        let x ← mkVar (← binderName vName) (← parseSort cfg ty)
+        let x ← mkVar (← binderName vName) (← parseSort cfg level ty)
         bindLocal v x
         return x
       | s => throw s!"Error: expected a variable and its type, got {s}"
-    let args ← rest.mapM (parseTerm cfg)
+    let args ← rest.attach.mapM fun ⟨a, _⟩ => parseTerm cfg level a
     return (vs, args)
   let some l ← (cfg.builder.binderList spec vs : m (Option T))
     | throw s!"Error: could not build the variable list of the binder {name}"
-  parseApp cfg name [] (l :: args)
+  parseApp cfg level name [] (l :: args)
+termination_by (level, 4 * (sizeOf vars + sizeOf rest) + 6)
+decreasing_by all_goals parser_decreasing
 
 /--
 Parse an expression headed by `_`, applied to `args`.  Eunoia writes both an
@@ -1417,15 +1494,17 @@ indexed operator and a curried application with `_`, and only a name can be
 indexed: `(_ f a₁ … aₙ)` whose head is itself an expression is an application,
 as cvc5 prints partially applied functions.
 -/
-partial def parseUnderscoreExpr (cfg : Config m H T R C CL) (rest : List Sexp)
+def parseUnderscoreExpr (cfg : Config m H T R C CL) (level : Nat) (rest : List Sexp)
     (args : List T) : ParserM m H T T := do
   match rest with
-  | .atom name :: idxs => parseUnderscoreApp cfg name idxs args
+  | .atom name :: idxs => parseUnderscoreApp cfg level name idxs args
   | f :: inner => do
-    let head ← parseTermCore cfg f (curried := true)
-    let inner ← inner.mapM (parseTerm cfg)
+    let head ← parseTermCore cfg level f (curried := true)
+    let inner ← inner.attach.mapM fun ⟨a, _⟩ => parseTerm cfg level a
     return ← applyArgs cfg head (inner ++ args)
   | [] => throw "Error: expected an operator name or a term after _"
+termination_by (level, 4 * sizeOf rest + 6)
+decreasing_by all_goals parser_decreasing
 
 /--
 Parse an expression headed by `_`.  If the name has an operator declaration
@@ -1434,23 +1513,25 @@ with the given number of indices, this is SMT-style indexed syntax such as
 `_` is Eunoia's higher-order application marker, so `(_ BitVec 4)` is parsed like
 `(BitVec 4)`. Any outer arguments are then applied to the resulting term.
 -/
-partial def parseUnderscoreApp (cfg : Config m H T R C CL) (name : String)
+def parseUnderscoreApp (cfg : Config m H T R C CL) (level : Nat) (name : String)
     (idxs : List Sexp) (args : List T) : ParserM m H T T := do
   let decls := (← get).ops.getD name []
   if decls.any (·.indexArity == idxs.length) then
-    return ← parseApp cfg name idxs args
+    return ← parseApp cfg level name idxs args
   if (← get).lexIndexedLiterals then
     if let some lit ← indexedLiteral? name idxs then
       let some t ← cfg.builder.literal lit | throw s!"Error: unsupported literal {name}"
       return ← applyArgs cfg t args
-  let head ← parseTermCore cfg (.expr (.atom name :: idxs)) (curried := true)
+  let head ← parseTermCore cfg level (.expr (.atom name :: idxs)) (curried := true)
   return ← applyArgs cfg head args
+termination_by (level, 4 * sizeOf (Sexp.expr (.atom name :: idxs)) + 1)
+decreasing_by all_goals parser_decreasing
 
 /--
 Build the application of the operator (or declared symbol) `name`, indexed by
 `idxs`, to the already-parsed `args`. An index supplied by `as` is a sort.
 -/
-partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Sexp)
+def parseApp (cfg : Config m H T R C CL) (level : Nat) (name : String) (idxs : List Sexp)
     (args : List T) (ascription : Bool := false) (direct : Bool := false) : ParserM m H T T := do
   if let some mac ← appMacro? cfg name then
     if !idxs.isEmpty then
@@ -1459,7 +1540,7 @@ partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Se
       throw s!"Error: {name} takes {mac.params.length} arguments but is applied to {args.length}"
     -- A macro whose body denotes a function may be applied to further arguments.
     let (args, extra) := args.splitAt mac.params.length
-    return ← applyArgs cfg (← expandMacro cfg name mac args) extra
+    return ← applyArgs cfg (← expandMacro cfg level name mac args) extra
   -- A name bound by a binder, a `let` or a macro parameter hides any operator of
   -- that name; it takes no indices, so indexed syntax still names the operator.
   if idxs.isEmpty then
@@ -1472,7 +1553,8 @@ partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Se
   let boundCands ← bound.mapM (applyArgs cfg · args)
   let opCand : Option T ←
     if decls.isEmpty then pure none else do
-      let idxTerms ← idxs.mapM (if ascription then parseSort cfg else parseTerm cfg)
+      let idxTerms ← idxs.attach.mapM fun ⟨i, _⟩ =>
+        if ascription then parseSort cfg level i else parseTerm cfg level i
       if let some d := resolveOp decls idxTerms.length args.length then
         pure (some (← buildOpApp cfg name d idxTerms args))
       -- `declare-parameterized-const` uses ordinary arguments for its indices,
@@ -1493,19 +1575,9 @@ partial def parseApp (cfg : Config m H T R C CL) (name : String) (idxs : List Se
               {args.length} arguments"
   if !idxs.isEmpty then
     throw s!"Error: unknown indexed operator {name}"
-  return ← applyArgs cfg (← parseTermCore cfg (.atom name)) args
-
-/-- Build an already-resolved operator application. -/
-partial def buildOpApp (cfg : Config m H T R C CL) (name : String) (d : OpDecl H)
-    (idxs args : List T) : ParserM m H T T := do
-  let some head ← cfg.builder.head d.head idxs
-    | throw s!"Error: bad indices for operator {name}"
-  let some t ← (mkOpApp cfg.builder d.arity head args : m (Option T))
-    | throw s!"Error: wrong number of arguments ({args.length}) for operator {name}"
-  -- An operator indexed by a generic constructor or selector, such as a tester
-  -- `((_ is cons) l)`, takes its instance from the arguments.
-  if args.isEmpty then return t
-  elaborateApp cfg t
+  return ← applyArgs cfg (← parseAtom cfg name) args
+termination_by (level, 4 * sizeOf idxs + 1)
+decreasing_by all_goals parser_decreasing
 
 /--
 Parse an SMT-LIB `let` in a reference input or `readInputs` (`State.lexLet`).
@@ -1517,18 +1589,21 @@ A value is substituted as a term. In a reference input a binder can capture
 a variable of the value, as in Ethos (see "Reference checking" in docs/parser.md).
 `readInputs` renames the inner variable to prevent capture (`binderName`).
 -/
-partial def parseLet (cfg : Config m H T R C CL) (bindings : List Sexp)
+def parseLet (cfg : Config m H T R C CL) (level : Nat) (bindings : List Sexp)
     (body : Sexp) : ParserM m H T T := do
-  let bindings : List (String × Sexp) ← bindings.mapM fun
-    | .expr [name, value] => return (← parseSymbol name, value)
+  let names ← bindings.mapM fun
+    | .expr [name, _] => parseSymbol name
     | binding => throw s!"Error: expected a let binding, got {binding}"
-  let names := bindings.map (·.1)
   if let some name := names.find? fun n => names.count n > 1 then
     throw s!"Error: {name} is bound more than once in a let"
-  let values ← bindings.mapM fun (name, value) => return (name, ← parseTerm cfg value)
+  let values ← bindings.attach.mapM fun ⟨binding, _⟩ => match _ : binding with
+    | .expr [_, value] => parseTerm cfg level value
+    | binding => throw s!"Error: expected a let binding, got {binding}"
   withScope do
-    values.forM fun (name, v) => bindLocal name v
-    parseTerm cfg body
+    (names.zip values).forM fun (name, v) => bindLocal name v
+    parseTerm cfg level body
+termination_by (level, 4 * (sizeOf bindings + sizeOf body) + 2)
+decreasing_by all_goals parser_decreasing
 
 /--
 Expand the macro `name` at a use site: read its body in the scope it was defined
@@ -1545,10 +1620,11 @@ binds `x`, refers to that binder's variable in a proof, as in Ethos.
 A macro can only refer to macros defined before it, the signature's included
 (`State.initial`), so expansion terminates.
 -/
-partial def expandMacro (cfg : Config m H T R C CL) (name : String) (mac : Macro)
+def expandMacro (cfg : Config m H T R C CL) (level : Nat) (name : String) (mac : Macro)
     (args : List T) : ParserM m H T T := do
   let some (terms, macros) := (← get).macroScopes[mac.id]?
     | throw s!"Error: no scope is recorded for the macro {name}"
+  if _ : level ≤ mac.id then throw s!"Error: the macro {name} is used before its definition" else
   withScope do
     let locals := Std.HashMap.ofList (mac.params.zip args)
     let mut sortParams := {}
@@ -1562,9 +1638,22 @@ partial def expandMacro (cfg : Config m H T R C CL) (name : String) (mac : Macro
         -- As for declarations, without a sort test every argument is admissible.
         sortParams := locals
     set { s with terms, macros, locals, sortParams }
-    parseTerm cfg mac.body
+    parseTerm cfg mac.id mac.body
+termination_by (level, 0)
+decreasing_by all_goals parser_decreasing
 
 end
+
+/-- A level above every macro defined so far, and so above every macro in scope. -/
+def macroLevel : ParserM m H T Nat := return (← get).macroCount + 1
+
+/-- Read a sort (`parseSort`) that may use every macro defined so far. -/
+def readSort (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T := do
+  parseSort cfg (← macroLevel) s
+
+/-- Read a term (`parseTerm`) that may use every macro defined so far. -/
+def readTerm (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T T := do
+  parseTerm cfg (← macroLevel) s
 
 /-!
 ## Commands
@@ -1614,7 +1703,7 @@ def declaredArity : Sexp → Nat
   | _ => 0
 
 /-- Whether an atom of `names` occurs anywhere in `s`. -/
-private partial def mentions (names : List String) : Sexp → Bool
+private def mentions (names : List String) : Sexp → Bool
   | .atom a => names.contains a
   | .expr xs => xs.any (mentions names)
 
@@ -1629,7 +1718,7 @@ and, as SMT-LIB requires of `declare-datatypes`, those arguments may not
 mention a datatype of the block: `(List (List X))` is refused in the
 declaration of `List`.
 -/
-private partial def blockRefs (arities : List (String × Nat)) (params : List String) :
+private def blockRefs (arities : List (String × Nat)) (params : List String) :
     Sexp → ParserM m H T (List (Nat × List Sexp))
   | .atom a =>
     match position a with
@@ -1644,8 +1733,8 @@ private partial def blockRefs (arities : List (String × Nat)) (params : List St
         throw s!"Error: datatype {h} is applied to {a}, which contains a datatype of \
                   its own block"
       return [(i, args)]
-    return (← args.mapM (blockRefs arities params)).flatten
-  | .expr xs => return (← xs.mapM (blockRefs arities params)).flatten
+    return (← args.attach.mapM fun ⟨a, _⟩ => blockRefs arities params a).flatten
+  | .expr xs => return (← xs.attach.mapM fun ⟨x, _⟩ => blockRefs arities params x).flatten
 where
   visible : List String := (arities.map (·.1)).filter (!params.contains ·)
   position (a : String) : Option (Nat × Nat) :=
@@ -1700,7 +1789,7 @@ inside the arguments of a parametric datatype declared earlier, such as
 `(List Tree)` in the declaration of `Tree`.  An instance of that kind would have
 to be declared together with the block, which is not supported.
 -/
-private partial def checkNotNested (names : List String) (parametric : Std.HashMap String Nat) :
+private def checkNotNested (names : List String) (parametric : Std.HashMap String Nat) :
     Sexp → ParserM m H T Unit
   | .atom _ => return
   | .expr (.atom h :: args) => do
@@ -1708,8 +1797,8 @@ private partial def checkNotNested (names : List String) (parametric : Std.HashM
       throw s!"Error: the parametric datatype {h} is applied to a datatype of the block \
                 being declared ({String.intercalate ", " names}); nested datatypes are \
                 not supported"
-    args.forM (checkNotNested names parametric)
-  | .expr xs => xs.forM (checkNotNested names parametric)
+    args.attach.forM fun ⟨a, _⟩ => checkNotNested names parametric a
+  | .expr xs => xs.attach.forM fun ⟨x, _⟩ => checkNotNested names parametric x
 
 /--
 The selector types of the constructors in `ctors`, skipping anything that is not
@@ -1727,7 +1816,7 @@ def parseConsSpec (cfg : Config m H T R C CL) : Sexp → ParserM m H T (ConsSpec
   | .expr (name :: sels) => do
     let name ← parseSymbol name
     let selectors ← sels.mapM fun
-      | .expr [sel, ty] => do return (← parseSymbol sel, ← parseSort cfg ty)
+      | .expr [sel, ty] => do return (← parseSymbol sel, ← readSort cfg ty)
       | s => throw s!"Error: expected a selector and its type, got {s}"
     return { name, selectors }
   | s => throw s!"Error: expected a datatype constructor, got {s}"
@@ -1850,12 +1939,14 @@ def declareSymbol (cfg : Config m H T R C CL) (name : String) (ty : T) : ParserM
     modify fun s =>
       { s with
         sorts := { s.sorts with count := s.sorts.count + 1 },
+        declared := (name, t) :: s.declared,
         terms := s.terms.insert name (t :: s.terms.getD name []) }
   else
     let t ← cfg.builder.uconst name ((← get).ufCount + 1) ty
     modify fun s =>
       { s with
         ufCount := s.ufCount + 1,
+        declared := (name, t) :: s.declared,
         terms := s.terms.insert name (t :: s.terms.getD name []) }
 
 /--
@@ -1865,8 +1956,8 @@ zero arguments.
 -/
 def parseFunType (cfg : Config m H T R C CL) (args : List Sexp) (res : Sexp) : ParserM m H T T :=
   match args with
-  | [] => parseSort cfg res
-  | args => parseSort cfg (.expr (.atom "->" :: (args ++ [res])))
+  | [] => readSort cfg res
+  | args => readSort cfg (.expr (.atom "->" :: (args ++ [res])))
 
 /--
 The type `(-> Type … Type)` of a sort of arity `n`, declared by `declare-sort`,
@@ -1877,7 +1968,7 @@ def parseSortType (cfg : Config m H T R C CL) (n : Nat) : ParserM m H T T := do
   match n with
   | 0 => return type
   | n + 1 => do
-    let arrow ← parseTerm cfg (.atom "->")
+    let arrow ← readTerm cfg (.atom "->")
     (cfg.builder.rightAssoc arrow type (List.replicate (n + 1) type) : m T)
 
 /-- Bind a sort constructor using a fresh identity, or the calculus's kind encoding. -/
@@ -1908,7 +1999,7 @@ def parseMacroParams : List Sexp → ParserM m H T (List String)
 A sort expression can have a different reading as a term if it mentions an
 overloaded name or expands a macro (whose body may itself mention one).
 -/
-private partial def mayDifferAsSort (s : State H T) : Sexp → Bool
+private def mayDifferAsSort (s : State H T) : Sexp → Bool
   | .atom a =>
     match s.terms.getD a [] with
     | [] => s.macros.contains a
@@ -1927,14 +2018,14 @@ private def defineSymbol (cfg : Config m H T R C CL) (name : String) (body : Sex
     ParserM m H T Unit := do
   let bind (t : T) : ParserM m H T Unit := modify fun s =>
     { s with terms := s.terms.insert name (t :: s.terms.getD name []) }
-  let bindTerm : ParserM m H T Unit := do bind (← parseTerm cfg body)
+  let bindTerm : ParserM m H T Unit := do bind (← readTerm cfg body)
   let s ← get
   if !s.sortsApart || !mayDifferAsSort s body then return ← bindTerm
   let some isSort := cfg.builder.isSort | return ← bindTerm
-  let some sort ← try pure (some (← parseSort cfg body)) catch _ => pure none
+  let some sort ← try pure (some (← readSort cfg body)) catch _ => pure none
     | return ← bindTerm
   unless ← isSort sort do return ← bindTerm
-  let some t ← try pure (some (← parseTerm cfg body)) catch _ => pure none
+  let some t ← try pure (some (← readTerm cfg body)) catch _ => pure none
     | return ← bind sort
   if ← isSort t then return ← bind sort
   if let some wellTyped := cfg.builder.wellTyped then
@@ -2017,7 +2108,7 @@ def parseCommand (cfg : Config m H T R C CL) (s : Sexp) : ParserM m H T (Command
     throw s!"{e}\nError: failed to parse command {s}"
 where
   proofTerm (s : Sexp) : ParserM m H T T := do
-    checkResolved cfg (← parseTerm cfg s)
+    checkResolved cfg (← readTerm cfg s)
   annots (rest : List Sexp) : ParserM m H T (R × List T × List Nat × List C) := do
     let (concl, rest) := splitConclusion rest
     let annots ← parseAnnots s rest
@@ -2046,7 +2137,7 @@ where
     return t
   go : Sexp → ParserM m H T (Command T C)
     | .expr [.atom "declare-const", name, ty] => do
-      declareSymbol cfg (← parseSymbol name) (← checkSort ty (← parseSort cfg ty))
+      declareSymbol cfg (← parseSymbol name) (← checkSort ty (← readSort cfg ty))
       return .decl
     | .expr [.atom "declare-fun", name, .expr args, ty] => do
       let fty ← parseFunType cfg args ty
