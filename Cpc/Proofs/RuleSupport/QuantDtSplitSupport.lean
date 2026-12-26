@@ -1670,7 +1670,11 @@ private theorem fieldTuple_wf {args : List Term} (hn :
       · exact False.elim (hn (by rw [h]; rfl))
       · rw [h, TranslationProofs.eo_to_smt_type_tuple_step] at hn ⊢
         unfold native_ite at hn ⊢
-        split at hn <;> simp_all
+        split at hn
+        · rename_i hWf
+          rw [ite_eq_left hWf]
+          exact hWf
+        · exact False.elim (hn rfl)
 
 private theorem fieldTuple_translation (args : List Term)
     (hv : ∀ a ∈ args, ∃ n T, a = Term.Var (Term.String n) T ∧
