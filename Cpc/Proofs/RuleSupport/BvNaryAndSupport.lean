@@ -80,17 +80,6 @@ private theorem native_int_pow2_nat (w : Nat) :
   have h : ¬ (↑w : Int) < 0 := by simp
   simp [native_int_pow2, native_zexp_total, native_nat_to_int, h]
 
-private theorem bitvec_toInt_emod_pow (w : Nat) (x : BitVec w) :
-    x.toInt % (2 ^ w : Int) = x.toNat := by
-  rw [BitVec.toInt_eq_toNat_cond]
-  by_cases h : 2 * x.toNat < 2 ^ w
-  · simp [h]
-    exact Int.emod_eq_of_lt (by exact Int.natCast_nonneg _)
-      (by exact_mod_cast x.isLt)
-  · simp [h]
-    exact Int.emod_eq_of_lt (by exact Int.natCast_nonneg _)
-      (by exact_mod_cast x.isLt)
-
 private theorem native_mod_pow2_eq_bitvec_toNat (w : Nat) (n : Int) :
     native_mod_total n (native_int_pow2 (native_nat_to_int w)) =
       ((BitVec.ofInt w n).toNat : Int) := by
@@ -113,7 +102,7 @@ private theorem native_binary_and_mod_eq_toNat
   | succ w =>
       simp [native_binary_and, native_piand, native_mod_total,
         native_nat_to_int, native_ite, native_zeq]
-      exact bitvec_toInt_emod_pow (Nat.succ w)
+      exact BitVec.toInt_emod_two_pow
         (BitVec.ofInt (Nat.succ w) n1 &&& BitVec.ofInt (Nat.succ w) n2)
 
 private theorem native_binary_and_right_allOnes_mod_nat
@@ -406,105 +395,37 @@ private theorem is_list_true_ne_stuck {t : Term} :
 private theorem is_list_nil_boolean_of_ne_stuck (t : Term) :
     t ≠ Term.Stuck ->
     ∃ b, __eo_is_list_nil (Term.UOp UserOp.bvand) t = Term.Boolean b := by
-  intro hNe
-  -- Each constructor reduces to a `Term.Boolean`, without `__eo_is_list_nil`'s equation lemmas.
-  cases t
-  case Stuck => exact absurd rfl hNe
-  all_goals exact ⟨_, rfl⟩
+  exact eo_is_list_nil_boolean_of_ne_stuck (by simp)
 
 private theorem nil_payload_is_allOnes
     (M : SmtModel) (nil : Term) (w : Nat) (n : Int) :
     __eo_is_list_nil (Term.UOp UserOp.bvand) nil = Term.Boolean true ->
     __smtx_model_eval M (__eo_to_smt nil) =
       SmtValue.Binary (native_nat_to_int w) n ->
-    native_zeq n
-        (native_mod_total n (native_int_pow2 (native_nat_to_int w))) =
-      true ->
     BitVec.ofInt w n = BitVec.allOnes w := by
-  intro hNilTrue hNilEval hNilMod
-  cases nil <;>
-    simp [__eo_is_list_nil, __eo_is_list_nil_bvand, __eo_to_z,
-      __eo_not, __eo_is_eq, native_and, native_not, native_teq] at hNilTrue
+  intro hNilTrue hNilEval
+  -- Only a binary literal can pass the nil test. All other cases reduce by definition.
+  cases nil
   case Binary wb nb =>
-    have hEvalEq :
-        SmtValue.Binary wb nb =
-          SmtValue.Binary (native_nat_to_int w) n := by
-      rw [show __eo_to_smt (Term.Binary wb nb) =
-          SmtTerm.Binary wb nb by rfl] at hNilEval
-      simp only [__smtx_model_eval] at hNilEval
-      exact hNilEval
-    injection hEvalEq with hWidthEq hPayloadEq
-    subst wb
-    subst n
-    have hNotModZero :
-        native_mod_total
-            (native_binary_not (native_nat_to_int w) nb)
-            (native_int_pow2 (native_nat_to_int w)) =
-          0 := by
-      exact hNilTrue.symm
-    have hWidthNonneg :
-        native_zleq 0 (native_nat_to_int w) = true := by
-      simp [native_zleq, native_nat_to_int]
-    have hNbRange :=
-      bitvec_payload_range_of_canonical hWidthNonneg hNilMod
-    have hNbNonneg : 0 <= nb := hNbRange.1
-    have hNbLt : nb < native_int_pow2 (native_nat_to_int w) :=
-      hNbRange.2
-    have hPowPos :
-        0 < native_int_pow2 (native_nat_to_int w) := by
-      rw [native_int_pow2_nat]
-      exact_mod_cast Nat.two_pow_pos w
-    have hNotRaw :
-        native_binary_not (native_nat_to_int w) nb =
-          native_int_pow2 (native_nat_to_int w) - (nb + 1) := by
-      simp [native_binary_not, native_zplus, native_zneg,
-        Int.sub_eq_add_neg]
-    have hNotLower :
-        0 <= native_binary_not (native_nat_to_int w) nb := by
-      rw [hNotRaw]
-      exact Int.sub_nonneg.mpr (Int.add_one_le_of_lt hNbLt)
-    have hNotUpper :
-        native_binary_not (native_nat_to_int w) nb <
-          native_int_pow2 (native_nat_to_int w) := by
-      rw [hNotRaw]
-      exact Int.sub_lt_self _ (Int.lt_add_one_of_le hNbNonneg)
-    have hNotModSelf :
-        native_mod_total
-            (native_binary_not (native_nat_to_int w) nb)
-            (native_int_pow2 (native_nat_to_int w)) =
-          native_binary_not (native_nat_to_int w) nb := by
-      simpa [native_mod_total] using
-        Int.emod_eq_of_lt hNotLower hNotUpper
-    have hNotEq :
-        native_binary_not (native_nat_to_int w) nb = 0 := by
-      rw [← hNotModSelf]
-      exact hNotModZero
-    have hPayload :
-        nb = (2 ^ w : Int) - 1 := by
-      rw [hNotRaw] at hNotEq
-      rw [native_int_pow2_nat] at hNotEq
-      have hEqPow : (2 ^ w : Int) = nb + 1 :=
-        Int.sub_eq_zero.mp hNotEq
-      symm
-      exact (Int.sub_eq_iff_eq_add).mpr hEqPow
+    simp [eo_is_list_nil_bvand_eq, __eo_is_list_nil_bvand, __eo_to_z,
+      __eo_not, __eo_is_eq, native_and, native_not, native_teq] at hNilTrue
+    change SmtValue.Binary wb nb = SmtValue.Binary (native_nat_to_int w) n at hNilEval
+    injection hNilEval with hw hn
+    subst wb nb
+    -- The complement is zero modulo 2^w exactly when the payload is -1 modulo 2^w.
+    have h : (-(n + 1)) % (2 ^ w : Int) = 0 := by
+      simpa only [native_mod_total, native_binary_not, native_zplus,
+        native_zneg, native_int_pow2_nat, Int.add_emod_left] using hNilTrue.symm
+    rw [← BitVec.neg_one_eq_allOnes]
+    change BitVec.ofInt w n = -BitVec.ofInt w (1 : Int)
+    rw [← BitVec.ofInt_neg]
     apply BitVec.eq_of_toNat_eq
-    rw [BitVec.toNat_ofInt, BitVec.toNat_allOnes]
-    rw [hPayload]
-    have hLower : 0 <= (2 ^ w : Int) - 1 := by
-      have hPowPos : 0 < (2 ^ w : Int) := by
-        exact_mod_cast Nat.two_pow_pos w
-      omega
-    have hUpper : (2 ^ w : Int) - 1 < (2 ^ w : Int) := by
-      omega
-    change (((2 ^ w : Int) - 1) % (2 ^ w : Int)).toNat = 2 ^ w - 1
-    rw [Int.emod_eq_of_lt hLower hUpper]
-    have hToNat :
-        (((2 ^ w : Int) - 1).toNat : Int) = (2 ^ w : Int) - 1 :=
-      Int.toNat_of_nonneg hLower
-    have hRhs :
-        ((2 ^ w - 1 : Nat) : Int) = (2 ^ w : Int) - 1 :=
-      Int.ofNat_sub Nat.one_le_two_pow
-    exact Int.ofNat.inj (hToNat.trans hRhs.symm)
+    rw [BitVec.toNat_ofInt, BitVec.toNat_ofInt]
+    apply congrArg Int.toNat
+    symm
+    rw [Int.emod_eq_emod_iff_emod_sub_eq_zero, show (-1 : Int) - n = -(n + 1) by omega]
+    exact h
+  all_goals cases hNilTrue
 
 private theorem eval_band_right_allOnes
     (M : SmtModel) (x nil : Term) (w : Nat) (nx nid : Int) :
@@ -739,9 +660,9 @@ private theorem list_concat_rec_eval_eq_of_canonical
               (__eo_is_list_nil (Term.UOp UserOp.bvand) nil)
               (Term.Boolean true) nil hReq
           rcases listCanonical_eval M w nil hACan with
-            ⟨nnil, hNilEval, hNilMod⟩
+            ⟨nnil, hNilEval, _⟩
           have hNilAllOnes := nil_payload_is_allOnes M nil w nnil
-            hNilTrue hNilEval hNilMod
+            hNilTrue hNilEval
           rcases listCanonical_eval M w z hZCan with
             ⟨nz, hzEval, hzMod⟩
           -- The last arm: `simp only` proves its side conditions from `hNil`, `hZNe`, `hNot`.
@@ -811,9 +732,9 @@ theorem listSingletonElimEvalEq
     · rfl
     · rcases hCan.1 with ⟨nhead, hHeadEval, hHeadMod⟩
       rcases listCanonical_eval M w tail hCan.2 with
-        ⟨ntail, hTailEval, hTailMod⟩
+        ⟨ntail, hTailEval, _⟩
       have hTailAllOnes := nil_payload_is_allOnes M tail w ntail
-        hNil hTailEval hTailMod
+        hNil hTailEval
       exact (eval_band_right_allOnes M head tail w nhead ntail
         hHeadEval hTailEval hHeadMod hTailAllOnes).symm
   · rfl
@@ -903,9 +824,9 @@ theorem evalRightNil
   rcases evalCanonical_of_smt_type M hM x w hXTy with
     ⟨nx, hXEval, hXMod⟩
   rcases evalCanonical_of_smt_type M hM nil w hNilTy with
-    ⟨nnil, hNilEval, hNilMod⟩
+    ⟨nnil, hNilEval, _⟩
   have hAllOnes := nil_payload_is_allOnes M nil w nnil
-    hNil hNilEval hNilMod
+    hNil hNilEval
   exact eval_band_right_allOnes M x nil w nx nnil
     hXEval hNilEval hXMod hAllOnes
 

@@ -80,17 +80,6 @@ private theorem native_int_pow2_nat (w : Nat) :
   have h : ¬ (↑w : Int) < 0 := by simp
   simp [native_int_pow2, native_zexp_total, native_nat_to_int, h]
 
-private theorem bitvec_toInt_emod_pow (w : Nat) (x : BitVec w) :
-    x.toInt % (2 ^ w : Int) = x.toNat := by
-  rw [BitVec.toInt_eq_toNat_cond]
-  by_cases h : 2 * x.toNat < 2 ^ w
-  · simp [h]
-    exact Int.emod_eq_of_lt (by exact Int.natCast_nonneg _)
-      (by exact_mod_cast x.isLt)
-  · simp [h]
-    exact Int.emod_eq_of_lt (by exact Int.natCast_nonneg _)
-      (by exact_mod_cast x.isLt)
-
 private theorem native_mod_pow2_eq_bitvec_toNat (w : Nat) (n : Int) :
     native_mod_total n (native_int_pow2 (native_nat_to_int w)) =
       ((BitVec.ofInt w n).toNat : Int) := by
@@ -113,7 +102,7 @@ private theorem native_binary_or_mod_eq_toNat
   | succ w =>
       simp [native_binary_or, impl_native_pior, native_mod_total,
         native_nat_to_int, native_ite, native_zeq]
-      exact bitvec_toInt_emod_pow (Nat.succ w)
+      exact BitVec.toInt_emod_two_pow
         (BitVec.ofInt (Nat.succ w) n1 ||| BitVec.ofInt (Nat.succ w) n2)
 
 private theorem native_binary_or_right_zero_mod_nat
@@ -406,11 +395,7 @@ private theorem is_list_true_ne_stuck {t : Term} :
 private theorem is_list_nil_boolean_of_ne_stuck (t : Term) :
     t ≠ Term.Stuck ->
     ∃ b, __eo_is_list_nil (Term.UOp UserOp.bvor) t = Term.Boolean b := by
-  intro hNe
-  -- Each constructor reduces to a `Term.Boolean`, without `__eo_is_list_nil`'s equation lemmas.
-  cases t
-  case Stuck => exact absurd rfl hNe
-  all_goals exact ⟨_, rfl⟩
+  exact eo_is_list_nil_boolean_of_ne_stuck (by simp)
 
 private theorem nil_payload_eq_zero
     (M : SmtModel) (nil : Term) (w : Nat) (n : Int) :
@@ -419,23 +404,17 @@ private theorem nil_payload_eq_zero
       SmtValue.Binary (native_nat_to_int w) n ->
     n = 0 := by
   intro hNilTrue hNilEval
-  cases nil <;>
-    simp [__eo_is_list_nil, __eo_is_list_nil_bvor, __eo_to_z,
+  -- Only a binary literal can pass the nil test. All other cases reduce by definition.
+  cases nil
+  case Binary wb nb =>
+    simp [eo_is_list_nil_bvor_eq, __eo_is_list_nil_bvor, __eo_to_z,
       __eo_and, __eo_is_bin, __eo_is_bin_internal,
       __eo_is_eq, native_and, native_not, SmtEval.native_not, native_teq,
       native_zeq] at hNilTrue
-  case Binary wb nb =>
-    have hEvalEq :
-        SmtValue.Binary wb nb =
-          SmtValue.Binary (native_nat_to_int w) n := by
-      rw [show __eo_to_smt (Term.Binary wb nb) =
-          SmtTerm.Binary wb nb by rfl] at hNilEval
-      simp only [__smtx_model_eval] at hNilEval
-      exact hNilEval
-    injection hEvalEq with hWidthEq hPayloadEq
-    subst wb
-    subst n
+    change SmtValue.Binary wb nb = SmtValue.Binary (native_nat_to_int w) n at hNilEval
+    cases hNilEval
     exact hNilTrue.symm
+  all_goals cases hNilTrue
 
 private theorem eval_bor_right_zero
     (M : SmtModel) (x nil : Term) (w : Nat) (nx : Int) :

@@ -5427,17 +5427,6 @@ private theorem native_int_pow2_add_of_nonneg {a b : native_Int}
   rw [hNat]
   exact Int.pow_add 2 a.toNat b.toNat
 
-private theorem bitvec_toInt_emod_pow (w : Nat) (x : BitVec w) :
-    x.toInt % (2 ^ w : Int) = x.toNat := by
-  rw [BitVec.toInt_eq_toNat_cond]
-  by_cases h : 2 * x.toNat < 2 ^ w
-  · simp [h]
-    exact Int.emod_eq_of_lt (by exact Int.natCast_nonneg _)
-      (by exact_mod_cast x.isLt)
-  · simp [h]
-    exact Int.emod_eq_of_lt (by exact Int.natCast_nonneg _)
-      (by exact_mod_cast x.isLt)
-
 private theorem native_int_pow2_nat (w : Nat) :
     native_int_pow2 (native_nat_to_int w) = (2 ^ w : Int) := by
   have h : ¬ (↑w : Int) < 0 := by simp
@@ -5464,7 +5453,7 @@ private theorem native_binary_and_mod_eq_toNat
   | succ w =>
       simp [native_binary_and, native_piand, native_mod_total,
         native_nat_to_int, native_ite, native_zeq]
-      exact bitvec_toInt_emod_pow (Nat.succ w)
+      exact BitVec.toInt_emod_two_pow
         (BitVec.ofInt (Nat.succ w) n1 &&& BitVec.ofInt (Nat.succ w) n2)
 
 private theorem bitvec_ofInt_natCast_toNat {w : Nat} (x : BitVec w) :
@@ -5639,7 +5628,7 @@ private theorem native_binary_or_mod_eq_toNat
   | succ w =>
       simp [native_binary_or, impl_native_pior, native_mod_total,
         native_nat_to_int, native_ite, native_zeq]
-      exact bitvec_toInt_emod_pow (Nat.succ w)
+      exact BitVec.toInt_emod_two_pow
         (BitVec.ofInt (Nat.succ w) n1 ||| BitVec.ofInt (Nat.succ w) n2)
 
 private theorem native_binary_or_comm_mod_nat
@@ -5809,7 +5798,7 @@ private theorem native_binary_xor_mod_eq_toNat
   | succ w =>
       simp [native_binary_xor, impl_native_pixor, native_mod_total,
         native_nat_to_int, native_ite, native_zeq]
-      exact bitvec_toInt_emod_pow (Nat.succ w)
+      exact BitVec.toInt_emod_two_pow
         (BitVec.ofInt (Nat.succ w) n1 ^^^ BitVec.ofInt (Nat.succ w) n2)
 
 private theorem native_binary_xor_comm_mod_nat

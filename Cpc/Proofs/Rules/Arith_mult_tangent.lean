@@ -169,159 +169,33 @@ private theorem smt_type_real_of_eo_type
   have hMatch := TranslationProofs.eo_to_smt_typeof_matches_translation t hTrans
   simpa [hTy, __eo_to_smt_type] using hMatch
 
-private theorem int_tangent_geq_prop (x y a b : Int) :
-    (b*x + a*y + -(a*b) <= x*y) ↔
-      ((x <= a ∧ y <= b) ∨ (a <= x ∧ b <= y)) := by
-  constructor
-  · intro hrel
-    by_cases hx : x <= a
-    · by_cases hy : y <= b
-      · exact Or.inl ⟨hx, hy⟩
-      · have hby : b <= y := by omega
-        by_cases hax : a <= x
-        · exact Or.inr ⟨hax, hby⟩
-        · have hposx : 0 < a - x := by omega
-          have hposy : 0 < y - b := by omega
-          have hprod : 0 < (a - x) * (y - b) := Int.mul_pos hposx hposy
-          have hlt : x*y < b*x + a*y + -(a*b) := by grind
-          omega
-    · have hax : a <= x := by omega
-      by_cases hby : b <= y
-      · exact Or.inr ⟨hax, hby⟩
-      · have hy : y <= b := by omega
-        by_cases hx' : x <= a
-        · exact Or.inl ⟨hx', hy⟩
-        · have hposx : 0 < x - a := by omega
-          have hposy : 0 < b - y := by omega
-          have hprod : 0 < (x - a) * (b - y) := Int.mul_pos hposx hposy
-          have hlt : x*y < b*x + a*y + -(a*b) := by grind
-          omega
-  · intro h
-    rcases h with h | h
-    · have hax : 0 <= a - x := by omega
-      have hby : 0 <= b - y := by omega
-      have hprod : 0 <= (a - x) * (b - y) := Int.mul_nonneg hax hby
-      grind
-    · have hxa : 0 <= x - a := by omega
-      have hyb : 0 <= y - b := by omega
-      have hprod : 0 <= (x - a) * (y - b) := Int.mul_nonneg hxa hyb
-      grind
+/-- The gap above the tangent plane factors over both integers and reals. -/
+private theorem tangent_gap {R : Type} [CommRing R] (x y a b : R) :
+    x * y - (b * x + a * y + -(a * b)) = (a - x) * (b - y) := by
+  ring
 
-private theorem int_tangent_leq_prop (x y a b : Int) :
-    (x*y <= b*x + a*y + -(a*b)) ↔
-      ((x <= a ∧ b <= y) ∨ (a <= x ∧ y <= b)) := by
-  constructor
-  · intro hrel
-    by_cases hx : x <= a
-    · by_cases hby : b <= y
-      · exact Or.inl ⟨hx, hby⟩
-      · have hyb : y < b := by omega
-        by_cases hax : a <= x
-        · have hy : y <= b := by omega
-          exact Or.inr ⟨hax, hy⟩
-        · have hposx : 0 < a - x := by omega
-          have hposy : 0 < b - y := by omega
-          have hprod : 0 < (a - x) * (b - y) := Int.mul_pos hposx hposy
-          have hlt : b*x + a*y + -(a*b) < x*y := by grind
-          omega
-    · have hax : a <= x := by omega
-      by_cases hy : y <= b
-      · exact Or.inr ⟨hax, hy⟩
-      · have hposx : 0 < x - a := by omega
-        have hposy : 0 < y - b := by omega
-        have hprod : 0 < (x - a) * (y - b) := Int.mul_pos hposx hposy
-        have hlt : b*x + a*y + -(a*b) < x*y := by grind
-        omega
-  · intro h
-    rcases h with h | h
-    · have hax : 0 <= a - x := by omega
-      have hyb : 0 <= y - b := by omega
-      have hprod : 0 <= (a - x) * (y - b) := Int.mul_nonneg hax hyb
-      grind
-    · have hxa : 0 <= x - a := by omega
-      have hby : 0 <= b - y := by omega
-      have hprod : 0 <= (x - a) * (b - y) := Int.mul_nonneg hxa hby
-      grind
+/-- The product is above the tangent plane when the two differences have the same weak sign. -/
+private theorem tangent_geq_prop {R : Type} [CommRing R] [LinearOrder R]
+    [IsStrictOrderedRing R] (x y a b : R) :
+    (b * x + a * y + -(a * b) ≤ x * y) ↔
+      ((x ≤ a ∧ y ≤ b) ∨ (a ≤ x ∧ b ≤ y)) := by
+  rw [← sub_nonneg, tangent_gap, mul_nonneg_iff, sub_nonneg, sub_nonneg,
+    sub_nonpos, sub_nonpos]
 
-private theorem rat_tangent_geq_prop (x y a b : native_Real) :
-    (b*x + a*y + -(a*b) <= x*y) ↔
-      ((x <= a ∧ y <= b) ∨ (a <= x ∧ b <= y)) := by
-  constructor
-  · intro hrel
-    by_cases hx : x <= a
-    · by_cases hy : y <= b
-      · exact Or.inl ⟨hx, hy⟩
-      · have hby : b <= y := by grind
-        by_cases hax : a <= x
-        · exact Or.inr ⟨hax, hby⟩
-        · have hposx : 0 < a - x := by grind
-          have hposy : 0 < y - b := by grind
-          have hprod : 0 < (a - x) * (y - b) := mul_pos hposx hposy
-          have hlt : x*y < b*x + a*y + -(a*b) := by grind
-          grind
-    · have hax : a <= x := by grind
-      by_cases hby : b <= y
-      · exact Or.inr ⟨hax, hby⟩
-      · have hy : y <= b := by grind
-        by_cases hx' : x <= a
-        · exact Or.inl ⟨hx', hy⟩
-        · have hposx : 0 < x - a := by grind
-          have hposy : 0 < b - y := by grind
-          have hprod : 0 < (x - a) * (b - y) := mul_pos hposx hposy
-          have hlt : x*y < b*x + a*y + -(a*b) := by grind
-          grind
-  · intro h
-    rcases h with h | h
-    · have hax : 0 <= a - x := by grind
-      have hby : 0 <= b - y := by grind
-      have hprod : 0 <= (a - x) * (b - y) := mul_nonneg hax hby
-      grind
-    · have hxa : 0 <= x - a := by grind
-      have hyb : 0 <= y - b := by grind
-      have hprod : 0 <= (x - a) * (y - b) := mul_nonneg hxa hyb
-      grind
-
-private theorem rat_tangent_leq_prop (x y a b : native_Real) :
-    (x*y <= b*x + a*y + -(a*b)) ↔
-      ((x <= a ∧ b <= y) ∨ (a <= x ∧ y <= b)) := by
-  constructor
-  · intro hrel
-    by_cases hx : x <= a
-    · by_cases hby : b <= y
-      · exact Or.inl ⟨hx, hby⟩
-      · by_cases hax : a <= x
-        · have hy : y <= b := by grind
-          exact Or.inr ⟨hax, hy⟩
-        · have hposx : 0 < a - x := by grind
-          have hposy : 0 < b - y := by grind
-          have hprod : 0 < (a - x) * (b - y) := mul_pos hposx hposy
-          have hlt : b*x + a*y + -(a*b) < x*y := by grind
-          grind
-    · have hax : a <= x := by grind
-      by_cases hy : y <= b
-      · exact Or.inr ⟨hax, hy⟩
-      · have hposx : 0 < x - a := by grind
-        have hposy : 0 < y - b := by grind
-        have hprod : 0 < (x - a) * (y - b) := mul_pos hposx hposy
-        have hlt : b*x + a*y + -(a*b) < x*y := by grind
-        grind
-  · intro h
-    rcases h with h | h
-    · have hax : 0 <= a - x := by grind
-      have hyb : 0 <= y - b := by grind
-      have hprod : 0 <= (a - x) * (y - b) := mul_nonneg hax hyb
-      grind
-    · have hxa : 0 <= x - a := by grind
-      have hby : 0 <= b - y := by grind
-      have hprod : 0 <= (x - a) * (b - y) := mul_nonneg hxa hby
-      grind
+/-- The product is below the tangent plane when the two differences have opposite weak signs. -/
+private theorem tangent_leq_prop {R : Type} [CommRing R] [LinearOrder R]
+    [IsStrictOrderedRing R] (x y a b : R) :
+    (x * y ≤ b * x + a * y + -(a * b)) ↔
+      ((x ≤ a ∧ b ≤ y) ∨ (a ≤ x ∧ y ≤ b)) := by
+  rw [← sub_nonpos, tangent_gap, mul_nonpos_iff, sub_nonneg, sub_nonpos,
+    sub_nonpos, sub_nonneg]
 
 private theorem native_z_tangent_geq (x y a b : native_Int) :
     native_zleq (native_zplus (native_zplus (native_zmult b x) (native_zmult a y))
       (native_zneg (native_zmult a b))) (native_zmult x y) =
       native_or (native_and (native_zleq x a) (native_zleq y b))
         (native_and (native_zleq a x) (native_zleq b y)) := by
-  have hiff := int_tangent_geq_prop x y a b
+  have hiff := tangent_geq_prop x y a b
   refine Bool.eq_iff_iff.mpr ?_
   change decide (b*x + a*y + -(a*b) ≤ x*y) = true ↔
     ((decide (x ≤ a) && decide (y ≤ b)) || (decide (a ≤ x) && decide (b ≤ y))) = true
@@ -334,7 +208,7 @@ private theorem native_z_tangent_leq (x y a b : native_Int) :
         (native_zneg (native_zmult a b))) =
       native_or (native_and (native_zleq x a) (native_zleq b y))
         (native_and (native_zleq a x) (native_zleq y b)) := by
-  have hiff := int_tangent_leq_prop x y a b
+  have hiff := tangent_leq_prop x y a b
   refine Bool.eq_iff_iff.mpr ?_
   change decide (x*y ≤ b*x + a*y + -(a*b)) = true ↔
     ((decide (x ≤ a) && decide (b ≤ y)) || (decide (a ≤ x) && decide (y ≤ b))) = true
@@ -346,7 +220,7 @@ private theorem native_q_tangent_geq (x y a b : native_Real) :
       (native_rneg (native_rmult a b))) (native_rmult x y) =
       native_or (native_and (native_rleq x a) (native_rleq y b))
         (native_and (native_rleq a x) (native_rleq b y)) := by
-  have hiff := rat_tangent_geq_prop x y a b
+  have hiff := tangent_geq_prop x y a b
   refine Bool.eq_iff_iff.mpr ?_
   change decide (b*x + a*y + -(a*b) ≤ x*y) = true ↔
     ((decide (x ≤ a) && decide (y ≤ b)) || (decide (a ≤ x) && decide (b ≤ y))) = true
@@ -359,7 +233,7 @@ private theorem native_q_tangent_leq (x y a b : native_Real) :
         (native_rneg (native_rmult a b))) =
       native_or (native_and (native_rleq x a) (native_rleq b y))
         (native_and (native_rleq a x) (native_rleq y b)) := by
-  have hiff := rat_tangent_leq_prop x y a b
+  have hiff := tangent_leq_prop x y a b
   refine Bool.eq_iff_iff.mpr ?_
   change decide (x*y ≤ b*x + a*y + -(a*b)) = true ↔
     ((decide (x ≤ a) && decide (b ≤ y)) || (decide (a ≤ x) && decide (y ≤ b))) = true

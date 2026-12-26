@@ -8,8 +8,6 @@ public import Cpc.Proofs.RuleSupport.Contract
 import all Cpc.Proofs.RuleSupport.Contract
 public import Cpc.Proofs.Assumptions
 import all Cpc.Proofs.Assumptions
-public import Cpc.Proofs.Closed.Support
-import all Cpc.Proofs.Closed.Support
 
 @[expose] public section
 
