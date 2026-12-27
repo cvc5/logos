@@ -213,16 +213,15 @@ theorem EvaluateProofInternal.eo_str_replace_body_typeof_seq_of_args_seq_and_ne_
     change __eo_typeof s = Term.Apply (Term.UOp UserOp.Seq) U
     exact hS
 
-theorem EvaluateProofInternal.eo_str_indexof_body_typeof_int_of_start_int_and_ne_stuck
-    (s pat start runStart : Term)
-    (hStart : __eo_typeof start = Term.UOp UserOp.Int)
+theorem EvaluateProofInternal.eo_str_indexof_body_typeof_int_of_ne_stuck
+    (s pat start : Term)
     (hNe :
       (let lenS := __eo_len s
        let find :=
         __eo_find (__eo_to_str (__eo_extract s start lenS))
           (__eo_to_str pat)
-       __eo_ite (__eo_is_neg runStart) (Term.Numeral (-1 : native_Int))
-        (__eo_ite (__eo_gt runStart lenS) (Term.Numeral (-1 : native_Int))
+       __eo_ite (__eo_is_neg start) (Term.Numeral (-1 : native_Int))
+        (__eo_ite (__eo_gt start lenS) (Term.Numeral (-1 : native_Int))
           (__eo_ite (__eo_is_neg find) find (__eo_add start find)))) ≠
         Term.Stuck) :
     __eo_typeof
@@ -230,8 +229,8 @@ theorem EvaluateProofInternal.eo_str_indexof_body_typeof_int_of_start_int_and_ne
        let find :=
         __eo_find (__eo_to_str (__eo_extract s start lenS))
           (__eo_to_str pat)
-       __eo_ite (__eo_is_neg runStart) (Term.Numeral (-1 : native_Int))
-        (__eo_ite (__eo_gt runStart lenS) (Term.Numeral (-1 : native_Int))
+       __eo_ite (__eo_is_neg start) (Term.Numeral (-1 : native_Int))
+        (__eo_ite (__eo_gt start lenS) (Term.Numeral (-1 : native_Int))
           (__eo_ite (__eo_is_neg find) find (__eo_add start find)))) =
       Term.UOp UserOp.Int := by
   let lenS := __eo_len s
@@ -239,15 +238,15 @@ theorem EvaluateProofInternal.eo_str_indexof_body_typeof_int_of_start_int_and_ne
     __eo_find (__eo_to_str (__eo_extract s start lenS)) (__eo_to_str pat)
   let inner := __eo_ite (__eo_is_neg find) find (__eo_add start find)
   let rest :=
-    __eo_ite (__eo_gt runStart lenS) (Term.Numeral (-1 : native_Int))
+    __eo_ite (__eo_gt start lenS) (Term.Numeral (-1 : native_Int))
       inner
   let body :=
-    __eo_ite (__eo_is_neg runStart) (Term.Numeral (-1 : native_Int))
+    __eo_ite (__eo_is_neg start) (Term.Numeral (-1 : native_Int))
       rest
   change __eo_typeof body = Term.UOp UserOp.Int
   change body ≠ Term.Stuck at hNe
   rcases EvaluateProofInternal.eo_ite_selected_nonstuck_of_nonstuck
-      (__eo_is_neg runStart) (Term.Numeral (-1 : native_Int)) rest hNe with
+      (__eo_is_neg start) (Term.Numeral (-1 : native_Int)) rest hNe with
     ⟨topSelected, hTopCond, hTopSelectedNe⟩
   cases topSelected
   · dsimp [body]
@@ -256,10 +255,10 @@ theorem EvaluateProofInternal.eo_str_indexof_body_typeof_int_of_start_int_and_ne
     have hRestNe : rest ≠ Term.Stuck := by
       simpa using hTopSelectedNe
     change
-      __eo_ite (__eo_gt runStart lenS) (Term.Numeral (-1 : native_Int))
+      __eo_ite (__eo_gt start lenS) (Term.Numeral (-1 : native_Int))
         inner ≠ Term.Stuck at hRestNe
     rcases EvaluateProofInternal.eo_ite_selected_nonstuck_of_nonstuck
-        (__eo_gt runStart lenS) (Term.Numeral (-1 : native_Int)) inner
+        (__eo_gt start lenS) (Term.Numeral (-1 : native_Int)) inner
         hRestNe with
       ⟨gtSelected, hGtCond, hGtSelectedNe⟩
     cases gtSelected
@@ -288,7 +287,13 @@ theorem EvaluateProofInternal.eo_str_indexof_body_typeof_int_of_start_int_and_ne
           EvaluateProofInternal.eo_find_typeof_int_of_ne_stuck
             (__eo_to_str (__eo_extract s start lenS)) (__eo_to_str pat)
             (by simpa [find] using hFindNe)
-        exact EvaluateProofInternal.eo_add_typeof_int_of_args_int start find hStart hFindTy hAddNe
+        generalize heq : find = y at hAddNe hFindTy ⊢
+        unfold __eo_add at hAddNe
+        split at hAddNe
+        next => rfl
+        next => cases hFindTy
+        next => cases hFindTy
+        next => exact absurd rfl hAddNe
       · dsimp [inner]
         rw [hFindCond]
         change __eo_typeof find = Term.UOp UserOp.Int

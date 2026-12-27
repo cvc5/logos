@@ -7,6 +7,7 @@ import all Cpc.Proofs.Translation.Inversions
 public import Cpc.Proofs.TypePreservation.BitVecPrep
 public import Cpc.Proofs.TypePreservation.Common
 import all Cpc.Proofs.TypePreservation.Common
+import all Cpc.Proofs.TermCompat
 public import Cpc.Proofs.TypePreservation.CoreArith
 public import Cpc.Proofs.TypePreservation.Datatypes
 public import Cpc.Proofs.TypePreservation.SeqStringRegex

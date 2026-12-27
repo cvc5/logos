@@ -1395,62 +1395,6 @@ private theorem sr_native_seq_update_active_facts
   · exact (List.length_take_of_le (by
       simp [hDropLen])).symm
 
-/-- The syntactic constant-length shortcut used by `str_update` is sound with
-    respect to model evaluation in its only special case, length one. -/
-private theorem sr_str_value_len_one_eval_length
-    (M : SmtModel) (x : Term) (T : SmtType) (sx : SmtSeq)
-    (hxTy : __smtx_typeof (__eo_to_smt x) = SmtType.Seq T)
-    (hxEval : __smtx_model_eval M (__eo_to_smt x) = SmtValue.Seq sx)
-    (hLen : __str_value_len x = Term.Numeral 1) :
-    (native_unpack_seq sx).length = 1 := by
-  rcases RuleProofs.value_len_numeral_cases x 1 hLen with
-      ⟨w, rfl⟩ | ⟨e, ss, rfl⟩ | ⟨U, rfl⟩ | ⟨e, rfl⟩
-  · change __smtx_model_eval M (SmtTerm.String w) = SmtValue.Seq sx at hxEval
-    rw [model_eval_string_eq] at hxEval
-    injection hxEval with hsx
-    rw [← hsx, RuleProofs.unpack_pack_string_map, List.length_map]
-    simp [__str_value_len, __eo_is_str, __eo_is_str_internal, __eo_ite,
-      __eo_len, native_teq, native_and, native_not, native_ite,
-      SmtEval.native_ite] at hLen
-    exact Int.ofNat_inj.mp hLen
-  · let head := Term.Apply (Term.UOp UserOp.seq_unit) e
-    obtain ⟨⟨shead, hHeadEval⟩, ⟨stail, hTailEval⟩⟩ :=
-      strConcat_args_eval_seq_of_concat_eval_seq M head ss ⟨sx, by simpa [head] using hxEval⟩
-    obtain ⟨swhole, hWholeEval, hWholeUnpack⟩ :=
-      RuleProofs.concat_unpack M head ss shead stail hHeadEval hTailEval
-    have hsx : sx = swhole := by
-      rw [hxEval] at hWholeEval
-      injection hWholeEval
-    obtain ⟨shead', hHeadEval', hHeadUnpack⟩ :=
-      RuleProofs.eval_seqUnitAtom M e
-    have hHeadSeq : shead = shead' := by
-      rw [hHeadEval] at hHeadEval'
-      injection hHeadEval'
-    have hTailEmpty : __str_is_empty ss = Term.Boolean true :=
-      RuleProofs.concatSeqUnit_len_one_tail_empty e ss hLen
-    have hTailUnpack : native_unpack_seq stail = [] :=
-      RuleProofs.str_is_empty_eval_unpack_nil M ss stail hTailEmpty hTailEval
-    rw [hsx, hWholeUnpack, hHeadSeq, hHeadUnpack, hTailUnpack]
-    simp
-  · have hZero :
-        __str_value_len
-            (Term.UOp1 UserOp1.seq_empty
-              (Term.Apply (Term.UOp UserOp.Seq) U)) = Term.Numeral 0 := by
-      simp [__str_value_len, __is_seq_const, __is_seq_const_rec,
-        __eo_is_str, __eo_is_str_internal, __eo_ite, native_teq, native_ite,
-        SmtEval.native_ite, SmtEval.native_and, SmtEval.native_not,
-        __eo_requires, __eo_list_len,
-        RuleProofs.strConcat_is_list_explicit_seq_empty_seq,
-        __eo_list_len_rec]
-    rw [hZero] at hLen
-    cases hLen
-  · obtain ⟨sx', hxEval', hxUnpack⟩ := RuleProofs.eval_seqUnitAtom M e
-    have hsx : sx = sx' := by
-      rw [hxEval] at hxEval'
-      injection hxEval'
-    rw [hsx, hxUnpack]
-    simp
-
 private theorem sr_native_str_substr_cons_succ
     (a : native_Char) (s : native_String) (j : Nat) (hj : j ≤ s.length) :
     native_str_substr (a :: s) (Int.ofNat (j + 1)) 1 =
@@ -6316,7 +6260,7 @@ private theorem str_update_reduction_pred_true
                 (__str_value_len x) (Term.Numeral 1) hShortcut
             have hYsLen : ys.length = 1 := by
               simpa [tr, ys, hXEval] using
-                sr_str_value_len_one_eval_length M x T sx
+                RuleProofs.str_value_len_one_eval_length M x T sx
                   (by simpa [tr] using hxTy)
                   (by simpa [tr] using hXEval) hLenEq
             have hChosenEq : chosen = ys := by

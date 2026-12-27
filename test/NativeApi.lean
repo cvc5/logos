@@ -118,3 +118,25 @@ private def nonBooleanAssumption : Term :=
 #guard !logos_state_is_refutation
   (logos_invoke_assume (logos_invoke_assume logos_init_state nonBooleanAssumption)
     (parsed refutation).1.head!)
+
+-- Both sides denote [1, 2]. An explicit empty component next to the split
+-- must not count as a mismatch and force the whole word into a single unit.
+private def concatProp (rev nestedEmpty : Bool) : LogosState :=
+  let empty := Term.UOp1 .seq_empty (.Apply (.UOp .Seq) (.UOp .Int))
+  let unit := fun n => Term.Apply (.UOp .seq_unit) (.Numeral n)
+  let cat := fun x y => Term.Apply (.Apply (.UOp .str_concat) x) y
+  let eq := fun x y => Term.Apply (.Apply (.UOp .eq) x) y
+  let first := if rev then unit 2 else unit 1
+  let other := if rev then unit 1 else unit 2
+  let second := if !nestedEmpty then other else
+    if rev then cat other (cat empty empty) else cat empty (cat other empty)
+  let lhs := if rev then cat second (cat first empty) else cat first (cat second empty)
+  let rhs := cat (cat (unit 1) (cat (unit 2) empty)) empty
+  let nonempty := Term.Apply (.UOp .not) (eq (.Apply (.UOp .str_len) first) (.Numeral 0))
+  logos_run [eq lhs rhs, nonempty]
+    (.cons (.step .concat_cprop (.cons (.Boolean rev) .nil) (.cons 1 (.cons 0 .nil))) .nil)
+
+#guard !isStuck (concatProp false false)
+#guard !isStuck (concatProp true false)
+#guard isStuck (concatProp false true)
+#guard isStuck (concatProp true true)

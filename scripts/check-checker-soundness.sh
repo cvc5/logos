@@ -137,6 +137,11 @@ logos_configure_lean_toolchain
 
 echo "Building ${PKG}.Proofs.CheckerCore (the soundness proof is checked against it)..."
 lake -d verification build "${PKG}.Proofs.CheckerCore" >/dev/null
+if [ -f "${API_CORRECT}" ]; then
+  # Build this before run_lean so Lake's build output cannot be mistaken for
+  # a typechecking error on a fresh checkout.
+  lake -d verification build "${PKG}.ApiChecks" >/dev/null
+fi
 if [ -f "${PROVEN_FROM_EMPTY}" ]; then
   lake -d verification build "${PKG}.Proofs.TypePreservation.Nonvacuity" >/dev/null
 fi

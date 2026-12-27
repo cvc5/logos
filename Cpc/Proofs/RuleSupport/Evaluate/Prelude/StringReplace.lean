@@ -267,24 +267,6 @@ theorem EvaluateProofInternal.str_indexof_result_strings
             Term.Numeral (native_str_indexof s pat i)
         rw [hSuffix]
 
-theorem EvaluateProofInternal.str_indexof_result_strings_of_index_numeral
-    (s pat : native_String) (n : Term) (i : native_Int)
-    (hn : n = Term.Numeral i) :
-    let runLen := __eo_len (Term.String s)
-    let runFind :=
-      __eo_find
-        (__eo_to_str (__eo_extract (Term.String s) n runLen))
-        (__eo_to_str (Term.String pat))
-    __eo_ite (__eo_is_neg (Term.Numeral i))
-      (Term.Numeral (-1 : native_Int))
-      (__eo_ite (__eo_gt (Term.Numeral i) runLen)
-        (Term.Numeral (-1 : native_Int))
-        (__eo_ite (__eo_is_neg runFind) runFind
-          (__eo_add n runFind))) =
-      Term.Numeral (native_str_indexof s pat i) := by
-  subst n
-  exact EvaluateProofInternal.str_indexof_result_strings s pat i
-
 theorem EvaluateProofInternal.native_seq_replace_pack_string
     (s pat repl : native_String) :
     native_pack_seq SmtType.Char

@@ -227,4 +227,20 @@ theorem model_eval_eq_false_of_not_eq_true
   exact model_eval_eq_false_of_eo_eq_false M x y
     (eo_interprets_not_true_implies_false M _ h)
 
+/-- An equation between two terms of the same type and the same value is well
+typed and true: what a rewrite rule with such a conclusion has to show. -/
+theorem eo_eq_bool_type_and_interprets_of_eval_eq
+    (M : SmtModel) (x y : Term)
+    (hTy : __smtx_typeof (__eo_to_smt x) = __smtx_typeof (__eo_to_smt y))
+    (hNe : __smtx_typeof (__eo_to_smt x) ≠ SmtType.None)
+    (hEval : __smtx_model_eval M (__eo_to_smt x) =
+      __smtx_model_eval M (__eo_to_smt y)) :
+    eo_has_bool_type (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x) y) ∧
+      eo_interprets M (Term.Apply (Term.Apply (Term.UOp UserOp.eq) x) y)
+        true := by
+  have hBool := eo_has_bool_type_eq_of_same_smt_type x y hTy hNe
+  refine ⟨hBool, eo_interprets_eq_of_rel M x y hBool ?_⟩
+  rw [hEval]
+  exact smt_value_rel_refl _
+
 end RuleProofs

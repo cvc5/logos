@@ -3,6 +3,7 @@ module
 public import Cpc.Proofs.RuleSupport.SequenceSupport
 import all Cpc.Proofs.RuleSupport.SequenceSupport
 import Cpc.Proofs.RuleSupport.ConcatSplitSupport
+import Cpc.Proofs.RuleSupport.StrOverlapSupport
 
 open Eo
 open SmtEval
@@ -48,7 +49,7 @@ private abbrev concatCSplitFormula (rev u sc : Term) : Term :=
 private abbrev concatCSplitBody (rev t s u : Term) : Term :=
   let sc := concatCSplitHead rev s
   __eo_requires (concatCSplitHead rev t) u <|
-    __eo_requires (__eo_is_eq (__eo_len sc) (Term.Numeral 1))
+    __eo_requires (__eo_is_eq (__str_value_len sc) (Term.Numeral 1))
       (Term.Boolean true) <|
         concatCSplitFormula rev u sc
 
@@ -178,41 +179,6 @@ private theorem len_nonzero_seq_type_of_bool (u : Term)
   exact seq_arg_of_non_none_ret (op := SmtTerm.str_len)
     (typeof_str_len_eq (__eo_to_smt u)) hLenTerm
 
-private theorem sc_string_length_one_of_seq_type
-    (sc : Term) (T : SmtType)
-    (hTy : __smtx_typeof (__eo_to_smt sc) = SmtType.Seq T)
-    (hReq : __eo_is_eq (__eo_len sc) (Term.Numeral 1) = Term.Boolean true) :
-    ∃ str, sc = Term.String str ∧ str.length = 1 := by
-  cases sc <;>
-    simp [__eo_len, __eo_is_eq, native_teq, native_and, native_not,
-      SmtEval.native_and, SmtEval.native_not] at hReq ⊢
-  case String str =>
-    have hInt : (str.length : Int) = 1 := by
-      simpa [native_str_len] using hReq.symm
-    exact_mod_cast hInt
-  case Binary w n =>
-    change __smtx_typeof (SmtTerm.Binary w n) = SmtType.Seq T at hTy
-    rw [typeof_binary_eq] at hTy
-    cases hCond :
-        native_and (native_zleq 0 w)
-          (native_zeq n (native_mod_total n (native_int_pow2 w))) <;>
-      simp [native_ite, hCond] at hTy
-
-private theorem sc_eval_length_one_of_seq_type
-    (M : SmtModel) (sc : Term) (T : SmtType)
-    (hTy : __smtx_typeof (__eo_to_smt sc) = SmtType.Seq T)
-    (hReq : __eo_is_eq (__eo_len sc) (Term.Numeral 1) = Term.Boolean true) :
-    ∃ ss,
-      __smtx_model_eval M (__eo_to_smt sc) = SmtValue.Seq ss ∧
-      (native_unpack_seq ss).length = 1 := by
-  rcases sc_string_length_one_of_seq_type sc T hTy hReq with
-    ⟨str, rfl, hLen⟩
-  refine ⟨native_pack_string str, ?_, ?_⟩
-  · change __smtx_model_eval M (SmtTerm.String str) =
-      SmtValue.Seq (native_pack_string str)
-    rw [model_eval_string_eq]
-  · simp [native_pack_string, _root_.native_unpack_pack_seq, hLen]
-
 private theorem length_ne_zero_of_not_len_eq_eval
     (M : SmtModel) (u : Term) (su : SmtSeq)
     (huEval : __smtx_model_eval M (__eo_to_smt u) = SmtValue.Seq su)
@@ -251,7 +217,7 @@ private theorem eo_prog_concat_csplit_eq_of_ne_stuck
         (Proof.pf (mkNot (mkEq (mkStrLen u) (Term.Numeral 0)))) =
       concatCSplitFormula rev u (concatCSplitHead rev s) ∧
       concatCSplitHead rev t = u ∧
-      __eo_is_eq (__eo_len (concatCSplitHead rev s)) (Term.Numeral 1) =
+      __eo_is_eq (__str_value_len (concatCSplitHead rev s)) (Term.Numeral 1) =
         Term.Boolean true := by
   have hProgBody :
       __eo_prog_concat_csplit rev (Proof.pf (mkEq t s))
@@ -271,42 +237,42 @@ private theorem eo_prog_concat_csplit_eq_of_ne_stuck
       concatCSplitHead rev t = u :=
     eo_requires_eq_of_ne_stuck (concatCSplitHead rev t) u
       (__eo_requires
-        (__eo_is_eq (__eo_len (concatCSplitHead rev s)) (Term.Numeral 1))
+        (__eo_is_eq (__str_value_len (concatCSplitHead rev s)) (Term.Numeral 1))
         (Term.Boolean true)
         (concatCSplitFormula rev u (concatCSplitHead rev s))) hBodyNe
   have hInnerNe :
       __eo_requires
-          (__eo_is_eq (__eo_len (concatCSplitHead rev s)) (Term.Numeral 1))
+          (__eo_is_eq (__str_value_len (concatCSplitHead rev s)) (Term.Numeral 1))
           (Term.Boolean true)
           (concatCSplitFormula rev u (concatCSplitHead rev s)) ≠
         Term.Stuck :=
     eo_requires_result_ne_stuck_of_ne_stuck (concatCSplitHead rev t) u
       _ hBodyNe
   have hLenReq :
-      __eo_is_eq (__eo_len (concatCSplitHead rev s)) (Term.Numeral 1) =
+      __eo_is_eq (__str_value_len (concatCSplitHead rev s)) (Term.Numeral 1) =
         Term.Boolean true :=
     eo_requires_eq_of_ne_stuck
-      (__eo_is_eq (__eo_len (concatCSplitHead rev s)) (Term.Numeral 1))
+      (__eo_is_eq (__str_value_len (concatCSplitHead rev s)) (Term.Numeral 1))
       (Term.Boolean true) _ hInnerNe
   have hOuterEq :
       concatCSplitBody rev t s u =
         __eo_requires
-          (__eo_is_eq (__eo_len (concatCSplitHead rev s)) (Term.Numeral 1))
+          (__eo_is_eq (__str_value_len (concatCSplitHead rev s)) (Term.Numeral 1))
           (Term.Boolean true)
           (concatCSplitFormula rev u (concatCSplitHead rev s)) :=
     eo_requires_eq_result_of_ne_stuck (concatCSplitHead rev t) u
       (__eo_requires
-        (__eo_is_eq (__eo_len (concatCSplitHead rev s)) (Term.Numeral 1))
+        (__eo_is_eq (__str_value_len (concatCSplitHead rev s)) (Term.Numeral 1))
         (Term.Boolean true)
         (concatCSplitFormula rev u (concatCSplitHead rev s))) hBodyNe
   have hInnerEq :
       __eo_requires
-          (__eo_is_eq (__eo_len (concatCSplitHead rev s)) (Term.Numeral 1))
+          (__eo_is_eq (__str_value_len (concatCSplitHead rev s)) (Term.Numeral 1))
           (Term.Boolean true)
           (concatCSplitFormula rev u (concatCSplitHead rev s)) =
         concatCSplitFormula rev u (concatCSplitHead rev s) :=
     eo_requires_eq_result_of_ne_stuck
-      (__eo_is_eq (__eo_len (concatCSplitHead rev s)) (Term.Numeral 1))
+      (__eo_is_eq (__str_value_len (concatCSplitHead rev s)) (Term.Numeral 1))
       (Term.Boolean true) (concatCSplitFormula rev u (concatCSplitHead rev s))
       hInnerNe
   exact ⟨by rw [hProgBody, hOuterEq, hInnerEq], hHeadT, hLenReq⟩
@@ -478,7 +444,7 @@ private theorem csplit_context_false
       __smtx_typeof (__eo_to_smt sc) = SmtType.Seq T ∧
       __smtx_typeof (__eo_to_smt tTail) = SmtType.Seq T ∧
       __smtx_typeof (__eo_to_smt sTail) = SmtType.Seq T ∧
-      __eo_is_eq (__eo_len sc) (Term.Numeral 1) = Term.Boolean true ∧
+      __eo_is_eq (__str_value_len sc) (Term.Numeral 1) = Term.Boolean true ∧
       eo_interprets M (mkEq (mkConcat u tTail) (mkConcat sc sTail)) true := by
   rcases eo_prog_concat_csplit_eq_of_ne_stuck
       (Term.Boolean false) t s u hProg with
@@ -486,7 +452,7 @@ private theorem csplit_context_false
   rcases len_nonzero_seq_type_of_bool u hNonzeroBool with ⟨T, huTy⟩
   let sc := concatCSplitHead (Term.Boolean false) s
   have hScLen :
-      __eo_is_eq (__eo_len sc) (Term.Numeral 1) = Term.Boolean true := by
+      __eo_is_eq (__str_value_len sc) (Term.Numeral 1) = Term.Boolean true := by
     simpa [sc] using hScLenHead
   have huNe : u ≠ Term.Stuck :=
     RuleProofs.term_ne_stuck_of_has_smt_translation u
@@ -495,7 +461,7 @@ private theorem csplit_context_false
     intro h
     have hBad := hScLen
     rw [h] at hBad
-    simp [__eo_len, __eo_is_eq, native_teq, native_and, native_not,
+    simp [__str_value_len, __eo_is_eq, native_teq, native_and, native_not,
       SmtEval.native_and, SmtEval.native_not] at hBad
   have hNthTEq :
       __eo_list_nth (Term.UOp UserOp.str_concat) (__str_nary_intro t)
@@ -596,7 +562,7 @@ private theorem csplit_context_true
       __smtx_typeof (__eo_to_smt sc) = SmtType.Seq T ∧
       __smtx_typeof (__eo_to_smt tPrefix) = SmtType.Seq T ∧
       __smtx_typeof (__eo_to_smt sPrefix) = SmtType.Seq T ∧
-      __eo_is_eq (__eo_len sc) (Term.Numeral 1) = Term.Boolean true ∧
+      __eo_is_eq (__str_value_len sc) (Term.Numeral 1) = Term.Boolean true ∧
       eo_interprets M (mkEq (mkConcat tPrefix u) (mkConcat sPrefix sc)) true := by
   rcases eo_prog_concat_csplit_eq_of_ne_stuck
       (Term.Boolean true) t s u hProg with
@@ -604,7 +570,7 @@ private theorem csplit_context_true
   rcases len_nonzero_seq_type_of_bool u hNonzeroBool with ⟨T, huTy⟩
   let sc := concatCSplitHead (Term.Boolean true) s
   have hScLen :
-      __eo_is_eq (__eo_len sc) (Term.Numeral 1) = Term.Boolean true := by
+      __eo_is_eq (__str_value_len sc) (Term.Numeral 1) = Term.Boolean true := by
     simpa [sc] using hScLenHead
   have huNe : u ≠ Term.Stuck :=
     RuleProofs.term_ne_stuck_of_has_smt_translation u
@@ -613,7 +579,7 @@ private theorem csplit_context_true
     intro h
     have hBad := hScLen
     rw [h] at hBad
-    simp [__eo_len, __eo_is_eq, native_teq, native_and, native_not,
+    simp [__str_value_len, __eo_is_eq, native_teq, native_and, native_not,
       SmtEval.native_and, SmtEval.native_not] at hBad
   have hNthTEq :
       __eo_list_nth (Term.UOp UserOp.str_concat)
@@ -826,7 +792,7 @@ private theorem concat_csplit_false_facts
     (hscTy : __smtx_typeof (__eo_to_smt sc) = SmtType.Seq T)
     (htTailTy : __smtx_typeof (__eo_to_smt tTail) = SmtType.Seq T)
     (hsTailTy : __smtx_typeof (__eo_to_smt sTail) = SmtType.Seq T)
-    (hScLen : __eo_is_eq (__eo_len sc) (Term.Numeral 1) = Term.Boolean true)
+    (hScLen : __eo_is_eq (__str_value_len sc) (Term.Numeral 1) = Term.Boolean true)
     (hNonzero :
       eo_interprets M (mkNot (mkEq (mkStrLen u) (Term.Numeral 0))) true)
     (hConcatEq :
@@ -874,13 +840,9 @@ private theorem concat_csplit_false_facts
       hAppend⟩
   let xs := native_unpack_seq su
   let ys := native_unpack_seq ssc
-  have hscLen : ys.length = 1 := by
-    rcases sc_eval_length_one_of_seq_type M sc T hscTy hScLen with
-      ⟨ssc0, hscEval0, hLen0⟩
-    rw [hscEval] at hscEval0
-    injection hscEval0 with hSeq
-    cases hSeq
-    simpa [ys] using hLen0
+  have hscLen : ys.length = 1 :=
+    RuleProofs.str_value_len_one_eval_length M sc T ssc hscTy hscEval
+      (eq_of_eo_is_eq_eq_true _ _ hScLen)
   have hUNonempty : xs.length ≠ 0 := by
     simpa [xs] using length_ne_zero_of_not_len_eq_eval M u su huEval hNonzero
   have hxsNe : xs ≠ [] := by
@@ -972,7 +934,7 @@ private theorem concat_csplit_true_facts
     (hscTy : __smtx_typeof (__eo_to_smt sc) = SmtType.Seq T)
     (htPrefixTy : __smtx_typeof (__eo_to_smt tPrefix) = SmtType.Seq T)
     (hsPrefixTy : __smtx_typeof (__eo_to_smt sPrefix) = SmtType.Seq T)
-    (hScLen : __eo_is_eq (__eo_len sc) (Term.Numeral 1) = Term.Boolean true)
+    (hScLen : __eo_is_eq (__str_value_len sc) (Term.Numeral 1) = Term.Boolean true)
     (hNonzero :
       eo_interprets M (mkNot (mkEq (mkStrLen u) (Term.Numeral 0))) true)
     (hConcatEq :
@@ -1020,13 +982,9 @@ private theorem concat_csplit_true_facts
       hscEval, hAppend⟩
   let xs := native_unpack_seq su
   let ys := native_unpack_seq ssc
-  have hscLen : ys.length = 1 := by
-    rcases sc_eval_length_one_of_seq_type M sc T hscTy hScLen with
-      ⟨ssc0, hscEval0, hLen0⟩
-    rw [hscEval] at hscEval0
-    injection hscEval0 with hSeq
-    cases hSeq
-    simpa [ys] using hLen0
+  have hscLen : ys.length = 1 :=
+    RuleProofs.str_value_len_one_eval_length M sc T ssc hscTy hscEval
+      (eq_of_eo_is_eq_eq_true _ _ hScLen)
   have hUNonempty : xs.length ≠ 0 := by
     simpa [xs] using length_ne_zero_of_not_len_eq_eval M u su huEval hNonzero
   have hxsNe : xs ≠ [] := by
@@ -1198,7 +1156,7 @@ private theorem csplit_context_false_head_type
   rcases len_nonzero_seq_type_of_bool u hNonzeroBool with ⟨T, huTy⟩
   let sc := concatCSplitHead (Term.Boolean false) s
   have hScLen :
-      __eo_is_eq (__eo_len sc) (Term.Numeral 1) = Term.Boolean true := by
+      __eo_is_eq (__str_value_len sc) (Term.Numeral 1) = Term.Boolean true := by
     simpa [sc] using hScLenHead
   have huNe : u ≠ Term.Stuck :=
     RuleProofs.term_ne_stuck_of_has_smt_translation u
@@ -1207,7 +1165,7 @@ private theorem csplit_context_false_head_type
     intro h
     have hBad := hScLen
     rw [h] at hBad
-    simp [__eo_len, __eo_is_eq, native_teq, native_and, native_not,
+    simp [__str_value_len, __eo_is_eq, native_teq, native_and, native_not,
       SmtEval.native_and, SmtEval.native_not] at hBad
   have hNthTEq :
       __eo_list_nth (Term.UOp UserOp.str_concat) (__str_nary_intro t)
@@ -1288,7 +1246,7 @@ private theorem csplit_context_true_head_type
   rcases len_nonzero_seq_type_of_bool u hNonzeroBool with ⟨T, huTy⟩
   let sc := concatCSplitHead (Term.Boolean true) s
   have hScLen :
-      __eo_is_eq (__eo_len sc) (Term.Numeral 1) = Term.Boolean true := by
+      __eo_is_eq (__str_value_len sc) (Term.Numeral 1) = Term.Boolean true := by
     simpa [sc] using hScLenHead
   have huNe : u ≠ Term.Stuck :=
     RuleProofs.term_ne_stuck_of_has_smt_translation u
@@ -1297,7 +1255,7 @@ private theorem csplit_context_true_head_type
     intro h
     have hBad := hScLen
     rw [h] at hBad
-    simp [__eo_len, __eo_is_eq, native_teq, native_and, native_not,
+    simp [__str_value_len, __eo_is_eq, native_teq, native_and, native_not,
       SmtEval.native_and, SmtEval.native_not] at hBad
   have hNthTEq :
       __eo_list_nth (Term.UOp UserOp.str_concat)
