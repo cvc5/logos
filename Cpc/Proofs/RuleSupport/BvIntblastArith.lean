@@ -490,4 +490,92 @@ theorem ovfF_sub {w : Nat} {x y : Int} (hy : Canon (w + 1) y) (hne : y ≠ 2 ^ w
       ovfF (utsF x (w + 1) + utsF ((-y) % 2 ^ (w + 1)) (w + 1)) w := by
   rw [utsF_neg hy hne, Int.sub_eq_add_neg]
 
+/-! ## The bitwise operators as operations on naturals -/
+
+theorem andSum_nat {w : Nat} {x y : Int} (hx : Canon w x) (hy : Canon w y) :
+    andSum x y w 0 = ((x.toNat &&& y.toNat : Nat) : Int) := by
+  have := andSum_eq x.toNat y.toNat w
+  rw [canon_cast hx, canon_cast hy] at this
+  rw [this, Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt Nat.and_le_left (canon_toNat hx))]
+
+theorem xorF_nat {w : Nat} {x y : Int} (hx : Canon w x) (hy : Canon w y) :
+    xorF x y w = ((x.toNat ^^^ y.toNat : Nat) : Int) := by
+  have hxa := xor_add_and (canon_toNat hx) (canon_toNat hy)
+  have hxl := Nat.xor_lt_two_pow (canon_toNat hx) (canon_toNat hy)
+  unfold xorF
+  rw [orF_eq hx hy, andSum_nat hx hy, ← hxa]
+  push_cast
+  rw [add_sub_cancel_right]
+  exact Int.emod_eq_of_lt (Int.natCast_nonneg _) (by exact_mod_cast hxl)
+
+theorem canon_nat {w n : Nat} (h : n < 2 ^ w) : Canon w (n : Int) :=
+  ⟨Int.natCast_nonneg _, by exact_mod_cast h⟩
+
+theorem canon_and {w : Nat} {x y : Int} (hx : Canon w x) (hy : Canon w y) :
+    Canon w (andSum x y w 0) := by
+  rw [andSum_nat hx hy]
+  exact canon_nat (Nat.lt_of_le_of_lt Nat.and_le_left (canon_toNat hx))
+
+theorem canon_or {w : Nat} {x y : Int} (hx : Canon w x) (hy : Canon w y) :
+    Canon w (orF x y w) := by
+  rw [orF_eq hx hy]
+  exact canon_nat (Nat.or_lt_two_pow (canon_toNat hx) (canon_toNat hy))
+
+theorem canon_xor {w : Nat} {x y : Int} (hx : Canon w x) (hy : Canon w y) :
+    Canon w (xorF x y w) := by
+  rw [xorF_nat hx hy]
+  exact canon_nat (Nat.xor_lt_two_pow (canon_toNat hx) (canon_toNat hy))
+
+theorem andSum_assoc {w : Nat} {x y z : Int} (hx : Canon w x) (hy : Canon w y) (hz : Canon w z) :
+    andSum (andSum x y w 0) z w 0 = andSum x (andSum y z w 0) w 0 := by
+  rw [andSum_nat (canon_and hx hy) hz, andSum_nat hx (canon_and hy hz), andSum_nat hx hy,
+    andSum_nat hy hz]
+  simp only [Int.toNat_natCast, Nat.and_assoc]
+
+theorem orF_assoc {w : Nat} {x y z : Int} (hx : Canon w x) (hy : Canon w y) (hz : Canon w z) :
+    orF (orF x y w) z w = orF x (orF y z w) w := by
+  rw [orF_eq (canon_or hx hy) hz, orF_eq hx (canon_or hy hz), orF_eq hx hy, orF_eq hy hz]
+  simp only [Int.toNat_natCast, Nat.or_assoc]
+
+theorem xorF_assoc {w : Nat} {x y z : Int} (hx : Canon w x) (hy : Canon w y) (hz : Canon w z) :
+    xorF (xorF x y w) z w = xorF x (xorF y z w) w := by
+  rw [xorF_nat (canon_xor hx hy) hz, xorF_nat hx (canon_xor hy hz), xorF_nat hx hy,
+    xorF_nat hy hz]
+  simp only [Int.toNat_natCast, Nat.xor_assoc]
+
+theorem canon_zero (w : Nat) : Canon w 0 := ⟨le_refl _, pow2_pos w⟩
+
+theorem canon_ones (w : Nat) : Canon w (2 ^ w - 1) := by
+  have := pow2_pos w
+  exact ⟨by omega, by omega⟩
+
+theorem andSum_ones {w : Nat} {x : Int} (hx : Canon w x) : andSum x (2 ^ w - 1) w 0 = x := by
+  have h : ((2 : Int) ^ w - 1).toNat = 2 ^ w - 1 := by
+    have h1 : ((2 : Int) ^ w - 1) = ((2 ^ w - 1 : Nat) : Int) := by
+      have := Nat.two_pow_pos w
+      push_cast [Nat.cast_sub this]; ring
+    rw [h1, Int.toNat_natCast]
+  rw [andSum_nat hx (canon_ones w), h, Nat.and_two_pow_sub_one_eq_mod,
+    Nat.mod_eq_of_lt (canon_toNat hx), canon_cast hx]
+
+theorem orF_zero {w : Nat} {x : Int} (hx : Canon w x) : orF x 0 w = x := by
+  rw [orF_eq hx (canon_zero w)]; simp [canon_cast hx]
+
+theorem xorF_zero {w : Nat} {x : Int} (hx : Canon w x) : xorF x 0 w = x := by
+  rw [xorF_nat hx (canon_zero w)]; simp [canon_cast hx]
+
+/-- The value of a concatenation. -/
+theorem canon_concat {m n : Nat} {x y : Int} (hx : Canon m x) (hy : Canon n y) :
+    Canon (m + n) (x * 2 ^ n + y) := by
+  have hp := pow2_pos n
+  have h1 := hx.1
+  have h2 := hx.2
+  have h3 := hy.1
+  have h4 := hy.2
+  refine ⟨by positivity, ?_⟩
+  rw [pow_add]
+  have : (x + 1) * 2 ^ n ≤ 2 ^ m * 2 ^ n := by
+    exact Int.mul_le_mul_of_nonneg_right (by omega) (by omega)
+  nlinarith
+
 end BvIntblastArith
