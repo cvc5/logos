@@ -132,7 +132,11 @@ theorem op1_inv {T : SmtType} {w : Nat} (h : __smtx_typeof_bv_op_1 T = SmtType.B
 theorem op2_inv {T U : SmtType} {w : Nat} (h : __smtx_typeof_bv_op_2 T U = SmtType.BitVec w) :
     T = SmtType.BitVec w ∧ U = SmtType.BitVec w := by
   cases T <;> cases U <;> simp [__smtx_typeof_bv_op_2, native_ite, native_nateq] at h ⊢
-  split at h <;> simp_all
+  split at h
+  · rename_i he
+    injection h with h
+    exact ⟨h, he.symm.trans h⟩
+  · cases h
 
 theorem op2_ret_inv {T U V : SmtType} (h : __smtx_typeof_bv_op_2_ret T U V ≠ SmtType.None) :
     ∃ w, T = SmtType.BitVec w ∧ U = SmtType.BitVec w := by
@@ -170,7 +174,7 @@ theorem termGoal_bvnot {a : Term} (ih : TermGoal a) :
     TermGoal (Term.Apply (Term.UOp UserOp.bvnot) a) := by
   intro w hTy hTr
   have ha : ty a = SmtType.BitVec w := op1_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_2, bitwidth_eq ha] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvnot_eq, bitwidth_eq ha] at hTr ⊢
   by_cases hw : (w : Int) < 4294967296
   · rw [pow2T_num _ _ hw] at hTr ⊢
     obtain ⟨e, -, h2⟩ := tr_mk2 (by simp [Plain]) hTr
@@ -188,7 +192,7 @@ theorem termGoal_bvneg {a : Term} (ih : TermGoal a) :
     TermGoal (Term.Apply (Term.UOp UserOp.bvneg) a) := by
   intro w hTy hTr
   have ha : ty a = SmtType.BitVec w := op1_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_18, bitwidth_eq ha] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvneg_eq, bitwidth_eq ha] at hTr ⊢
   by_cases hw : (w : Int) < 4294967296
   · rw [pow2T_num _ _ hw] at hTr ⊢
     obtain ⟨e, h1, -⟩ := tr_mk2 (by simp [Plain]) hTr
@@ -214,7 +218,7 @@ theorem termGoal_bvurem {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro w hTy hTr
   obtain ⟨ha, hb⟩ : ty a = SmtType.BitVec w ∧ ty b = SmtType.BitVec w :=
     op2_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_17] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvurem_eq] at hTr ⊢
   obtain ⟨e, h1, h2, h3⟩ := tr_mk3 (by simp [Plain]) hTr
   rw [e]
   obtain ⟨e1, h4, -⟩ := tr_mk2 (by simp [Plain]) h1
@@ -240,7 +244,7 @@ theorem termGoal_bvudiv {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro w hTy hTr
   obtain ⟨ha, hb⟩ : ty a = SmtType.BitVec w ∧ ty b = SmtType.BitVec w :=
     op2_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_16, bitwidth_eq ha] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvudiv_eq, bitwidth_eq ha] at hTr ⊢
   obtain ⟨e, h1, h2, h3⟩ := tr_mk3 (by simp [Plain]) hTr
   rw [e]
   by_cases hw : (w : Int) < 4294967296
@@ -332,7 +336,7 @@ theorem termGoal_ite {c a b : Term} (ihc : StepGoal c) (iha : TermGoal a) (ihb :
   intro w hTy hTr
   obtain ⟨hc, ha, hb⟩ : ty c = SmtType.Bool ∧ ty a = SmtType.BitVec w ∧ ty b = SmtType.BitVec w :=
     ite_ty (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_19] at hTr ⊢
+  rw [bv_mk_intblast_step_term_ite_eq] at hTr ⊢
   obtain ⟨e, h1, h2, h3⟩ := tr_mk3 (by simp [Plain]) hTr
   rw [e]
   refine (intT_ite (boolT_of_eqValid (ihc hc h1) hc) (iha w ha h2) (ihb w hb h3)).congr_wf
@@ -357,7 +361,7 @@ theorem termGoal_bvite {c a b : Term} (ihc : TermGoal c) (iha : TermGoal a) (ihb
     by_contra hne
     have hne' : ¬ __smtx_typeof (__eo_to_smt c) = SmtType.BitVec 1 := hne
     simp [__smtx_typeof_eq, __smtx_typeof_guard, native_ite, native_Teq, hne'] at hc'
-  rw [__bv_mk_intblast_step_term.eq_11] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvite_eq] at hTr ⊢
   obtain ⟨e, h1, h2, h3⟩ := tr_mk3 (by simp [Plain]) hTr
   obtain ⟨e1, h4, -⟩ := tr_mk2 (by simp [Plain]) h1
   rw [e, e1]
@@ -380,7 +384,7 @@ theorem termGoal_bvcomp {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
     have h : __smtx_typeof_bv_op_2_ret (ty a) (ty b) (SmtType.BitVec 1) = SmtType.BitVec w := by
       simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy
     rw [h]; simp
-  rw [__bv_mk_intblast_step_term.eq_12] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvcomp_eq] at hTr ⊢
   obtain ⟨e, h1, -, -⟩ := tr_mk3 (by simp [Plain]) hTr
   obtain ⟨e1, h2, h3⟩ := tr_mk2 (by simp [Plain]) h1
   rw [e, e1]
@@ -417,7 +421,7 @@ theorem termGoal_extract {u l a : Term} (ih : TermGoal a) :
     · simp at h
   obtain rfl := TranslationProofs.eo_to_smt_eq_numeral u i hu
   obtain rfl := TranslationProofs.eo_to_smt_eq_numeral l j hl
-  rw [__bv_mk_intblast_step_term.eq_3] at hTr ⊢
+  rw [bv_mk_intblast_step_term_extract_eq] at hTr ⊢
   simp only [__eo_neg, __eo_add, native_zplus, native_zneg] at hTr ⊢
   obtain ⟨e, h1, h2⟩ := tr_mk2 (by simp [Plain]) hTr
   obtain ⟨e1, h3, h4⟩ := tr_mk2 (by simp [Plain]) h1
@@ -449,7 +453,7 @@ theorem termGoal_int_to_bv {u i : Term} (ih : NonBvGoal i) :
     · exact ⟨_, by assumption, by assumption⟩
     · simp at h
   obtain rfl := TranslationProofs.eo_to_smt_eq_numeral u k hu
-  rw [__bv_mk_intblast_step_term.eq_20] at hTr ⊢
+  rw [bv_mk_intblast_step_term_int_to_bv_eq] at hTr ⊢
   obtain ⟨e, h1, h2⟩ := tr_mk2 (by simp [Plain]) hTr
   rw [e]
   by_cases hk : k < 4294967296
@@ -519,7 +523,7 @@ theorem add_spec : ∀ (n : Nat) (t : Term), sizeOf t < n →
       · obtain ⟨a, b, rfl⟩ := hs
         obtain ⟨ha, hb⟩ : ty a = SmtType.BitVec w ∧ ty b = SmtType.BitVec w :=
           op2_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-        rw [__bv_mk_intblast_step_add.eq_3 _ _ _ hacN, bitwidth_eq ha] at hTr ⊢
+        rw [bv_mk_intblast_step_add_cons_eq _ _ _ hacN, bitwidth_eq ha] at hTr ⊢
         refine (add_spec n b (by simp at hn; omega) (fun s hs => ih s (by simp; omega)) w _
           (fun M => (A M + bvVal M a) % 2 ^ w) hb (fun h => ?_)
           (fun M hM => ⟨Int.emod_nonneg _ (by have := pow2_pos w; omega),
@@ -545,7 +549,7 @@ theorem add_spec : ∀ (n : Nat) (t : Term), sizeOf t < n →
             (by simp only [__eo_to_smt, __smtx_model_eval, hEa, hEb, __smtx_model_eval_bvadd]; rfl)]
           simp only [native_mod_total, native_zplus, pow2_nat, Int.emod_add_emod, Int.add_emod_emod,
             add_assoc]
-      · rw [__bv_mk_intblast_step_add.eq_4 _ _ (ne_stuck_of_bv hTy) (not_app2_inv hs) hacN]
+      · rw [bv_mk_intblast_step_add_nil_eq _ _ (ne_stuck_of_bv hTy) (not_app2_inv hs) hacN]
           at hTr hNe ⊢
         have hz := eo_requires_arg_eq_of_ne_stuck hNe
         rw [requires_eq hNe] at hTr ⊢
@@ -566,7 +570,7 @@ theorem mul_spec : ∀ (n : Nat) (t : Term), sizeOf t < n →
       · obtain ⟨a, b, rfl⟩ := hs
         obtain ⟨ha, hb⟩ : ty a = SmtType.BitVec w ∧ ty b = SmtType.BitVec w :=
           op2_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-        rw [__bv_mk_intblast_step_mul.eq_3 _ _ _ hacN, bitwidth_eq ha] at hTr ⊢
+        rw [bv_mk_intblast_step_mul_cons_eq _ _ _ hacN, bitwidth_eq ha] at hTr ⊢
         refine (mul_spec n b (by simp at hn; omega) (fun s hs => ih s (by simp; omega)) w _
           (fun M => (A M * bvVal M a) % 2 ^ w) hb (fun h => ?_)
           (fun M hM => ⟨Int.emod_nonneg _ (by have := pow2_pos w; omega),
@@ -594,7 +598,7 @@ theorem mul_spec : ∀ (n : Nat) (t : Term), sizeOf t < n →
           rw [Int.mul_emod, Int.emod_emod_of_dvd _ (dvd_refl _), ← Int.mul_emod, mul_assoc,
             Int.mul_emod (A M) (bvVal M a * bvVal M b % 2 ^ w), Int.emod_emod_of_dvd _ (dvd_refl _),
             ← Int.mul_emod]
-      · rw [__bv_mk_intblast_step_mul.eq_4 _ _ (ne_stuck_of_bv hTy) (not_app2_inv hs) hacN]
+      · rw [bv_mk_intblast_step_mul_nil_eq _ _ (ne_stuck_of_bv hTy) (not_app2_inv hs) hacN]
           at hTr hNe ⊢
         have hz := eo_requires_arg_eq_of_ne_stuck hNe
         rw [requires_eq hNe] at hTr ⊢
@@ -607,7 +611,7 @@ theorem termGoal_bvadd {a b : Term}
   intro w hTy hTr
   obtain ⟨ha, hb⟩ : ty a = SmtType.BitVec w ∧ ty b = SmtType.BitVec w :=
     op2_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_14] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvadd_eq] at hTr ⊢
   refine (add_spec _ b (Nat.lt_succ_self _) (fun s hs => ih s (by simp; omega)) w _ _ hb
     (ih a (by simp; omega) w ha) (fun M hM => (eval_bv hM ha).2) hTr).congr_wf (fun M hM => ?_)
   obtain ⟨hEa, -⟩ := eval_bv hM ha
@@ -622,7 +626,7 @@ theorem termGoal_bvmul {a b : Term}
   intro w hTy hTr
   obtain ⟨ha, hb⟩ : ty a = SmtType.BitVec w ∧ ty b = SmtType.BitVec w :=
     op2_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_15] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvmul_eq] at hTr ⊢
   refine (mul_spec _ b (Nat.lt_succ_self _) (fun s hs => ih s (by simp; omega)) w _ _ hb
     (ih a (by simp; omega) w ha) (fun M hM => (eval_bv hM ha).2) hTr).congr_wf (fun M hM => ?_)
   obtain ⟨hEa, -⟩ := eval_bv hM ha
@@ -669,7 +673,7 @@ theorem concat_spec : ∀ (n : Nat) (t : Term), sizeOf t < n →
       · obtain ⟨a, b, rfl⟩ := hs
         obtain ⟨m, k, ha, hb, rfl⟩ := concat_ty (A := ty a) (B := ty b) (w := w)
           (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-        rw [__bv_mk_intblast_step_concat.eq_3 _ _ _ hacN, bitwidth_eq ha] at hTr ⊢
+        rw [bv_mk_intblast_step_concat_cons_eq _ _ _ hacN, bitwidth_eq ha] at hTr ⊢
         refine (concat_spec n b (by simp at hn; omega) (fun s hs => ih s (by simp; omega)) k _
           (fun M => A M * 2 ^ m + bvVal M a) hb (fun h => ?_) hTr).congr_wf ?_
         · obtain ⟨e, h1, h2⟩ := tr_mk2 (by simp [Plain]) h
@@ -689,7 +693,7 @@ theorem concat_spec : ∀ (n : Nat) (t : Term), sizeOf t < n →
           rw [eval_concat hM ha hb, pow_add]; ring
       · by_cases h0 : t = Term.Binary 0 0
         · subst h0
-          rw [__bv_mk_intblast_step_concat.eq_2 _ hacN] at hTr ⊢
+          rw [bv_mk_intblast_step_concat_nil_eq _ hacN] at hTr ⊢
           have hw : w = 0 := by
             have h : SmtType.BitVec 0 = SmtType.BitVec w := hTy
             simpa using h.symm
@@ -698,7 +702,7 @@ theorem concat_spec : ∀ (n : Nat) (t : Term), sizeOf t < n →
           rw [bvVal_of_eval (t := Term.Binary 0 0) (n := 0) (x := 0) rfl]; simp
         · refine absurd ?_ hNe
           rw [__bv_mk_intblast_step_concat.eq_def]
-          split <;> simp_all
+          split <;> first | contradiction | rfl | exact absurd ⟨_, _, rfl⟩ hs | exact absurd rfl h0
 
 theorem termGoal_concat {a b : Term}
     (ih : ∀ s, sizeOf s < sizeOf (Term.Apply (Term.Apply (Term.UOp UserOp.concat) a) b) →
@@ -706,7 +710,7 @@ theorem termGoal_concat {a b : Term}
   intro w hTy hTr
   obtain ⟨m, k, ha, hb, rfl⟩ := concat_ty (A := ty a) (B := ty b) (w := w)
     (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_4] at hTr ⊢
+  rw [bv_mk_intblast_step_term_concat_eq] at hTr ⊢
   refine (concat_spec _ b (Nat.lt_succ_self _) (fun s hs => ih s (by simp; omega)) k _ _ hb
     (ih a (by simp; omega) m ha) hTr).congr_wf (fun M hM => ?_)
   rw [eval_concat hM ha hb]
@@ -729,7 +733,7 @@ theorem iotaT_big (w : Nat) (h : ¬ (w : Int) < 4294967296) :
 theorem and_sum_ne {x y l ac : Term} (h : __bv_intblast_and_sum x y l ac ≠ Term.Stuck) :
     x ≠ Term.Stuck ∧ y ≠ Term.Stuck ∧ ac ≠ Term.Stuck := by
   refine ⟨?_, ?_, ?_⟩ <;> rintro rfl <;> apply h <;> rw [__bv_intblast_and_sum.eq_def] <;>
-    split <;> simp_all
+    (split <;> first | contradiction | rfl)
 
 theorem andAcc_tr {x y ac : Term} {k : Int} (h : Tr (andAccT x y ac k)) :
     Tr ac ∧ Tr x ∧ Tr y := by
@@ -751,11 +755,11 @@ theorem and_sum_tr {x y : Term} : ∀ (n k : Nat) (ac : Term), k + n < 429496729
     Tr (__bv_intblast_and_sum x y (rangeT k n) ac) → Tr ac ∧ (0 < n → Tr x ∧ Tr y)
   | 0, k, ac, _, h => by
       obtain ⟨hx, hy, ha⟩ := and_sum_ne (ne_stuck_of_translation h)
-      rw [rangeT, __bv_intblast_and_sum.eq_4 _ _ _ hx hy ha] at h
+      rw [rangeT, bv_intblast_and_sum_nil_eq _ _ _ hx hy ha] at h
       exact ⟨h, fun h0 => absurd h0 (Nat.lt_irrefl _)⟩
   | n + 1, k, ac, hk, h => by
       obtain ⟨hx, hy, ha⟩ := and_sum_ne (ne_stuck_of_translation h)
-      rw [rangeT, __bv_intblast_and_sum.eq_5 _ _ _ _ _ hx hy ha,
+      rw [rangeT, bv_intblast_and_sum_cons_eq _ _ _ _ _ hx hy ha,
         pow2T_num (k : Int) _ (by omega)] at h
       simp only [mk_apply_of, ne_eq, reduceCtorEq, not_false_eq_true] at h
       have h' : Tr (__bv_intblast_and_sum x y (rangeT ((k + 1 : Nat) : Int) n)
@@ -771,21 +775,21 @@ theorem cint_and {x y : Term} {X Y : SmtModel → Int} (hx : CInt x X) (hy : CIn
   have hxN : x ≠ Term.Stuck := by
     rintro rfl; apply hN; rw [__bv_intblast_and.eq_def]
   have hyN : y ≠ Term.Stuck := by
-    rintro rfl; apply hN; rw [__bv_intblast_and.eq_def]; split <;> simp_all
+    rintro rfl; apply hN; rw [__bv_intblast_and.eq_def]; split <;> first | contradiction | rfl
   by_cases hw : (w : Int) < 4294967296
   · have hw' : w < 4294967296 := by omega
     rcases Nat.eq_zero_or_pos w with rfl | hpos
-    · rw [__bv_intblast_and.eq_4 _ _ _ hxN hyN (by simp), iotaT_eq 0 (by omega), rangeT,
-        __bv_intblast_and_sum.eq_4 _ _ _ hxN hyN (by simp)]
+    · rw [bv_intblast_and_main_eq _ _ _ hxN hyN (by simp), iotaT_eq 0 (by omega), rangeT,
+        bv_intblast_and_sum_nil_eq _ _ _ hxN hyN (by simp)]
       exact (intT_num 0).congr (fun M => by simp [andSum])
     · have h' := h
-      rw [__bv_intblast_and.eq_4 _ _ _ hxN hyN (by simp), iotaT_eq w hw'] at h'
+      rw [bv_intblast_and_main_eq _ _ _ hxN hyN (by simp), iotaT_eq w hw'] at h'
       obtain ⟨-, h2⟩ := and_sum_tr w 0 _ (by omega) h'
       obtain ⟨h3, h4⟩ := h2 hpos
       exact intT_and (hx h3) (hy h4) w hw'
   · refine absurd ?_ hN
-    rw [__bv_intblast_and.eq_4 _ _ _ hxN hyN (by simp), iotaT_big w hw]
-    rw [__bv_intblast_and_sum.eq_def]; split <;> simp_all
+    rw [bv_intblast_and_main_eq _ _ _ hxN hyN (by simp), iotaT_big w hw]
+    rw [__bv_intblast_and_sum.eq_def]; split <;> first | contradiction | rfl
 
 theorem or_tr {x y : Term} {w : Nat} (h : Tr (__bv_intblast_or x y (Term.Numeral w))) :
     Tr x ∧ Tr y ∧ w < 4294967296 := by
@@ -793,8 +797,8 @@ theorem or_tr {x y : Term} {w : Nat} (h : Tr (__bv_intblast_or x y (Term.Numeral
   have hxN : x ≠ Term.Stuck := by
     rintro rfl; apply hN; rw [__bv_intblast_or.eq_def]
   have hyN : y ≠ Term.Stuck := by
-    rintro rfl; apply hN; rw [__bv_intblast_or.eq_def]; split <;> simp_all
-  rw [__bv_intblast_or.eq_4 _ _ _ hxN hyN (by simp)] at h
+    rintro rfl; apply hN; rw [__bv_intblast_or.eq_def]; split <;> first | contradiction | rfl
+  rw [bv_intblast_or_main_eq _ _ _ hxN hyN (by simp)] at h
   obtain ⟨-, h1, h2⟩ := tr_mk2 (by simp [Plain]) h
   have hw : (w : Int) < 4294967296 := by
     by_contra hw
@@ -816,7 +820,7 @@ theorem cint_or {x y : Term} {X Y : SmtModel → Int} (hx : CInt x X) (hy : CInt
 theorem apply_binary_ne {f x y z : Term} (h : __bv_intblast_apply_binary f x y z ≠ Term.Stuck) :
     x ≠ Term.Stuck ∧ y ≠ Term.Stuck := by
   refine ⟨?_, ?_⟩ <;> rintro rfl <;> apply h <;> rw [__bv_intblast_apply_binary.eq_def] <;>
-    split <;> simp_all
+    (split <;> first | contradiction | rfl)
 
 /-- What the proof needs to know about a bitwise operator `op` with formula `F`. -/
 structure BitOp (op : UserOp) (F : Int → Int → Nat → Int) : Prop where
@@ -854,7 +858,7 @@ theorem to_bin_zero {w : Nat} (h : __eo_to_bin (Term.Numeral (w : Int)) (Term.Nu
 theorem bitOp_and : BitOp UserOp.bvand (fun x y w => andSum x y w 0) where
   cint := fun {x y X Y} hx hy w h => by
     obtain ⟨h1, h2⟩ := apply_binary_ne (ne_stuck_of_translation h)
-    rw [__bv_intblast_apply_binary.eq_6 _ _ _ h1 h2 (by simp)] at h ⊢
+    rw [bv_intblast_apply_binary_bvand_eq _ _ _ h1 h2 (by simp)] at h ⊢
     exact cint_and hx hy w h
   canon := canon_and
   assoc := andSum_assoc
@@ -880,7 +884,7 @@ theorem bitOp_and : BitOp UserOp.bvand (fun x y w => andSum x y w 0) where
 theorem bitOp_or : BitOp UserOp.bvor orF where
   cint := fun {x y X Y} hx hy w h => by
     obtain ⟨h1, h2⟩ := apply_binary_ne (ne_stuck_of_translation h)
-    rw [__bv_intblast_apply_binary.eq_4 _ _ _ h1 h2 (by simp)] at h ⊢
+    rw [bv_intblast_apply_binary_bvor_eq _ _ _ h1 h2 (by simp)] at h ⊢
     exact cint_or hx hy w h
   canon := canon_or
   assoc := orF_assoc
@@ -906,7 +910,7 @@ theorem bitOp_xor : BitOp UserOp.bvxor xorF where
   cint := fun {x y X Y} hx hy w h => by
     obtain ⟨h1, h2⟩ := apply_binary_ne (ne_stuck_of_translation h)
     have h' := h
-    rw [__bv_intblast_apply_binary.eq_5 _ _ _ h1 h2 (by simp)] at h'
+    rw [bv_intblast_apply_binary_bvxor_eq _ _ _ h1 h2 (by simp)] at h'
     obtain ⟨-, h3, -⟩ := tr_mk2 (by simp [Plain]) h'
     obtain ⟨-, h4, -⟩ := tr_mk2 (by simp [Plain]) h3
     obtain ⟨h5, h6, hw⟩ := or_tr h4
@@ -933,12 +937,12 @@ theorem bitOp_xor : BitOp UserOp.bvxor xorF where
 
 theorem bitwise_ne {bf t ac : Term} (h : __bv_mk_intblast_step_bitwise bf t ac ≠ Term.Stuck) :
     ac ≠ Term.Stuck := by
-  rintro rfl; apply h; rw [__bv_mk_intblast_step_bitwise.eq_def]; split <;> simp_all
+  rintro rfl; apply h; rw [__bv_mk_intblast_step_bitwise.eq_def]; split <;> first | contradiction | rfl
 
 theorem bitwise_l1 {op : UserOp} {t ac : Term} (ht : t ≠ Term.Stuck) (hac : ac ≠ Term.Stuck) :
     __eo_l_1___bv_mk_intblast_step_bitwise (Term.UOp op) t ac =
       __eo_requires t (__eo_nil (Term.UOp op) (__eo_typeof t)) ac := by
-  rw [__eo_l_1___bv_mk_intblast_step_bitwise.eq_def]; split <;> simp_all
+  rw [__eo_l_1___bv_mk_intblast_step_bitwise.eq_def]; split <;> first | contradiction | rfl
 
 theorem bitwise_spec {op : UserOp} {F : Int → Int → Nat → Int} (B : BitOp op F) :
     ∀ (n : Nat) (t : Term), sizeOf t < n → (∀ s, sizeOf s < sizeOf t → TermGoal s) →
@@ -969,7 +973,7 @@ theorem bitwise_spec {op : UserOp} {F : Int → Int → Nat → Int} (B : BitOp 
               __bv_mk_intblast_step_bitwise (Term.UOp op) b
                 (__bv_intblast_apply_binary (Term.UOp op) ac (__bv_mk_intblast_step_term a)
                   (Term.Numeral w)) := by
-            rw [__bv_mk_intblast_step_bitwise.eq_4 _ _ _ _ _ (by simp) hacN, bitwidth_eq ha]
+            rw [bv_mk_intblast_step_bitwise_cons_eq _ _ _ _ _ (by simp) hacN, bitwidth_eq ha]
             simp [__eo_eq, __eo_ite, native_ite, native_teq]
           rw [he] at hTr ⊢
           refine (bitwise_spec B n b (by simp at hn; omega) (fun s hs => ih s (by simp; omega)) w _
@@ -978,7 +982,7 @@ theorem bitwise_spec {op : UserOp} {F : Int → Int → Nat → Int} (B : BitOp 
           rw [B.val hM ha hb]
           exact B.assoc (hA M hM) (eval_bv hM ha).2 (eval_bv hM hb).2
         · refine absurd ?_ hNe
-          rw [__bv_mk_intblast_step_bitwise.eq_4 _ _ _ _ _ (by simp) hacN, bitwise_l1 htN hacN]
+          rw [bv_mk_intblast_step_bitwise_cons_eq _ _ _ _ _ (by simp) hacN, bitwise_l1 htN hacN]
           have hreq : __eo_requires (Term.Apply (Term.Apply h a) b)
               (__eo_nil (Term.UOp op) (__eo_typeof (Term.Apply (Term.Apply h a) b))) ac =
               Term.Stuck := by
@@ -992,7 +996,7 @@ theorem bitwise_spec {op : UserOp} {F : Int → Int → Nat → Int} (B : BitOp 
             simp [this, native_ite, native_teq]
       · refine nilCase ?_
         rw [__bv_mk_intblast_step_bitwise.eq_def]
-        split <;> simp_all
+        split <;> first | contradiction | rfl | exact absurd ⟨_, _, _, rfl⟩ hs
 
 theorem termGoal_bitop {op : UserOp} {F : Int → Int → Nat → Int} (B : BitOp op F) {a b : Term}
     (he : __bv_mk_intblast_step_term (Term.Apply (Term.Apply (Term.UOp op) a) b) =
@@ -1012,7 +1016,7 @@ theorem shift_rec_ne {x y L l z ac : Term}
     (h : __bv_intblast_shift_rec x y L l z ac ≠ Term.Stuck) :
     x ≠ Term.Stuck ∧ y ≠ Term.Stuck ∧ ac ≠ Term.Stuck := by
   refine ⟨?_, ?_, ?_⟩ <;> rintro rfl <;> apply h <;> rw [__bv_intblast_shift_rec.eq_def] <;>
-    split <;> simp_all
+    (split <;> first | contradiction | rfl)
 
 theorem shift_rec_tr {x y : Term} (isLeft : Bool) (w : Nat) (hw : w < 4294967296) :
     ∀ (n k : Nat) (ac : Term), k + n < 4294967296 →
@@ -1020,11 +1024,11 @@ theorem shift_rec_tr {x y : Term} (isLeft : Bool) (w : Nat) (hw : w < 4294967296
     Tr ac ∧ (0 < n → Tr x ∧ Tr y)
   | 0, k, ac, _, h => by
       obtain ⟨hx, hy, ha⟩ := shift_rec_ne (ne_stuck_of_translation h)
-      rw [rangeT, __bv_intblast_shift_rec.eq_6 _ _ _ _ _ hx hy (by simp) (by simp) ha] at h
+      rw [rangeT, bv_intblast_shift_rec_nil_eq _ _ _ _ _ hx hy (by simp) (by simp) ha] at h
       exact ⟨h, fun h0 => absurd h0 (Nat.lt_irrefl _)⟩
   | n + 1, k, ac, hk, h => by
       obtain ⟨hx, hy, ha⟩ := shift_rec_ne (ne_stuck_of_translation h)
-      rw [rangeT, __bv_intblast_shift_rec.eq_7 _ _ _ _ _ _ _ hx hy (by simp) (by simp) ha,
+      rw [rangeT, bv_intblast_shift_rec_cons_eq _ _ _ _ _ _ _ hx hy (by simp) (by simp) ha,
         pow2T_num (k : Int) _ (by omega), pow2T_num (w : Int) _ (by omega)] at h
       rw [show (k : Int) + 1 = ((k + 1 : Nat) : Int) by push_cast; rfl] at h
       obtain ⟨h1, -⟩ := shift_rec_tr isLeft w hw n (k + 1) _ (by omega) h
@@ -1053,28 +1057,28 @@ theorem cint_shift {x y : Term} {X Y : SmtModel → Int} (hx : CInt x X) (hy : C
   have hxN : x ≠ Term.Stuck := by
     rintro rfl; apply hN; rw [__bv_intblast_shift.eq_def]
   have hyN : y ≠ Term.Stuck := by
-    rintro rfl; apply hN; rw [__bv_intblast_shift.eq_def]; split <;> simp_all
+    rintro rfl; apply hN; rw [__bv_intblast_shift.eq_def]; split <;> first | contradiction | rfl
   by_cases hw : (w : Int) < 4294967296
   · have hw' : w < 4294967296 := by omega
     rcases Nat.eq_zero_or_pos w with rfl | hpos
-    · rw [__bv_intblast_shift.eq_5 _ _ _ _ hxN hyN (by simp) (by simp), iotaT_eq 0 (by omega),
-        rangeT, __bv_intblast_shift_rec.eq_6 _ _ _ _ _ hxN hyN (by simp) (by simp) (by simp)]
+    · rw [bv_intblast_shift_main_eq _ _ _ _ hxN hyN (by simp) (by simp), iotaT_eq 0 (by omega),
+        rangeT, bv_intblast_shift_rec_nil_eq _ _ _ _ _ hxN hyN (by simp) (by simp) (by simp)]
       exact (intT_num 0).congr (fun M => by simp [shiftSum])
     · have h' := h
-      rw [__bv_intblast_shift.eq_5 _ _ _ _ hxN hyN (by simp) (by simp), iotaT_eq w hw'] at h'
+      rw [bv_intblast_shift_main_eq _ _ _ _ hxN hyN (by simp) (by simp), iotaT_eq w hw'] at h'
       obtain ⟨-, h2⟩ := shift_rec_tr isLeft w hw' w 0 _ (by omega) h'
       obtain ⟨h3, h4⟩ := h2 hpos
       exact intT_shift (hx h3) (hy h4) isLeft w hw'
   · refine absurd ?_ hN
-    rw [__bv_intblast_shift.eq_5 _ _ _ _ hxN hyN (by simp) (by simp), iotaT_big w hw]
-    rw [__bv_intblast_shift_rec.eq_def]; split <;> simp_all
+    rw [bv_intblast_shift_main_eq _ _ _ _ hxN hyN (by simp) (by simp), iotaT_big w hw]
+    rw [__bv_intblast_shift_rec.eq_def]; split <;> first | contradiction | rfl
 
 theorem termGoal_bvshl {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
     TermGoal (Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) a) b) := by
   intro w hTy hTr
   obtain ⟨ha, hb⟩ : ty a = SmtType.BitVec w ∧ ty b = SmtType.BitVec w :=
     op2_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_8, bitwidth_eq ha] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvshl_eq, bitwidth_eq ha] at hTr ⊢
   refine (cint_shift (iha w ha) (ihb w hb) true w hTr).congr_wf (fun M hM => ?_)
   obtain ⟨hEa, hCa⟩ := eval_bv hM ha
   obtain ⟨hEb, hCb⟩ := eval_bv hM hb
@@ -1088,7 +1092,7 @@ theorem termGoal_bvlshr {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro w hTy hTr
   obtain ⟨ha, hb⟩ : ty a = SmtType.BitVec w ∧ ty b = SmtType.BitVec w :=
     op2_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_9, bitwidth_eq ha] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvlshr_eq, bitwidth_eq ha] at hTr ⊢
   refine (cint_shift (iha w ha) (ihb w hb) false w hTr).congr_wf (fun M hM => ?_)
   obtain ⟨hEa, hCa⟩ := eval_bv hM ha
   obtain ⟨hEb, hCb⟩ := eval_bv hM hb
@@ -1140,7 +1144,7 @@ theorem termGoal_bvashr {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro w hTy hTr
   obtain ⟨ha, hb⟩ : ty a = SmtType.BitVec w ∧ ty b = SmtType.BitVec w :=
     op2_inv (by simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy)
-  rw [__bv_mk_intblast_step_term.eq_10, bitwidth_eq ha] at hTr ⊢
+  rw [bv_mk_intblast_step_term_bvashr_eq, bitwidth_eq ha] at hTr ⊢
   obtain ⟨e, h1, h2, h3⟩ := tr_mk3 (by simp [Plain]) hTr
   rw [e]
   by_cases hw : (w : Int) < 4294967296
@@ -1268,7 +1272,7 @@ theorem termGoal_sign_extend {u a : Term} (ih : TermGoal a) :
     TermGoal (Term.Apply (Term.UOp1 UserOp1.sign_extend u) a) := by
   intro w hTy hTr
   obtain ⟨k, n, rfl, ha⟩ := sign_extend_ty hTy
-  rw [__bv_mk_intblast_step_term.eq_13, bitwidth_eq ha, eo_eq_zero, eo_eq_zero] at hTr ⊢
+  rw [bv_mk_intblast_step_term_sign_extend_eq, bitwidth_eq ha, eo_eq_zero, eo_eq_zero] at hTr ⊢
   rw [show __eo_or (Term.Boolean (decide (k = 0))) (Term.Boolean (decide (n = 0))) =
     Term.Boolean (decide (k = 0 ∨ n = 0)) by
       simp only [__eo_or, native_or, Bool.decide_or], eo_ite_bool] at hTr ⊢
@@ -1533,7 +1537,7 @@ theorem stepGoal_bvult {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro hf hTr
   obtain ⟨w, ha, hb⟩ := cmp_ty (a := a) (b := b) ⟨_, _, rfl, rfl,
     by simpa only [ty, __eo_to_smt, __smtx_typeof] using hf⟩
-  rw [__bv_mk_intblast_step.eq_3] at hTr ⊢
+  rw [bv_mk_intblast_step_bvult_eq] at hTr ⊢
   refine stepGoal_lt iha ihb ha hb hf (fun M hM => boolVal_of_eval ?_) hTr
   simp only [__eo_to_smt, __smtx_model_eval, eval_bvult_val hM ha hb]
 
@@ -1542,7 +1546,7 @@ theorem stepGoal_bvusubo {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro hf hTr
   obtain ⟨w, ha, hb⟩ := cmp_ty (a := a) (b := b) ⟨_, _, rfl, rfl,
     by simpa only [ty, __eo_to_smt, __smtx_typeof] using hf⟩
-  rw [__bv_mk_intblast_step.eq_9] at hTr ⊢
+  rw [bv_mk_intblast_step_bvusubo_eq] at hTr ⊢
   refine stepGoal_lt iha ihb ha hb hf (fun M hM => boolVal_of_eval ?_) hTr
   simp only [__eo_to_smt, __smtx_model_eval, __smtx_model_eval_bvusubo, eval_bvult_val hM ha hb]
 
@@ -1551,7 +1555,7 @@ theorem stepGoal_bvslt {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro hf hTr
   obtain ⟨w, ha, hb⟩ := cmp_ty (a := a) (b := b) ⟨_, _, rfl, rfl,
     by simpa only [ty, __eo_to_smt, __smtx_typeof] using hf⟩
-  rw [__bv_mk_intblast_step.eq_4, bitwidth_eq ha, bitwidth_eq hb, eo_add_num] at hTr ⊢
+  rw [bv_mk_intblast_step_bvslt_eq, bitwidth_eq ha, bitwidth_eq hb, eo_add_num] at hTr ⊢
   by_cases hw : (w : Int) < 4294967296
   · rw [pow2T_num (w : Int) _ hw, pow2T_num ((w : Int) + -1) _ (by omega)] at hTr ⊢
     obtain ⟨e, h1, h2⟩ := tr_mk2 (by simp [Plain]) hTr
@@ -1572,7 +1576,7 @@ theorem stepGoal_bvuaddo {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro hf hTr
   obtain ⟨w, ha, hb⟩ := cmp_ty (a := a) (b := b) ⟨_, _, rfl, rfl,
     by simpa only [ty, __eo_to_smt, __smtx_typeof] using hf⟩
-  rw [__bv_mk_intblast_step.eq_5, bitwidth_eq ha] at hTr ⊢
+  rw [bv_mk_intblast_step_bvuaddo_eq, bitwidth_eq ha] at hTr ⊢
   by_cases hw : (w : Int) < 4294967296
   · rw [pow2T_num (w : Int) _ hw] at hTr ⊢
     obtain ⟨e, h1, -⟩ := tr_mk2 (by simp [Plain]) hTr
@@ -1595,7 +1599,7 @@ theorem stepGoal_bvumulo {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro hf hTr
   obtain ⟨w, ha, hb⟩ := cmp_ty (a := a) (b := b) ⟨_, _, rfl, rfl,
     by simpa only [ty, __eo_to_smt, __smtx_typeof] using hf⟩
-  rw [__bv_mk_intblast_step.eq_7, bitwidth_eq ha] at hTr ⊢
+  rw [bv_mk_intblast_step_bvumulo_eq, bitwidth_eq ha] at hTr ⊢
   by_cases hw : (w : Int) < 4294967296
   · rw [pow2T_num (w : Int) _ hw] at hTr ⊢
     obtain ⟨e, h1, -⟩ := tr_mk2 (by simp [Plain]) hTr
@@ -1618,7 +1622,7 @@ theorem stepGoal_bvsaddo {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro hf hTr
   obtain ⟨w, ha, hb⟩ := cmp_ty (a := a) (b := b) ⟨_, _, rfl, rfl,
     by simpa only [ty, __eo_to_smt, __smtx_typeof] using hf⟩
-  rw [__bv_mk_intblast_step.eq_6, bitwidth_eq ha, bitwidth_eq hb, eo_add_num] at hTr ⊢
+  rw [bv_mk_intblast_step_bvsaddo_eq, bitwidth_eq ha, bitwidth_eq hb, eo_add_num] at hTr ⊢
   by_cases hw : (w : Int) < 4294967296
   · rw [pow2T_num (w : Int) _ hw, pow2T_num ((w : Int) + -1) _ (by omega)] at hTr ⊢
     refine eqValid_of_boolT hf ((boolT_ovf (V := fun M => utsF (bvVal M a) w +
@@ -1641,7 +1645,7 @@ theorem stepGoal_bvsmulo {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro hf hTr
   obtain ⟨w, ha, hb⟩ := cmp_ty (a := a) (b := b) ⟨_, _, rfl, rfl,
     by simpa only [ty, __eo_to_smt, __smtx_typeof] using hf⟩
-  rw [__bv_mk_intblast_step.eq_8, bitwidth_eq ha, bitwidth_eq hb, eo_add_num] at hTr ⊢
+  rw [bv_mk_intblast_step_bvsmulo_eq, bitwidth_eq ha, bitwidth_eq hb, eo_add_num] at hTr ⊢
   by_cases hw : (w : Int) < 4294967296
   · rw [pow2T_num (w : Int) _ hw, pow2T_num ((w : Int) + -1) _ (by omega)] at hTr ⊢
     refine eqValid_of_boolT hf ((boolT_ovf (V := fun M => utsF (bvVal M a) w *
@@ -1664,7 +1668,7 @@ theorem stepGoal_bvssubo {a b : Term} (iha : TermGoal a) (ihb : TermGoal b) :
   intro hf hTr
   obtain ⟨w, ha, hb⟩ := cmp_ty (a := a) (b := b) ⟨_, _, rfl, rfl,
     by simpa only [ty, __eo_to_smt, __smtx_typeof] using hf⟩
-  rw [__bv_mk_intblast_step.eq_10, bitwidth_eq ha, bitwidth_eq hb, eo_add_num] at hTr ⊢
+  rw [bv_mk_intblast_step_bvssubo_eq, bitwidth_eq ha, bitwidth_eq hb, eo_add_num] at hTr ⊢
   by_cases hw : (w : Int) < 4294967296
   · rw [pow2T_num (w : Int) _ hw, pow2T_num ((w : Int) + -1) _ (by omega)] at hTr ⊢
     refine eqValid_of_boolT hf ((boolT_ovf (V := fun M => utsF (bvVal M a) w -
@@ -1867,7 +1871,7 @@ theorem nonBvGoal_ubv {a : Term} (ih : TermGoal a) :
       simpa only [ty, __eo_to_smt, __smtx_typeof] using hTy
     revert h
     cases ty a <;> simp [__smtx_typeof_bv_op_1_ret]
-  rw [__bv_mk_intblast_step_non_bv.eq_2] at hR ⊢
+  rw [bv_mk_intblast_step_non_bv_ubv_to_int_eq] at hR ⊢
   have H := ih w ha hR
   refine eqValid_of_eval_eq hT ?_ (fun M hM => ?_)
   · rw [show __smtx_typeof (__eo_to_smt (Term.Apply (Term.UOp UserOp.ubv_to_int) a)) = _ from hTy,
@@ -2083,7 +2087,7 @@ theorem nb_purify (y0 : Term) : ∀ ys : List Term,
     __bv_mk_intblast_step_non_bv
       (ys.foldl Term.Apply (Term.Apply (Term.UOp UserOp._at_purify) y0)) =
       (ys.map argT).foldl Term.Apply (Term.Apply (Term.UOp UserOp._at_purify) y0) :=
-  nb_foldl (__bv_mk_intblast_step_non_bv.eq_3 y0) (by simp) (by simp)
+  nb_foldl (bv_mk_intblast_step_non_bv_purify_eq y0) (by simp) (by simp)
 
 theorem nonBvGoal_step (t : Term) (ih : IHyp t) : NonBvGoal t := by
   have hFold := appSpineRev_foldl_lt _ t (Nat.lt_succ_self _)
@@ -2187,7 +2191,7 @@ theorem stepGoal_step (t : Term) (ih : IHyp t) (hN : NonBvGoal t) : StepGoal t :
       rw [show __smtx_typeof (__eo_to_smt (Term.Apply (Term.Apply (Term.UOp UserOp.eq) a) b)) = _
         from hf]; simp
     obtain ⟨hab, hNN⟩ := inv_eq hT
-    rw [__bv_mk_intblast_step.eq_2] at hTr ⊢
+    rw [bv_mk_intblast_step_eq_eq] at hTr ⊢
     rcases eo_ite_cases rfl (ne_stuck_of_translation hTr) with ⟨hc, hr⟩ | ⟨-, hr⟩
     · obtain ⟨w, ha⟩ := ty_of_is_bv hNN hc
       rw [← hr] at hTr ⊢
@@ -2223,7 +2227,7 @@ theorem stepGoal_step (t : Term) (ih : IHyp t) (hN : NonBvGoal t) : StepGoal t :
   have hT : Tr t := by
     show __smtx_typeof _ ≠ SmtType.None
     rw [show __smtx_typeof (__eo_to_smt t) = _ from hf]; simp
-  have he := __bv_mk_intblast_step.eq_11 t (ne_stuck_of_translation hT) (not_app2_inv h1)
+  have he := bv_mk_intblast_step_other_eq t (ne_stuck_of_translation hT) (not_app2_inv h1)
     (not_app2_inv h2) (not_app2_inv h3) (not_app2_inv h4) (not_app2_inv h5) (not_app2_inv h6)
     (not_app2_inv h7) (not_app2_inv h8) (not_app2_inv h9)
   rw [he] at hTr ⊢
@@ -2240,13 +2244,13 @@ theorem termGoal_step (t : Term) (ih : IHyp t) : TermGoal t := by
   · obtain ⟨a, b, rfl⟩ := h3; exact termGoal_concat ih.term
   by_cases h4 : ∃ a b, t = Term.Apply (Term.Apply (Term.UOp UserOp.bvor) a) b
   · obtain ⟨a, b, rfl⟩ := h4
-    exact termGoal_bitop bitOp_or (__bv_mk_intblast_step_term.eq_5 a b) ih.term
+    exact termGoal_bitop bitOp_or (bv_mk_intblast_step_term_bvor_eq a b) ih.term
   by_cases h5 : ∃ a b, t = Term.Apply (Term.Apply (Term.UOp UserOp.bvxor) a) b
   · obtain ⟨a, b, rfl⟩ := h5
-    exact termGoal_bitop bitOp_xor (__bv_mk_intblast_step_term.eq_6 a b) ih.term
+    exact termGoal_bitop bitOp_xor (bv_mk_intblast_step_term_bvxor_eq a b) ih.term
   by_cases h6 : ∃ a b, t = Term.Apply (Term.Apply (Term.UOp UserOp.bvand) a) b
   · obtain ⟨a, b, rfl⟩ := h6
-    exact termGoal_bitop bitOp_and (__bv_mk_intblast_step_term.eq_7 a b) ih.term
+    exact termGoal_bitop bitOp_and (bv_mk_intblast_step_term_bvand_eq a b) ih.term
   by_cases h7 : ∃ a b, t = Term.Apply (Term.Apply (Term.UOp UserOp.bvshl) a) b
   · obtain ⟨a, b, rfl⟩ := h7
     exact termGoal_bvshl (ih.term a (by simp <;> omega)) (ih.term b (by simp <;> omega))
@@ -2285,7 +2289,7 @@ theorem termGoal_step (t : Term) (ih : IHyp t) : TermGoal t := by
   by_cases h19 : ∃ u i, t = Term.Apply (Term.UOp1 UserOp1.int_to_bv u) i
   · obtain ⟨u, i, rfl⟩ := h19; exact termGoal_int_to_bv (ih.nonBv i (by simp <;> omega))
   intro w hTy hTr
-  exact termGoal_leaf (__bv_mk_intblast_step_term.eq_21 t (ne_stuck_of_bv hTy)
+  exact termGoal_leaf (bv_mk_intblast_step_term_other_eq t (ne_stuck_of_bv hTy)
     (fun a h => h1 ⟨a, h⟩) (fun u l a h => h2 ⟨u, l, a, h⟩) (fun a b h => h3 ⟨a, b, h⟩)
     (fun a b h => h4 ⟨a, b, h⟩) (fun a b h => h5 ⟨a, b, h⟩) (fun a b h => h6 ⟨a, b, h⟩)
     (fun a b h => h7 ⟨a, b, h⟩) (fun a b h => h8 ⟨a, b, h⟩) (fun a b h => h9 ⟨a, b, h⟩)
@@ -2331,7 +2335,7 @@ theorem step_valid (a : Term) (hT : Tr a) (hR : Tr (__bv_mk_intblast_step a)) :
     rw [hop]
     refine op2_ret_bool ?_
     rw [← hop]; exact hT
-  have he := __bv_mk_intblast_step.eq_11 a (ne_stuck_of_translation hT)
+  have he := bv_mk_intblast_step_other_eq a (ne_stuck_of_translation hT)
     (fun x y h => hEq ⟨x, y, h⟩)
     (hCmp _ (fun x y => by simp only [ty, __eo_to_smt, __smtx_typeof]))
     (hCmp _ (fun x y => by simp only [ty, __eo_to_smt, __smtx_typeof]))

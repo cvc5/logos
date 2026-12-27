@@ -160,7 +160,11 @@ theorem bv_op_2_eq_one {T U : SmtType} (h : __smtx_typeof_bv_op_2 T U = SmtType.
     T = SmtType.BitVec 1 ∧ U = SmtType.BitVec 1 := by
   cases T <;> cases U <;>
     simp_all [__smtx_typeof_bv_op_2, native_ite, native_nateq, SmtEval.native_nateq]
-  split at h <;> simp_all
+  split at h
+  · rename_i he
+    injection h with h
+    exact ⟨he.trans h, h⟩
+  · cases h
 
 theorem bv_op_2_ret_ne_none {T U V : SmtType}
     (h : __smtx_typeof_bv_op_2_ret T U V ≠ SmtType.None) :
@@ -172,7 +176,9 @@ theorem ite_type_eq {C T U R : SmtType} (h : __smtx_typeof_ite C T U = R)
     (hR : R ≠ SmtType.None) :
     C = SmtType.Bool ∧ T = R ∧ U = R := by
   cases C <;> simp_all [__smtx_typeof_ite, native_ite, native_Teq]
-  split at h <;> simp_all
+  split at h
+  · rename_i he; exact ⟨he.trans h, h⟩
+  · exact absurd h.symm hR
 
 theorem eq_type_bool {T U : SmtType} (hT : T ≠ SmtType.None) (hTU : T = U) :
     __smtx_typeof_eq T U = SmtType.Bool := by
@@ -371,7 +377,7 @@ theorem nary_l1_eq {bf f a : Term} (hbf : bf ≠ Term.Stuck) (hf : f ≠ Term.St
     __eo_l_1___bv_to_bool_nary bf f a =
       __eo_requires a (__eo_nil bf (__eo_typeof a)) (__eo_nil f Term.Bool) := by
   rw [__eo_l_1___bv_to_bool_nary.eq_def]
-  split <;> simp_all
+  split <;> first | rfl | contradiction
 
 /-! ## The goals of the induction -/
 

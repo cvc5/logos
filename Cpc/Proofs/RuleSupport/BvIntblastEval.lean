@@ -2,6 +2,7 @@ module
 
 public import Cpc.Proofs.RuleSupport.BvToBoolSupport
 import all Cpc.Proofs.RuleSupport.BvToBoolSupport
+public import Cpc.Proofs.RuleSupport.BvIntblastArms
 public import Cpc.Proofs.RuleSupport.BvIntblastArith
 import all Cpc.Proofs.RuleSupport.BvIntblastArith
 
@@ -50,7 +51,7 @@ theorem BoolT.ne {t : Term} {v : SmtModel → Bool} (h : BoolT t v) : t ≠ Term
 
 theorem mk_apply_of {f x : Term} (hf : f ≠ Term.Stuck) (hx : x ≠ Term.Stuck) :
     __eo_mk_apply f x = Term.Apply f x := by
-  unfold __eo_mk_apply; split <;> simp_all
+  simp only [__eo_mk_apply]
 
 theorem mk_apply_right_ne {f x : Term} (h : __eo_mk_apply f x ≠ Term.Stuck) :
     x ≠ Term.Stuck := by
@@ -393,10 +394,10 @@ theorem intT_and_sum {x y : Term} {X Y : SmtModel → Int} (hx : IntT x X) (hy :
       IntT (__bv_intblast_and_sum x y (rangeT k n) ac)
         (fun M => (List.range' k n).foldl (fun a i => a + andTerm (X M) (Y M) i) (A M))
   | 0, k, ac, A, hac, _ => by
-      rw [rangeT, __bv_intblast_and_sum.eq_4 _ _ _ hx.ne hy.ne hac.ne]
+      rw [rangeT, bv_intblast_and_sum_nil_eq _ _ _ hx.ne hy.ne hac.ne]
       simpa using hac
   | n + 1, k, ac, A, hac, hk => by
-      rw [rangeT, __bv_intblast_and_sum.eq_5 _ _ _ _ _ hx.ne hy.ne hac.ne,
+      rw [rangeT, bv_intblast_and_sum_cons_eq _ _ _ _ _ hx.ne hy.ne hac.ne,
         pow2T_num (k : Int) _ (by omega)]
       simp only [mk_apply_of, ne_eq, reduceCtorEq, not_false_eq_true]
       change IntT (__bv_intblast_and_sum x y (rangeT ((k : Int) + 1) n) (andAccT x y ac k)) _
@@ -411,7 +412,7 @@ theorem pow2T_ne (w : Nat) : Term.Numeral (w : Int) ≠ Term.Stuck := by simp
 theorem intT_and {x y : Term} {X Y : SmtModel → Int} (hx : IntT x X) (hy : IntT y Y)
     (w : Nat) (hw : w < 4294967296) :
     IntT (__bv_intblast_and x y (Term.Numeral w)) (fun M => andSum (X M) (Y M) w 0) := by
-  rw [__bv_intblast_and.eq_4 _ _ _ hx.ne hy.ne (pow2T_ne w), iotaT_eq w hw]
+  rw [bv_intblast_and_main_eq _ _ _ hx.ne hy.ne (pow2T_ne w), iotaT_eq w hw]
   have h := intT_and_sum hx hy w 0 _ _ (intT_num 0) (by omega)
   refine h.congr (fun M => ?_)
   simp [andSum, List.range_eq_range']
@@ -421,7 +422,7 @@ theorem intT_or {x y : Term} {X Y : SmtModel → Int} (hx : IntT x X) (hy : IntT
     (w : Nat) (hw : w < 4294967296) :
     IntT (__bv_intblast_or x y (Term.Numeral w)) (fun M => orF (X M) (Y M) w) := by
   have ha := intT_and hx hy w hw
-  rw [__bv_intblast_or.eq_4 _ _ _ hx.ne hy.ne (pow2T_ne w), pow2T_num (w : Int) _ (by omega)]
+  rw [bv_intblast_or_main_eq _ _ _ hx.ne hy.ne (pow2T_ne w), pow2T_num (w : Int) _ (by omega)]
   simp only [mk_apply_of, ne_eq, reduceCtorEq, not_false_eq_true, ha.ne]
   have hp := intT_num (native_int_pow2 w)
   refine (intT_mod (intT_neg (intT_mod (intT_plus hx (intT_plus hy (intT_num 0))) hp) ha)
@@ -432,14 +433,14 @@ theorem intT_apply_and {x y : Term} {X Y : SmtModel → Int} (hx : IntT x X) (hy
     (w : Nat) (hw : w < 4294967296) :
     IntT (__bv_intblast_apply_binary (Term.UOp UserOp.bvand) x y (Term.Numeral w))
       (fun M => andSum (X M) (Y M) w 0) := by
-  rw [__bv_intblast_apply_binary.eq_6 _ _ _ hx.ne hy.ne (pow2T_ne w)]
+  rw [bv_intblast_apply_binary_bvand_eq _ _ _ hx.ne hy.ne (pow2T_ne w)]
   exact intT_and hx hy w hw
 
 theorem intT_apply_or {x y : Term} {X Y : SmtModel → Int} (hx : IntT x X) (hy : IntT y Y)
     (w : Nat) (hw : w < 4294967296) :
     IntT (__bv_intblast_apply_binary (Term.UOp UserOp.bvor) x y (Term.Numeral w))
       (fun M => orF (X M) (Y M) w) := by
-  rw [__bv_intblast_apply_binary.eq_4 _ _ _ hx.ne hy.ne (pow2T_ne w)]
+  rw [bv_intblast_apply_binary_bvor_eq _ _ _ hx.ne hy.ne (pow2T_ne w)]
   exact intT_or hx hy w hw
 
 theorem intT_apply_xor {x y : Term} {X Y : SmtModel → Int} (hx : IntT x X) (hy : IntT y Y)
@@ -448,7 +449,7 @@ theorem intT_apply_xor {x y : Term} {X Y : SmtModel → Int} (hx : IntT x X) (hy
       (fun M => xorF (X M) (Y M) w) := by
   have ha := intT_and hx hy w hw
   have ho := intT_or hx hy w hw
-  rw [__bv_intblast_apply_binary.eq_5 _ _ _ hx.ne hy.ne (pow2T_ne w),
+  rw [bv_intblast_apply_binary_bvxor_eq _ _ _ hx.ne hy.ne (pow2T_ne w),
     pow2T_num (w : Int) _ (by omega)]
   simp only [mk_apply_of, ne_eq, reduceCtorEq, not_false_eq_true, ha.ne, ho.ne]
   refine (intT_mod (intT_neg ho ha) (intT_num (native_int_pow2 w))).congr (fun M => ?_)
@@ -463,11 +464,11 @@ theorem intT_shift_rec {x y : Term} {X Y : SmtModel → Int} (hx : IntT x X) (hy
         (fun M => (List.range' k n).foldl
           (fun a (i : Nat) => if Y M = (i : Int) then shiftF isLeft (X M) w i else a) (A M))
   | 0, k, ac, A, hac, _ => by
-      rw [rangeT, __bv_intblast_shift_rec.eq_6 _ _ _ _ _ hx.ne hy.ne (by simp) (pow2T_ne w)
+      rw [rangeT, bv_intblast_shift_rec_nil_eq _ _ _ _ _ hx.ne hy.ne (by simp) (pow2T_ne w)
         hac.ne]
       simpa using hac
   | n + 1, k, ac, A, hac, hk => by
-      rw [rangeT, __bv_intblast_shift_rec.eq_7 _ _ _ _ _ _ _ hx.ne hy.ne (by simp) (pow2T_ne w)
+      rw [rangeT, bv_intblast_shift_rec_cons_eq _ _ _ _ _ _ _ hx.ne hy.ne (by simp) (pow2T_ne w)
         hac.ne, pow2T_num (k : Int) _ (by omega), pow2T_num (w : Int) _ (by omega)]
       have hp := intT_num (native_int_pow2 k)
       have hc := boolT_eq_int hy (intT_num (k : Int))
@@ -501,7 +502,7 @@ theorem intT_shift {x y : Term} {X Y : SmtModel → Int} (hx : IntT x X) (hy : I
     (isLeft : Bool) (w : Nat) (hw : w < 4294967296) :
     IntT (__bv_intblast_shift x y (Term.Boolean isLeft) (Term.Numeral w))
       (fun M => shiftSum isLeft (X M) (Y M) w w 0) := by
-  rw [__bv_intblast_shift.eq_5 _ _ _ _ hx.ne hy.ne (by simp) (pow2T_ne w), iotaT_eq w hw]
+  rw [bv_intblast_shift_main_eq _ _ _ _ hx.ne hy.ne (by simp) (pow2T_ne w), iotaT_eq w hw]
   have h := intT_shift_rec hx hy isLeft w hw w 0 _ _ (intT_num 0) (by omega)
   refine h.congr (fun M => ?_)
   simp [shiftSum, List.range_eq_range']
