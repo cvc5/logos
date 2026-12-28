@@ -103,11 +103,10 @@ by
         using hAgree.2 fid A B,
     hAgree.usortDom⟩
 
-/-- `map_diff` reads its model only through the cardinalities of uninterpreted sorts. -/
-theorem smtx_model_eval_map_diff_eq_of_usortDom
-    {M N : SmtModel} (hCard : M.usortDom = N.usortDom) (a b : SmtValue) :
-  __smtx_map_diff M a b = __smtx_map_diff N a b :=
-by
+/-- Once the candidate is fixed, only the sort domains affect the witness check. -/
+theorem smtx_map_diff_at_eq_of_usortDom
+    {M N : SmtModel} (hCard : M.usortDom = N.usortDom) (a b pick : SmtValue) :
+    __smtx_map_diff_at M a b pick = __smtx_map_diff_at N a b pick := by
   obtain ⟨vM, fM, cM⟩ := M
   obtain ⟨vN, fN, cN⟩ := N
   cases hCard
@@ -8083,7 +8082,7 @@ by
           hEvalSame _ hClosed.2.1 arg2_lt_ctor_size3,
           hEvalSame _ hClosed.2.2 arg3_lt_ctor_size3]
       all_goals try
-        simp [smtx_model_eval_map_diff_eq_of_usortDom hAgree.globals.usortDom]
+        simp [smtx_map_diff_at_eq_of_usortDom hAgree.globals.usortDom]
       all_goals try
         simp [hAgree.globals.1, hAgree.globals.2,
           smtx_model_eval_apply_eq_of_globals hAgree.globals,

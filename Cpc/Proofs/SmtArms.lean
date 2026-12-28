@@ -496,6 +496,21 @@ theorem model_eval_seq_nth_eq (M : SmtModel) (a b : SmtTerm) :
       __smtx_seq_nth M (__smtx_model_eval M a) (__smtx_model_eval M b) := by
   rw [__smtx_model_eval.eq_def]
 
+/-- The candidate supplied by the model, before checking whether it distinguishes the maps. -/
+noncomputable abbrev map_diff_pick (M : SmtModel) (a b : SmtValue) : SmtValue :=
+  let T := __smtx_typeof_value a
+  let f := native_model_lookup M native_map_diff_id (.FunType T (.FunType T (__smtx_typeof_map_diff T T)))
+  __smtx_model_eval_apply M (__smtx_model_eval_apply M f a) b
+
+/-- The value-level form of the generated `map_diff` arm. -/
+noncomputable abbrev __smtx_map_diff (M : SmtModel) (a b : SmtValue) : SmtValue :=
+  __smtx_map_diff_at M a b (map_diff_pick M a b)
+
+theorem model_eval_map_diff_eq (M : SmtModel) (a b : SmtTerm) :
+    __smtx_model_eval M (SmtTerm.map_diff a b) =
+      __smtx_map_diff M (__smtx_model_eval M a) (__smtx_model_eval M b) := by
+  rw [__smtx_model_eval.eq_def]
+
 /-- The `seq_diff` arm of the generated `__smtx_model_eval`. -/
 theorem model_eval_seq_diff_eq (M : SmtModel) (a b : SmtTerm) :
     __smtx_model_eval M (SmtTerm.seq_diff a b) =

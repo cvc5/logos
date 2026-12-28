@@ -24,20 +24,19 @@ private theorem choose_mem_of_ne_empty
     (hDef : __smtx_map_get_default m = SmtValue.Boolean false)
     (hNe : m ≠ SmtMap.default A (SmtValue.Boolean false)) :
     __smtx_map_lookup m
-      (native_eval_map_diff M m (SmtMap.default A (SmtValue.Boolean false))) =
+      (__smtx_map_diff M (.Set m) (.Set (.default A (.Boolean false)))) =
         SmtValue.Boolean true := by
-  have hDiff := RuleProofs.map_diff_selects_model_eval_eq_false_of_default_eq huc
-    m (SmtMap.default A (SmtValue.Boolean false)) A SmtType.Bool
-    hTy (by simp [__smtx_typeof_map_value, __smtx_typeof_value])
-    hCan (set_empty_map_canonical A) hDef (by decide)
-    (by simp [__smtx_model_eval_eq, native_veq, hNe])
-  rcases bool_value_canonical
-    (SetsMemberSupport.set_map_lookup_bool (i := native_eval_map_diff M m
-      (SmtMap.default A (SmtValue.Boolean false))) hTy) with ⟨b, hb⟩
-  rw [hb]
-  simp only [__smtx_map_lookup] at hDiff
-  erw [hb] at hDiff
-  cases b <;> simp_all [__smtx_model_eval_eq, native_veq]
+  let empty := SmtMap.default A (.Boolean false)
+  let i := __smtx_map_diff M (.Set m) (.Set empty)
+  have hDiff : __smtx_model_eval_eq (__smtx_map_lookup m i) (.Boolean false) = .Boolean false :=
+    RuleProofs.map_diff_selects_model_eval_eq_false huc m empty A .Bool hTy rfl
+      hCan (set_empty_map_canonical A) (.inl hDef) (by decide)
+      (by simp [empty, __smtx_model_eval_eq, native_veq, hNe])
+      (map_diff_pick M (.Set m) (.Set empty))
+  rcases bool_value_canonical (SetsMemberSupport.set_map_lookup_bool (i := i) hTy) with ⟨b, hb⟩
+  change __smtx_map_lookup m i = .Boolean true
+  rw [hb] at hDiff ⊢
+  cases b <;> simp [__smtx_model_eval_eq, native_veq] at hDiff ⊢
 
 private theorem choose_member_properties
     (M : SmtModel) (hM : model_wf M) (a : Term)
@@ -117,30 +116,22 @@ private theorem choose_member_properties
   have hEvalEmpty : __smtx_model_eval M (SmtTerm.set_empty A) =
       SmtValue.Set (SmtMap.default A (SmtValue.Boolean false)) := by
     rw [__smtx_model_eval.eq_def]
-  have hEvalChoose : __smtx_model_eval M
-      (SmtTerm.map_diff (__eo_to_smt a) (SmtTerm.set_empty A)) =
-      native_eval_map_diff M m (SmtMap.default A (SmtValue.Boolean false)) := by
-    rw [__smtx_model_eval.eq_def]
-    simp only [hm, hEvalEmpty, __smtx_map_diff]
-    rfl
-  rw [smtx_eval_or_term_eq, smtx_eval_eq_term_eq, smtx_eval_or_term_eq]
+  let i := __smtx_map_diff M (.Set m) (.Set (.default A (.Boolean false)))
   have hMem : __smtx_model_eval M
       (SmtTerm.set_member
         (SmtTerm.map_diff (__eo_to_smt a) (SmtTerm.set_empty A)) (__eo_to_smt a)) =
-      __smtx_map_lookup m
-        (native_eval_map_diff M m (SmtMap.default A (SmtValue.Boolean false))) := by
+      __smtx_map_lookup m i := by
     rw [__smtx_model_eval.eq_def]
-    simp only [hEvalChoose, hm, __smtx_model_eval_set_member, __smtx_map_select]
-  rw [hm, hEvalEmpty, hMem]
-  rcases bool_value_canonical
-    (SetsMemberSupport.set_map_lookup_bool (i := native_eval_map_diff M m
-      (SmtMap.default A (SmtValue.Boolean false))) hmTy) with ⟨b, hb⟩
+    simp only [model_eval_map_diff_eq, hm, hEvalEmpty, __smtx_model_eval_set_member,
+      __smtx_map_select, i]
+  rw [smtx_eval_or_term_eq, smtx_eval_eq_term_eq, smtx_eval_or_term_eq, hm, hEvalEmpty, hMem]
   by_cases hEmpty : m = SmtMap.default A (SmtValue.Boolean false)
-  · rw [hb, hEmpty]
-    cases b <;> simp [__smtx_model_eval_eq, native_veq, __smtx_model_eval_or,
+  · rw [hEmpty]
+    simp [__smtx_map_lookup, __smtx_model_eval_eq, native_veq, __smtx_model_eval_or,
       __smtx_model_eval, native_or]
-  · rw [choose_mem_of_ne_empty hM.2.2.2 m A hmTy hmCan hmDef hEmpty]
-    simp [__smtx_model_eval_eq, native_veq, hEmpty, __smtx_model_eval_or,
+  · have hi : __smtx_map_lookup m i = .Boolean true :=
+      choose_mem_of_ne_empty hM.2.2.2 m A hmTy hmCan hmDef hEmpty
+    simp [hi, __smtx_model_eval_eq, native_veq, hEmpty, __smtx_model_eval_or,
       __smtx_model_eval, native_or]
 
 public theorem cmd_step_sets_choose_member_properties

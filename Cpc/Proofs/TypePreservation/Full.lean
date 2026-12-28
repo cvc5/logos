@@ -962,6 +962,73 @@ private theorem tp_native_eval_tchoice_canonical
       simpa [hSat, hTy] using hCan
     · simpa [hSat, hTy] using value_canonical_notValue
 
+private theorem map_diff_pick_typed_canonical
+    {M : SmtModel} (hM : model_wf M) {a b : SmtValue} {T A : SmtType}
+    (ha : __smtx_typeof_value a = T) (hb : __smtx_typeof_value b = T)
+    (hT : __smtx_type_wf_component T = true) (hA : __smtx_type_wf A = true)
+    (hRes : __smtx_typeof_map_diff T T = A) :
+    __smtx_typeof_value (map_diff_pick M a b) = A ∧
+      value_canonical M.usortDom (map_diff_pick M a b) := by
+  have hInner : __smtx_type_wf (.FunType T A) = true := by
+    simp only [__smtx_type_wf, native_and, hT, hA, Bool.and_self]
+  have hOuter : __smtx_type_wf (.FunType T (.FunType T A)) = true := by
+    simp only [__smtx_type_wf, native_and, hT, hA, Bool.and_self]
+  have hNN := (fun_type_components_non_none_of_wf hInner).1
+  have hf := typeof_value_model_eval_apply_fun_value M hM hNN hOuter
+    (model_total_typed_lookup hM native_map_diff_id _ hOuter) ha
+  unfold map_diff_pick
+  rw [ha]
+  dsimp only
+  rw [hRes]
+  obtain ⟨fid, heq⟩ := fun_value_canonical hf
+  rw [heq]
+  exact ⟨typeof_value_model_eval_apply_fun M hM hNN hInner hb,
+    model_eval_apply_fun_canonical M hM fid T A b hb hInner⟩
+
+/-- A distinguishing index is typed and canonical by construction. If there
+is no difference, the same facts follow from the model's function. -/
+theorem model_eval_map_diff_typed_canonical
+    {M : SmtModel} (hM : model_wf M) {t1 t2 : SmtTerm}
+    (ht : term_has_non_none_type (SmtTerm.map_diff t1 t2))
+    (h1 : __smtx_typeof_value (__smtx_model_eval M t1) = __smtx_typeof t1)
+    (h2 : __smtx_typeof_value (__smtx_model_eval M t2) = __smtx_typeof t2) :
+    __smtx_typeof_value (__smtx_model_eval M (SmtTerm.map_diff t1 t2)) =
+      __smtx_typeof (SmtTerm.map_diff t1 t2) ∧
+    value_canonical M.usortDom (__smtx_model_eval M (SmtTerm.map_diff t1 t2)) := by
+  have check {m n : SmtMap} {A B : SmtType} {pick : SmtValue}
+      (hm : __smtx_typeof_map_value m = .Map A B)
+      (hn : __smtx_typeof_map_value n = .Map A B)
+      (hp : __smtx_typeof_value pick = A ∧ value_canonical M.usortDom pick) :
+      __smtx_typeof_value (native_eval_map_diff M m n pick) = A ∧
+        value_canonical M.usortDom (native_eval_map_diff M m n pick) := by
+    rcases native_eval_map_diff_spec (M := M) hm hn pick with h | ⟨h, _⟩
+    · exact ⟨h.1, h.2.1⟩
+    · exact (congrArg (fun i => __smtx_typeof_value i = A ∧ value_canonical M.usortDom i) h).mpr hp
+  rw [model_eval_map_diff_eq]
+  rcases map_diff_args_of_non_none ht with ⟨A, B, ha, hb, hr⟩ | ⟨A, ha, hb, hr⟩
+  · have hT := smt_term_map_type_wf_of_non_none t1 (term_has_non_none_of_type_eq ha (by simp)) ha
+    rw [ha] at h1
+    rw [hb] at h2
+    obtain ⟨m, hm⟩ := map_value_canonical h1
+    obtain ⟨n, hn⟩ := map_value_canonical h2
+    rw [hm] at h1
+    rw [hn] at h2
+    rw [hr, hm, hn]
+    exact check (m := m) (n := n) (B := B) h1 h2
+      (map_diff_pick_typed_canonical hM h1 h2 hT (map_type_wf_components_of_wf hT).1
+        (by simp [__smtx_typeof_map_diff, native_ite, native_Teq, native_and]))
+  · have hT := smt_term_set_type_wf_of_non_none t1 (term_has_non_none_of_type_eq ha (by simp)) ha
+    rw [ha] at h1
+    rw [hb] at h2
+    obtain ⟨m, hm⟩ := set_value_canonical h1
+    obtain ⟨n, hn⟩ := set_value_canonical h2
+    rw [hm] at h1
+    rw [hn] at h2
+    rw [hr, hm, hn]
+    exact check (set_map_value_typed h1) (set_map_value_typed h2)
+      (map_diff_pick_typed_canonical hM h1 h2 hT (set_type_wf_component_of_wf hT)
+        (by simp [__smtx_typeof_map_diff, native_ite, native_Teq]))
+
 mutual
 
 /-- Induction lemma proving type preservation for supported SMT terms in total typed models. -/
@@ -1039,11 +1106,10 @@ private theorem supported_type_preservation
         (supported_type_preservation M hM _ ht1 hs1)
         (supported_type_preservation M hM _ ht2 hs2)
         (supported_type_preservation M hM _ ht3 hs3)
-  | map_diff ht1 hs1 ht2 hs2 hDefault =>
-      exact typeof_value_model_eval_map_diff M _ _ ht
-        (fun {A} hA => (hDefault (A := A) (uc := M.usortDom) hM.2.2.2 hA).1)
+  | map_diff ht1 hs1 ht2 hs2 =>
+      exact (model_eval_map_diff_typed_canonical hM ht
         (supported_type_preservation M hM _ ht1 hs1)
-        (supported_type_preservation M hM _ ht2 hs2)
+        (supported_type_preservation M hM _ ht2 hs2)).1
   | seq_diff ht1 hs1 ht2 hs2 =>
       exact typeof_value_model_eval_seq_diff M _ _ ht
         (supported_type_preservation M hM _ ht1 hs1)
@@ -1685,11 +1751,10 @@ private theorem canonical_of_supported
           (canonical_of_supported M hM _ ht1 hs1)
           (canonical_of_supported M hM _ ht2 hs2)
           (canonical_of_supported M hM _ ht3 hs3)
-  case map_diff ht1 hs1 ht2 hs2 hDefault =>
-      exact model_eval_map_diff_canonical M _ _ ht
-        (fun {A} hA => (hDefault (A := A) hM.2.2.2 hA).2)
+  case map_diff ht1 hs1 ht2 hs2 =>
+      exact (model_eval_map_diff_typed_canonical hM ht
         (supported_type_preservation M hM _ ht1 hs1)
-        (supported_type_preservation M hM _ ht2 hs2)
+        (supported_type_preservation M hM _ ht2 hs2)).2
   case seq_diff ht1 hs1 ht2 hs2 =>
       have hpres := typeof_value_model_eval_seq_diff M _ _ ht
         (supported_type_preservation M hM _ ht1 hs1)
@@ -3004,62 +3069,6 @@ private theorem supported_store_of_non_none
   have ht3 : term_has_non_none_type t3 :=
     term_has_non_none_of_type_eq h3 hMapNN.2
   exact supported_preservation_term.store ht1 hs1 ht2 hs2 ht3 hs3
-
-private theorem type_default_typed_canonical_of_map_domain_wf (huc : usort_dom_wf uc)
-    {A B : SmtType}
-    (h : __smtx_type_wf (SmtType.Map A B) = true) :
-    __smtx_typeof_value (__smtx_type_default A) = A ∧
-      value_canonical uc (__smtx_type_default A) := by
-  have hAll :
-      __smtx_inhabited_type (SmtType.Map A B) = true ∧
-        ((__smtx_inhabited_type A = true ∧
-          __smtx_type_wf_rec A = true) ∧
-          (__smtx_inhabited_type B = true ∧
-            __smtx_type_wf_rec B = true)) := by
-    simpa [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
-      native_and] using h
-  exact type_default_typed_canonical_of_inhabited_wf_rec huc A hAll.2.1.1 hAll.2.1.2
-
-private theorem type_default_typed_canonical_of_set_element_wf (huc : usort_dom_wf uc)
-    {A : SmtType}
-    (h : __smtx_type_wf (SmtType.Set A) = true) :
-    __smtx_typeof_value (__smtx_type_default A) = A ∧
-      value_canonical uc (__smtx_type_default A) := by
-  have hAll :
-      __smtx_inhabited_type (SmtType.Set A) = true ∧
-        (__smtx_inhabited_type A = true ∧
-          __smtx_type_wf_rec A = true) := by
-    simpa [__smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
-      native_and] using h
-  exact type_default_typed_canonical_of_inhabited_wf_rec huc A hAll.2.1 hAll.2.2
-
-private theorem map_diff_default_typed_canonical_of_non_none (huc : usort_dom_wf uc)
-    {t1 t2 : SmtTerm}
-    (ht : term_has_non_none_type (SmtTerm.map_diff t1 t2)) :
-    ∀ {A : SmtType},
-      __smtx_typeof (SmtTerm.map_diff t1 t2) = A ->
-        __smtx_typeof_value (__smtx_type_default A) = A ∧
-          value_canonical uc (__smtx_type_default A) := by
-  intro A hA
-  rcases map_diff_args_of_non_none ht with hMap | hSet
-  · rcases hMap with ⟨D, R, h1, h2, hRes⟩
-    have ht1 : term_has_non_none_type t1 :=
-      term_has_non_none_of_type_eq h1 (by simp)
-    have hGood := tp_smt_term_result_seq_components_wf_of_non_none t1 ht1
-    have hMapWf : __smtx_type_wf (SmtType.Map D R) = true := by
-      simpa [h1, tp_result_seq_components_wf] using hGood
-    have hDA : D = A := hRes.symm.trans hA
-    rw [← hDA]
-    exact type_default_typed_canonical_of_map_domain_wf huc hMapWf
-  · rcases hSet with ⟨D, h1, h2, hRes⟩
-    have ht1 : term_has_non_none_type t1 :=
-      term_has_non_none_of_type_eq h1 (by simp)
-    have hGood := tp_smt_term_result_seq_components_wf_of_non_none t1 ht1
-    have hSetWf : __smtx_type_wf (SmtType.Set D) = true := by
-      simpa [h1, tp_result_seq_components_wf] using hGood
-    have hDA : D = A := hRes.symm.trans hA
-    rw [← hDA]
-    exact type_default_typed_canonical_of_set_element_wf huc hSetWf
 
 private theorem binary_type_has_no_none_components_of_non_none
     {w n : native_Int}
@@ -4784,20 +4793,11 @@ theorem supported_preservation_term_of_non_none :
         have ht3 : term_has_non_none_type t3 := term_has_non_none_of_type_eq h3 hMapNN.2
         exact supported_store_of_non_none ht hMapTy (go t1 ht1) (go t2 ht2) (go t3 ht3)
     | SmtTerm.map_diff t1 t2 =>
-        have ht1 : term_has_non_none_type t1 := by
-          rcases map_diff_args_of_non_none ht with hMap | hSet
-          · rcases hMap with ⟨A, B, h1, h2, hRes⟩
-            exact term_has_non_none_of_type_eq h1 (by simp)
-          · rcases hSet with ⟨A, h1, h2, hRes⟩
-            exact term_has_non_none_of_type_eq h1 (by simp)
-        have ht2 : term_has_non_none_type t2 := by
-          rcases map_diff_args_of_non_none ht with hMap | hSet
-          · rcases hMap with ⟨A, B, h1, h2, hRes⟩
-            exact term_has_non_none_of_type_eq h2 (by simp)
-          · rcases hSet with ⟨A, h1, h2, hRes⟩
-            exact term_has_non_none_of_type_eq h2 (by simp)
-        exact supported_preservation_term.map_diff ht1 (go t1 ht1) ht2 (go t2 ht2)
-          (fun huc hA => map_diff_default_typed_canonical_of_non_none huc ht hA)
+        rcases map_diff_args_of_non_none ht with ⟨_, _, h1, h2, _⟩ | ⟨_, h1, h2, _⟩
+        all_goals
+          have ht1 := term_has_non_none_of_type_eq h1 (by simp)
+          have ht2 := term_has_non_none_of_type_eq h2 (by simp)
+          exact supported_preservation_term.map_diff ht1 (go t1 ht1) ht2 (go t2 ht2)
     | SmtTerm.seq_diff t1 t2 =>
         rcases seq_binop_args_of_non_none_ret (op := SmtTerm.seq_diff)
             (typeof_seq_diff_eq t1 t2) ht with ⟨T, h1, h2⟩

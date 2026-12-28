@@ -2885,7 +2885,8 @@ by
         set_choose_arg_has_smt_translation_of_has_smt_translation
         hNoFree hAgree
         (by intro hx; dsimp only [__eo_to_smt]; simp [__smtx_model_eval, hx,
-          smtx_model_eval_map_diff_eq_of_usortDom hAgree.globals.usortDom])
+          hAgree.globals.consts, smtx_model_eval_apply_eq_of_globals hAgree.globals,
+          smtx_map_diff_at_eq_of_usortDom hAgree.globals.usortDom])
         ih
   case set_is_empty =>
     exact
@@ -2902,7 +2903,8 @@ by
         set_is_singleton_arg_has_smt_translation_of_has_smt_translation
         hNoFree hAgree
         (by intro hx; dsimp only [__eo_to_smt]; simp [__smtx_model_eval, hx,
-          smtx_model_eval_map_diff_eq_of_usortDom hAgree.globals.usortDom])
+          hAgree.globals.consts, smtx_model_eval_apply_eq_of_globals hAgree.globals,
+          smtx_map_diff_at_eq_of_usortDom hAgree.globals.usortDom])
         ih
   case ubv_to_int =>
     exact
@@ -4772,7 +4774,8 @@ by
           unfold __eo_to_smt_array_deq_diff
           split <;>
             simp [__smtx_model_eval, hx, hy,
-              smtx_model_eval_map_diff_eq_of_usortDom hAgree.globals.usortDom])
+              hAgree.globals.consts, smtx_model_eval_apply_eq_of_globals hAgree.globals,
+              smtx_map_diff_at_eq_of_usortDom hAgree.globals.usortDom])
   case _at_sets_deq_diff =>
     exact
       binary sets_deq_diff_args_have_smt_translation_of_has_smt_translation
@@ -4782,7 +4785,8 @@ by
           unfold __eo_to_smt_sets_deq_diff
           split <;>
             simp [__smtx_model_eval, hx, hy,
-              smtx_model_eval_map_diff_eq_of_usortDom hAgree.globals.usortDom])
+              hAgree.globals.consts, smtx_model_eval_apply_eq_of_globals hAgree.globals,
+              smtx_map_diff_at_eq_of_usortDom hAgree.globals.usortDom])
   case and =>
     exact binary and_args_have_smt_translation_of_has_smt_translation
       (by intro hx hy; dsimp only [__eo_to_smt]; simp [__smtx_model_eval, hx, hy])

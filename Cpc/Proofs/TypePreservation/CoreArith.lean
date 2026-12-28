@@ -175,132 +175,24 @@ theorem map_diff_args_of_non_none
       exfalso
       exact ht (by simp [__smtx_typeof_map_diff, h1])
 
-private theorem native_eval_map_diff_msm_typed
-    {M : SmtModel}
-    {m1 m2 : SmtMap}
-    {A B : SmtType}
+/-- Either the returned index distinguishes the maps, or there is no such
+index and the evaluator returns the model's candidate. -/
+theorem native_eval_map_diff_spec
+    {M : SmtModel} {m1 m2 : SmtMap} {A B : SmtType}
     (hm1 : __smtx_typeof_map_value m1 = SmtType.Map A B)
     (hm2 : __smtx_typeof_map_value m2 = SmtType.Map A B)
-    (hDefault : __smtx_typeof_value (__smtx_type_default A) = A) :
-    __smtx_typeof_value (native_eval_map_diff M m1 m2) = A := by
+    (pick : SmtValue) :
+    let differs := fun i => __smtx_typeof_value i = A ∧
+      __smtx_value_canonical M.usortDom i = true ∧
+      native_veq (__smtx_map_lookup m1 i) (__smtx_map_lookup m2 i) = false
+    let i := native_eval_map_diff M m1 m2 pick
+    differs i ∨ (i = pick ∧ ¬ ∃ j, differs j) := by
   classical
-  change __smtx_typeof_value (native_eval_map_diff M m1 m2) = A
   rw [hm1, hm2]
-  simp [native_ite, native_Teq, SmtEval.native_and]
-  by_cases hDiff :
-      ∃ i : SmtValue,
-        __smtx_typeof_value i = A ∧
-          __smtx_value_canonical M.usortDom i = true ∧
-          native_veq (__smtx_map_lookup m1 i) (__smtx_map_lookup m2 i) = false
-  · simpa [hDiff] using (Classical.choose_spec hDiff).1
-  · simpa [hDiff] using hDefault
-
-private theorem native_eval_map_diff_msm_canonical
-    {M : SmtModel}
-    {m1 m2 : SmtMap}
-    {A B : SmtType}
-    (hm1 : __smtx_typeof_map_value m1 = SmtType.Map A B)
-    (hm2 : __smtx_typeof_map_value m2 = SmtType.Map A B)
-    (hDefault : value_canonical M.usortDom (__smtx_type_default A)) :
-    value_canonical M.usortDom (native_eval_map_diff M m1 m2) := by
-  classical
-  change value_canonical M.usortDom (native_eval_map_diff M m1 m2)
-  rw [hm1, hm2]
-  simp [native_ite, native_Teq, SmtEval.native_and]
-  by_cases hDiff :
-      ∃ i : SmtValue,
-        __smtx_typeof_value i = A ∧
-          __smtx_value_canonical M.usortDom i = true ∧
-          native_veq (__smtx_map_lookup m1 i) (__smtx_map_lookup m2 i) = false
-  · have hCan : value_canonical M.usortDom (Classical.choose hDiff) := by
-      simpa [value_canonical] using (Classical.choose_spec hDiff).2.1
-    simpa [hDiff] using hCan
-  · simpa [hDiff] using hDefault
-
-/-- Shows that evaluating `map_diff` terms produces values of the expected index type. -/
-theorem typeof_value_model_eval_map_diff
-    (M : SmtModel)
-    (t1 t2 : SmtTerm)
-    (ht : term_has_non_none_type (SmtTerm.map_diff t1 t2))
-    (hDefault :
-      ∀ {A : SmtType},
-        __smtx_typeof (SmtTerm.map_diff t1 t2) = A ->
-          __smtx_typeof_value (__smtx_type_default A) = A)
-    (hpres1 : __smtx_typeof_value (__smtx_model_eval M t1) = __smtx_typeof t1)
-    (hpres2 : __smtx_typeof_value (__smtx_model_eval M t2) = __smtx_typeof t2) :
-    __smtx_typeof_value (__smtx_model_eval M (SmtTerm.map_diff t1 t2)) =
-      __smtx_typeof (SmtTerm.map_diff t1 t2) := by
-  rcases map_diff_args_of_non_none ht with hMap | hSet
-  · rcases hMap with ⟨A, B, h1, h2, hTy⟩
-    rw [hTy]
-    rw [show __smtx_model_eval M (SmtTerm.map_diff t1 t2) =
-        __smtx_map_diff M (__smtx_model_eval M t1) (__smtx_model_eval M t2) by
-      simp [__smtx_model_eval]]
-    rcases map_value_canonical (A := A) (B := B)
-        (by simpa [h1] using hpres1) with ⟨m1, hm1⟩
-    rcases map_value_canonical (A := A) (B := B)
-        (by simpa [h2] using hpres2) with ⟨m2, hm2⟩
-    rw [hm1, hm2]
-    exact native_eval_map_diff_msm_typed
-      (by simpa [hm1, h1, __smtx_typeof_value] using hpres1)
-      (by simpa [hm2, h2, __smtx_typeof_value] using hpres2)
-      (hDefault hTy)
-  · rcases hSet with ⟨A, h1, h2, hTy⟩
-    rw [hTy]
-    rw [show __smtx_model_eval M (SmtTerm.map_diff t1 t2) =
-        __smtx_map_diff M (__smtx_model_eval M t1) (__smtx_model_eval M t2) by
-      simp [__smtx_model_eval]]
-    rcases set_value_canonical (A := A)
-        (by simpa [h1] using hpres1) with ⟨m1, hm1⟩
-    rcases set_value_canonical (A := A)
-        (by simpa [h2] using hpres2) with ⟨m2, hm2⟩
-    have hm1Ty : __smtx_typeof_map_value m1 = SmtType.Map A SmtType.Bool :=
-      set_map_value_typed (A := A) (by simpa [hm1, h1] using hpres1)
-    have hm2Ty : __smtx_typeof_map_value m2 = SmtType.Map A SmtType.Bool :=
-      set_map_value_typed (A := A) (by simpa [hm2, h2] using hpres2)
-    rw [hm1, hm2]
-    exact native_eval_map_diff_msm_typed hm1Ty hm2Ty (hDefault hTy)
-
-/-- Shows that evaluating `map_diff` terms produces canonical difference witnesses. -/
-theorem model_eval_map_diff_canonical
-    (M : SmtModel)
-    (t1 t2 : SmtTerm)
-    (ht : term_has_non_none_type (SmtTerm.map_diff t1 t2))
-    (hDefault :
-      ∀ {A : SmtType},
-        __smtx_typeof (SmtTerm.map_diff t1 t2) = A ->
-          value_canonical M.usortDom (__smtx_type_default A))
-    (hpres1 : __smtx_typeof_value (__smtx_model_eval M t1) = __smtx_typeof t1)
-    (hpres2 : __smtx_typeof_value (__smtx_model_eval M t2) = __smtx_typeof t2) :
-    value_canonical M.usortDom (__smtx_model_eval M (SmtTerm.map_diff t1 t2)) := by
-  rcases map_diff_args_of_non_none ht with hMap | hSet
-  · rcases hMap with ⟨A, B, h1, h2, hTy⟩
-    rw [show __smtx_model_eval M (SmtTerm.map_diff t1 t2) =
-        __smtx_map_diff M (__smtx_model_eval M t1) (__smtx_model_eval M t2) by
-      simp [__smtx_model_eval]]
-    rcases map_value_canonical (A := A) (B := B)
-        (by simpa [h1] using hpres1) with ⟨m1, hm1⟩
-    rcases map_value_canonical (A := A) (B := B)
-        (by simpa [h2] using hpres2) with ⟨m2, hm2⟩
-    rw [hm1, hm2]
-    exact native_eval_map_diff_msm_canonical
-      (by simpa [hm1, h1, __smtx_typeof_value] using hpres1)
-      (by simpa [hm2, h2, __smtx_typeof_value] using hpres2)
-      (hDefault hTy)
-  · rcases hSet with ⟨A, h1, h2, hTy⟩
-    rw [show __smtx_model_eval M (SmtTerm.map_diff t1 t2) =
-        __smtx_map_diff M (__smtx_model_eval M t1) (__smtx_model_eval M t2) by
-      simp [__smtx_model_eval]]
-    rcases set_value_canonical (A := A)
-        (by simpa [h1] using hpres1) with ⟨m1, hm1⟩
-    rcases set_value_canonical (A := A)
-        (by simpa [h2] using hpres2) with ⟨m2, hm2⟩
-    have hm1Ty : __smtx_typeof_map_value m1 = SmtType.Map A SmtType.Bool :=
-      set_map_value_typed (A := A) (by simpa [hm1, h1] using hpres1)
-    have hm2Ty : __smtx_typeof_map_value m2 = SmtType.Map A SmtType.Bool :=
-      set_map_value_typed (A := A) (by simpa [hm2, h2] using hpres2)
-    rw [hm1, hm2]
-    exact native_eval_map_diff_msm_canonical hm1Ty hm2Ty (hDefault hTy)
+  simp only [native_ite, native_Teq, SmtEval.native_and, decide_true, Bool.and_self, ite_true]
+  split
+  · next h => exact .inl (Classical.choose_spec h.1)
+  · next h => exact or_iff_not_imp_left.mpr fun hn => ⟨rfl, fun hex => h ⟨hex, hn⟩⟩
 
 /-- Shows that evaluating `select` terms produces values of the expected type. -/
 theorem typeof_value_model_eval_select

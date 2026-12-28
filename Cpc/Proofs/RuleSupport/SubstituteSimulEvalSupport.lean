@@ -8365,7 +8365,8 @@ private theorem substitute_simul_eval_nonbinder_binary_other_uop
         rw [eo_to_smt_array_deq_diff_eq_map_diff_of_non_none hSubApp,
           eo_to_smt_array_deq_diff_eq_map_diff_of_non_none hOrigApp]
         simp [__smtx_model_eval, h1, h2,
-          smtx_model_eval_map_diff_eq_of_usortDom hGlobals.usortDom])
+          hGlobals.consts, smtx_model_eval_apply_eq_of_globals hGlobals,
+          smtx_map_diff_at_eq_of_usortDom hGlobals.usortDom])
       hRecX1 hRecA
   by_cases h_sets_deq_diff : op = UserOp._at_sets_deq_diff
   · subst op
@@ -8405,7 +8406,8 @@ private theorem substitute_simul_eval_nonbinder_binary_other_uop
         rw [eo_to_smt_sets_deq_diff_eq_map_diff_of_non_none hSubApp,
           eo_to_smt_sets_deq_diff_eq_map_diff_of_non_none hOrigApp]
         simp [__smtx_model_eval, h1, h2,
-          smtx_model_eval_map_diff_eq_of_usortDom hGlobals.usortDom])
+          hGlobals.consts, smtx_model_eval_apply_eq_of_globals hGlobals,
+          smtx_map_diff_at_eq_of_usortDom hGlobals.usortDom])
       hRecX1 hRecA
   by_cases h_forall : op = UserOp.forall
   · subst op
@@ -10701,7 +10703,9 @@ theorem substitute_simul_eval_nonbinder
                     (__eo_to_smt_set_elem_type
                         (__smtx_typeof (__eo_to_smt Y)))))
         rw [hTy]
-        simp [__smtx_model_eval, hArg, smtx_model_eval_map_diff_eq_of_usortDom hGlobals.usortDom])
+        simp [__smtx_model_eval, hArg,
+          hGlobals.consts, smtx_model_eval_apply_eq_of_globals hGlobals,
+          smtx_map_diff_at_eq_of_usortDom hGlobals.usortDom])
       hRecA
   by_cases hSetEmpty : f = Term.UOp UserOp.set_is_empty
   · subst f
@@ -10749,7 +10753,9 @@ theorem substitute_simul_eval_nonbinder
                         (__eo_to_smt_set_elem_type
                             (__smtx_typeof (__eo_to_smt Y)))))))
         rw [hTy]
-        simp [__smtx_model_eval, hArg, smtx_model_eval_map_diff_eq_of_usortDom hGlobals.usortDom])
+        simp [__smtx_model_eval, hArg,
+          hGlobals.consts, smtx_model_eval_apply_eq_of_globals hGlobals,
+          smtx_map_diff_at_eq_of_usortDom hGlobals.usortDom])
       hRecA
   -- `f` is not one of the handled unary heads: dispatch on its
   -- structure for binary heads (`Apply (UOp op) x1`).

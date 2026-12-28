@@ -331,21 +331,18 @@ private theorem facts___eo_prog_arrays_ext_impl
         __smtx_type_wf_rec (__eo_to_smt_type I) = true :=
     smt_map_domain_inhabited_wf_rec_of_typeof
       (__eo_to_smt a) (__eo_to_smt_type I) (__eo_to_smt_type E) hSmtA
-  have hSelectEqFalse :
-      __smtx_model_eval_eq
-          (__smtx_map_lookup m1 (native_eval_map_diff M m1 m2))
-          (__smtx_map_lookup m2 (native_eval_map_diff M m1 m2)) =
-        SmtValue.Boolean false :=
+  have hSelectEqFalse :=
     RuleProofs.map_diff_selects_model_eval_eq_false hM.2.2.2
       m1 m2 (__eo_to_smt_type I) (__eo_to_smt_type E)
-      hm1Ty hm2Ty hm1Can hm2Can hADomain.1 hADomain.2 hENeRegLan hMapsEqFalse
+      hm1Ty hm2Ty hm1Can hm2Can (.inr hADomain) hENeRegLan hMapsEqFalse
+      (map_diff_pick M (.Map m1) (.Map m2))
   have hEqEvalFalse :
       __smtx_model_eval M (__eo_to_smt (Term.Apply (Term.Apply Term.eq lhs) rhs)) =
         SmtValue.Boolean false := by
     rw [RuleProofs.eo_to_smt_eq_eq, smtx_eval_eq_term_eq]
-    have hsimpa := hSelectEqFalse
-    try simp [lhs, rhs, idx, RuleProofs.eo_to_smt_select_eq, hIdxSmtTerm, __smtx_model_eval, __smtx_model_eval_select, __smtx_map_diff, hEvalA, hEvalB] at hsimpa ⊢
-    exact hsimpa
+    simp only [lhs, rhs, idx, RuleProofs.eo_to_smt_select_eq, hIdxSmtTerm,
+      __smtx_model_eval, __smtx_model_eval_select, hEvalA, hEvalB]
+    exact hSelectEqFalse
   have hEqFalse : eo_interprets M (Term.Apply (Term.Apply Term.eq lhs) rhs) false :=
     RuleProofs.eo_interprets_of_bool_eval M
       (Term.Apply (Term.Apply Term.eq lhs) rhs) false hEqBool hEqEvalFalse

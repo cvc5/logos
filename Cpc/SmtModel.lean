@@ -86,6 +86,8 @@ def native_div_by_zero_id : native_String := (native_string_lit "@div_by_zero")
 
 def native_mod_by_zero_id : native_String := (native_string_lit "@mod_by_zero")
 
+def native_map_diff_id : native_String := (native_string_lit "@map_diff")
+
 def native_wrong_apply_sel_id (n m : native_Nat) : native_String :=
   (native_string_lit "@wrong_apply_sel_") ++ (native_string_lit (toString n)) ++ (native_string_lit "_") ++ (native_string_lit (toString m))
 
@@ -361,11 +363,10 @@ macro_rules
               false)
 
 macro_rules
-  | `(native_eval_map_diff $M $m1 $m2) => do
+  | `(native_eval_map_diff $M $m1 $m2 $pick) => do
       let lookupId := Lean.mkIdent `__smtx_map_lookup
       let typeofMapValueId := Lean.mkIdent `__smtx_typeof_map_value
       let typeofValueId := Lean.mkIdent `__smtx_typeof_value
-      let typeDefaultId := Lean.mkIdent `__smtx_type_default
       let canonId := Lean.mkIdent `__smtx_value_canonical
       let usortDomId := Lean.mkIdent `SmtModel.usortDom
       `(by
@@ -373,15 +374,16 @@ macro_rules
           exact
             match ($typeofMapValueId $m1, $typeofMapValueId $m2) with
             | (SmtType.Map T1 U1, SmtType.Map T2 U2) =>
+                let differs (i : SmtValue) : Prop :=
+                  $typeofValueId i = T1 ∧
+                    $canonId ($usortDomId $M) i = true ∧
+                      native_veq ($lookupId $m1 i) ($lookupId $m2 i) = false
                 native_ite (native_and (native_Teq T1 T2) (native_Teq U1 U2))
-                  (if hDiff :
-                      ∃ i : SmtValue,
-                        $typeofValueId i = T1 ∧
-                          $canonId ($usortDomId $M) i = true ∧
-                            native_veq ($lookupId $m1 i) ($lookupId $m2 i) = false then
-                    Classical.choose hDiff
+                  -- Keep the model's choice unless it misses an existing difference.
+                  (if hDiff : (∃ i, differs i) ∧ ¬ differs $pick then
+                    Classical.choose hDiff.1
                   else
-                    $typeDefaultId T1)
+                    $pick)
                   SmtValue.NotValue
             | _ => SmtValue.NotValue)
 
@@ -773,10 +775,10 @@ def __smtx_map_store : SmtValue -> SmtValue -> SmtValue -> SmtValue
 def __smtx_model_eval_store (a : SmtValue) (i : SmtValue) (e : SmtValue) : SmtValue :=
   (__smtx_map_store a i e)
 
-def __smtx_map_diff (M : SmtModel) : SmtValue -> SmtValue -> SmtValue
-  | (SmtValue.Map m1), (SmtValue.Map m2) => (native_eval_map_diff M m1 m2)
-  | (SmtValue.Set m1), (SmtValue.Set m2) => (native_eval_map_diff M m1 m2)
-  | v1, v2 => SmtValue.NotValue
+def __smtx_map_diff_at (M : SmtModel) : SmtValue -> SmtValue -> SmtValue -> SmtValue
+  | (SmtValue.Map m), (SmtValue.Map n), i => (native_eval_map_diff M m n i)
+  | (SmtValue.Set m), (SmtValue.Set n), i => (native_eval_map_diff M m n i)
+  | a, b, i => SmtValue.NotValue
 
 
 def __smtx_model_eval_concat : SmtValue -> SmtValue -> SmtValue
@@ -1553,7 +1555,11 @@ noncomputable def __smtx_model_eval (M : SmtModel) : SmtTerm -> SmtValue
   | (SmtTerm.mod_total x1 x2) => (__smtx_model_eval_mod_total (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.select x1 x2) => (__smtx_model_eval_select (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.store x1 x2 x3) => (__smtx_model_eval_store (__smtx_model_eval M x1) (__smtx_model_eval M x2) (__smtx_model_eval M x3))
-  | (SmtTerm.map_diff x1 x2) => (__smtx_map_diff M (__smtx_model_eval M x1) (__smtx_model_eval M x2))
+  | (SmtTerm.map_diff x1 x2) =>
+    let _v0 := (__smtx_model_eval M x2)
+    let _v1 := (__smtx_model_eval M x1)
+    let _v2 := (__smtx_typeof_value _v1)
+    (__smtx_map_diff_at M _v1 _v0 (__smtx_model_eval_apply M (__smtx_model_eval_apply M (native_model_lookup M native_map_diff_id (SmtType.FunType _v2 (SmtType.FunType _v2 (__smtx_typeof_map_diff _v2 _v2)))) _v1) _v0))
   | (SmtTerm.concat x1 x2) => (__smtx_model_eval_concat (__smtx_model_eval M x1) (__smtx_model_eval M x2))
   | (SmtTerm.extract x1 x2 x3) => (__smtx_model_eval_extract (__smtx_model_eval M x1) (__smtx_model_eval M x2) (__smtx_model_eval M x3))
   | (SmtTerm.repeat x1 x2) => (__smtx_model_eval_repeat (__smtx_model_eval M x1) (__smtx_model_eval M x2))

@@ -565,11 +565,10 @@ theorem model_eval_canonical_of_supported
   case store ht1 hs1 ht2 hs2 ht3 hs3 ih1 ih2 ih3 =>
       exact model_eval_store_term_canonical M _ _ _
         (ih1 M hM ht1) (ih2 M hM ht2) (ih3 M hM ht3)
-  case map_diff ht1 hs1 ht2 hs2 hDefault ih1 ih2 =>
-      exact model_eval_map_diff_canonical M _ _ hTy
-        (fun {A} hA => (hDefault (A := A) hM.2.2.2 hA).2)
+  case map_diff ht1 hs1 ht2 hs2 ih1 ih2 =>
+      exact (model_eval_map_diff_typed_canonical hM hTy
         (smt_model_eval_preserves_type_of_non_none M hM _ ht1)
-        (smt_model_eval_preserves_type_of_non_none M hM _ ht2)
+        (smt_model_eval_preserves_type_of_non_none M hM _ ht2)).2
   case seq_diff ht1 hs1 ht2 hs2 ih1 ih2 =>
       refine model_eval_canonical_of_int_type M hM _ ?_
       rcases seq_binop_args_of_non_none_ret (op := SmtTerm.seq_diff)

@@ -117,11 +117,16 @@ arrays and sequences. **There is no SMT-LIB meaning for any of these to differ
 from**, so the reference for them is CPC's meaning, not the standard's, and the
 proofs of the rules that use them are what ties the two together.
 
-Two facts about them are worth knowing anyway. Every set value is finite
-(canonicity forces the map default to `false`, in `Cpc/SmtModel.lean`), which
-the available set operators preserve; and out-of-bounds `seq.nth` is
-underspecified through a model-dependent function, `@oob_seq_nth`, in the same
-way SMT-LIB underspecifies partial standard operators.
+Every set value is finite because canonicity forces the map default to
+`false` in `Cpc/SmtModel.lean`. The model can choose any member of a nonempty
+set for `set.choose`, and any value of the element type for the empty set.
+The translation compares the set with the empty set using `map_diff`.
+For both sets and arrays, `map_diff` uses the model's `@map_diff` function
+unless its pick misses an existing difference. In that case the evaluator
+chooses an index where the two arguments differ.
+
+Out-of-bounds `seq.nth` is underspecified through the model's `@oob_seq_nth`
+function in the same way SMT-LIB underspecifies partial standard operators.
 
 ## Higher-order input
 

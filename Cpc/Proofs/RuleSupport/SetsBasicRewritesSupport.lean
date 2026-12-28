@@ -1703,84 +1703,29 @@ theorem type_wf_set_of_component (A : SmtType)
     native_inhabited_type_set, SmtEval.native_and] at h ⊢
   exact h
 
-/-- Looking up element `i` in the canonical singleton map `{v ↦ true}` over a
-    default-`false` map yields `true` exactly when `i = v`. -/
-private theorem singleton_map_lookup (v i : SmtValue) (A : SmtType) :
-    __smtx_map_lookup
-        (SmtMap.cons v (SmtValue.Boolean true)
-          (SmtMap.default A (SmtValue.Boolean false))) i =
-      native_ite (native_veq v i) (SmtValue.Boolean true)
-        (SmtValue.Boolean false) := by
-  simp [__smtx_map_lookup]
-
-/-- The SMT `map_diff` of a canonical singleton set `{v}` and the empty set is
-    exactly the element `v`.  This is the semantic core of `sets_choose_singleton`:
-    the witness `i` distinguishing the two maps is uniquely `v`. -/
+/-- Only `v` distinguishes `{v}` from the empty set, regardless of the model's pick. -/
 theorem map_diff_singleton_empty_eq
     {M : SmtModel} (v : SmtValue) (A : SmtType)
     (hvTy : __smtx_typeof_value v = A)
     (hvCan : __smtx_value_canonical M.usortDom v = true) :
-    native_eval_map_diff M
-        (SmtMap.cons v (SmtValue.Boolean true)
-          (SmtMap.default A (SmtValue.Boolean false)))
-        (SmtMap.default A (SmtValue.Boolean false)) = v := by
-  classical
-  -- the distinguishing predicate holds exactly at `i = v`
-  have hPredIffV :
-      ∀ i : SmtValue,
-        (__smtx_typeof_value i = A ∧
-          __smtx_value_canonical M.usortDom i = true ∧
-            native_veq
-              (__smtx_map_lookup
-                (SmtMap.cons v (SmtValue.Boolean true)
-                  (SmtMap.default A (SmtValue.Boolean false))) i)
-              (__smtx_map_lookup
-                (SmtMap.default A (SmtValue.Boolean false)) i) =
-              false) ↔ i = v := by
-    intro i
-    constructor
-    · rintro ⟨_hiTy, _hiCan, hVeq⟩
-      rw [singleton_map_lookup v i A] at hVeq
-      simp only [__smtx_map_lookup] at hVeq
-      by_cases hvi : native_veq v i = true
-      · exact (Smtm.eq_of_native_veq_true hvi).symm
-      · have hvif : native_veq v i = false := by
-          cases hb : native_veq v i <;> simp [hb] at hvi ⊢
-        rw [hvif] at hVeq
-        simp [native_ite, native_veq] at hVeq
-    · intro hiv
-      subst hiv
-      refine ⟨hvTy, hvCan, ?_⟩
-      rw [singleton_map_lookup i i A]
-      simp [__smtx_map_lookup, native_ite, native_veq]
-  have hTypm1 :
-      __smtx_typeof_map_value
-          (SmtMap.cons v (SmtValue.Boolean true)
-            (SmtMap.default A (SmtValue.Boolean false))) =
-        SmtType.Map A SmtType.Bool := by
-    simp [__smtx_typeof_map_value, __smtx_typeof_value, hvTy,
+    __smtx_map_diff M
+        (.Set (.cons v (.Boolean true) (.default A (.Boolean false))))
+        (.Set (.default A (.Boolean false))) = v := by
+  let empty := SmtMap.default A (.Boolean false)
+  let single := SmtMap.cons v (.Boolean true) empty
+  have hs : __smtx_typeof_map_value single = .Map A .Bool := by
+    simp [single, empty, __smtx_typeof_map_value, __smtx_typeof_value, hvTy,
       native_ite, native_Teq]
-  have hTypm2 :
-      __smtx_typeof_map_value (SmtMap.default A (SmtValue.Boolean false)) =
-        SmtType.Map A SmtType.Bool := by
-    simp [__smtx_typeof_map_value, __smtx_typeof_value]
-  -- unfold the (noncomputable) map_diff evaluator
-  have hDiff :
-      ∃ i : SmtValue,
-        __smtx_typeof_value i = A ∧
-          __smtx_value_canonical M.usortDom i = true ∧
-            native_veq
-              (__smtx_map_lookup
-                (SmtMap.cons v (SmtValue.Boolean true)
-                  (SmtMap.default A (SmtValue.Boolean false))) i)
-              (__smtx_map_lookup
-                (SmtMap.default A (SmtValue.Boolean false)) i) = false :=
-    ⟨v, (hPredIffV v).mpr rfl⟩
-  have hChoose : Classical.choose hDiff = v :=
-    (hPredIffV (Classical.choose hDiff)).mp (Classical.choose_spec hDiff)
-  rw [hTypm1, hTypm2]
-  simp only [native_ite, native_Teq, SmtEval.native_and, decide_true,
-    Bool.and_self, ite_true]
-  rw [dite_eq_left hDiff, hChoose]
+  have he : __smtx_typeof_map_value empty = .Map A .Bool := rfl
+  rcases native_eval_map_diff_spec (M := M) hs he
+      (map_diff_pick M (.Set single) (.Set empty)) with h | ⟨_, h⟩
+  · have unique (i : SmtValue)
+        (hi : native_veq (__smtx_map_lookup single i) (__smtx_map_lookup empty i) = false) :
+        i = v := by
+      by_contra hne
+      simp [single, empty, __smtx_map_lookup, native_ite, native_veq, Ne.symm hne] at hi
+    exact unique _ h.2.2
+  · exact False.elim (h ⟨v, hvTy, hvCan, by
+      simp [single, empty, __smtx_map_lookup, native_ite, native_veq]⟩)
 
 end SetsBasicRewritesSupport

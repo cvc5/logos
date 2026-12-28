@@ -609,110 +609,35 @@ private theorem map_defaults_eq_of_no_typed_canonical_lookup_diff (huc : usort_d
       _ = __smtx_map_get_default m2 :=
         (map_default_eq_type_default_of_finite_domain hm2Ty hm2Can hFin).symm
 
-private theorem map_diff_typed_canonical_lookup_witness (huc : usort_dom_wf uc)
-    (m1 m2 : SmtMap)
-    (A B : SmtType)
-    (hm1Ty : __smtx_typeof_map_value m1 = SmtType.Map A B)
-    (hm2Ty : __smtx_typeof_map_value m2 = SmtType.Map A B)
-    (hm1Can : __smtx_map_canonical uc m1 = true)
-    (hm2Can : __smtx_map_canonical uc m2 = true)
-    (hAInh : __smtx_inhabited_type A = true)
-    (hARec : __smtx_type_wf_rec A = true)
-    (hNe : __smtx_model_eval_eq (SmtValue.Map m1) (SmtValue.Map m2) =
-      SmtValue.Boolean false) :
-    ∃ i : SmtValue,
-      __smtx_typeof_value i = A ∧
-        __smtx_value_canonical uc i = true ∧
-          native_veq (__smtx_map_lookup m1 i)
-            (__smtx_map_lookup m2 i) = false := by
-  by_cases hDiff :
-      ∃ i : SmtValue,
-        __smtx_typeof_value i = A ∧
-          __smtx_value_canonical uc i = true ∧
-            native_veq (__smtx_map_lookup m1 i)
-              (__smtx_map_lookup m2 i) = false
-  · exact hDiff
-  · exfalso
-    have hDefaultEq :
-        __smtx_map_get_default m1 = __smtx_map_get_default m2 :=
-      map_defaults_eq_of_no_typed_canonical_lookup_diff huc
-        hm1Ty hm2Ty hm1Can hm2Can hAInh hARec hDiff
-    have hLeafEq :
-        Smtm.smt_map_default_leaf m1 = Smtm.smt_map_default_leaf m2 :=
-      map_default_leaf_eq_of_get_default_eq hm1Ty hm2Ty hDefaultEq
-    have hLookupEq :
-        ∀ v : SmtValue, __smtx_map_lookup m1 v = __smtx_map_lookup m2 v := by
-      intro v
-      by_cases hv :
-          __smtx_typeof_value v = A ∧ __smtx_value_canonical uc v = true
-      · have hNotFalse :
-            native_veq (__smtx_map_lookup m1 v)
-              (__smtx_map_lookup m2 v) ≠ false := by
-          intro hFalse
-          exact hDiff ⟨v, hv.1, hv.2, hFalse⟩
-        cases hVeq :
-            native_veq (__smtx_map_lookup m1 v) (__smtx_map_lookup m2 v)
-        · exact False.elim (hNotFalse hVeq)
-        · exact Smtm.eq_of_native_veq_true hVeq
-      · calc
-          __smtx_map_lookup m1 v = __smtx_map_get_default m1 :=
-            map_lookup_eq_default_of_not_typed_canonical huc hm1Ty hm1Can hv
-          _ = __smtx_map_get_default m2 := hDefaultEq
-          _ = __smtx_map_lookup m2 v :=
-            (map_lookup_eq_default_of_not_typed_canonical huc hm2Ty hm2Can hv).symm
-    have hEq : m1 = m2 :=
-      Smtm.map_ext_of_lookup_eq hm1Can hm2Can hLeafEq hLookupEq
-    subst m2
-    simp [__smtx_model_eval_eq, native_veq] at hNe
-
-theorem map_diff_selects_model_eval_eq_false_of_default_eq
+/-- Whichever candidate the model supplied, unequal maps are distinguished
+at the returned index. Sets already have equal defaults. For arrays we
+derive equality of defaults from agreement at all admissible indices. -/
+theorem map_diff_selects_model_eval_eq_false
     {M : SmtModel} (huc : usort_dom_wf M.usortDom)
-    (m1 m2 : SmtMap)
-    (A B : SmtType)
+    (m1 m2 : SmtMap) (A B : SmtType)
     (hm1Ty : __smtx_typeof_map_value m1 = SmtType.Map A B)
     (hm2Ty : __smtx_typeof_map_value m2 = SmtType.Map A B)
     (hm1Can : __smtx_map_canonical M.usortDom m1 = true)
     (hm2Can : __smtx_map_canonical M.usortDom m2 = true)
-    (hDefaultEq : __smtx_map_get_default m1 = __smtx_map_get_default m2)
+    (hDomain : __smtx_map_get_default m1 = __smtx_map_get_default m2 ∨
+      (__smtx_inhabited_type A = true ∧ __smtx_type_wf_rec A = true))
     (hBNeRegLan : B ≠ SmtType.RegLan)
     (hNe : __smtx_model_eval_eq (SmtValue.Map m1) (SmtValue.Map m2) =
-      SmtValue.Boolean false) :
+      SmtValue.Boolean false)
+    (pick : SmtValue) :
     __smtx_model_eval_eq
-        (__smtx_map_lookup m1 (native_eval_map_diff M m1 m2))
-        (__smtx_map_lookup m2 (native_eval_map_diff M m1 m2)) =
+        (__smtx_map_lookup m1 (native_eval_map_diff M m1 m2 pick))
+        (__smtx_map_lookup m2 (native_eval_map_diff M m1 m2 pick)) =
       SmtValue.Boolean false := by
-  classical
-  change
-    __smtx_model_eval_eq
-        (__smtx_map_lookup m1 (native_eval_map_diff M m1 m2))
-        (__smtx_map_lookup m2 (native_eval_map_diff M m1 m2)) =
-      SmtValue.Boolean false
-  rw [hm1Ty, hm2Ty]
-  simp [native_ite, native_Teq, SmtEval.native_and]
-  by_cases hDiff :
-      ∃ i : SmtValue,
-        __smtx_typeof_value i = A ∧
-          __smtx_value_canonical M.usortDom i = true ∧
-            native_veq (__smtx_map_lookup m1 i)
-              (__smtx_map_lookup m2 i) = false
-  · have hSpec := Classical.choose_spec hDiff
-    have hLookup1Ty :
-        __smtx_typeof_value
-            (__smtx_map_lookup m1 (Classical.choose hDiff)) = B :=
-      Smtm.map_lookup_typed hm1Ty hSpec.1
-    have hLookup2Ty :
-        __smtx_typeof_value
-            (__smtx_map_lookup m2 (Classical.choose hDiff)) = B :=
-      Smtm.map_lookup_typed hm2Ty hSpec.1
-    have hFalse :
-        __smtx_model_eval_eq
-            (__smtx_map_lookup m1 (Classical.choose hDiff))
-            (__smtx_map_lookup m2 (Classical.choose hDiff)) =
-          SmtValue.Boolean false :=
-      model_eval_eq_false_of_native_veq_false_non_reglan
-        hLookup1Ty hLookup2Ty hBNeRegLan hSpec.2.2
-    simpa [hDiff] using hFalse
+  rcases native_eval_map_diff_spec (M := M) hm1Ty hm2Ty pick with h | ⟨_, hDiff⟩
+  · exact model_eval_eq_false_of_native_veq_false_non_reglan
+      (Smtm.map_lookup_typed hm1Ty h.1) (Smtm.map_lookup_typed hm2Ty h.1) hBNeRegLan h.2.2
   · exfalso
+    have hDefaultEq : __smtx_map_get_default m1 = __smtx_map_get_default m2 := by
+      rcases hDomain with hEq | ⟨hInh, hRec⟩
+      · exact hEq
+      · exact map_defaults_eq_of_no_typed_canonical_lookup_diff huc
+          hm1Ty hm2Ty hm1Can hm2Can hInh hRec hDiff
     have hLeafEq :
         Smtm.smt_map_default_leaf m1 = Smtm.smt_map_default_leaf m2 :=
       map_default_leaf_eq_of_get_default_eq hm1Ty hm2Ty hDefaultEq
@@ -740,57 +665,5 @@ theorem map_diff_selects_model_eval_eq_false_of_default_eq
       Smtm.map_ext_of_lookup_eq hm1Can hm2Can hLeafEq hLookupEq
     subst m2
     simp [__smtx_model_eval_eq, native_veq] at hNe
-
-theorem map_diff_selects_model_eval_eq_false
-    {M : SmtModel} (huc : usort_dom_wf M.usortDom)
-    (m1 m2 : SmtMap)
-    (A B : SmtType)
-    (hm1Ty : __smtx_typeof_map_value m1 = SmtType.Map A B)
-    (hm2Ty : __smtx_typeof_map_value m2 = SmtType.Map A B)
-    (hm1Can : __smtx_map_canonical M.usortDom m1 = true)
-    (hm2Can : __smtx_map_canonical M.usortDom m2 = true)
-    (hAInh : __smtx_inhabited_type A = true)
-    (hARec : __smtx_type_wf_rec A = true)
-    (hBNeRegLan : B ≠ SmtType.RegLan)
-    (hNe : __smtx_model_eval_eq (SmtValue.Map m1) (SmtValue.Map m2) =
-      SmtValue.Boolean false) :
-    __smtx_model_eval_eq
-        (__smtx_map_lookup m1 (native_eval_map_diff M m1 m2))
-        (__smtx_map_lookup m2 (native_eval_map_diff M m1 m2)) =
-      SmtValue.Boolean false := by
-  classical
-  change
-    __smtx_model_eval_eq
-        (__smtx_map_lookup m1 (native_eval_map_diff M m1 m2))
-        (__smtx_map_lookup m2 (native_eval_map_diff M m1 m2)) =
-      SmtValue.Boolean false
-  rw [hm1Ty, hm2Ty]
-  simp [native_ite, native_Teq, SmtEval.native_and]
-  by_cases hDiff :
-      ∃ i : SmtValue,
-        __smtx_typeof_value i = A ∧
-          __smtx_value_canonical M.usortDom i = true ∧
-            native_veq (__smtx_map_lookup m1 i)
-              (__smtx_map_lookup m2 i) = false
-  · have hSpec := Classical.choose_spec hDiff
-    have hLookup1Ty :
-        __smtx_typeof_value
-            (__smtx_map_lookup m1 (Classical.choose hDiff)) = B :=
-      Smtm.map_lookup_typed hm1Ty hSpec.1
-    have hLookup2Ty :
-        __smtx_typeof_value
-            (__smtx_map_lookup m2 (Classical.choose hDiff)) = B :=
-      Smtm.map_lookup_typed hm2Ty hSpec.1
-    have hFalse :
-        __smtx_model_eval_eq
-            (__smtx_map_lookup m1 (Classical.choose hDiff))
-            (__smtx_map_lookup m2 (Classical.choose hDiff)) =
-          SmtValue.Boolean false :=
-      model_eval_eq_false_of_native_veq_false_non_reglan
-        hLookup1Ty hLookup2Ty hBNeRegLan hSpec.2.2
-    simpa [hDiff] using hFalse
-  · exact False.elim (hDiff
-      (map_diff_typed_canonical_lookup_witness huc
-        m1 m2 A B hm1Ty hm2Ty hm1Can hm2Can hAInh hARec hNe))
 
 end RuleProofs

@@ -1685,7 +1685,8 @@ theorem smt_model_eval_rel_of_var_rel_lt
         have e1 := ihEq x1 arg1_lt_ctor_size2 hA.1.1 hA.1.2
         have e2 := ihEq x2 arg2_lt_ctor_size2 hA.2.1 hA.2.2
         simp only [__smtx_model_eval]
-        rw [e1, e2, smtx_model_eval_map_diff_eq_of_usortDom hGlobals.usortDom]
+        simp only [e1, e2, hGlobals.consts, smtx_model_eval_apply_eq_of_globals hGlobals,
+          smtx_map_diff_at_eq_of_usortDom hGlobals.usortDom]
         exact RuleProofs.smt_value_rel_refl _
       case seq_diff x1 x2 =>
         have hA := seq_diff_args hTy

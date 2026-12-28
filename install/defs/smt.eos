@@ -1372,21 +1372,23 @@ decreasing_by
   :typeof ($smtx_typeof_store a i e)
   :eval (a i e) ($smtx_map_store a i e))
 
-; The difference of two maps is an index they differ at, which is one of the
-; values of the type of the index, and so is asked of the model.
-(program $smtx_map_diff
-  ((M SmtModel) (m1 SmtMap) (m2 SmtMap) (v1 SmtValue) (v2 SmtValue))
-  :signature (SmtModel SmtValue SmtValue) SmtValue
+; Keep the model's pick unless it misses an existing difference.
+(program $smtx_map_diff_at
+  ((M SmtModel) (m SmtMap) (n SmtMap) (a SmtValue) (b SmtValue) (i SmtValue))
+  :signature (SmtModel SmtValue SmtValue SmtValue) SmtValue
   (
-  (($smtx_map_diff M (smt.map m1) (smt.map m2)) ("eval_map_diff" M m1 m2))
-  (($smtx_map_diff M (smt.set m1) (smt.set m2)) ("eval_map_diff" M m1 m2))
-  (($smtx_map_diff M v1 v2)                     smt.not_value)
+  (($smtx_map_diff_at M (smt.map m) (smt.map n) i) ("eval_map_diff" M m n i))
+  (($smtx_map_diff_at M (smt.set m) (smt.set n) i) ("eval_map_diff" M m n i))
+  (($smtx_map_diff_at M a b i)                     smt.not_value)
   )
 )
 
 (define-symbol map_diff (a b)
   :typeof ($smtx_typeof_map_diff a b)
-  :value ($smtx_map_diff M a b))
+  :value (eo::define ((T (smt.typeof_value a)))
+           ($smtx_map_diff_at M a b
+             (apply M (apply M ("model_lookup" M "map_diff_id"
+               (FunType T (FunType T ($smtx_typeof_map_diff T T)))) a) b))))
 
 ;-----------------------------------------------------------------------------
 (section "Bit-vectors")
