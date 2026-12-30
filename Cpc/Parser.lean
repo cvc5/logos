@@ -814,6 +814,18 @@ def parserOps : List (Logos.Parser.OpDecl ParserHead) := [
     indexArity := 0
     arity := .rightAssocNil .typed
     head := .uop UserOp._at__at_poly },
+  { name := "int_to_bv"
+    indexArity := 1
+    arity := .exact 1
+    head := .uop1 UserOp1.int_to_bv },
+  { name := "ubv_to_int"
+    indexArity := 0
+    arity := .exact 1
+    head := .uop UserOp.ubv_to_int },
+  { name := "sbv_to_int"
+    indexArity := 0
+    arity := .exact 1
+    head := .uop UserOp.sbv_to_int },
   { name := "forall"
     indexArity := 0
     arity := .exact 2
@@ -828,18 +840,6 @@ def parserOps : List (Logos.Parser.OpDecl ParserHead) := [
     indexArity := 2
     arity := .exact 0
     head := .uop2 UserOp2._at_quantifiers_skolemize },
-  { name := "int_to_bv"
-    indexArity := 1
-    arity := .exact 1
-    head := .uop1 UserOp1.int_to_bv },
-  { name := "ubv_to_int"
-    indexArity := 0
-    arity := .exact 1
-    head := .uop UserOp.ubv_to_int },
-  { name := "sbv_to_int"
-    indexArity := 0
-    arity := .exact 1
-    head := .uop UserOp.sbv_to_int },
   { name := "@@aci_sorted"
     indexArity := 0
     arity := .exact 2
@@ -1088,6 +1088,8 @@ private def parserRules : List (String × CRule) := [
   ("bv_bitblast_step", .bv_bitblast_step),
   ("bv_poly_norm", .bv_poly_norm),
   ("bv_poly_norm_eq", .bv_poly_norm_eq),
+  ("bv_intblast_step", .bv_intblast_step),
+  ("bv_to_bool", .bv_to_bool),
   ("string_length_pos", .string_length_pos),
   ("string_length_non_empty", .string_length_non_empty),
   ("concat_eq", .concat_eq),
