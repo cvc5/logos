@@ -179,6 +179,12 @@ def __eo_to_smt_tuple_prepend_of_type : SmtType -> SmtTerm -> SmtType -> SmtTerm
 def __eo_to_smt_tuple_prepend (h : SmtTerm) (hT : SmtType) (tail : SmtTerm) : SmtTerm :=
   (__eo_to_smt_tuple_prepend_of_type (__smtx_typeof tail) h hT tail)
 
+def __eo_to_smt_set_choose (a : SmtTerm) : SmtTerm :=
+    let _v0 := (__eo_to_smt_set_elem_type (__smtx_typeof a))
+    let _v1 := (SmtTerm.set_empty _v0)
+    let _v2 := (SmtTerm.Apply (SmtTerm.UConst native_set_choose_id (SmtType.FunType (SmtType.Set _v0) _v0)) a)
+    (SmtTerm.ite (SmtTerm.or (SmtTerm.eq a _v1) (SmtTerm.set_member _v2 a)) _v2 (SmtTerm.map_diff a _v1))
+
 def __eo_to_smt_exists : Term -> SmtTerm -> SmtTerm
   | Term.__eo_List_nil, F => F
   | (Term.Apply (Term.Apply Term.__eo_List_cons (Term.Var (Term.String s) T)) vs), F => (SmtTerm.exists s (__eo_to_smt_type T) (__eo_to_smt_exists vs F))
@@ -434,15 +440,13 @@ def __eo_to_smt : Term -> SmtTerm
   | (Term.Apply (Term.Apply (Term.UOp UserOp.set_minus) x1) x2) => (SmtTerm.set_minus (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.set_member) x1) x2) => (SmtTerm.set_member (__eo_to_smt x1) (__eo_to_smt x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.set_subset) x1) x2) => (SmtTerm.set_subset (__eo_to_smt x1) (__eo_to_smt x2))
-  | (Term.Apply (Term.UOp UserOp.set_choose) x1) =>
-    let _v0 := (__eo_to_smt x1)
-    (SmtTerm.map_diff _v0 (SmtTerm.set_empty (__eo_to_smt_set_elem_type (__smtx_typeof _v0))))
+  | (Term.Apply (Term.UOp UserOp.set_choose) x1) => (__eo_to_smt_set_choose (__eo_to_smt x1))
   | (Term.Apply (Term.UOp UserOp.set_is_empty) x1) =>
     let _v0 := (__eo_to_smt x1)
     (SmtTerm.eq _v0 (SmtTerm.set_empty (__eo_to_smt_set_elem_type (__smtx_typeof _v0))))
   | (Term.Apply (Term.UOp UserOp.set_is_singleton) x1) =>
     let _v0 := (__eo_to_smt x1)
-    (SmtTerm.eq _v0 (SmtTerm.set_singleton (SmtTerm.map_diff _v0 (SmtTerm.set_empty (__eo_to_smt_set_elem_type (__smtx_typeof _v0))))))
+    (SmtTerm.eq _v0 (SmtTerm.set_singleton (__eo_to_smt_set_choose _v0)))
   | (Term.Apply (Term.Apply (Term.UOp UserOp.set_insert) x1) x2) => (SmtTerm.set_union (SmtTerm.set_singleton (__eo_to_smt x1)) (__eo_to_smt x2))
   | (Term.Apply (Term.Apply (Term.UOp UserOp._at_sets_deq_diff) x1) x2) =>
     let _v0 := (__eo_to_smt x2)

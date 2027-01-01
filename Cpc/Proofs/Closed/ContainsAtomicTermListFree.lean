@@ -2884,8 +2884,7 @@ by
         root hXLt hExcept hBound hTrans
         set_choose_arg_has_smt_translation_of_has_smt_translation
         hNoFree hAgree
-        (by intro hx; dsimp only [__eo_to_smt]; simp [__smtx_model_eval, hx,
-          smtx_model_eval_map_diff_eq_of_usortDom hAgree.globals.usortDom])
+        (fun hx => smtx_model_eval_set_choose_congr hAgree.globals rfl hx)
         ih
   case set_is_empty =>
     exact
@@ -2901,8 +2900,8 @@ by
         root hXLt hExcept hBound hTrans
         set_is_singleton_arg_has_smt_translation_of_has_smt_translation
         hNoFree hAgree
-        (by intro hx; dsimp only [__eo_to_smt]; simp [__smtx_model_eval, hx,
-          smtx_model_eval_map_diff_eq_of_usortDom hAgree.globals.usortDom])
+        (by intro hx; dsimp only [__eo_to_smt]; simp only [__smtx_model_eval, hx,
+          smtx_model_eval_set_choose_congr hAgree.globals rfl hx])
         ih
   case ubv_to_int =>
     exact

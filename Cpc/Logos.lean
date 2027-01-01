@@ -48,9 +48,6 @@ def native_qexp_total (x : native_Rat) (y : native_Int) : native_Rat :=
 def native_str_len : native_String -> native_Int
   | x => Int.ofNat x.length
 
-def native_str_concat : native_String -> native_String -> native_String
-  | x, y => x ++ y
-
 def native_str_substr (s : native_String) (i n : native_Int) : native_String :=
   let len : Int := (native_str_len s)
   if i < 0 || n <= 0 || i >= len then

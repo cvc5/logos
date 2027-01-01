@@ -2,7 +2,7 @@
 ; embedding. The model semantics of Logos is compiled from this file and smt.eos,
 ; which says what the symbols of SMT-LIB mean. For each symbol of CPC this file
 ; gives the cases it contributes to $eo_to_smt, or, for a type constructor, to
-; $eo_to_smt_type. It declares no constants: those are the ones smt.eos gives.
+; $eo_to_smt_type. The SMT-LIB constructors come from smt.eos.
 ;
 ; This is the semantics of CPC and this file is where it lives, organized with one
 ; theory to a section; see install/README.md.
@@ -633,9 +633,8 @@
 ;
 ; The symbols the SMT-LIB signature declares transform pointwise, but for
 ; set.empty, which is written with the type of its elements and so transforms
-; through a program of its own. The five at the end have no meaning of their
-; own to the model: each is eliminated into set.empty, into map_diff, or into a
-; union of singletons. The programs those name come first.
+; through a program of its own. The derived operations below expand into
+; terms over the same signature.
 
 (program $eo_to_smt_set.empty ((T SmtType))
   :signature (SmtType) SmtTerm
@@ -668,12 +667,23 @@
 
 (define-symbol set.subset (a b))
 
-; The symbols below have no meaning of their own to the model: each is
-; eliminated on the way to the SMT-LIB signature.
+(declare-native set_choose_id () :op "\"@set_choose\"")
 
 ; -- set.choose
+; Accept the model's choice for the empty set or when it is a member.
+; Otherwise map_diff finds a member by comparing the set with the empty set.
+(program $eo_to_smt_set_choose ((a SmtTerm))
+  :signature (SmtTerm) SmtTerm
+  (
+  (($eo_to_smt_set_choose a)
+    (eo::define ((T ($eo_to_smt_set_elem_type (smt.typeof a))))
+      (eo::define ((p (apply (UConst "set_choose_id" (FunType (Set T) T)) a)))
+        (ite (or (= a (set.empty T)) (set.member p a)) p (map_diff a (set.empty T))))))
+  )
+)
+
 (define-symbol set.choose (a)
-  :term (eo::define ((T ($eo_to_smt_set_elem_type (smt.typeof a)))) (map_diff a (set.empty T))))
+  :term ($eo_to_smt_set_choose a))
 
 ; -- set.is_empty
 (define-symbol set.is_empty (a)
@@ -681,7 +691,7 @@
 
 ; -- set.is_singleton
 (define-symbol set.is_singleton (a)
-  :term (= a (set.singleton (eo::define ((T ($eo_to_smt_set_elem_type (smt.typeof a)))) (map_diff a (set.empty T))))))
+  :term (= a (set.singleton ($eo_to_smt_set_choose a))))
 
 ; -- set.insert
 (define-symbol set.insert (x a)

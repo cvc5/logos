@@ -6742,6 +6742,34 @@ private theorem eo_to_smt_typeof_matches_translation_apply_is
           simp [__eo_to_smt_tester, typeof_apply_none_eq])
         hNonNone
 
+/-- The candidate and fallback both have the set's element type. -/
+theorem typeof_set_choose_eq (s : SmtTerm) :
+    __smtx_typeof (__eo_to_smt_set_choose s) = __eo_to_smt_set_elem_type (__smtx_typeof s) := by
+  by_cases h : ∃ A, __smtx_typeof s = .Set A
+  · obtain ⟨A, hs⟩ := h
+    have hw := smt_term_set_type_wf_of_non_none s (by simp [term_has_non_none_type, hs]) hs
+    have hf : __smtx_type_wf (.FunType (.Set A) A) = true := by
+      have hc : __smtx_type_wf_component (.Set A) = true := hw
+      simp only [__smtx_type_wf, hc, set_type_wf_component_of_wf hw, native_and, Bool.and_self]
+    simp [__eo_to_smt_set_choose, __smtx_typeof, hs, __eo_to_smt_set_elem_type,
+      __smtx_typeof_guard_wf, hw, hf, __smtx_typeof_apply, __smtx_typeof_guard,
+      __smtx_typeof_set_member, __smtx_typeof_eq, __smtx_typeof_ite, __smtx_typeof_map_diff,
+      native_ite, native_Teq]
+  · have ht : __eo_to_smt_set_elem_type (__smtx_typeof s) = .None := by
+      cases hs : __smtx_typeof s <;> first | rfl | exact (h ⟨_, hs⟩).elim
+    rw [ht]
+    simp [__eo_to_smt_set_choose, __smtx_typeof, ht, __smtx_typeof_guard_wf,
+      __smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
+      __smtx_typeof_apply, __smtx_typeof_guard, __smtx_typeof_eq, __smtx_typeof_ite,
+      native_and, native_ite, native_Teq]
+    split <;> simp
+
+theorem set_choose_arg_of_non_none {s : SmtTerm}
+    (h : __smtx_typeof (__eo_to_smt_set_choose s) ≠ .None) :
+    ∃ A, __smtx_typeof s = .Set A ∧ __smtx_typeof (__eo_to_smt_set_choose s) = A := by
+  rw [typeof_set_choose_eq] at h ⊢
+  cases hs : __smtx_typeof s <;> simp [hs, __eo_to_smt_set_elem_type] at h ⊢
+
 /-- Simplifies EO-to-SMT translation for unary `set_choose`. -/
 private theorem eo_to_smt_typeof_matches_translation_apply_set_choose
     (x : Term)
@@ -6754,35 +6782,9 @@ private theorem eo_to_smt_typeof_matches_translation_apply_set_choose
     __smtx_typeof (__eo_to_smt (Term.Apply (Term.UOp UserOp.set_choose) x)) =
       __eo_to_smt_type
         (__eo_typeof (Term.Apply (Term.UOp UserOp.set_choose) x)) := by
-  let T := __eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x))
-  have hTranslate :
-      __eo_to_smt (Term.Apply (Term.UOp UserOp.set_choose) x) =
-        SmtTerm.map_diff (__eo_to_smt x) (SmtTerm.set_empty T) := by
-    rfl
-  have hSmt :
-      __smtx_typeof (__eo_to_smt (Term.Apply (Term.UOp UserOp.set_choose) x)) =
-        __eo_to_smt_type
-          (__eo_typeof (Term.Apply (Term.UOp UserOp.set_choose) x)) := by
-    rw [hTranslate]
-    have hMapNN :
-        term_has_non_none_type
-          (SmtTerm.map_diff (__eo_to_smt x) (SmtTerm.set_empty T)) := by
-      unfold term_has_non_none_type
-      simpa [hTranslate] using hNonNone
-    rcases map_diff_args_of_non_none hMapNN with hMap | hSet
-    · rcases hMap with ⟨A, B, h1, h2, hRes⟩
-      cases hWf : __smtx_type_wf (SmtType.Set T) <;>
-        simp [__smtx_typeof, __smtx_typeof_guard_wf, native_ite, hWf] at h2
-    · rcases hSet with ⟨A, h1, h2, hRes⟩
-      rcases eo_typeof_eq_set_of_smt_set_from_ih x ihX h1 with
-        ⟨U, hXU, hU⟩
-      have hEo :
-          __eo_to_smt_type
-              (__eo_typeof (Term.Apply (Term.UOp UserOp.set_choose) x)) =
-            A :=
-        (eo_to_smt_type_typeof_apply_set_choose_of_set x U hXU).trans hU
-      exact hRes.trans hEo.symm
-  exact hSmt
+  obtain ⟨A, hSet, hRes⟩ := set_choose_arg_of_non_none (s := __eo_to_smt x) hNonNone
+  obtain ⟨U, hXU, hU⟩ := eo_typeof_eq_set_of_smt_set_from_ih x ihX hSet
+  exact hRes.trans ((eo_to_smt_type_typeof_apply_set_choose_of_set x U hXU).trans hU).symm
 
 /-- Top-level valid EO types are injective under translation, including `RegLan`. -/
 private theorem eo_to_smt_type_eq_of_top_valid_apply_local
@@ -10396,11 +10398,8 @@ private theorem eo_to_smt_typeof_matches_translation_apply_uop_application_head_
   case set_is_singleton =>
     exact eo_to_smt_typeof_matches_translation_apply_apply_generic_of_head_from_ih
       UserOp.set_is_singleton y x
-      (let _v0 := __eo_to_smt y
-       SmtTerm.eq _v0
-         (SmtTerm.set_singleton
-           (SmtTerm.map_diff _v0
-             (SmtTerm.set_empty (__eo_to_smt_set_elem_type (__smtx_typeof _v0)))))) ihFAll ihXAll (by rfl)
+      (let a := __eo_to_smt y
+       SmtTerm.eq a (SmtTerm.set_singleton (__eo_to_smt_set_choose a))) ihFAll ihXAll (by rfl)
       (by rfl) (by rfl)
       (by intro s d i j h; cases h)
       (by intro s d i h; cases h)
@@ -14780,37 +14779,35 @@ private theorem eo_to_smt_typeof_matches_translation_apply_set_is_singleton_from
         SmtType.None) :
     __smtx_typeof (__eo_to_smt (Term.Apply (Term.UOp UserOp.set_is_singleton) x)) =
       __eo_to_smt_type (__eo_typeof (Term.Apply (Term.UOp UserOp.set_is_singleton) x)) := by
-  let T := __eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x))
-  let diff :=
-    SmtTerm.map_diff (__eo_to_smt x) (SmtTerm.set_empty T)
+  let chosen := __eo_to_smt_set_choose (__eo_to_smt x)
   have hTranslate :
       __eo_to_smt (Term.Apply (Term.UOp UserOp.set_is_singleton) x) =
         SmtTerm.eq (__eo_to_smt x)
-          (SmtTerm.set_singleton diff) := by
+          (SmtTerm.set_singleton chosen) := by
     rfl
   have hEqNN :
       __smtx_typeof_eq
           (__smtx_typeof (__eo_to_smt x))
-          (__smtx_typeof (SmtTerm.set_singleton diff)) ≠
+          (__smtx_typeof (SmtTerm.set_singleton chosen)) ≠
         SmtType.None := by
     simpa [hTranslate, typeof_eq_eq] using hNonNone
   have hEqArgs := smtx_typeof_eq_non_none hEqNN
   have hSingletonNN :
-      __smtx_typeof (SmtTerm.set_singleton diff) ≠ SmtType.None := by
+      __smtx_typeof (SmtTerm.set_singleton chosen) ≠ SmtType.None := by
     rw [← hEqArgs.1]
     exact hEqArgs.2
   have hSingletonGuard :
       __smtx_typeof_guard_wf
-          (SmtType.Set (__smtx_typeof diff))
-          (SmtType.Set (__smtx_typeof diff)) =
-        SmtType.Set (__smtx_typeof diff) := by
+          (SmtType.Set (__smtx_typeof chosen))
+          (SmtType.Set (__smtx_typeof chosen)) =
+        SmtType.Set (__smtx_typeof chosen) := by
     exact smtx_typeof_guard_wf_of_non_none
-      (SmtType.Set (__smtx_typeof diff))
-      (SmtType.Set (__smtx_typeof diff)) (by
+      (SmtType.Set (__smtx_typeof chosen))
+      (SmtType.Set (__smtx_typeof chosen)) (by
         simpa [typeof_set_singleton_eq] using hSingletonNN)
   have hXTy :
       __smtx_typeof (__eo_to_smt x) =
-        SmtType.Set (__smtx_typeof diff) := by
+        SmtType.Set (__smtx_typeof chosen) := by
     rw [hEqArgs.1, typeof_set_singleton_eq]
     exact hSingletonGuard
   have hXNonNone : __smtx_typeof (__eo_to_smt x) ≠ SmtType.None := by
@@ -14819,7 +14816,7 @@ private theorem eo_to_smt_typeof_matches_translation_apply_set_is_singleton_from
   have hXTyped := ihX hXNonNone
   have hxSmt :
       __eo_to_smt_type (__eo_typeof x) =
-        SmtType.Set (__smtx_typeof diff) := by
+        SmtType.Set (__smtx_typeof chosen) := by
     rw [← hXTyped]
     exact hXTy
   rcases TranslationProofs.eo_to_smt_type_eq_set hxSmt with ⟨U, hxEo, _hU⟩

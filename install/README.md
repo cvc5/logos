@@ -96,6 +96,12 @@ These are kept in git under `install/defs/`:
   SMT-LIB means. `Spec.lean` and the `SmtModel` modules are compiled from them, so
   changing them changes what satisfiability means in Logos.
 
+Declare each model key beside the operation that uses it. For example,
+`Cpc.eos` declares `set_choose_id` with `declare-native` and a string
+literal under `:op`. In `smt.eos`, `wrong_apply_sel_id` uses `:is` to
+build a key from the constructor and field indices. EOC generates the
+Lean and SMT-LIB definitions from the same declaration.
+
 `smt.eos` has to stay compatible with the pinned compiler. When moving the pin,
 compare it with `tools/eoc/semantics/smt.eos` at the new Ethos commit and bring
 over what has changed.

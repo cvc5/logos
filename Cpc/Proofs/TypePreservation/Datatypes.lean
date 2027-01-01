@@ -833,23 +833,15 @@ theorem typeof_value_model_eval_dt_sel_wrong
         (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)) = true)
     (hv : __smtx_typeof_value v = SmtType.Datatype s d) :
     __smtx_typeof_value
-      (__smtx_model_eval_apply M
-        (native_model_lookup M (native_wrong_apply_sel_id i j)
-          (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d i j)))
-        v) = __smtx_ret_typeof_sel s d i j := by
+      (__smtx_model_eval_apply M (__smtx_dt_sel_fallback M s d i j) v) =
+        __smtx_ret_typeof_sel s d i j := by
   let D := SmtType.Datatype s d
   let R := __smtx_ret_typeof_sel s d i j
-  have hLookup :
-      __smtx_typeof_value
-        (native_model_lookup M (native_wrong_apply_sel_id i j) (SmtType.FunType D R)) =
-          SmtType.FunType D R := by
-    simpa [D, R] using
-      model_total_typed_lookup hM (native_wrong_apply_sel_id i j)
-        (SmtType.FunType D R) hFunWF
-  generalize hfDef :
-    native_model_lookup M (native_wrong_apply_sel_id i j) (SmtType.FunType D R) = f
+  generalize hfDef : __smtx_dt_sel_fallback M s d i j = f
   have hf : __smtx_typeof_value f = SmtType.FunType D R := by
-    simpa [← hfDef] using hLookup
+    rw [← hfDef]
+    exact model_total_typed_lookup hM (native_wrong_apply_sel_id i j)
+      (SmtType.FunType D R) hFunWF
   have hvD : __smtx_typeof_value v = D := by
     simpa [D] using hv
   change __smtx_typeof_value (__smtx_model_eval_apply M f v) = R

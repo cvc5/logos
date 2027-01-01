@@ -417,10 +417,7 @@ private theorem mini_model_eval_dt_sel_wrong_canonical
         (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d n m)) = true)
     (hvTy : __smtx_typeof_value v = SmtType.Datatype s d) :
     value_canonical M.usortDom
-      (__smtx_model_eval_apply M
-        (native_model_lookup M (native_wrong_apply_sel_id n m)
-          (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d n m)))
-        v) := by
+      (__smtx_model_eval_apply M (__smtx_dt_sel_fallback M s d n m) v) := by
   exact mini_model_eval_apply_lookup_fun_canonical M hM (native_wrong_apply_sel_id n m)
     (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d n m) v
     hFunWF hvTy

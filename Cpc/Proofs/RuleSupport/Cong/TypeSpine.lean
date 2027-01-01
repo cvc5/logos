@@ -235,76 +235,20 @@ private theorem congTypeSpine_uop_unary_apply_eq_has_bool_type
           smtx_typeof_set_singleton_term_eq, h])
       x (Term.Apply g y) hTrans hApp
   case set_choose =>
-    exact
-      congTypeSpine_typecongr_eotype_unop_eq_has_bool_type
-        UserOp.set_choose
-        (by
-          intro a b hSmt hEo
-          have hChooseTy :
-              __eo_typeof
-                  (Term.Apply
-                    (Term.UOp UserOp.set_choose) a) =
-                __eo_typeof
-                  (Term.Apply
-                    (Term.UOp UserOp.set_choose) b) := by
-            change __eo_typeof_set_choose (__eo_typeof a) =
-              __eo_typeof_set_choose (__eo_typeof b)
-            rw [hEo]
-          change
-            __smtx_typeof
-                (SmtTerm.map_diff (__eo_to_smt a)
-                  (SmtTerm.set_empty
-                    (__eo_to_smt_set_elem_type
-                      (__smtx_typeof (__eo_to_smt a))))) =
-              __smtx_typeof
-                (SmtTerm.map_diff (__eo_to_smt b)
-                  (SmtTerm.set_empty
-                    (__eo_to_smt_set_elem_type
-                      (__smtx_typeof (__eo_to_smt b)))))
-          rw [typeof_map_diff_eq, typeof_map_diff_eq,
-            hSmt])
-        x (Term.Apply g y) hTrans hApp
+    exact congTypeSpine_typecongr_unop_eq_has_bool_type
+      UserOp.set_choose __eo_to_smt_set_choose
+      (by intro a; rfl)
+      (by intro a b h; simp only [TranslationProofs.typeof_set_choose_eq, h])
+      x (Term.Apply g y) hTrans hApp
   case set_is_singleton =>
-    exact
-      congTypeSpine_typecongr_eotype_unop_eq_has_bool_type
-        UserOp.set_is_singleton
-        (by
-          intro a b hSmt hEo
-          have hChooseTy :
-              __eo_typeof
-                  (Term.Apply
-                    (Term.UOp UserOp.set_choose) a) =
-                __eo_typeof
-                  (Term.Apply
-                    (Term.UOp UserOp.set_choose) b) := by
-            change __eo_typeof_set_choose (__eo_typeof a) =
-              __eo_typeof_set_choose (__eo_typeof b)
-            rw [hEo]
-          let T₁ :=
-            __eo_to_smt_set_elem_type
-              (__smtx_typeof (__eo_to_smt a))
-          let T₂ :=
-            __eo_to_smt_set_elem_type
-              (__smtx_typeof (__eo_to_smt b))
-          have hT : T₁ = T₂ := by
-            dsimp [T₁, T₂]
-            rw [hSmt]
-          change
-            __smtx_typeof
-                (SmtTerm.eq (__eo_to_smt a)
-                  (SmtTerm.set_singleton
-                    (SmtTerm.map_diff (__eo_to_smt a)
-                      (SmtTerm.set_empty T₁)))) =
-              __smtx_typeof
-                (SmtTerm.eq (__eo_to_smt b)
-                  (SmtTerm.set_singleton
-                    (SmtTerm.map_diff (__eo_to_smt b)
-                      (SmtTerm.set_empty T₂))))
-          rw [hT, typeof_eq_eq, typeof_eq_eq,
-            smtx_typeof_set_singleton_term_eq, smtx_typeof_set_singleton_term_eq,
-            typeof_map_diff_eq, typeof_map_diff_eq,
-            hSmt])
-        x (Term.Apply g y) hTrans hApp
+    exact congTypeSpine_typecongr_unop_eq_has_bool_type
+      UserOp.set_is_singleton (fun a => SmtTerm.eq a (.set_singleton (__eo_to_smt_set_choose a)))
+      (by intro a; rfl)
+      (by
+        intro a b h
+        simp only [typeof_eq_eq, smtx_typeof_set_singleton_term_eq,
+          TranslationProofs.typeof_set_choose_eq, h])
+      x (Term.Apply g y) hTrans hApp
   case _at_div_by_zero =>
     exact congTypeSpine_qdiv_by_zero_eq_has_bool_type
       x (Term.Apply g y) hTrans hApp

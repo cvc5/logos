@@ -5331,64 +5331,12 @@ private theorem substitute_simul_unary_seq_set_head_preserves
           rw [
             hXY])
         (fun X hXTrans hApp => by
-          unfold RuleProofs.eo_has_smt_translation
-          change
-            __smtx_typeof
-                (SmtTerm.map_diff
-                  (__eo_to_smt
-                    X)
-                  (SmtTerm.set_empty
-                    (__eo_to_smt_set_elem_type
-                      (__smtx_typeof
-                        (__eo_to_smt
-                          X))))) ≠
-              SmtType.None
-          change
-            __eo_typeof_set_choose
-                (__eo_typeof X) ≠
-              Term.Stuck at hApp
-          rcases
-              eo_typeof_set_choose_arg_set_of_ne_stuck
-                hApp with
-            ⟨T,
-              hArgEo⟩
-          have hSmtArg :=
-            smt_typeof_eo_to_smt_set_of_typeof_set
-              hXTrans
-              hArgEo
-          have hEmpty :=
-            smt_typeof_set_empty_of_eo_set_arg
-              hXTrans
-              hArgEo
-          have hEmpty' :
-              __smtx_typeof
-                  (SmtTerm.set_empty
-                    (__eo_to_smt_type
-                      T)) =
-                SmtType.Set
-                  (__eo_to_smt_type
-                    T) := by
-            simpa [
-              hSmtArg,
-              __eo_to_smt_set_elem_type]
-              using
-                hEmpty
-          have hElemNN :
-              __eo_to_smt_type
-                  T ≠
-                SmtType.None :=
-            smt_typeof_eo_to_smt_set_elem_ne_none_of_typeof_set
-              hXTrans
-              hArgEo
-          rw [
-            typeof_map_diff_eq,
-            hEmpty,
-            hSmtArg]
-          simp [
-            __smtx_typeof_map_diff,
-            native_ite,
-            native_Teq,
-            hElemNN])
+          obtain ⟨T, hEo⟩ :=
+            eo_typeof_set_choose_arg_set_of_ne_stuck (A := __eo_typeof X) hApp
+          have hSmt := smt_typeof_eo_to_smt_set_of_typeof_set hXTrans hEo
+          have hNN := smt_typeof_eo_to_smt_set_elem_ne_none_of_typeof_set hXTrans hEo
+          simpa [RuleProofs.eo_has_smt_translation, __eo_to_smt,
+            TranslationProofs.typeof_set_choose_eq, hSmt, __eo_to_smt_set_elem_type] using hNN)
         hRecA
   · exact
       substitute_simul_unary_op_preserves_type_and_translation_of_typeof_ne_stuck
@@ -5526,120 +5474,14 @@ private theorem substitute_simul_unary_seq_set_head_preserves
           rw [
             hXY])
         (fun X hXTrans hApp => by
-          unfold RuleProofs.eo_has_smt_translation
-          change
-            __smtx_typeof
-                (SmtTerm.eq
-                  (__eo_to_smt
-                    X)
-                  (SmtTerm.set_singleton
-                    (SmtTerm.map_diff
-                      (__eo_to_smt
-                        X)
-                      (SmtTerm.set_empty
-                        (__eo_to_smt_set_elem_type
-                          (__smtx_typeof
-                            (__eo_to_smt
-                              X))))))) ≠
-              SmtType.None
-          change
-            __eo_typeof_set_is_empty
-                (__eo_typeof X) ≠
-              Term.Stuck at hApp
-          rcases
-              eo_typeof_set_is_empty_arg_set_of_ne_stuck
-                hApp with
-            ⟨T,
-              hArgEo⟩
-          have hSmtArg :=
-            smt_typeof_eo_to_smt_set_of_typeof_set
-              hXTrans
-              hArgEo
-          have hEmpty :=
-            smt_typeof_set_empty_of_eo_set_arg
-              hXTrans
-              hArgEo
-          have hEmpty' :
-              __smtx_typeof
-                  (SmtTerm.set_empty
-                    (__eo_to_smt_type
-                      T)) =
-                SmtType.Set
-                  (__eo_to_smt_type
-                    T) := by
-            simpa [
-              hSmtArg,
-              __eo_to_smt_set_elem_type]
-              using
-                hEmpty
-          have hDiffTy :
-              __smtx_typeof
-                  (SmtTerm.map_diff
-                    (__eo_to_smt
-                      X)
-                    (SmtTerm.set_empty
-                      (__eo_to_smt_set_elem_type
-                        (__smtx_typeof
-                          (__eo_to_smt
-                            X))))) =
-                __eo_to_smt_type
-                  T := by
-            have hElemNN :
-                __eo_to_smt_type
-                    T ≠
-                  SmtType.None :=
-              smt_typeof_eo_to_smt_set_elem_ne_none_of_typeof_set
-                hXTrans
-                hArgEo
-            rw [
-              typeof_map_diff_eq,
-              hEmpty,
-              hSmtArg]
-            simp [
-              __smtx_typeof_map_diff,
-              native_ite,
-              native_Teq]
-          have hSetWf :
-              __smtx_type_wf
-                  (SmtType.Set
-                    (__eo_to_smt_type
-                      T)) =
-                true :=
-            Smtm.smt_term_set_type_wf_of_non_none
-              (__eo_to_smt
-                X)
-              hXTrans
-              hSmtArg
-          have hSingletonTy :
-              __smtx_typeof
-                  (SmtTerm.set_singleton
-                    (SmtTerm.map_diff
-                      (__eo_to_smt
-                        X)
-                      (SmtTerm.set_empty
-                        (__eo_to_smt_set_elem_type
-                          (__smtx_typeof
-                            (__eo_to_smt
-                              X)))))) =
-                SmtType.Set
-                  (__eo_to_smt_type
-                    T) := by
-            rw [
-              smtx_typeof_set_singleton_term_eq,
-              hDiffTy]
-            simp [
-              __smtx_typeof_guard_wf,
-              hSetWf,
-              native_ite]
-          rw [
-            typeof_eq_eq,
-            hSingletonTy,
-            hSmtArg]
-          simp [
-            __smtx_typeof_eq,
-            __smtx_typeof_guard,
-            native_ite,
-            native_Teq])
+          obtain ⟨T, hEo⟩ :=
+            eo_typeof_set_is_empty_arg_set_of_ne_stuck (A := __eo_typeof X) hApp
+          have hSmt := smt_typeof_eo_to_smt_set_of_typeof_set hXTrans hEo
+          have hWF := Smtm.smt_term_set_type_wf_of_non_none _ hXTrans hSmt
+          simp [RuleProofs.eo_has_smt_translation, __eo_to_smt, typeof_eq_eq,
+            smtx_typeof_set_singleton_term_eq, TranslationProofs.typeof_set_choose_eq,
+            hSmt, __eo_to_smt_set_elem_type, __smtx_typeof_guard_wf, hWF, __smtx_typeof_eq,
+            __smtx_typeof_guard, native_Teq, native_ite])
         hRecA
 
 /-- Substitution preservation for `F = f a` with `f` an operator, a selector or `Stuck`. -/

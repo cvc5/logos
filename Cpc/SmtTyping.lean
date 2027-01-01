@@ -30,6 +30,8 @@ def native_uconst_id : native_Nat -> native_String
 def native_const_id : native_Nat -> native_String
   | i => (native_string_lit "@c.") ++ (native_string_lit (toString i))
 
+def native_set_choose_id : native_String := (native_string_lit "@set_choose")
+
 /- Definition of the static interface of SMT-LIB -/
 
 mutual
