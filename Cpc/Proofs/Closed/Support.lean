@@ -208,6 +208,15 @@ by
   unfold __smtx_model_eval_apply
   simp only [native_eval_fun_apply_eq_of_globals hAgree]
 
+theorem smtx_model_eval_set_choose_congr
+    {M N : SmtModel} (h : model_agrees_on_globals M N) {a b : SmtTerm}
+    (ht : __smtx_typeof a = __smtx_typeof b)
+    (hv : __smtx_model_eval M a = __smtx_model_eval N b) :
+    __smtx_model_eval M (__eo_to_smt_set_choose a) =
+      __smtx_model_eval N (__eo_to_smt_set_choose b) := by
+  simp only [__eo_to_smt_set_choose, __smtx_model_eval, ht, hv, h.consts,
+    smtx_model_eval_apply_eq_of_globals h, smtx_model_eval_map_diff_eq_of_usortDom h.usortDom]
+
 theorem smtx_seq_nth_wrong_eq_of_globals
     {M N : SmtModel} (hAgree : model_agrees_on_globals M N)
     (s : SmtSeq) (n : native_Int) (T : SmtType) :
@@ -232,10 +241,8 @@ theorem smtx_model_eval_dt_sel_eq_of_globals
   __smtx_model_eval_dt_sel M s d n m v =
     __smtx_model_eval_dt_sel N s d n m v :=
 by
-  cases v <;>
-    simp [__smtx_model_eval_dt_sel, smtx_model_eval_apply_eq_of_globals hAgree,
-      hAgree.1 (native_wrong_apply_sel_id n m)
-        (SmtType.FunType (SmtType.Datatype s d) (__smtx_ret_typeof_sel s d n m))]
+  simp only [__smtx_model_eval_dt_sel, __smtx_dt_sel_fallback,
+    smtx_model_eval_apply_eq_of_globals hAgree, hAgree.1]
 
 theorem native_eval_texists_eq_of_body_eval_eq
     {M N : SmtModel} {s : native_String} {T : SmtType} {body : SmtTerm}
@@ -1587,7 +1594,7 @@ theorem smtTermClosedIn_eo_to_smt_set_choose
   SmtTermClosedIn vars
     (__eo_to_smt (Term.Apply (Term.UOp UserOp.set_choose) x)) :=
 by
-  exact ⟨hx, trivial⟩
+  simp [__eo_to_smt, __eo_to_smt_set_choose, SmtTermClosedIn, hx]
 
 theorem smtTermClosedIn_eo_to_smt_set_is_empty
     {vars : List SmtVarKey} {x : Term}
@@ -1603,7 +1610,7 @@ theorem smtTermClosedIn_eo_to_smt_set_is_singleton
   SmtTermClosedIn vars
     (__eo_to_smt (Term.Apply (Term.UOp UserOp.set_is_singleton) x)) :=
 by
-  exact ⟨hx, ⟨hx, trivial⟩⟩
+  exact ⟨hx, smtTermClosedIn_eo_to_smt_set_choose hx⟩
 
 theorem smtTermClosedIn_eo_to_smt_qdiv_by_zero
     {vars : List SmtVarKey} {x : Term}

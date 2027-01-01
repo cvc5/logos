@@ -6,6 +6,8 @@ public import Cpc.Proofs.RuleSupport.CoreSupport
 import all Cpc.Proofs.RuleSupport.CoreSupport
 public import Cpc.Proofs.Canonical
 import all Cpc.Proofs.Canonical
+public import Cpc.Proofs.RuleSupport.ArraySupport
+import all Cpc.Proofs.RuleSupport.ArraySupport
 
 public section
 
@@ -565,5 +567,54 @@ theorem set_subset_inter_eq_union_veq
       · have hMyi := hSub i (by rw [hbx])
         rw [hbx, hMyi]; simp [native_ite, SmtEval.native_and, native_veq]
   rw [decide_eq_decide.mpr key]
+
+/-- The fallback distinguishes a nonempty set from the empty set. -/
+private theorem map_diff_mem_of_ne_empty
+    {M : SmtModel} (huc : usort_dom_wf M.usortDom)
+    (m : SmtMap) (A : SmtType)
+    (hTy : __smtx_typeof_map_value m = SmtType.Map A SmtType.Bool)
+    (hCan : __smtx_map_canonical M.usortDom m = true)
+    (hDef : __smtx_map_get_default m = SmtValue.Boolean false)
+    (hNe : m ≠ SmtMap.default A (SmtValue.Boolean false)) :
+    __smtx_map_lookup m
+      (native_eval_map_diff M m (SmtMap.default A (SmtValue.Boolean false))) =
+        SmtValue.Boolean true := by
+  have hDiff := RuleProofs.map_diff_selects_model_eval_eq_false_of_default_eq huc
+    m (SmtMap.default A (SmtValue.Boolean false)) A SmtType.Bool
+    hTy (by simp [__smtx_typeof_map_value, __smtx_typeof_value])
+    hCan (set_empty_map_canonical A) hDef (by decide)
+    (by simp [__smtx_model_eval_eq, native_veq, hNe])
+  rcases bool_value_canonical
+    (set_map_lookup_bool (i := native_eval_map_diff M m
+      (SmtMap.default A (SmtValue.Boolean false))) hTy) with ⟨b, hb⟩
+  rw [hb]
+  simp only [__smtx_map_lookup] at hDiff
+  erw [hb] at hDiff
+  cases b <;> simp_all [__smtx_model_eval_eq, native_veq]
+
+/-- The model may choose any member. If it misses, the difference witness is a member. -/
+theorem set_choose_mem_of_ne_empty
+    {M : SmtModel} (hM : model_wf M) {s : SmtTerm} {A : SmtType} {m : SmtMap}
+    (hs : __smtx_typeof s = .Set A) (hm : __smtx_model_eval M s = .Set m)
+    (hne : m ≠ .default A (.Boolean false)) :
+    __smtx_map_lookup m (__smtx_model_eval M (__eo_to_smt_set_choose s)) = .Boolean true := by
+  have hNN : term_has_non_none_type s := by simp [term_has_non_none_type, hs]
+  have hTy : __smtx_typeof_map_value m = .Map A .Bool :=
+    set_map_value_typed (by
+      simpa [hm, hs] using smt_model_eval_preserves_type_of_non_none M hM s hNN)
+  have hCan : __smtx_map_canonical M.usortDom m = true ∧
+      native_veq (__smtx_map_get_default m) (.Boolean false) = true := by
+    simpa [hm, value_canonical, __smtx_value_canonical, SmtEval.native_and] using
+      Smtm.model_eval_canonical M hM s hNN
+  simp only [__eo_to_smt_set_choose, hs, __eo_to_smt_set_elem_type, __smtx_model_eval, hm,
+    __smtx_model_eval_set_member, __smtx_map_select]
+  generalize __smtx_model_eval_apply M _ _ = p
+  obtain ⟨b, hb⟩ := bool_value_canonical (set_map_lookup_bool (i := p) hTy)
+  have hEq : __smtx_model_eval_eq (.Set m) (.Set (.default A (.Boolean false))) =
+      .Boolean false := by simp [__smtx_model_eval_eq, native_veq, hne]
+  rw [hb, hEq]
+  cases b
+  · exact map_diff_mem_of_ne_empty hM.2.2.2 m A hTy hCan.1 (eq_of_native_veq_true hCan.2) hne
+  · exact hb
 
 end SetsMemberSupport

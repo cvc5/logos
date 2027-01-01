@@ -66,11 +66,14 @@ def native_nateq : native_Nat -> native_Nat -> native_Bool
 def native_natlt : native_Nat -> native_Nat -> native_Bool
   | x, y => decide (x < y)
 
+def native_str_concat : native_String -> native_String -> native_String
+  | x, y => x ++ y
+
 def native_qabs : native_Rat -> native_Rat
   | x => if x < 0 then -x else x
 
-def native_wrong_apply_sel_id (n m : native_Nat) : native_String :=
-  (native_string_lit "@wrong_apply_sel_") ++ (native_string_lit (toString n)) ++ (native_string_lit "_") ++ (native_string_lit (toString m))
+def native_str_from_int : native_Int -> native_String
+  | i => if i < 0 then native_string_lit "" else native_string_lit (toString i)
 
 def native_pack_seq (T : SmtType) : List SmtValue -> SmtSeq
   | [] => (SmtSeq.empty T)
@@ -78,6 +81,12 @@ def native_pack_seq (T : SmtType) : List SmtValue -> SmtSeq
 
 def native_pack_string (s : native_String) : SmtSeq :=
   native_pack_seq SmtType.Char (s.map SmtValue.Char)
+
+def native_sel_prefix : native_String := (native_string_lit "@wrong_apply_sel_")
+
+def native_sel_sep : native_String := (native_string_lit "_")
+
+def native_wrong_apply_sel_id (_arg0 : native_Nat) (_arg1 : native_Nat) : native_String := (native_str_concat native_sel_prefix (native_str_concat (native_str_from_int (native_nat_to_int _arg0)) (native_str_concat native_sel_sep (native_str_from_int (native_nat_to_int _arg1)))))
 
 -- The model itself, and what is asked of one: what a symbol is interpreted
 -- as, the two lookups a term is evaluated with, the push a binder makes, and
@@ -170,6 +179,9 @@ def __smtx_apply_arg_nth_value : SmtValue -> native_Nat -> native_Nat -> SmtValu
   | a, n, npos => SmtValue.NotValue
 
 
+def __smtx_dt_sel_fallback (M : SmtModel) (s : native_String) (dd : SmtDatatypeDecl) (n : native_Nat) (m : native_Nat) : SmtValue :=
+  (native_model_lookup M (native_wrong_apply_sel_id n m) (SmtType.FunType (SmtType.Datatype s dd) (__smtx_ret_typeof_sel s dd n m)))
+
 def __smtx_field_type_default (dd : SmtDatatypeDecl) : SmtType -> SmtDatatypeDecl -> SmtValue
   | (SmtType.TypeRef s), ddF => (__smtx_datatype_decl_default s dd ddF)
   | T, ddF => (__smtx_type_default T)
@@ -230,7 +242,7 @@ def __smtx_model_eval_apply (M : SmtModel) : SmtValue -> SmtValue -> SmtValue
 
 
 def __smtx_model_eval_dt_sel (M : SmtModel) (s : native_String) (dd : SmtDatatypeDecl) (n : native_Nat) (m : native_Nat) (v : SmtValue) : SmtValue :=
-  (native_ite (native_veq (__smtx_apply_head_value v) (SmtValue.DtCons s dd n)) (__smtx_apply_arg_nth_value v m (__smtx_dt_num_sels (__smtx_dd_lookup s dd) n)) (__smtx_model_eval_apply M (native_model_lookup M (native_wrong_apply_sel_id n m) (SmtType.FunType (SmtType.Datatype s dd) (__smtx_ret_typeof_sel s dd n m))) v))
+  (native_ite (native_veq (__smtx_apply_head_value v) (SmtValue.DtCons s dd n)) (__smtx_apply_arg_nth_value v m (__smtx_dt_num_sels (__smtx_dd_lookup s dd) n)) (__smtx_model_eval_apply M (__smtx_dt_sel_fallback M s dd n m) v))
 
 def __smtx_model_eval_dt_tester (s : native_String) (dd : SmtDatatypeDecl) (n : native_Nat) (v1 : SmtValue) : SmtValue :=
   (SmtValue.Boolean (native_veq (__smtx_apply_head_value v1) (SmtValue.DtCons s dd n)))

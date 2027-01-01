@@ -180,4 +180,7 @@ syntax "native_nat_succ " term : term
 macro_rules
   | `(native_nat_succ $x) => `(Nat.succ $x)
 
+def native_str_concat : native_String -> native_String -> native_String
+  | x, y => x ++ y
+
 end SmtEval

@@ -10689,19 +10689,7 @@ theorem substitute_simul_eval_nonbinder
       (substitute_simul_rec_uop_eq_self UserOp.set_choose xs ss bvs
         hXsEnv hBvsEnv hSsTrans)
       (fun {t} h => set_choose_arg_has_smt_translation_of_has_smt_translation h)
-      (fun X Y hTy hArg => by
-        show __smtx_model_eval M
-            (SmtTerm.map_diff (__eo_to_smt X)
-              (SmtTerm.set_empty
-                (__eo_to_smt_set_elem_type
-                  (__smtx_typeof (__eo_to_smt X))))) =
-          __smtx_model_eval N
-            (SmtTerm.map_diff (__eo_to_smt Y)
-                (SmtTerm.set_empty
-                    (__eo_to_smt_set_elem_type
-                        (__smtx_typeof (__eo_to_smt Y)))))
-        rw [hTy]
-        simp [__smtx_model_eval, hArg, smtx_model_eval_map_diff_eq_of_usortDom hGlobals.usortDom])
+      (fun X Y hTy hArg => smtx_model_eval_set_choose_congr hGlobals hTy hArg)
       hRecA
   by_cases hSetEmpty : f = Term.UOp UserOp.set_is_empty
   · subst f
@@ -10734,22 +10722,8 @@ theorem substitute_simul_eval_nonbinder
         hXsEnv hBvsEnv hSsTrans)
       (fun {t} h => set_is_singleton_arg_has_smt_translation_of_has_smt_translation h)
       (fun X Y hTy hArg => by
-        show __smtx_model_eval M
-            (SmtTerm.eq (__eo_to_smt X)
-              (SmtTerm.set_singleton
-                (SmtTerm.map_diff (__eo_to_smt X)
-                  (SmtTerm.set_empty
-                    (__eo_to_smt_set_elem_type
-                      (__smtx_typeof (__eo_to_smt X))))))) =
-          __smtx_model_eval N
-            (SmtTerm.eq (__eo_to_smt Y)
-              (SmtTerm.set_singleton
-                (SmtTerm.map_diff (__eo_to_smt Y)
-                    (SmtTerm.set_empty
-                        (__eo_to_smt_set_elem_type
-                            (__smtx_typeof (__eo_to_smt Y)))))))
-        rw [hTy]
-        simp [__smtx_model_eval, hArg, smtx_model_eval_map_diff_eq_of_usortDom hGlobals.usortDom])
+        simp only [__eo_to_smt, __smtx_model_eval, hArg,
+          smtx_model_eval_set_choose_congr hGlobals hTy hArg])
       hRecA
   -- `f` is not one of the handled unary heads: dispatch on its
   -- structure for binary heads (`Apply (UOp op) x1`).

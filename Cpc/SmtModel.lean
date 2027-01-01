@@ -80,17 +80,6 @@ def impl_native_char_to_lower (c : native_Char) : native_Char :=
 def native_str_to_lower : native_String -> native_String
   | s => s.map impl_native_char_to_lower
 
-def native_qdiv_by_zero_id : native_String := (native_string_lit "@qdiv_by_zero")
-
-def native_div_by_zero_id : native_String := (native_string_lit "@div_by_zero")
-
-def native_mod_by_zero_id : native_String := (native_string_lit "@mod_by_zero")
-
-def native_wrong_apply_sel_id (n m : native_Nat) : native_String :=
-  (native_string_lit "@wrong_apply_sel_") ++ (native_string_lit (toString n)) ++ (native_string_lit "_") ++ (native_string_lit (toString m))
-
-def native_oob_seq_nth_id : native_String := (native_string_lit "@oob_seq_nth")
-
 /-- Whether a base element of a regular language is a valid character value.
 This is the well-formedness condition the matcher goes on; what makes a
 regular language canonical is what __smtx_re_canonical decides, below.
@@ -542,6 +531,20 @@ def native_seq_update (xs : List SmtValue) (i : native_Int) (ys : List SmtValue)
 
 def native_seq_rev : List SmtValue -> List SmtValue
   | xs => xs.reverse
+
+def native_sel_prefix : native_String := (native_string_lit "@wrong_apply_sel_")
+
+def native_sel_sep : native_String := (native_string_lit "_")
+
+def native_wrong_apply_sel_id (_arg0 : native_Nat) (_arg1 : native_Nat) : native_String := (native_str_concat native_sel_prefix (native_str_concat (native_str_from_int (native_nat_to_int _arg0)) (native_str_concat native_sel_sep (native_str_from_int (native_nat_to_int _arg1)))))
+
+def native_div_by_zero_id : native_String := (native_string_lit "@div_by_zero")
+
+def native_mod_by_zero_id : native_String := (native_string_lit "@mod_by_zero")
+
+def native_qdiv_by_zero_id : native_String := (native_string_lit "@qdiv_by_zero")
+
+def native_oob_seq_nth_id : native_String := (native_string_lit "@oob_seq_nth")
 
 -- The model itself, and what is asked of one: what a symbol is interpreted
 -- as, the two lookups a term is evaluated with, the push a binder makes, and
@@ -1400,6 +1403,9 @@ def __smtx_apply_arg_nth_value : SmtValue -> native_Nat -> native_Nat -> SmtValu
   | a, n, npos => SmtValue.NotValue
 
 
+def __smtx_dt_sel_fallback (M : SmtModel) (s : native_String) (dd : SmtDatatypeDecl) (n : native_Nat) (m : native_Nat) : SmtValue :=
+  (native_model_lookup M (native_wrong_apply_sel_id n m) (SmtType.FunType (SmtType.Datatype s dd) (__smtx_ret_typeof_sel s dd n m)))
+
 def __smtx_typeof_value : SmtValue -> SmtType
   | (SmtValue.Boolean b1) => SmtType.Bool
   | (SmtValue.Numeral i1) => SmtType.Int
@@ -1426,7 +1432,7 @@ def __smtx_model_eval_apply (M : SmtModel) : SmtValue -> SmtValue -> SmtValue
 
 
 def __smtx_model_eval_dt_sel (M : SmtModel) (s : native_String) (dd : SmtDatatypeDecl) (n : native_Nat) (m : native_Nat) (v : SmtValue) : SmtValue :=
-  (native_ite (native_veq (__smtx_apply_head_value v) (SmtValue.DtCons s dd n)) (__smtx_apply_arg_nth_value v m (__smtx_dt_num_sels (__smtx_dd_lookup s dd) n)) (__smtx_model_eval_apply M (native_model_lookup M (native_wrong_apply_sel_id n m) (SmtType.FunType (SmtType.Datatype s dd) (__smtx_ret_typeof_sel s dd n m))) v))
+  (native_ite (native_veq (__smtx_apply_head_value v) (SmtValue.DtCons s dd n)) (__smtx_apply_arg_nth_value v m (__smtx_dt_num_sels (__smtx_dd_lookup s dd) n)) (__smtx_model_eval_apply M (__smtx_dt_sel_fallback M s dd n m) v))
 
 def __smtx_model_eval_dt_tester (s : native_String) (dd : SmtDatatypeDecl) (n : native_Nat) (v1 : SmtValue) : SmtValue :=
   (SmtValue.Boolean (native_veq (__smtx_apply_head_value v1) (SmtValue.DtCons s dd n)))

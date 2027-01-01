@@ -1238,26 +1238,8 @@ private theorem eo_type_valid_of_set_choose_eq_dtcapp_full
         (__eo_to_smt (Term.Apply (Term.UOp UserOp.set_choose) x)))
     (hTy : __eo_typeof_set_choose (__eo_typeof x) = Term.DtcAppType A B) :
     eo_type_valid (Term.DtcAppType A B) := by
-  have hMapNN :
-      term_has_non_none_type
-        (SmtTerm.map_diff (__eo_to_smt x)
-          (SmtTerm.set_empty
-            (__eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x))))) := by
-    change
-      term_has_non_none_type
-        (SmtTerm.map_diff (__eo_to_smt x)
-          (SmtTerm.set_empty
-            (__eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x))))) at hTermNN
-    exact hTermNN
-  have hxNN : __smtx_typeof (__eo_to_smt x) ≠ SmtType.None := by
-    rcases map_diff_args_of_non_none hMapNN with hMap | hSet
-    · rcases hMap with ⟨M, N, hxTy, _hEmptyTy, _hDiffTy⟩
-      rw [hxTy]
-      simp
-    · rcases hSet with ⟨T, hxTy, _hEmptyTy, _hDiffTy⟩
-      rw [hxTy]
-      simp
-  have hxValid := (ihX hxNN).2
+  obtain ⟨T, hSet, _⟩ := set_choose_arg_of_non_none (s := __eo_to_smt x) hTermNN
+  have hxValid := (ihX (by simp [hSet])).2
   have hNotStuck : __eo_typeof_set_choose (__eo_typeof x) ≠ Term.Stuck := by
     rw [hTy]
     simp

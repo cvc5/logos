@@ -2112,13 +2112,8 @@ private theorem uop_apply_typeof_none_of_arg_none
           __smtx_type_wf, __smtx_type_wf_component, __smtx_type_wf_rec,
           native_and, native_ite]
       case set_choose =>
-        change
-          __smtx_typeof
-            (SmtTerm.map_diff (__eo_to_smt x)
-              (SmtTerm.set_empty
-                (__eo_to_smt_set_elem_type
-                  (__smtx_typeof (__eo_to_smt x))))) = SmtType.None
-        rw [typeof_map_diff_eq, hx]
+        change __smtx_typeof (__eo_to_smt_set_choose (__eo_to_smt x)) = SmtType.None
+        rw [TranslationProofs.typeof_set_choose_eq, hx]
         rfl
       case set_is_empty =>
         change
@@ -2134,11 +2129,7 @@ private theorem uop_apply_typeof_none_of_arg_none
         change
           __smtx_typeof
             (SmtTerm.eq (__eo_to_smt x)
-              (SmtTerm.set_singleton
-                (SmtTerm.map_diff (__eo_to_smt x)
-                  (SmtTerm.set_empty
-                    (__eo_to_smt_set_elem_type
-                      (__smtx_typeof (__eo_to_smt x))))))) =
+              (SmtTerm.set_singleton (__eo_to_smt_set_choose (__eo_to_smt x)))) =
             SmtType.None
         rw [typeof_eq_eq, hx]
         rfl

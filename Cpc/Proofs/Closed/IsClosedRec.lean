@@ -3208,18 +3208,8 @@ theorem set_choose_arg_has_smt_translation_of_has_smt_translation
       eoHasSmtTranslation (Term.Apply (Term.UOp UserOp.set_choose) x)) :
   eoHasSmtTranslation x :=
 by
-  have hNN := term_has_non_none_type_of_eo_has_smt_translation hTrans
-  change
-      term_has_non_none_type
-        (SmtTerm.map_diff (__eo_to_smt x)
-          (SmtTerm.set_empty
-            (__eo_to_smt_set_elem_type
-              (__smtx_typeof (__eo_to_smt x))))) at hNN
-  rcases map_diff_args_of_non_none hNN with hMap | hSet
-  · rcases hMap with ⟨A, B, hXTy, _hEmptyTy, _hDiffTy⟩
-    exact eo_has_smt_translation_of_smt_type_eq hXTy (by simp)
-  · rcases hSet with ⟨A, hXTy, _hEmptyTy, _hDiffTy⟩
-    exact eo_has_smt_translation_of_smt_type_eq hXTy (by simp)
+  obtain ⟨A, hX, _⟩ := TranslationProofs.set_choose_arg_of_non_none (s := __eo_to_smt x) hTrans
+  exact eo_has_smt_translation_of_smt_type_eq hX (by simp)
 
 theorem set_is_empty_arg_has_smt_translation_of_has_smt_translation
     {x : Term}
@@ -3252,11 +3242,7 @@ by
   change
       term_has_non_none_type
         (SmtTerm.eq (__eo_to_smt x)
-          (SmtTerm.set_singleton
-            (SmtTerm.map_diff (__eo_to_smt x)
-              (SmtTerm.set_empty
-                (__eo_to_smt_set_elem_type
-                  (__smtx_typeof (__eo_to_smt x))))))) at hNN
+          (SmtTerm.set_singleton (__eo_to_smt_set_choose (__eo_to_smt x)))) at hNN
   unfold term_has_non_none_type at hNN
   rw [typeof_eq_eq] at hNN
   unfold eoHasSmtTranslation

@@ -475,22 +475,8 @@ private theorem set_choose_arg_non_reg_of_non_none (x : Term) :
         __smtx_typeof (__eo_to_smt x) = A ∧
           A ≠ SmtType.None ∧ A ≠ SmtType.RegLan := by
   intro hNN
-  let T :=
-    __eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x))
-  have hMapNN :
-      term_has_non_none_type
-        (SmtTerm.map_diff (__eo_to_smt x) (SmtTerm.set_empty T)) := by
-    unfold term_has_non_none_type
-    change
-      __smtx_typeof
-          (SmtTerm.map_diff (__eo_to_smt x) (SmtTerm.set_empty T)) ≠
-        SmtType.None
-    exact hNN
-  rcases map_diff_args_of_non_none hMapNN with hMap | hSet
-  · rcases hMap with ⟨A, B, hX, _hEmpty, _hTy⟩
-    exact ⟨SmtType.Map A B, hX, by simp, by simp⟩
-  · rcases hSet with ⟨A, hX, _hEmpty, _hTy⟩
-    exact ⟨SmtType.Set A, hX, by simp, by simp⟩
+  obtain ⟨A, hX, _⟩ := TranslationProofs.set_choose_arg_of_non_none (s := __eo_to_smt x) hNN
+  exact ⟨SmtType.Set A, hX, by simp, by simp⟩
 
 private theorem set_is_singleton_arg_non_reg_of_non_none (x : Term) :
     __smtx_typeof
@@ -500,36 +486,34 @@ private theorem set_is_singleton_arg_non_reg_of_non_none (x : Term) :
         __smtx_typeof (__eo_to_smt x) = A ∧
           A ≠ SmtType.None ∧ A ≠ SmtType.RegLan := by
   intro hNN
-  let T :=
-    __eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt x))
-  let diff := SmtTerm.map_diff (__eo_to_smt x) (SmtTerm.set_empty T)
+  let chosen := __eo_to_smt_set_choose (__eo_to_smt x)
   have hEqNN :
       __smtx_typeof_eq
           (__smtx_typeof (__eo_to_smt x))
-          (__smtx_typeof (SmtTerm.set_singleton diff)) ≠
+          (__smtx_typeof (SmtTerm.set_singleton chosen)) ≠
         SmtType.None := by
     change
       __smtx_typeof
           (SmtTerm.eq (__eo_to_smt x)
-            (SmtTerm.set_singleton diff)) ≠
+            (SmtTerm.set_singleton chosen)) ≠
         SmtType.None at hNN
-    simpa [T, diff, typeof_eq_eq] using hNN
+    simpa [typeof_eq_eq] using hNN
   have hEqArgs := cong_smtx_typeof_eq_non_none hEqNN
   refine ⟨__smtx_typeof (__eo_to_smt x), rfl, hEqArgs.2, ?_⟩
   intro hReg
   have hSingletonNN :
-      __smtx_typeof (SmtTerm.set_singleton diff) ≠ SmtType.None := by
+      __smtx_typeof (SmtTerm.set_singleton chosen) ≠ SmtType.None := by
     rw [← hEqArgs.1]
     exact hEqArgs.2
   have hSingletonTy :
-      __smtx_typeof (SmtTerm.set_singleton diff) =
-        SmtType.Set (__smtx_typeof diff) := by
+      __smtx_typeof (SmtTerm.set_singleton chosen) =
+        SmtType.Set (__smtx_typeof chosen) := by
     rw [smtx_typeof_set_singleton_term_eq]
     exact smtx_typeof_guard_wf_of_non_none
-      (SmtType.Set (__smtx_typeof diff))
-      (SmtType.Set (__smtx_typeof diff)) (by
+      (SmtType.Set (__smtx_typeof chosen))
+      (SmtType.Set (__smtx_typeof chosen)) (by
         simpa [smtx_typeof_set_singleton_term_eq] using hSingletonNN)
-  have hSetReg : SmtType.Set (__smtx_typeof diff) = SmtType.RegLan := by
+  have hSetReg : SmtType.Set (__smtx_typeof chosen) = SmtType.RegLan := by
     rw [← hSingletonTy, ← hEqArgs.1]
     exact hReg
   cases hSetReg
@@ -544,29 +528,8 @@ theorem congTrueSpine_set_choose_eq_true
   congTrueSpine_eotype_non_reg_unop_eq_true_of_eval_congr
     M hM UserOp.set_choose
     set_choose_arg_non_reg_of_non_none
-    (by
-      intro a b hSmt hEo hEval
-      have hChooseTy :
-          __eo_typeof (Term.Apply (Term.UOp UserOp.set_choose) a) =
-            __eo_typeof (Term.Apply (Term.UOp UserOp.set_choose) b) := by
-        change __eo_typeof_set_choose (__eo_typeof a) =
-          __eo_typeof_set_choose (__eo_typeof b)
-        rw [hEo]
-      let T₁ :=
-        __eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt a))
-      let T₂ :=
-        __eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt b))
-      have hT : T₁ = T₂ := by
-        dsimp [T₁, T₂]
-        rw [hSmt]
-      change
-        __smtx_model_eval M
-            (SmtTerm.map_diff (__eo_to_smt a) (SmtTerm.set_empty T₁)) =
-          __smtx_model_eval M
-            (SmtTerm.map_diff (__eo_to_smt b) (SmtTerm.set_empty T₂))
-      rw [hT, smtx_model_eval_map_diff_term_eq,
-        smtx_model_eval_map_diff_term_eq,
-        hEval])
+    (fun a b hSmt _ hEval =>
+      smtx_model_eval_set_choose_congr (model_agrees_on_globals_refl M) hSmt hEval)
     x rhs
 
 theorem congTrueSpine_set_is_singleton_eq_true
@@ -581,35 +544,8 @@ theorem congTrueSpine_set_is_singleton_eq_true
     set_is_singleton_arg_non_reg_of_non_none
     (by
       intro a b hSmt hEo hEval
-      have hChooseTy :
-          __eo_typeof (Term.Apply (Term.UOp UserOp.set_choose) a) =
-            __eo_typeof (Term.Apply (Term.UOp UserOp.set_choose) b) := by
-        change __eo_typeof_set_choose (__eo_typeof a) =
-          __eo_typeof_set_choose (__eo_typeof b)
-        rw [hEo]
-      let T₁ :=
-        __eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt a))
-      let T₂ :=
-        __eo_to_smt_set_elem_type (__smtx_typeof (__eo_to_smt b))
-      have hT : T₁ = T₂ := by
-        dsimp [T₁, T₂]
-        rw [hSmt]
-      change
-        __smtx_model_eval M
-            (SmtTerm.eq (__eo_to_smt a)
-              (SmtTerm.set_singleton
-                (SmtTerm.map_diff (__eo_to_smt a)
-                  (SmtTerm.set_empty T₁)))) =
-          __smtx_model_eval M
-            (SmtTerm.eq (__eo_to_smt b)
-              (SmtTerm.set_singleton
-                (SmtTerm.map_diff (__eo_to_smt b)
-                  (SmtTerm.set_empty T₂))))
-      rw [hT, smtx_model_eval_eq_term_eq, smtx_model_eval_eq_term_eq,
-        smtx_model_eval_set_singleton_term_eq,
-        smtx_model_eval_set_singleton_term_eq,
-        smtx_model_eval_map_diff_term_eq,
-        smtx_model_eval_map_diff_term_eq, hEval])
+      simp only [__eo_to_smt, __smtx_model_eval, hEval,
+        smtx_model_eval_set_choose_congr (model_agrees_on_globals_refl M) hSmt hEval])
     x rhs
 
 theorem congTrueSpine_set_is_empty_eq_true
